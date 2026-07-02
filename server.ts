@@ -38,7 +38,7 @@ server.on('upgrade', (request, socket, head) => {
     console.log(`[WebSocket Upgrade] Ignored path: ${pathname}`);
   }
 });
-const PORT = 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // Market Simulation Constants
 const INITIAL_GRAM_PRICE = 4250000; // 4,250,000 Tomans per gram of 18k

@@ -1,6 +1,8 @@
 {
-  "name": "Goldemy",
-  "description": "آکادمی هوشمند و شبیه‌ساز معاملات تعهدی طلای آبشده ایران (گلدِمی) - یاد بگیر، تمرین کن، حرفه‌ای معامله کن",
+  "name": "Remix: Goldemy",
+  "description": "سامانه شبیه‌ساز و پلتفرم آموزشی معاملات بازار طلای آب‌شده ایران (مظنه طلا)",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

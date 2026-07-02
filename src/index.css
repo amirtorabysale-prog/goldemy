@@ -1,0 +1,55 @@
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-gold: #ffd700;
+  --color-gold-dark: #b8860b;
+}
+
+body {
+  background-color: #131722;
+  color: #d1d4dc;
+  font-family: var(--font-sans);
+  direction: rtl;
+  overflow-x: hidden;
+}
+
+/* Custom scrollbar styling for a high-tech trading theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1e222d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2a2e39;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #363a45;
+}
+
+/* Custom glow animation for tick changes */
+@keyframes green-glow {
+  0% { background-color: rgba(0, 255, 136, 0.2); }
+  100% { background-color: transparent; }
+}
+
+@keyframes red-glow {
+  0% { background-color: rgba(239, 83, 80, 0.2); }
+  100% { background-color: transparent; }
+}
+
+.animate-green-glow {
+  animation: green-glow 0.8s ease-out;
+}
+
+.animate-red-glow {
+  animation: red-glow 0.8s ease-out;
+}
