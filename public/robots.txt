@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 
+# Sitemap path
 Sitemap: https://goldemy.org/sitemap.xml
