@@ -454,125 +454,216 @@ export default function TradersLeagueComponent() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-right">
-                <thead>
-                  <tr className="text-xs text-gray-400 border-b border-[#2a2e39]/50 bg-[#131722]/30">
-                    <th className="py-3 px-6 font-medium">رتبه</th>
-                    <th className="py-3 px-4 font-medium">کاربر</th>
-                    <th className="py-3 px-4 font-medium">سطح دانش / نشان</th>
-                    <th className="py-3 px-4 text-left font-medium">امتیاز زنده (XP)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#2a2e39]/30">
-                  <AnimatePresence initial={false}>
-                    {users.map((user, idx) => {
-                      const isTop5 = idx < 5;
-                      const isBottom3 = idx >= users.length - 3;
-                      const isUser = user.isCurrentUser;
+            <div className="w-full">
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="text-xs text-gray-400 border-b border-[#2a2e39]/50 bg-[#131722]/30">
+                      <th className="py-3 px-6 font-medium">رتبه</th>
+                      <th className="py-3 px-4 font-medium">کاربر</th>
+                      <th className="py-3 px-4 font-medium">سطح دانش / نشان</th>
+                      <th className="py-3 px-4 text-left font-medium">امتیاز زنده (XP)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#2a2e39]/30">
+                    <AnimatePresence initial={false}>
+                      {users.map((user, idx) => {
+                        const isTop5 = idx < 5;
+                        const isBottom3 = idx >= users.length - 3;
+                        const isUser = user.isCurrentUser;
 
-                      // Row style based on gamification zone
-                      let rowBg = 'hover:bg-white/5';
-                      let zoneBadge = null;
+                        // Row style based on gamification zone
+                        let rowBg = 'hover:bg-white/5';
+                        let zoneBadge = null;
 
-                      if (isTop5) {
-                        rowBg = isUser 
-                          ? 'bg-emerald-500/10 hover:bg-emerald-500/15 border-r-4 border-emerald-500 shadow-inner' 
-                          : 'bg-emerald-500/[0.03] hover:bg-emerald-500/[0.06] border-r-4 border-emerald-500/30';
-                        zoneBadge = idx === 0 ? null : (
-                          <span className="text-[9px] font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full mr-2">
-                            صعود ⚡
-                          </span>
-                        );
-                      } else if (isBottom3) {
-                        rowBg = isUser
-                          ? 'bg-red-500/10 hover:bg-red-500/15 border-r-4 border-red-500 shadow-inner'
-                          : 'bg-red-500/[0.02] hover:bg-red-500/[0.05] border-r-4 border-red-500/20';
-                        zoneBadge = (
-                          <span className="text-[9px] font-bold text-red-400 bg-red-400/10 px-2 py-0.5 rounded-full mr-2">
-                            سقوط ⚠️
-                          </span>
-                        );
-                      } else if (isUser) {
-                        rowBg = 'bg-blue-500/10 hover:bg-blue-500/15 border-r-4 border-blue-500 shadow-inner';
-                      }
+                        if (isTop5) {
+                          rowBg = isUser 
+                            ? 'bg-emerald-500/10 hover:bg-emerald-500/15 border-r-4 border-emerald-500 shadow-inner' 
+                            : 'bg-emerald-500/[0.03] hover:bg-emerald-500/[0.06] border-r-4 border-emerald-500/30';
+                          zoneBadge = idx === 0 ? null : (
+                            <span className="text-[9px] font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full mr-2">
+                              صعود ⚡
+                            </span>
+                          );
+                        } else if (isBottom3) {
+                          rowBg = isUser
+                            ? 'bg-red-500/10 hover:bg-red-500/15 border-r-4 border-red-500 shadow-inner'
+                            : 'bg-red-500/[0.02] hover:bg-red-500/[0.05] border-r-4 border-red-500/20';
+                          zoneBadge = (
+                            <span className="text-[9px] font-bold text-red-400 bg-red-400/10 px-2 py-0.5 rounded-full mr-2">
+                              سقوط ⚠️
+                            </span>
+                          );
+                        } else if (isUser) {
+                          rowBg = 'bg-blue-500/10 hover:bg-blue-500/15 border-r-4 border-blue-500 shadow-inner';
+                        }
 
-                      return (
-                        <motion.tr
-                          key={user.name}
-                          layout
-                          transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-                          onClick={() => setSelectedUser(user)}
-                          className={`group cursor-pointer transition-colors relative ${rowBg}`}
-                        >
-                          {/* Rank column */}
-                          <td className="py-4 px-6">
-                            <div className="flex items-center gap-2">
-                              <span className={`font-mono text-sm font-bold ${
-                                idx === 0 ? 'text-yellow-400' :
-                                idx === 1 ? 'text-slate-300' :
-                                idx === 2 ? 'text-amber-600' : 'text-gray-400'
-                              }`}>
-                                #{farsiNum(user.rank)}
-                              </span>
-                              
-                              {user.trend === 'up' && <ArrowUp className="h-3 w-3 text-emerald-400" />}
-                              {user.trend === 'down' && <ArrowDown className="h-3 w-3 text-red-400" />}
-                            </div>
-                          </td>
+                        return (
+                          <motion.tr
+                            key={user.name}
+                            layout
+                            transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                            onClick={() => setSelectedUser(user)}
+                            className={`group cursor-pointer transition-colors relative ${rowBg}`}
+                          >
+                            {/* Rank column */}
+                            <td className="py-4 px-6">
+                              <div className="flex items-center gap-2">
+                                <span className={`font-mono text-sm font-bold ${
+                                  idx === 0 ? 'text-yellow-400' :
+                                  idx === 1 ? 'text-slate-300' :
+                                  idx === 2 ? 'text-amber-600' : 'text-gray-400'
+                                }`}>
+                                  #{farsiNum(user.rank)}
+                                </span>
+                                
+                                {user.trend === 'up' && <ArrowUp className="h-3 w-3 text-emerald-400" />}
+                                {user.trend === 'down' && <ArrowDown className="h-3 w-3 text-red-400" />}
+                              </div>
+                            </td>
 
-                          {/* User column */}
-                          <td className="py-4 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="relative">
-                                <img 
-                                  src={user.avatar} 
-                                  alt={user.name} 
-                                  className="w-10 h-10 rounded-full object-cover border border-[#2a2e39]"
-                                />
-                                {isUser && (
-                                  <div className="absolute -bottom-1 -left-1 w-4 h-4 bg-emerald-400 rounded-full border-2 border-[#1e222d] flex items-center justify-center">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-[#1e222d]" />
+                            {/* User column */}
+                            <td className="py-4 px-4">
+                              <div className="flex items-center gap-3">
+                                <div className="relative">
+                                  <img 
+                                    src={user.avatar} 
+                                    alt={user.name} 
+                                    className="w-10 h-10 rounded-full object-cover border border-[#2a2e39]"
+                                  />
+                                  {isUser && (
+                                    <div className="absolute -bottom-1 -left-1 w-4 h-4 bg-emerald-400 rounded-full border-2 border-[#1e222d] flex items-center justify-center">
+                                      <div className="w-1.5 h-1.5 rounded-full bg-[#1e222d]" />
+                                    </div>
+                                  )}
+                                </div>
+                                <div>
+                                  <div className="flex items-center">
+                                    <span className={`text-xs font-bold ${isUser ? 'text-[#ffd700]' : 'text-white group-hover:text-yellow-100 transition-colors'}`}>
+                                      {user.name}
+                                    </span>
+                                    {isUser && <span className="mr-1 text-[10px] text-yellow-300 font-bold bg-yellow-500/10 px-1.5 py-0.5 rounded-md">(شما)</span>}
+                                    {zoneBadge}
                                   </div>
-                                )}
-                              </div>
-                              <div>
-                                <div className="flex items-center">
-                                  <span className={`text-xs font-bold ${isUser ? 'text-[#ffd700]' : 'text-white group-hover:text-yellow-100 transition-colors'}`}>
-                                    {user.name}
-                                  </span>
-                                  {isUser && <span className="mr-1 text-[10px] text-yellow-300 font-bold bg-yellow-500/10 px-1.5 py-0.5 rounded-md">(شما)</span>}
-                                  {zoneBadge}
-                                </div>
-                                <div className="text-[10px] text-slate-400 mt-1 max-w-[200px] truncate md:max-w-none">
-                                  {farsiNum(user.xpBreakdown.tradingProfit)}٪ سود | {farsiNum(user.xpBreakdown.riskManagement)}٪ کنترل ریسک | {farsiNum(user.xpBreakdown.academyWatch)}٪ آکادمی
+                                  <div className="text-[10px] text-slate-400 mt-1 max-w-[200px] truncate md:max-w-none">
+                                    {farsiNum(user.xpBreakdown.tradingProfit)}٪ سود | {farsiNum(user.xpBreakdown.riskManagement)}٪ کنترل ریسک | {farsiNum(user.xpBreakdown.academyWatch)}٪ آکادمی
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          </td>
+                            </td>
 
-                          {/* Knowledge level badge column */}
-                          <td className="py-4 px-4">
-                            <span className={`inline-block text-[10px] font-bold text-white bg-gradient-to-r ${user.badgeColor} px-2.5 py-1 rounded-full shadow-sm`}>
+                            {/* Knowledge level badge column */}
+                            <td className="py-4 px-4">
+                              <span className={`inline-block text-[10px] font-bold text-white bg-gradient-to-r ${user.badgeColor} px-2.5 py-1 rounded-full shadow-sm`}>
+                                {user.badge}
+                              </span>
+                            </td>
+
+                            {/* Score column */}
+                            <td className="py-4 px-4 text-left font-mono">
+                              <div className="flex flex-col items-end">
+                                <span className={`text-xs font-bold ${isUser && xpAnimation ? 'text-[#00ff88] scale-110' : 'text-white'} transition-all duration-300`}>
+                                  {farsiNum(user.xp)}
+                                </span>
+                                <span className="text-[9px] text-gray-500">XP</span>
+                              </div>
+                            </td>
+                          </motion.tr>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card List View */}
+              <div className="md:hidden space-y-3 p-4">
+                <AnimatePresence initial={false}>
+                  {users.map((user, idx) => {
+                    const isTop5 = idx < 5;
+                    const isBottom3 = idx >= users.length - 3;
+                    const isUser = user.isCurrentUser;
+
+                    let rowBorder = 'border-[#2a2e39]/60';
+                    let zoneBadge = null;
+
+                    if (isTop5) {
+                      rowBorder = isUser 
+                        ? 'border-r-4 border-r-emerald-500 border-l-[#2a2e39]/60 border-y-[#2a2e39]/60' 
+                        : 'border-r-4 border-r-emerald-500/50 border-l-[#2a2e39]/60 border-y-[#2a2e39]/60';
+                      zoneBadge = idx === 0 ? null : (
+                        <span className="text-[8px] font-bold text-emerald-400 bg-emerald-400/10 px-1.5 py-0.5 rounded">
+                          صعود ⚡
+                        </span>
+                      );
+                    } else if (isBottom3) {
+                      rowBorder = isUser
+                        ? 'border-r-4 border-r-red-500 border-l-[#2a2e39]/60 border-y-[#2a2e39]/60'
+                        : 'border-r-4 border-r-red-500/50 border-l-[#2a2e39]/60 border-y-[#2a2e39]/60';
+                      zoneBadge = (
+                        <span className="text-[8px] font-bold text-red-400 bg-red-400/10 px-1.5 py-0.5 rounded">
+                          سقوط ⚠️
+                        </span>
+                      );
+                    } else if (isUser) {
+                      rowBorder = 'border-r-4 border-r-blue-500 border-l-[#2a2e39]/60 border-y-[#2a2e39]/60';
+                    }
+
+                    return (
+                      <motion.div
+                        key={user.name}
+                        layout
+                        transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                        onClick={() => setSelectedUser(user)}
+                        className={`bg-[#131722]/60 border rounded-xl p-3 flex flex-col gap-2 cursor-pointer transition-all duration-200 text-right ${rowBorder}`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <div className="flex items-center gap-2">
+                            <span className={`font-mono text-xs font-bold ${
+                              idx === 0 ? 'text-yellow-400' :
+                              idx === 1 ? 'text-slate-300' :
+                              idx === 2 ? 'text-amber-600' : 'text-gray-400'
+                            }`}>
+                              #{farsiNum(user.rank)}
+                            </span>
+                            {user.trend === 'up' && <ArrowUp className="h-3 w-3 text-emerald-400" />}
+                            {user.trend === 'down' && <ArrowDown className="h-3 w-3 text-red-400" />}
+
+                            <img 
+                              src={user.avatar} 
+                              alt={user.name} 
+                              className="w-8 h-8 rounded-full object-cover border border-[#2a2e39]"
+                            />
+                            <div className="flex flex-col text-right">
+                              <span className={`text-xs font-bold ${isUser ? 'text-[#ffd700]' : 'text-white'}`}>
+                                {user.name}
+                              </span>
+                              {isUser && <span className="text-[8px] text-yellow-300 font-bold bg-yellow-500/10 px-1 py-0.5 rounded-md mt-0.5 w-max">(شما)</span>}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end">
+                            <span className={`text-xs font-bold ${isUser && xpAnimation ? 'text-[#00ff88] scale-110' : 'text-white'} transition-all duration-300`}>
+                              {farsiNum(user.xp)} <span className="text-[9px] text-gray-500 font-normal">XP</span>
+                            </span>
+                            <span className={`inline-block text-[8px] font-bold text-white bg-gradient-to-r ${user.badgeColor} px-2 py-0.5 rounded-full mt-1`}>
                               {user.badge}
                             </span>
-                          </td>
+                          </div>
+                        </div>
 
-                          {/* Score column */}
-                          <td className="py-4 px-4 text-left font-mono">
-                            <div className="flex flex-col items-end">
-                              <span className={`text-xs font-bold ${isUser && xpAnimation ? 'text-[#00ff88] scale-110' : 'text-white'} transition-all duration-300`}>
-                                {farsiNum(user.xp)}
-                              </span>
-                              <span className="text-[9px] text-gray-500">XP</span>
-                            </div>
-                          </td>
-                        </motion.tr>
-                      );
-                    })}
-                  </AnimatePresence>
-                </tbody>
-              </table>
+                        <div className="flex justify-between items-center text-[9px] text-slate-400 border-t border-[#2a2e39]/40 pt-2 mt-1">
+                          <span className="text-right">
+                            {farsiNum(user.xpBreakdown.tradingProfit)}٪ سود | {farsiNum(user.xpBreakdown.riskManagement)}٪ مدیریت ریسک | {farsiNum(user.xpBreakdown.academyWatch)}٪ آموزش
+                          </span>
+                          {zoneBadge}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
             </div>
 
             {/* Pagination / Table footer */}

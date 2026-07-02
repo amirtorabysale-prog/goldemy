@@ -289,38 +289,74 @@ export default function UserProfileComponent({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs">
-                <thead>
-                  <tr className="border-b border-[#2a2e39] text-gray-400 pb-2">
-                    <th className="pb-3">نوع معامله</th>
-                    <th className="pb-3">حجم (گرم)</th>
-                    <th className="pb-3">نرخ ورود (تومان)</th>
-                    <th className="pb-3">نرخ خروج (تومان)</th>
-                    <th className="pb-3 text-left">سود / زیان (PnL)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#2a2e39]/40">
-                  {completedTrades.slice().reverse().map((trade) => {
-                    const isBuy = trade.type === 'BUY';
-                    return (
-                      <tr key={trade.id} className="hover:bg-white/5 transition-colors">
-                        <td className="py-2.5">
-                          <span className={`font-semibold ${isBuy ? 'text-emerald-400' : 'text-red-400'}`}>
-                            {isBuy ? 'خرید تعهدی' : 'فروش تعهدی'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 font-mono text-white">{formatPersian(trade.amount, 2)} گرم</td>
-                        <td className="py-2.5 font-mono text-gray-400">{formatPersian(trade.entryPrice)}</td>
-                        <td className="py-2.5 font-mono text-gray-400">{formatPersian(trade.exitPrice)}</td>
-                        <td className={`py-2.5 font-mono text-left font-bold ${trade.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                          {trade.pnl >= 0 ? '+' : ''}{formatPersian(trade.pnl)} تومان
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="w-full">
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-[#2a2e39] text-gray-400 pb-2">
+                      <th className="pb-3">نوع معامله</th>
+                      <th className="pb-3">حجم (گرم)</th>
+                      <th className="pb-3">نرخ ورود (تومان)</th>
+                      <th className="pb-3">نرخ خروج (تومان)</th>
+                      <th className="pb-3 text-left">سود / زیان (PnL)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#2a2e39]/40">
+                    {completedTrades.slice().reverse().map((trade) => {
+                      const isBuy = trade.type === 'BUY';
+                      return (
+                        <tr key={trade.id} className="hover:bg-white/5 transition-colors">
+                          <td className="py-2.5">
+                            <span className={`font-semibold ${isBuy ? 'text-emerald-400' : 'text-red-400'}`}>
+                              {isBuy ? 'خرید تعهدی' : 'فروش تعهدی'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 font-mono text-white">{formatPersian(trade.amount, 2)} گرم</td>
+                          <td className="py-2.5 font-mono text-gray-400">{formatPersian(trade.entryPrice)}</td>
+                          <td className="py-2.5 font-mono text-gray-400">{formatPersian(trade.exitPrice)}</td>
+                          <td className={`py-2.5 font-mono text-left font-bold ${trade.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                            {trade.pnl >= 0 ? '+' : ''}{formatPersian(trade.pnl)} تومان
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card List View */}
+              <div className="md:hidden space-y-3">
+                {completedTrades.slice().reverse().map((trade) => {
+                  const isBuy = trade.type === 'BUY';
+                  return (
+                    <div key={trade.id} className="bg-[#131722]/60 border border-[#2a2e39]/60 rounded-xl p-3 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className={`font-bold ${isBuy ? 'text-emerald-400' : 'text-red-400'}`}>
+                          {isBuy ? 'خرید تعهدی' : 'فروش تعهدی'}
+                        </span>
+                        <span className={`font-mono font-bold ${trade.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                          {trade.pnl >= 0 ? '+' : ''}{formatPersian(trade.pnl)} ت
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-400 font-mono">
+                        <div>
+                          <span className="text-gray-500 block text-right">حجم:</span>
+                          <span className="text-white font-semibold block text-right">{formatPersian(trade.amount, 2)} گرم</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-500 block text-right">ورود:</span>
+                          <span className="text-gray-300 block text-right">{formatPersian(trade.entryPrice)}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-500 block text-right">خروج:</span>
+                          <span className="text-gray-300 block text-right">{formatPersian(trade.exitPrice)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

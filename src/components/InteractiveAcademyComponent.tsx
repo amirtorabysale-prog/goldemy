@@ -23,6 +23,7 @@ import {
   Settings,
   LineChart
 } from 'lucide-react';
+import LearningPathMap from './academy/LearningPathMap';
 
 interface InteractiveAcademyProps {
   xpPoints: number;
@@ -143,7 +144,7 @@ export default function InteractiveAcademyComponent({
   userEmail
 }: InteractiveAcademyProps) {
   
-  const [activeSubView, setActiveSubView] = useState<'lecture' | 'quiz'>('lecture');
+  const [activeSubView, setActiveSubView] = useState<'map' | 'lecture' | 'quiz'>('map');
   
   // Lecture Tab state
   const [currentDialogueIdx, setCurrentDialogueIdx] = useState(0);
@@ -500,6 +501,20 @@ export default function InteractiveAcademyComponent({
       {/* Subtab Navigation header */}
       <div className="flex border-b border-[#2a2e39] pb-px">
         <button
+          onClick={() => setActiveSubView('map')}
+          className={`pb-3 px-6 text-xs font-black transition-all border-b-2 cursor-pointer flex items-center gap-2 ${
+            activeSubView === 'map'
+              ? 'border-amber-500 text-amber-400 font-bold'
+              : 'border-transparent text-gray-500 hover:text-gray-300'
+          }`}
+        >
+          <TrendingUp className="h-4.5 w-4.5" />
+          <span>مسیر یادگیری تعاملی (نقشه مهارت)</span>
+          <span className="bg-amber-500/10 text-[#ffd700] text-[9px] font-black px-1.5 py-0.5 rounded-md border border-amber-500/20">
+            جدید
+          </span>
+        </button>
+        <button
           onClick={() => setActiveSubView('lecture')}
           className={`pb-3 px-6 text-xs font-black transition-all border-b-2 cursor-pointer flex items-center gap-2 ${
             activeSubView === 'lecture'
@@ -526,7 +541,9 @@ export default function InteractiveAcademyComponent({
         </button>
       </div>
 
-      {activeSubView === 'lecture' ? (
+      {activeSubView === 'map' && <LearningPathMap />}
+
+      {activeSubView === 'lecture' && (
         /* LECTURE MODE WITH CONVERSATION PLAYBACK AND CHART SIMULATOR */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
@@ -741,7 +758,9 @@ export default function InteractiveAcademyComponent({
           </div>
 
         </div>
-      ) : (
+      )}
+
+      {activeSubView === 'quiz' && (
         /* CHALLENGING QUIZ MODE */
         <div className="bg-[#131722] border border-[#2a2e39] p-5 rounded-2xl space-y-6">
           

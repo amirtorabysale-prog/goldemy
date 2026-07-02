@@ -47,7 +47,8 @@ import {
   Settings,
   MessageSquare,
   LogOut,
-  User
+  User,
+  Menu
 } from 'lucide-react';
 
 interface Toast {
@@ -68,6 +69,7 @@ export default function App() {
   const [selectedPrice, setSelectedPrice] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activeTab, setActiveTab] = useState<string>('terminal');
+  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
     return localStorage.getItem('goldemy_is_logged_in') === 'true';
   });
@@ -389,32 +391,33 @@ export default function App() {
         <LandingPageComponent onLoginSuccess={handleLoginSuccess} />
 
         {/* TOAST NOTIFICATIONS OVERLAY */}
-        <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+        <div className="fixed top-20 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
           <AnimatePresence>
             {toasts.map((toast) => (
               <motion.div
                 key={toast.id}
-                initial={{ opacity: 0, x: 100, scale: 0.9 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 100, scale: 0.9 }}
+                initial={{ opacity: 0, x: 80, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 80, scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 350, damping: 25 }}
                 className="pointer-events-auto"
               >
-                <div className={`p-4 rounded-xl shadow-xl flex gap-3 items-start justify-between border ${
+                <div className={`p-4 rounded-xl flex gap-3.5 items-start justify-between border-y border-l backdrop-blur-md transition-all duration-300 ${
                   toast.type === 'success' 
-                    ? 'bg-[#131d1a] border-[#00ff88]/30 text-emerald-300' 
+                    ? 'bg-gradient-to-l from-[#0e211a]/95 to-[#08120e]/95 border-emerald-500/30 border-r-4 border-r-emerald-500 text-emerald-100 shadow-[0_4px_25px_rgba(0,255,136,0.12)]' 
                     : toast.type === 'error'
-                    ? 'bg-[#221315] border-red-400/30 text-red-300'
-                    : 'bg-[#141823] border-[#2a2e39] text-[#ffd700]'
+                    ? 'bg-gradient-to-l from-[#291415]/95 to-[#170a0b]/95 border-red-500/30 border-r-4 border-r-red-500 text-red-100 shadow-[0_4px_25px_rgba(239,68,68,0.12)]'
+                    : 'bg-gradient-to-l from-[#1f1b0e]/95 to-[#120f08]/95 border-amber-500/30 border-r-4 border-r-amber-500 text-amber-100 shadow-[0_4px_25px_rgba(255,215,0,0.12)]'
                 }`}>
-                  <div className="flex gap-2.5 items-start">
-                    {toast.type === 'success' && <CheckCircle2 className="h-5 w-5 text-[#00ff88] flex-shrink-0 mt-0.5" />}
-                    {toast.type === 'error' && <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" />}
+                  <div className="flex gap-3 items-start">
+                    {toast.type === 'success' && <CheckCircle2 className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5 animate-pulse" />}
+                    {toast.type === 'error' && <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5 animate-bounce" />}
                     {toast.type === 'info' && <Info className="h-5 w-5 text-amber-400 flex-shrink-0 mt-0.5" />}
-                    <span className="text-xs font-semibold leading-relaxed">{toast.message}</span>
+                    <span className="text-xs font-bold leading-relaxed">{toast.message}</span>
                   </div>
                   <button 
                     onClick={() => removeToast(toast.id)}
-                    className="text-gray-400 hover:text-white p-0.5 hover:bg-white/5 rounded-md transition-colors flex-shrink-0"
+                    className="text-gray-400 hover:text-white p-1 hover:bg-white/10 rounded-lg transition-all flex-shrink-0 cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -498,16 +501,27 @@ export default function App() {
     <div className="min-h-screen bg-[#131722] text-[#d1d4dc] font-sans flex flex-col select-none relative" dir="rtl">
       
       {/* 1. TOP MENU BAR (Fixed at top) */}
-      <header className="bg-[#1e222d] border-b border-[#2a2e39] fixed top-0 left-0 right-0 h-16 flex items-center justify-between px-6 z-50">
+      <header className="bg-[#1e222d] border-b border-[#2a2e39] fixed top-0 left-0 right-0 h-16 flex items-center justify-between px-4 sm:px-6 z-50">
         
-        {/* Right side: Logo */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="w-9 h-9 bg-gradient-to-tr from-[#ffd700] to-[#b8860b] rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.25)]">
-            <span className="text-[#131722] font-black text-lg">G</span>
+        {/* Right side: Logo & Hamburger */}
+        <div className="flex items-center gap-3 shrink-0">
+          {/* Hamburger button for mobile */}
+          <button 
+            onClick={() => setIsDrawerOpen(true)}
+            className="md:hidden p-1.5 text-gray-400 hover:text-[#ffd700] hover:bg-[#2a2e39]/50 rounded-lg transition-all duration-200 cursor-pointer"
+            aria-label="منوی کاربری"
+          >
+            <Menu className="h-6 w-6" />
+          </button>
+          
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 bg-gradient-to-tr from-[#ffd700] to-[#b8860b] rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.25)]">
+              <span className="text-[#131722] font-black text-lg">G</span>
+            </div>
+            <span className="text-xl font-extrabold text-white tracking-tight font-sans">
+              Gold<span className="text-[#ffd700]">emy</span>
+            </span>
           </div>
-          <span className="text-xl font-extrabold text-white tracking-tight font-sans">
-            Gold<span className="text-[#ffd700]">emy</span>
-          </span>
         </div>
 
         {/* Center: Live Price Ticker displaying requested items (Live Gold Price, Dollar, Global Gold) */}
@@ -641,7 +655,7 @@ export default function App() {
       <div className="flex flex-1 pt-16">
 
         {/* 2. RIGHT SIDEBAR (Fixed, 250px width - Styled as a Desktop OS Dock) */}
-        <aside className="w-[250px] bg-[#1e222d] border-l border-[#2a2e39] fixed right-0 top-16 bottom-0 flex flex-col justify-between z-40 shadow-[2px_0_15px_rgba(0,0,0,0.3)]">
+        <aside className="hidden md:flex w-[250px] bg-[#1e222d] border-l border-[#2a2e39] fixed right-0 top-16 bottom-0 flex-col justify-between z-40 shadow-[2px_0_15px_rgba(0,0,0,0.3)]">
           <div className="py-6 px-3 space-y-4">
             
             {/* System OS Header */}
@@ -729,7 +743,7 @@ export default function App() {
         </aside>
 
         {/* 3. MAIN CONTENT AREA (Left of sidebar, taking remaining width) */}
-        <main className="flex-1 mr-[250px] p-6 min-h-[calc(100vh-64px)] overflow-y-auto bg-[#131722] text-[#d1d4dc]">
+        <main className="flex-1 mr-0 md:mr-[250px] p-4 md:p-6 min-h-[calc(100vh-64px)] overflow-y-auto bg-[#131722] text-[#d1d4dc]">
           
           {connection === 'DISCONNECTED' && (
             <div className="bg-red-500/10 border border-red-500/30 text-red-200 p-4 rounded-xl mb-6 flex items-center justify-between gap-3 text-xs">
@@ -1341,33 +1355,162 @@ export default function App() {
 
       </div>
 
+      {/* MOBILE DRAWER */}
+      <AnimatePresence>
+        {isDrawerOpen && (
+          <>
+            {/* Backdrop Overlay with blur */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsDrawerOpen(false)}
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
+            />
+            
+            {/* Drawer container sliding from right */}
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="fixed right-0 top-0 bottom-0 w-[85%] sm:w-[320px] bg-[#1e222d] border-l border-[#2a2e39] z-50 p-6 flex flex-col justify-between shadow-2xl md:hidden text-right overflow-y-auto"
+            >
+              <div>
+                {/* Drawer Header with logo and Close Button */}
+                <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#2a2e39]/50">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 bg-gradient-to-tr from-[#ffd700] to-[#b8860b] rounded-lg flex items-center justify-center">
+                      <span className="text-[#131722] font-black text-sm">G</span>
+                    </div>
+                    <span className="text-sm font-extrabold text-white">
+                      Gold<span className="text-[#ffd700]">emy</span>
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setIsDrawerOpen(false)}
+                    className="p-1.5 text-gray-400 hover:text-white bg-[#131722]/50 hover:bg-[#131722] rounded-lg border border-[#2a2e39]/30 transition-all cursor-pointer"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                {/* System OS Header */}
+                <div className="pb-3 mb-4 border-b border-[#2a2e39]/30 flex items-center justify-between">
+                  <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">گلدِمی OS</span>
+                  <span className="flex items-center gap-1 text-[9px] bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded font-mono font-bold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                    ONLINE
+                  </span>
+                </div>
+
+                {/* Navigation Items */}
+                <div className="space-y-1.5">
+                  {[
+                    { id: 'dashboard', label: 'داشبورد کاربری', icon: Home, badge: 'جدید' },
+                    { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
+                    { id: 'journal', label: 'ژورنال هوشمند', icon: Book },
+                    { id: 'forum', label: 'تالار گفتگو', icon: MessageSquare, badge: 'داغ' },
+                    { id: 'academy', label: 'آکادمی و رادار', icon: Award },
+                    { id: 'league', label: 'لیگ معامله‌گران', icon: Award },
+                    { id: 'settings', label: 'تنظیمات دمو', icon: Settings },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          setIsDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs transition-all duration-300 text-right group relative overflow-hidden border ${
+                          isActive
+                            ? 'bg-[#131722] border-amber-500/30 text-[#ffd700] font-black shadow-[inset_0_1px_3px_rgba(0,0,0,0.5)]'
+                            : 'border-transparent text-[#8e929e] hover:text-white hover:bg-[#2a2e39]/30 hover:border-[#2a2e39]/40'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <Icon className={`h-4.5 w-4.5 ${isActive ? 'text-[#ffd700]' : 'text-gray-400'}`} />
+                          <span>{item.label}</span>
+                        </div>
+
+                        {item.badge && !isActive && (
+                          <span className="text-[8px] bg-purple-500 text-white font-bold px-1.5 py-0.5 rounded-full">
+                            {item.badge}
+                          </span>
+                        )}
+
+                        {isActive && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_#ffd700]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Daily Workflow Checklist */}
+                <div className="pt-4 mt-4 border-t border-[#2a2e39]/40 space-y-2">
+                  <span className="text-[9px] font-bold text-gray-500 block text-right">گردش کار امروز معامله‌گر:</span>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-gray-400">۱. بررسی حباب مظنه</span>
+                      <span className="text-emerald-400 font-bold">✓ انجام شد</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-gray-400">۲. ثبت ژورنال روانشناسی</span>
+                      <span className="text-amber-400 font-bold">● منتظر ثبت</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-gray-400">۳. معما و چالش روزانه</span>
+                      <span className="text-gray-500">○ باقی‌مانده</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#2a2e39] bg-[#171d2b]/30 mt-6 rounded-xl p-3">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="w-2 h-2 rounded-full bg-[#ffd700]" />
+                  <span className="text-[11px] font-bold text-white">Goldemy OS Mobile</span>
+                </div>
+                <p className="text-[9px] text-gray-400 leading-relaxed">
+                  سیستم‌عامل جامع رشد معامله‌گران طلای آب‌شده.
+                </p>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* 4. TOAST NOTIFICATIONS OVERLAY */}
-      <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+      <div className="fixed top-20 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, x: 100, scale: 0.9 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 100, scale: 0.9 }}
+              initial={{ opacity: 0, x: 80, y: -10, scale: 0.95 }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 80, scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 350, damping: 25 }}
               className="pointer-events-auto"
             >
-              <div className={`p-4 rounded-xl shadow-xl flex gap-3 items-start justify-between border ${
+              <div className={`p-4 rounded-xl flex gap-3.5 items-start justify-between border-y border-l backdrop-blur-md transition-all duration-300 ${
                 toast.type === 'success' 
-                  ? 'bg-[#131d1a] border-[#00ff88]/30 text-emerald-300' 
+                  ? 'bg-gradient-to-l from-[#0e211a]/95 to-[#08120e]/95 border-emerald-500/30 border-r-4 border-r-emerald-500 text-emerald-100 shadow-[0_4px_25px_rgba(0,255,136,0.12)]' 
                   : toast.type === 'error'
-                  ? 'bg-[#221315] border-red-400/30 text-red-300'
-                  : 'bg-[#141823] border-[#2a2e39] text-[#ffd700]'
+                  ? 'bg-gradient-to-l from-[#291415]/95 to-[#170a0b]/95 border-red-500/30 border-r-4 border-r-red-500 text-red-100 shadow-[0_4px_25px_rgba(239,68,68,0.12)]'
+                  : 'bg-gradient-to-l from-[#1f1b0e]/95 to-[#120f08]/95 border-amber-500/30 border-r-4 border-r-amber-500 text-amber-100 shadow-[0_4px_25px_rgba(255,215,0,0.12)]'
               }`}>
-                <div className="flex gap-2.5 items-start">
-                  {toast.type === 'success' && <CheckCircle2 className="h-5 w-5 text-[#00ff88] flex-shrink-0 mt-0.5" />}
-                  {toast.type === 'error' && <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" />}
+                <div className="flex gap-3 items-start">
+                  {toast.type === 'success' && <CheckCircle2 className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5 animate-pulse" />}
+                  {toast.type === 'error' && <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5 animate-bounce" />}
                   {toast.type === 'info' && <Info className="h-5 w-5 text-amber-400 flex-shrink-0 mt-0.5" />}
-                  <span className="text-xs font-semibold leading-relaxed">{toast.message}</span>
+                  <span className="text-xs font-bold leading-relaxed">{toast.message}</span>
                 </div>
                 <button 
                   onClick={() => removeToast(toast.id)}
-                  className="text-gray-400 hover:text-white p-0.5 hover:bg-white/5 rounded-md transition-colors flex-shrink-0"
+                  className="text-gray-400 hover:text-white p-1 hover:bg-white/10 rounded-lg transition-all flex-shrink-0 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>

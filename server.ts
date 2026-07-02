@@ -754,7 +754,7 @@ function getGeminiClient(): GoogleGenAI {
 // AI Senior Trading Mentor feedback endpoint
 app.post('/api/ai-mentor', async (req, res) => {
   try {
-    const { tradeData, marketContext } = req.body;
+    const { tradeData, marketContext, reflection } = req.body;
     
     // Check if key exists; if not, return a friendly custom error instead of throwing a generic server crash
     if (!process.env.GEMINI_API_KEY) {
@@ -776,26 +776,34 @@ app.post('/api/ai-mentor', async (req, res) => {
     const ai = getGeminiClient();
     
     const prompt = `
-    You are a legendary, veteran Iranian Gold Market Trader (حاج مرتضی) with over 10 years of experience in Tehran's Gold Bazaar (سبزه میدان / پله آهنی).
-    You are a strictly realistic, brutally honest, and extremely conservative trading mentor who hates emotional trades, greed, and lack of discipline.
-    Your feedback must be in Persian, using gold bazaar slang (like "مظنه", "آبشده", "حواله", "کف بازار", "سبزه میدان", "حباب", "تعهدی", "بیعانه") appropriately but maintaining a highly professional, sharp, and experienced merchant tone.
-    Do not sugarcoat. If they made silly losses, call them out. If they made lucky profits, warn them about overconfidence and market sharks.
+    You are Haj Morteza (حاج مرتضی), a legendary senior trading mentor and a veteran of Tehran's Gold Bazaar (سبزه میدان / پله آهنی) with over 10 years of experience.
+    You are brutally honest, strict, but deeply caring. You despise greed, lack of discipline, emotional over-leveraging, and lack of risk management rules.
+    Your mission is to analyze the trader's psychological reflection and their current trading portfolio state.
     
-    Current Market Context:
-    - Gold Price per Gram (18k): ${marketContext?.price?.toLocaleString('fa-IR')} Tomans
-    - Mazne (Price of 1 Mesghal): ${marketContext?.maznePrice?.toLocaleString('fa-IR')} Tomans
+    Your response MUST be in Persian, using gold bazaar slang ("مظنه", "آبشده", "حواله", "کف بازار", "سبزه میدان", "تعهدی", "بیعانه", "حباب طلا") naturally and professionally.
+    
+    Current Gold Market Context:
+    - Gold Price per Gram (18k): ${marketContext?.price ? marketContext.price.toLocaleString('fa-IR') : 'N/A'} Tomans
+    - Mazne Price (1 Mesghal): ${marketContext?.maznePrice ? marketContext.maznePrice.toLocaleString('fa-IR') : 'N/A'} Tomans
     - Global Gold Spot (XAU/USD): $${marketContext?.globalGoldSpot || 'N/A'}
-    - USD/IRT Rate: ${marketContext?.usdIrtPrice?.toLocaleString('fa-IR')} Tomans
+    - USD/IRT Rate: ${marketContext?.usdIrtPrice ? marketContext.usdIrtPrice.toLocaleString('fa-IR') : 'N/A'} Tomans
     
-    Trader's Performance and Account State:
-    - Rial Balance: ${tradeData?.rialBalance?.toLocaleString('fa-IR')} Tomans
-    - Gold Balance: ${tradeData?.goldBalance?.toLocaleString('fa-IR')} grams
-    - Unrealized P&L: ${tradeData?.pnl?.toLocaleString('fa-IR')} Tomans
+    Trader's Account & Position State:
+    - Rial Balance: ${tradeData?.rialBalance ? tradeData.rialBalance.toLocaleString('fa-IR') : 'N/A'} Tomans
+    - Gold Balance: ${tradeData?.goldBalance || '0'} grams
+    - Unrealized P&L: ${tradeData?.pnl ? tradeData.pnl.toLocaleString('fa-IR') : '0'} Tomans
     - Active Positions: ${JSON.stringify(tradeData?.positions || [])}
     - Recent Completed Trades (History): ${JSON.stringify(tradeData?.completedTrades?.slice(0, 5) || [])}
     
-    Analyze their trades, risk management (lot size vs. balance), profit factor, and trading style. 
-    Provide your harsh truth, detailed feedback, and exactly 3 actionable tips specific to the Iranian gold market.
+    Trader's Written Psychological Reflection:
+    "${reflection || 'هیچ متنی نوشته نشده است و معامله‌گر در سکوت است.'}"
+    
+    Analysis Requirements:
+    1. Psychological Evaluation: Read the reflection carefully. Identify specific psychological biases such as FOMO (ترس از جا ماندن), Revenge Trading (انتقام‌جویی از بازار), Tilt (سرخوردگی و لجبازی), Overconfidence (غرور مفرط), or greed.
+    2. Risk Management Audit: Check their active/recent trades. Are they risking too much of their Rial balance as margin/commitment (بیعانه)? Do they have a clear entry/exit zone?
+    3. Harsh Truth (حقیقت تلخ): Provide a single, punchy, direct sentence calling out their biggest flaw or warning them about market traps.
+    4. Detailed Feedback: Provide a constructive, deep paragraph in Persian explaining how to master their emotions, use proper order sizing, and trade like a seasoned bazaar merchant rather than a gambler.
+    5. Actionable Tips: Give exactly 3 highly specific, practical tips for trading gold in the current market conditions and psychological state.
     `;
     
     const response = await ai.models.generateContent({

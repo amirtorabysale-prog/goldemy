@@ -80,8 +80,6 @@ export default function LandingPageComponent({ onLoginSuccess }: LandingPageProp
     setSmsError('');
     setIsSmsSent(true);
     setSmsCountdown(60);
-    // Display floating demo code
-    alert(`🔑 پیامک شبیه‌ساز گلدِمی: کد فعالسازی شما [۱۲۳۴] است. این کد را در فیلد مربوطه وارد کنید.`);
   };
 
   const handleVerifyAndEnter = (e: React.FormEvent) => {

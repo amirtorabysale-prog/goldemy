@@ -82,9 +82,9 @@ export default function OrderEntryPanel({
   };
 
   return (
-    <div id="orderentry-container" className="bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden flex flex-col h-[525px] shadow-lg">
+    <div id="orderentry-container" className="ds-card flex flex-col h-[525px]">
       {/* Title */}
-      <div className="border-b border-[#2a2e39] p-4 bg-[#1e222d] flex items-center justify-between">
+      <div className="border-b border-[#2a2e39]/50 p-4 bg-[#1e222d] flex items-center justify-between">
         <h2 id="orderentry-title" className="text-sm font-bold text-white flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-[#ffd700]" />
           ثبت سفارش
@@ -137,7 +137,7 @@ export default function OrderEntryPanel({
                 placeholder="مقدار طلا به گرم"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg py-2.5 px-3 pl-12 text-right text-white font-mono text-sm focus:outline-none focus:border-amber-500 transition-colors"
+                className="ds-input text-right font-mono pr-3 pl-12"
                 required
               />
               <span className="absolute left-3 top-2.5 text-xs text-gray-400 select-none">گرم</span>
@@ -151,7 +151,7 @@ export default function OrderEntryPanel({
                 key={`pct-${pct}`}
                 type="button"
                 onClick={() => handlePercentageSelect(pct)}
-                className="bg-[#1e222d] border border-[#2a2e39] text-[11px] text-gray-300 py-1 rounded hover:bg-[#2a2e39] hover:border-gray-500 transition-colors font-mono font-bold"
+                className="bg-[#1e222d] border border-[#2a2e39] text-[11px] text-gray-300 py-1.5 rounded-lg hover:bg-[#2a2e39] hover:border-gray-500 transition-colors font-mono font-bold"
               >
                 {formatPersian(pct)}٪
               </button>
@@ -169,11 +169,11 @@ export default function OrderEntryPanel({
                   placeholder="قیمت به تومان"
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
-                  className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg py-2.5 px-3 pl-14 text-right text-white font-mono text-sm focus:outline-none focus:border-amber-500 transition-colors"
+                  className="ds-input text-right font-mono pr-3 pl-14"
                   required
                 />
               ) : (
-                <div className="w-full bg-[#121620] border border-[#2a2e39] rounded-lg py-2.5 px-3 text-right text-gray-400 font-sans text-sm select-none">
+                <div className="w-full bg-[#121620] border border-[#2a2e39] rounded-xl py-2.5 px-3 text-right text-gray-400 font-sans text-xs select-none h-10">
                   قیمت آنی و مصلحتی بازار
                 </div>
               )}
@@ -230,7 +230,7 @@ export default function OrderEntryPanel({
                       placeholder="قیمت خروج سود"
                       value={takeProfit}
                       onChange={(e) => setTakeProfit(e.target.value)}
-                      className="w-full bg-[#1e222d] border border-[#2a2e39] rounded py-1.5 px-2 text-right text-white font-mono text-[11px] focus:outline-none focus:border-indigo-500"
+                      className="ds-input text-right font-mono"
                     />
                   </div>
                   <div className="space-y-1">
@@ -240,7 +240,7 @@ export default function OrderEntryPanel({
                       placeholder="قیمت خروج ضرر"
                       value={stopLoss}
                       onChange={(e) => setStopLoss(e.target.value)}
-                      className="w-full bg-[#1e222d] border border-[#2a2e39] rounded py-1.5 px-2 text-right text-white font-mono text-[11px] focus:outline-none focus:border-indigo-500"
+                      className="ds-input text-right font-mono"
                     />
                   </div>
                 </div>
