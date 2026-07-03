@@ -435,9 +435,7 @@ export default function App() {
       <div className="min-h-screen bg-[#0d0f14] text-gray-300 font-sans flex flex-col overflow-x-hidden select-none" dir="rtl">
         <header className="bg-[#1e222d] border-b border-[#2a2e39] h-16 flex items-center justify-between px-6">
           <div className="flex items-center gap-2 mx-auto">
-            <div className="w-9 h-9 bg-gradient-to-tr from-[#ffd700] to-[#b8860b] rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.25)]">
-              <span className="text-[#131722] font-black text-lg">G</span>
-            </div>
+            <img src="/logo.png" alt="گلدِمی" className="w-9 h-9 rounded-xl shadow-[0_0_20px_rgba(255,215,0,0.25)] object-cover" />
             <span className="text-xl font-extrabold text-white tracking-tight font-sans">
               Gold<span className="text-[#ffd700]">emy</span>
             </span>
@@ -515,9 +513,7 @@ export default function App() {
           </button>
           
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-gradient-to-tr from-[#ffd700] to-[#b8860b] rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.25)]">
-              <span className="text-[#131722] font-black text-lg">G</span>
-            </div>
+            <img src="/logo.png" alt="گلدِمی" className="w-9 h-9 rounded-xl shadow-[0_0_20px_rgba(255,215,0,0.25)] object-cover" />
             <span className="text-xl font-extrabold text-white tracking-tight font-sans">
               Gold<span className="text-[#ffd700]">emy</span>
             </span>
@@ -1380,9 +1376,7 @@ export default function App() {
                 {/* Drawer Header with logo and Close Button */}
                 <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#2a2e39]/50">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 bg-gradient-to-tr from-[#ffd700] to-[#b8860b] rounded-lg flex items-center justify-center">
-                      <span className="text-[#131722] font-black text-sm">G</span>
-                    </div>
+                    <img src="/logo.png" alt="گلدِمی" className="w-8 h-8 rounded-lg object-cover" />
                     <span className="text-sm font-extrabold text-white">
                       Gold<span className="text-[#ffd700]">emy</span>
                     </span>
