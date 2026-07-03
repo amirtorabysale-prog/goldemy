@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import 'dotenv/config'; // این خط اضافه شد تا سرور بتواند کلید مخفی را از فایل .env بخواند
 import express from 'express';
 import path from 'path';
 import http from 'http';
@@ -807,7 +808,7 @@ app.post('/api/ai-mentor', async (req, res) => {
     `;
     
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: "gemini-2.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",

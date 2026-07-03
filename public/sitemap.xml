@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <!-- صفحه اصلی سایت -->
   <url>
     <loc>https://goldemy.org/</loc>
-    <lastmod>2026-07-02</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
+  </url>
+  
+  <!-- بخش آکادمی و آموزش (که در حال ساختش هستیم) -->
+  <url>
+    <loc>https://goldemy.org/academy</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- بخش ترمینال معاملاتی -->
+  <url>
+    <loc>https://goldemy.org/terminal</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
 </urlset>

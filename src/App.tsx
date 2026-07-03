@@ -24,6 +24,8 @@ import LandingPageComponent from './components/LandingPageComponent.js';
 import OnboardingWizardComponent from './components/OnboardingWizardComponent.js';
 import CommunityForumComponent from './components/CommunityForumComponent.js';
 import UserProfileComponent from './components/UserProfileComponent.js';
+import TradingViewWidget from './components/TradingViewWidget.js';
+import TickerTapeWidget from './components/TickerTapeWidget.js';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
   Coins, 
@@ -741,6 +743,9 @@ export default function App() {
         {/* 3. MAIN CONTENT AREA (Left of sidebar, taking remaining width) */}
         <main className="flex-1 mr-0 md:mr-[250px] p-4 md:p-6 min-h-[calc(100vh-64px)] overflow-y-auto bg-[#131722] text-[#d1d4dc]">
           
+          {/* TICKER TAPE WIDGET ADDED HERE */}
+          <TickerTapeWidget />
+
           {connection === 'DISCONNECTED' && (
             <div className="bg-red-500/10 border border-red-500/30 text-red-200 p-4 rounded-xl mb-6 flex items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2">
@@ -819,69 +824,8 @@ export default function App() {
                   {/* Chart Body Canvas */}
                   <div className="flex-1 relative overflow-hidden bg-[#131722]">
                     {chartTab === 'tradingview' ? (
-                      /* HIGH-FIDELITY TRADINGVIEW MOCKUP CONTAINER WITH PLACEHOLDER TEXT */
-                      <div className="absolute inset-0 flex flex-col justify-between p-4 bg-[#131722]">
-                        {/* Fake trading view toolbar */}
-                        <div className="flex items-center justify-between text-[11px] text-gray-400 border-b border-[#2a2e39]/40 pb-2 select-none">
-                          <div className="flex items-center gap-3">
-                            <span className="text-[#ffd700] font-bold">مظنه طلای آب‌شده / IRR</span>
-                            <span>1m</span>
-                            <span>5m</span>
-                            <span className="text-white bg-[#2a2e39] px-1.5 py-0.5 rounded font-bold">15m</span>
-                            <span>1h</span>
-                            <span>4h</span>
-                            <span>D</span>
-                            <span className="border-r border-[#2a2e39] h-3 mx-1" />
-                            <span>اندیکاتورها</span>
-                            <span>الگوها</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span>تنظیمات</span>
-                            <span>تمام‌صفحه</span>
-                          </div>
-                        </div>
-
-                        {/* Fake canvas with centered required text */}
-                        <div className="flex-1 relative border border-[#2a2e39]/10 rounded-lg bg-[#141823] flex items-center justify-center select-none overflow-hidden mt-2">
-                          <div className="absolute inset-0 grid grid-cols-12 grid-rows-8 opacity-[0.03] pointer-events-none">
-                            {Array.from({ length: 96 }).map((_, i) => (
-                              <div key={i} className="border-t border-r border-white" />
-                            ))}
-                          </div>
-
-                          {/* Fake candlesticks visual */}
-                          <div className="absolute inset-0 flex items-center justify-around px-8 opacity-[0.08] pointer-events-none">
-                            <div className="w-2 h-16 bg-red-500 relative"><div className="absolute left-1/2 -translate-x-1/2 top-[-20px] bottom-[-20px] w-[1px] bg-red-500" /></div>
-                            <div className="w-2 h-24 bg-emerald-500 relative"><div className="absolute left-1/2 -translate-x-1/2 top-[-10px] bottom-[-10px] w-[1px] bg-emerald-500" /></div>
-                            <div className="w-2 h-12 bg-red-500 relative"><div className="absolute left-1/2 -translate-x-1/2 top-[-15px] bottom-[-15px] w-[1px] bg-red-500" /></div>
-                            <div className="w-2 h-32 bg-emerald-500 relative"><div className="absolute left-1/2 -translate-x-1/2 top-[-5px] bottom-[-5px] w-[1px] bg-emerald-500" /></div>
-                            <div className="w-2 h-20 bg-emerald-500 relative"><div className="absolute left-1/2 -translate-x-1/2 top-[-30px] bottom-[-15px] w-[1px] bg-emerald-500" /></div>
-                          </div>
-
-                          {/* REQUIRED PLACEHOLDER TEXT */}
-                          <div className="text-center z-10 space-y-3 bg-[#131722]/90 p-6 rounded-2xl border border-[#2a2e39] max-w-sm shadow-2xl">
-                            <h3 className="text-white text-base font-bold tracking-wider font-mono">چارت زنده TradingView</h3>
-                            <p className="text-xs text-gray-400 leading-relaxed font-sans">
-                              اتصال زنده به چارت طلای آب‌شده ایران مبتنی بر نوسانات دلار سبزه میدان و انس بازار جهانی طلا.
-                            </p>
-                            <div className="text-[10px] text-amber-500 font-mono flex justify-center gap-2">
-                              <span>آخرین مظنه طلا:</span>
-                              <strong>{formatPersian(tick ? tick.price : 14250000)} تومان</strong>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Fake bottom axis */}
-                        <div className="flex justify-between text-[9px] text-gray-500 pt-2 font-mono select-none">
-                          <span>۰۹:۰۰</span>
-                          <span>۱۰:۰۰</span>
-                          <span>۱۱:۰۰</span>
-                          <span>۱۲:۰۰</span>
-                          <span>۱۳:۰۰</span>
-                          <span>۱۴:۰۰</span>
-                          <span>۱۵:۰۰</span>
-                          <span>۱۶:۰۰</span>
-                        </div>
+                      <div className="absolute inset-0">
+                        <TradingViewWidget />
                       </div>
                     ) : (
                       /* REAL WORKING INTERACTIVE LIGHTWEIGHT CANDLE CHART */
