@@ -231,7 +231,7 @@ function broadcastToAll(message: ServerMessage) {
 
 // Tick Simulator (Every 350ms)
 setInterval(() => {
-  const priceMove = (Math.random() - 0.5) * 800; // Drift volatility
+  const priceMove = (Math.random() - 0.5) * 200; // Drift volatility
   const newPrice = Math.round(currentTick.price + priceMove);
   
   // Day boundaries check
