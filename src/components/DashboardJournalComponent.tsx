@@ -8,13 +8,9 @@ import {
   BarChart2, 
   BookOpen, 
   Sparkles, 
-  Zap, 
-  Trash2, 
-  ChevronRight, 
   Trophy, 
-  ChevronLeft,
   X,
-  Target
+  ChevronRight
 } from 'lucide-react';
 
 import { JournalTrade, INITIAL_JOURNAL_TRADES } from './journal/JournalTypes';
@@ -23,7 +19,6 @@ import JournalNewEntryWizard from './journal/JournalNewEntryWizard';
 import JournalLogs from './journal/JournalLogs';
 import JournalAICoach from './journal/JournalAICoach';
 
-// Farsi Digit Converter
 const formatPersian = (num: number | string, decimals = 0): string => {
   if (num === null || num === undefined) return '';
   const parsed = typeof num === 'string' ? parseFloat(num) : num;
@@ -39,13 +34,11 @@ export default function DashboardJournalComponent() {
   const [activeSubTab, setActiveSubTab] = useState<'stats' | 'logs' | 'ai_coach'>('stats');
   const [isAddingTrade, setIsAddingTrade] = useState(false);
 
-  // Gamification state
   const [xp, setXp] = useState(450);
   const [level, setLevel] = useState(2);
   const [streak, setStreak] = useState(5);
   const [showLevelUp, setShowLevelUp] = useState(false);
 
-  // 1. Initial State Load
   useEffect(() => {
     const savedTrades = localStorage.getItem('goldemy_journal_trades_v2');
     if (savedTrades) {
@@ -65,7 +58,6 @@ export default function DashboardJournalComponent() {
     if (savedStreak) setStreak(parseInt(savedStreak));
   }, []);
 
-  // 2. Persist State Changes
   const saveTradesToStorage = (newTrades: JournalTrade[]) => {
     setTrades(newTrades);
     localStorage.setItem('goldemy_journal_trades_v2', JSON.stringify(newTrades));
@@ -73,7 +65,6 @@ export default function DashboardJournalComponent() {
 
   const addXpPoints = (amount: number) => {
     const newXp = xp + amount;
-    // Level up thresholds (e.g. 1000 XP per level)
     const threshold = level * 600;
     if (newXp >= threshold) {
       setLevel(prev => {
@@ -89,13 +80,11 @@ export default function DashboardJournalComponent() {
     localStorage.setItem('goldemy_journal_xp', newXp.toString());
   };
 
-  // Add trade handler
   const handleAddTrade = (newTrade: JournalTrade) => {
     const updatedTrades = [newTrade, ...trades];
     saveTradesToStorage(updatedTrades);
     setIsAddingTrade(false);
     
-    // Reward XP + Streak bump
     addXpPoints(150);
     setStreak(prev => {
       const nextStreak = prev + 1;
@@ -103,11 +92,9 @@ export default function DashboardJournalComponent() {
       return nextStreak;
     });
 
-    // Automatically switch to logs to review the entry
     setActiveSubTab('logs');
   };
 
-  // Delete trade handler
   const handleDeleteTrade = (id: string) => {
     const updatedTrades = trades.filter(t => t.id !== id);
     saveTradesToStorage(updatedTrades);
@@ -116,7 +103,6 @@ export default function DashboardJournalComponent() {
   return (
     <div className="min-h-screen bg-[#131722] text-[#d1d4dc] pb-12" dir="rtl">
       
-      {/* Top Header Row (Duolingo Style League Progress Bar + Stats indicators) */}
       <div className="bg-[#1c2030] border-b border-[#2a2e39]/50 py-4 px-6 sticky top-0 z-40 shadow-md">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
           
@@ -130,22 +116,17 @@ export default function DashboardJournalComponent() {
             </div>
           </div>
 
-          {/* Gamified stats bar (XP, Level, Streak) */}
           <div className="flex items-center gap-5">
-            
-            {/* Streak count */}
             <div className="flex items-center gap-1.5 bg-[#121620] px-3.5 py-1.5 rounded-xl border border-orange-500/30 text-orange-400 font-bold select-none hover:scale-105 transition-all">
               <Flame className="h-4.5 w-4.5 fill-orange-500 text-orange-500 animate-pulse" />
               <span className="text-xs font-mono">{formatPersian(streak)} روزه</span>
             </div>
 
-            {/* Level Badge */}
             <div className="flex items-center gap-1.5 bg-[#121620] px-3.5 py-1.5 rounded-xl border border-blue-500/30 text-blue-400 font-bold select-none hover:scale-105 transition-all">
               <Award className="h-4.5 w-4.5 text-blue-400" />
               <span className="text-xs">تراز {formatPersian(level)}</span>
             </div>
 
-            {/* XP progress bar */}
             <div className="flex items-center gap-3 bg-[#121620] px-4 py-1.5 rounded-xl border border-[#2a2e39] font-mono text-[11px] font-bold">
               <div className="text-right">
                 <span className="text-gray-400">پیشرفت تراز: </span>
@@ -159,7 +140,6 @@ export default function DashboardJournalComponent() {
                 />
               </div>
             </div>
-
           </div>
 
         </div>
@@ -167,7 +147,6 @@ export default function DashboardJournalComponent() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         
-        {/* If user is adding a trade, render the high fidelity wizard */}
         {isAddingTrade ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -188,13 +167,10 @@ export default function DashboardJournalComponent() {
             />
           </div>
         ) : (
-          /* MAIN JOURNAL VIEW */
           <div className="space-y-6">
             
-            {/* Action Bar (Main Tabs Selection + Register Trade Button) */}
             <div className="flex flex-col sm:flex-row justify-between items-center bg-[#171d2b] border border-[#2a2e39] p-2.5 rounded-2xl gap-3">
               
-              {/* Inner SubTabs selection (Notion Style Capsule tabs) */}
               <div className="flex gap-1 bg-[#121620] p-1.5 rounded-xl border border-[#2a2e39]/60 w-full sm:w-auto">
                 <button
                   onClick={() => setActiveSubTab('stats')}
@@ -233,7 +209,6 @@ export default function DashboardJournalComponent() {
                 </button>
               </div>
 
-              {/* REGISTER NEW COMPLETED TRADE BUTTON */}
               <button
                 type="button"
                 onClick={() => setIsAddingTrade(true)}
@@ -245,7 +220,6 @@ export default function DashboardJournalComponent() {
 
             </div>
 
-            {/* Render selected active view */}
             <div className="animate-in fade-in duration-200">
               {activeSubTab === 'stats' && <JournalDashboard trades={trades} />}
               {activeSubTab === 'logs' && <JournalLogs trades={trades} onDeleteTrade={handleDeleteTrade} />}
@@ -257,7 +231,6 @@ export default function DashboardJournalComponent() {
 
       </div>
 
-      {/* 4. DUOLINGO STYLE LEVEL UP CELEBRATORY MODAL */}
       <AnimatePresence>
         {showLevelUp && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -279,7 +252,6 @@ export default function DashboardJournalComponent() {
                 </button>
               </div>
 
-              {/* Glowing animated halo */}
               <div className="relative mx-auto w-24 h-24 flex items-center justify-center bg-gradient-to-tr from-[#ffd700] to-yellow-500 rounded-full shadow-[0_0_30px_rgba(255,215,0,0.4)] animate-bounce">
                 <Trophy className="h-12 w-12 text-slate-950" />
                 <Sparkles className="absolute -top-1 -right-1 h-6 w-6 text-yellow-300 animate-pulse" />
@@ -294,7 +266,6 @@ export default function DashboardJournalComponent() {
                 انضباط مداوم شما در نوشتن احساسات، محاسبه پله‌ها و تحلیل اشتباهاتتان در تراز بنکداران سبزه میدان، نظر مربی ارشد را جلب کرده است. یک قدم به سمت یک معامله‌گر حرفه‌ای و باانضباط نزدیک‌تر شدید!
               </p>
 
-              {/* Reward list */}
               <div className="bg-[#121620] p-4 rounded-2xl border border-[#2a2e39] text-right space-y-2">
                 <span className="text-[10px] text-gray-500 font-bold block">جوایز دریافتی شما:</span>
                 <div className="flex justify-between items-center text-xs font-bold">

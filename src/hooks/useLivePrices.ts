@@ -17,7 +17,7 @@ export interface LivePrices {
   isConnected: boolean;
 }
 
-export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'): LivePrices {
+export function useLivePrices(): LivePrices {
   const [liveMaznePrice, setLiveMaznePrice] = useState<number>(14250000);
   const [globalGoldSpot, setGlobalGoldSpot] = useState<number>(2340.0);
   const [usdIrtPrice, setUsdIrtPrice] = useState<number>(59000);
@@ -113,14 +113,18 @@ export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'):
         } catch (e) {}
       }
 
-      console.log(`useLivePrices: Attempting WebSocket connection to ${url}`);
+      // داینامیک کردن آدرس برای اتصال به سرور Railway یا Localhost
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws`;
+
+      console.log(`useLivePrices: Attempting WebSocket connection to ${wsUrl}`);
       try {
-        ws = new WebSocket(url);
+        ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
           if (!isMounted) return;
           setIsConnected(true);
-          console.log(`useLivePrices: Connected to ${url}`);
+          console.log(`useLivePrices: Connected to ${wsUrl}`);
           if (simulationInterval) {
             clearInterval(simulationInterval);
             simulationInterval = null;
@@ -132,10 +136,10 @@ export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'):
           try {
             const message = JSON.parse(event.data);
             
-            // Accept messages of format { type: 'TICK', data: { maznePrice: X, globalGoldSpot: Y, usdIrtPrice: Z } }
-            // or direct fields { maznePrice: X, globalGoldSpot: Y, usdIrtPrice: Z }
             const data = message.data || message;
-            const { maznePrice, globalGoldSpot: spot, usdIrtPrice: usd } = data;
+            // پشتیبانی از ساختار دیتای سرور شما (tick)
+            const tickData = data.tick ? data.tick : data;
+            const { maznePrice, globalGoldSpot: spot, usdIrtPrice: usd } = tickData;
 
             if (maznePrice !== undefined) handlePriceUpdate('mazne', Number(maznePrice));
             if (spot !== undefined) handlePriceUpdate('goldSpot', Number(spot));
@@ -146,15 +150,14 @@ export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'):
         };
 
         ws.onerror = (err) => {
-          console.log(`useLivePrices: WebSocket connection closed/unreachable on ${url}`);
+          console.log(`useLivePrices: WebSocket connection closed/unreachable on ${wsUrl}`);
         };
 
         ws.onclose = () => {
           if (!isMounted) return;
           setIsConnected(false);
-          console.log(`useLivePrices: Connection closed on ${url}. Reconnecting in 5s...`);
+          console.log(`useLivePrices: Connection closed on ${wsUrl}. Reconnecting in 5s...`);
           
-          // Start simulation immediately so UI remains dynamic during disconnects
           startSimulation();
 
           reconnectTimeout = setTimeout(() => {
@@ -162,7 +165,7 @@ export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'):
           }, 5000);
         };
       } catch (e) {
-        console.log(`useLivePrices: WebSocket initialization failed on ${url}, falling back to local simulation`);
+        console.log(`useLivePrices: WebSocket initialization failed, falling back to local simulation`);
         setIsConnected(false);
         startSimulation();
         reconnectTimeout = setTimeout(() => {
@@ -171,7 +174,6 @@ export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'):
       }
     };
 
-    // Establish WebSocket connection
     connect();
 
     return () => {
@@ -180,12 +182,11 @@ export function useLivePrices(url: string = 'wss://api.goldemy.ir/live-prices'):
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
       if (simulationInterval) clearInterval(simulationInterval);
       
-      // Clear any pending timeouts to avoid memory leaks
       Object.values(timeouts.current).forEach(t => {
         if (t) clearTimeout(t as any);
       });
     };
-  }, [url]);
+  }, []);
 
   return {
     liveMaznePrice,
