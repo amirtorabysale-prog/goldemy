@@ -4,26 +4,17 @@ import { UserState } from '../types.js';
 import { 
   Trophy, 
   Crown, 
-  Wallet, 
+  Landmark, 
   Coins, 
   TrendingUp, 
-  TrendingDown, 
-  Zap, 
-  Sparkles, 
   ArrowLeft, 
   Award, 
   Flame, 
   BookOpen, 
-  ArrowUpRight, 
   Compass, 
   RefreshCw, 
   CheckCircle,
-  HelpCircle,
-  Landmark,
-  ShieldAlert,
   Plus,
-  Trash2,
-  User,
   MessageSquare,
   Send
 } from 'lucide-react';
@@ -60,7 +51,7 @@ export default function UserDashboardComponent({
     }
   };
 
-  const [depositAmount, setDepositAmount] = useState<string>('50000000'); // Default 50M Tomans
+  const [depositAmount, setDepositAmount] = useState<string>('50000000');
   const [showChallenge, setShowChallenge] = useState(false);
   const [challengeSolved, setChallengeSolved] = useState(false);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
@@ -68,14 +59,12 @@ export default function UserDashboardComponent({
     const saved = localStorage.getItem('goldemy_onboarding_report');
     return saved ? JSON.parse(saved) : null;
   });
-  // Sync xpPoints with global storage
+  
   const [xpPoints, setXpPoints] = useState(() => {
     const saved = localStorage.getItem('goldemy_xp_points');
     return saved ? parseInt(saved, 10) : 1950;
   });
   const [streakDays, setStreakDays] = useState(3);
-
-  // Conversational AI Analysis Topic Tab
   const [activeAnalysisTopic, setActiveAnalysisTopic] = useState<'hobbab' | 'spot' | 'psychology'>('hobbab');
 
   // Sticky AI Coach Chat Widget states
@@ -88,7 +77,7 @@ export default function UserDashboardComponent({
       sender: 'mentor',
       name: 'مربی طلایی (حاج مرتضی)',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=150',
-      text: 'سلام و عرض ادب رفیق معامله‌گر عیار ۲۴ من! صفا آوردید به حجره مشورت گلدِمی. 🌟 من (حاج مرتضی) پیرِ بازار و استاد طلاچیِ کارکشته، اینجا شبانه‌روزی کمر همت بسته‌ایم تا با هم فوت‌وفن‌های سنتی و فرمول‌های هوشمند بازار طلا را شخم بزنیم و نگذاریم حتی یک ریال از سرمایه‌ات تو طوفان نوسانات ناگهانی آب بشه. به عنوان یک معامله‌گر هوشمند، مأموریت امروزت رو چطور ارزیابی می‌کنی؟ هر سوالی از حباب سکه و مثقال تا مدیریت هیجان داری، روی چشم من بگذار و بپرس، حجره متعلق به خودته!',
+      text: 'سلام و عرض ادب رفیق معامله‌گر عیار ۲۴ من! صفا آوردید به حجره مشورت گلدِمی. 🌟 من اینجا کمر همت بسته‌ام تا نگذارم حتی یک ریال از سرمایه‌ات تو طوفان بازار آب بشه. هر سوالی داری، یا اگه می‌خوای وضعیت معاملاتت رو تحلیل کنم، در خدمتم!',
       time: 'همین الان'
     }
   ]);
@@ -108,11 +97,11 @@ export default function UserDashboardComponent({
     };
   }, []);
 
-  const handleSendChatMessage = (textToSubmit?: string) => {
+  // --- REAL AI CONNECTION LOGIC ---
+  const handleSendChatMessage = async (textToSubmit?: string) => {
     const text = (textToSubmit || chatInput).trim();
     if (!text) return;
 
-    // Add user message
     const userMsg = {
       id: 'user_' + Date.now(),
       sender: 'user',
@@ -126,56 +115,61 @@ export default function UserDashboardComponent({
     if (!textToSubmit) setChatInput('');
     setIsTyping(true);
 
-    // Simulate smart, street-wise mentor response
-    setTimeout(() => {
-      let replyText = '';
-      let senderName = 'مربی طلایی (حاج مرتضی)';
-      let avatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=150';
+    try {
+      const response = await fetch('/api/ai-mentor', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          reflection: text,
+          tradeData: userState,
+          marketContext: { price: currentPrice }
+        })
+      });
 
-      if (text.includes('حباب') || text.includes('سکه')) {
-        replyText = 'حواست رو خوب جمع کن بابا جان! حباب سکه امامی الان از ۲۵ درصد هم بالا زده؛ یعنی داری پولی پرداخت می‌کنی که یک‌چهارمش باد هواست و هیچ طلایی پشتش نیست! هر زمان دلال‌ها تپش بازار سکه رو الکی تند کردن، بدون دارن برای نقد کردن طلاهای خودشون تله می‌گذارن. فرمولش ساده است: اگر ارزش واقعی سکه رو می‌خوای، باید وزن طلای سکه (۸.۱۳۳ گرم) ضرب در مظنه روز طلای عیار ۹۰۰ (۲۲ عیار) بشه به اضافه حق ضرب بانک مرکزی. وقتی حباب بالاست، عاقل‌ترین کار تمرکز روی طلای آب‌شده است که حبابش نزدیک به صفره و در خرید و فروشش کسی کلاه سرت نمی‌ذاره. طمع رو کنار بذار و همیشه عیار بازار رو با عینک ریاضی حاج مرتضی بسنج!';
-      } else if (text.includes('قیمت') || text.includes('پیش‌بینی') || text.includes('طلا')) {
-        senderName = 'استاد طلاچی (تحلیلگر سنتی)';
-        avatar = 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&q=80&w=150';
-        replyText = 'ببین نور چشمم، در نمودار مظنه طلا، اونس جهانی روی مرز روانی ۲۴۲۰ دلار مثل کوه ایستاده و یک کف بتنی ساخته. از اون طرف دلار تهران هم در کریدور ثبات بازی می‌کنه و اجازه جهش ناگهانی نمی‌ده. در چنین شرایطی، خریدهای سنگین و تک‌پله‌ای در سقف‌های روزانه یعنی خودکشی مالی! پیشنهاد برادرانه‌ام اینه که پوزیشن‌های تعهدی خرید رو به صورت پله‌های بسیار سبکِ ۲ تا ۵ گرمی بچینی و حتماً حد ضرر رو زیر کف حمایتی قبلی ست کنی. بازار مثل شکاره؛ باید صبور باشی تا صیدت به نقطه طلایی برسه، نه اینکه کورکورانه به قلب نوسان شلیک کنی!';
-      } else if (text.includes('ترس') || text.includes('استرس') || text.includes('روانشناسی') || text.includes('ضرر')) {
-        replyText = 'ترس و دلهره در این صنف برادر مرگ معامله‌گره، فرزندم! اما چرا می‌ترسی؟ چون حساب دو دوتا چهارتای مدیریت سرمایه رو بلد نیستی. وقتی با تمام موجودی ریالی و بیعانه‌ات وارد یک ترید می‌شی، با هر حرکتِ یک ریالیِ مظنه، تپش قلبت می‌ره روی ۲۰۰! فرمول طلایی رهایی از استرس اینه: حجم معامله‌ات رو به قدری پایین بیار که نوسان بازار نتونه آرامش شبانه‌ات رو خراب کنه. معامله‌گر بزرگ اونی نیست که هیچ‌وقت ضرر نمی‌کنه، بلکه کسیه که ضررهاش رو مثل ناخن اضافه هرس می‌کنه تا سودهای بزرگش بتونن مثل درخت تنومند رشد کنن. توی دمو انقدر با حجم کم تمرین کن تا چشمت به نوسان‌ها عادت کنه و ترست بریزه.';
-      } else {
-        replyText = 'حرف بسیار عمیق و به‌جایی زدی بابا جان! در طواف دور میدان طلا (سبزه میدان و پله‌آهنی)، همیشه یادت باشه که اخبار و شایعات سیاسی فقط بادکنک‌هایی هستن که دلال‌های بزرگ هوا می‌فرستن تا هیجان مقطعی درست کنن و سودشون رو به جیب بزنن. جریان واقعی و عمیق بازار رو همواره برابری عرضه و تقاضا در پله‌های معاملاتی، موازنه اونس جهانی و نرخ مرجع دلار تعیین می‌کنه. امروز مأموریت خودت رو در آکادمی گلدِمی با همین فرمول پیش ببر و اولین ترید دموت رو با تمرکز بر انضباط و به دور از هیاهو ثبت کن. روی کمک من و استاد طلاچی هم حسابِ حساب باز کن!';
-      }
+      if (!response.ok) throw new Error('Network error');
+
+      const data = await response.json();
+      
+      // ترکیب پاسخ‌ها برای نمایش زیبا در چت
+      const replyText = `${data.harshTruth || ''}\n\n${data.detailedFeedback || ''}`;
 
       setChatHistory(prev => [...prev, {
         id: 'reply_' + Date.now(),
         sender: 'mentor',
-        name: senderName,
-        avatar: avatar,
-        text: replyText,
-        time: 'چند ثانیه پیش'
+        name: data.mentorName || 'مربی طلایی (حاج مرتضی)',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=150',
+        text: replyText.trim(),
+        time: 'همین الان'
       }]);
+    } catch (error) {
+      setChatHistory(prev => [...prev, {
+        id: 'reply_' + Date.now(),
+        sender: 'mentor',
+        name: 'سیستم',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=150',
+        text: 'ارتباط با مربی قطع شد. لطفاً اینترنت یا سرور خود را بررسی کنید.',
+        time: 'همین الان'
+      }]);
+    } finally {
       setIsTyping(false);
-    }, 1200);
+    }
   };
 
-  // Parse metrics based on trade history
   const completedTrades = userState.completedTrades || [];
   const totalTradesCount = completedTrades.length;
   const profitableTrades = completedTrades.filter(t => t.pnl > 0);
   const winRate = totalTradesCount > 0 
     ? Math.round((profitableTrades.length / totalTradesCount) * 100) 
-    : 68; // High standard default for a Silver Trader
+    : 68;
 
-  // Profit factor calculation
   const grossProfits = profitableTrades.reduce((sum, t) => sum + t.pnl, 0);
   const grossLosses = Math.abs(completedTrades.filter(t => t.pnl < 0).reduce((sum, t) => sum + t.pnl, 0));
   const profitFactor = grossLosses > 0 
     ? (grossProfits / grossLosses).toFixed(2) 
-    : '2.35'; // Premium standard default
+    : '2.35';
 
-  // Calculate dynamic Virtual Equity: Cash + Gold balance * gram price
-  const goldValuation = userState.goldBalance * currentPrice;
-  const totalEquity = userState.rialBalance + goldValuation + userState.pnl;
-
-  // Best and Worst Trades dynamically calculated
   const bestTrade = completedTrades.length > 0 
     ? [...completedTrades].sort((a, b) => b.pnl - a.pnl)[0] 
     : null;
@@ -183,7 +177,6 @@ export default function UserDashboardComponent({
     ? [...completedTrades].sort((a, b) => a.pnl - b.pnl)[0] 
     : null;
 
-  // Format to Persian digits
   const formatPersian = (num: number, digits = 0) => {
     return new Intl.NumberFormat('fa-IR', {
       minimumFractionDigits: digits,
@@ -198,10 +191,9 @@ export default function UserDashboardComponent({
     }
   };
 
-  // Daily Challenge Answer validation
   const handleAnswerSubmit = (index: number) => {
     setSelectedAnswer(index);
-    if (index === 1) { // 4.33 is the correct multiplier approx
+    if (index === 1) {
       setChallengeSolved(true);
       const newXp = xpPoints + 350;
       setXpPoints(newXp);
@@ -268,10 +260,8 @@ export default function UserDashboardComponent({
         </div>
       </div>
 
-      {/* ② PRIMARY ACTIONS (Maximizes three clear actions, visually dominates screen) */}
+      {/* ② PRIMARY ACTIONS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* Action 1: Continue Learning */}
         <div 
           onClick={() => onNavigate && onNavigate('academy')}
           className="ds-card p-6 flex flex-col justify-between min-h-[180px] hover:border-amber-500/30 hover:shadow-2xl transition-all duration-300 cursor-pointer group"
@@ -290,7 +280,6 @@ export default function UserDashboardComponent({
           </div>
         </div>
 
-        {/* Action 2: Start Demo Trading */}
         <div 
           onClick={() => onNavigate && onNavigate('terminal')}
           className="ds-card p-6 flex flex-col justify-between min-h-[180px] border-emerald-500/20 hover:border-emerald-500/40 hover:shadow-2xl transition-all duration-300 cursor-pointer group"
@@ -309,7 +298,6 @@ export default function UserDashboardComponent({
           </div>
         </div>
 
-        {/* Action 3: Ask AI Coach */}
         <div 
           onClick={() => setIsChatOpen(true)}
           className="ds-card p-6 flex flex-col justify-between min-h-[180px] hover:border-indigo-500/30 hover:shadow-2xl transition-all duration-300 cursor-pointer group"
@@ -327,16 +315,12 @@ export default function UserDashboardComponent({
             </p>
           </div>
         </div>
-
       </div>
 
-      {/* TWO COLUMN CONTENT LAYOUT */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
-        {/* Right side: Guidance & Performance (2 Columns wide) */}
         <div className="lg:col-span-2 space-y-8">
-          
-          {/* ③ TODAY'S MISSION (Duolingo-inspired focused action card) */}
+          {/* ③ TODAY'S MISSION */}
           <div className="bg-[#1e222d] border border-amber-500/20 rounded-3xl p-6 relative overflow-hidden shadow-lg">
             <div className="absolute top-0 left-0 w-24 h-full bg-gradient-to-r from-amber-500/[0.02] to-transparent pointer-events-none" />
             
@@ -405,7 +389,7 @@ export default function UserDashboardComponent({
             </div>
           </div>
 
-          {/* ④ LEARNING JOURNEY (Notion-inspired calm tracking) */}
+          {/* ④ LEARNING JOURNEY */}
           <div className="bg-[#1e222d] border border-[#2a2e39] rounded-3xl p-6 shadow-lg space-y-6">
             <div className="flex justify-between items-center border-b border-[#2a2e39]/50 pb-4">
               <div className="flex items-center gap-2">
@@ -453,7 +437,7 @@ export default function UserDashboardComponent({
             </div>
           </div>
 
-          {/* ⑤ TRADING PERFORMANCE (TradingView / Quantitative calm) */}
+          {/* ⑤ TRADING PERFORMANCE */}
           <div className="bg-[#1e222d] border border-[#2a2e39] rounded-3xl p-6 shadow-lg space-y-6">
             <div className="flex justify-between items-center border-b border-[#2a2e39]/50 pb-4">
               <div className="flex items-center gap-2">
@@ -463,9 +447,7 @@ export default function UserDashboardComponent({
               <span className="text-[10px] text-gray-400">بروزرسانی شده بر اساس معاملات بسته شده شما</span>
             </div>
 
-            {/* Performance Stats Cards Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              
               <div className="bg-[#131722]/60 p-4 rounded-2xl border border-[#2a2e39]/60 flex flex-col justify-between">
                 <span className="text-[10px] text-gray-500">موجودی حساب تمرینی دمو</span>
                 <span className="text-base font-sans font-black text-white mt-2 block truncate">
@@ -490,10 +472,8 @@ export default function UserDashboardComponent({
                 </span>
                 <span className="text-[9px] text-gray-400 block mt-1">محدوده انحراف ریسک: عالی</span>
               </div>
-
             </div>
 
-            {/* Best and Worst Trades Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="bg-emerald-500/[0.02] border border-emerald-500/15 p-4 rounded-2xl flex items-center justify-between">
                 <div>
@@ -520,10 +500,8 @@ export default function UserDashboardComponent({
               </div>
             </div>
 
-            {/* Recent Trades Table */}
             <div className="space-y-3">
               <h4 className="text-xs font-bold text-white">آخرین پوزیشن‌های معاملاتی نهایی شده</h4>
-              
               {completedTrades.length > 0 ? (
                 <div className="overflow-x-auto rounded-2xl border border-[#2a2e39]/50 bg-[#131722]/30">
                   <table className="w-full text-right text-xs">
@@ -568,15 +546,11 @@ export default function UserDashboardComponent({
                 </div>
               )}
             </div>
-
           </div>
-
         </div>
 
-        {/* Left side: Market Snapshot & Live Debates (1 Column wide) */}
         <div className="space-y-8">
-          
-          {/* ⑥ MARKET SNAPSHOT (Real-time Gold Monitor) */}
+          {/* ⑥ MARKET SNAPSHOT */}
           <div className="bg-[#1e222d] border border-[#2a2e39] rounded-3xl p-6 shadow-lg space-y-6">
             <div className="flex justify-between items-center border-b border-[#2a2e39]/50 pb-4">
               <div className="flex items-center gap-2">
@@ -589,7 +563,6 @@ export default function UserDashboardComponent({
               </span>
             </div>
 
-            {/* Gold Prices stack */}
             <div className="space-y-3">
               <div className="bg-[#131722]/60 p-4 rounded-2xl border border-[#2a2e39]/60 flex justify-between items-center">
                 <span className="text-xs text-gray-400 font-bold">یک گرم طلای ۱۸ عیار:</span>
@@ -613,7 +586,6 @@ export default function UserDashboardComponent({
               </div>
             </div>
 
-            {/* Buyer/Seller Sentiment Meter */}
             <div className="bg-[#131722]/40 p-4 rounded-2xl border border-[#2a2e39]/40 space-y-3">
               <div className="flex justify-between items-center text-[11px]">
                 <span className="text-emerald-400 font-bold">تقاضای خرید: ۶۸٪</span>
@@ -628,7 +600,6 @@ export default function UserDashboardComponent({
               </p>
             </div>
 
-            {/* Latest News Feed */}
             <div className="space-y-3 border-t border-[#2a2e39]/50 pt-4">
               <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
@@ -645,10 +616,9 @@ export default function UserDashboardComponent({
                 </div>
               </div>
             </div>
-
           </div>
 
-          {/* AI INTERACTIVE DEBATES PANEL (Minds of Goldemy) */}
+          {/* AI INTERACTIVE DEBATES PANEL */}
           <div className="bg-gradient-to-tr from-[#161a29] via-[#1a1f33] to-[#121622] border border-blue-500/25 rounded-3xl p-6 shadow-xl space-y-6">
             <div>
               <div className="flex items-center gap-2">
@@ -656,12 +626,11 @@ export default function UserDashboardComponent({
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500"></span>
                 </span>
-                <h3 className="text-xs font-black text-white">مناظره زنده مربیان و هوش مصنوعی کوانت</h3>
+                <h3 className="text-xs font-black text-white">مناظره زنده مربیان و هوش مصنوعی</h3>
               </div>
-              <p className="text-[10px] text-gray-400 mt-1">همفکری علمی سیستم کوانت با تحلیل سنتی طلاچی و مربیان</p>
+              <p className="text-[10px] text-gray-400 mt-1">همفکری علمی سیستم کوانت با تحلیل سنتی طلاچی</p>
             </div>
 
-            {/* Tab selection */}
             <div className="flex gap-1 bg-[#131722] p-1 rounded-xl border border-[#2a2e39]">
               <button
                 onClick={() => setActiveAnalysisTopic('hobbab')}
@@ -695,20 +664,19 @@ export default function UserDashboardComponent({
               </button>
             </div>
 
-            {/* Dialog contents with tab filters */}
             <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
               {activeAnalysisTopic === 'hobbab' && (
                 <div className="space-y-3 text-[10.5px]">
                   <div className="bg-[#1e222d]/60 p-3 rounded-2xl border border-[#2a2e39]">
                     <span className="text-blue-400 font-bold block mb-1">سیستم کوانت (Goldemy AI):</span>
                     <p className="text-gray-300 leading-relaxed font-sans">
-                      حباب سکه به ۲۶.۴٪ رسیده که بالاترین انحراف معیار فصلی است. ورود به پله‌های خرید در این نقطه با خطر ریزش ناگهانی مواجه است.
+                      حباب سکه به ۲۶.۴٪ رسیده که بالاترین انحراف معیار فصلی است. ورود به پله‌های خرید در این نقطه با خطر ریزش مواجه است.
                     </p>
                   </div>
                   <div className="bg-[#24211a] p-3 rounded-2xl border border-yellow-500/10">
-                    <span className="text-[#ffd700] font-bold block mb-1">استاد طلاچی (معامله‌گر بازار فیزیکی):</span>
+                    <span className="text-[#ffd700] font-bold block mb-1">استاد طلاچی (معامله‌گر فیزیکی):</span>
                     <p className="text-gray-300 leading-relaxed font-sans">
-                      حباب ۲۶ درصد یعنی داری باد هوا می‌خری! بانک مرکزی فردا سوزن بزنه زیر حباب، سرمایه‌ات دود میشه. امروز طلای آبشده ۱۷ عیار بخر که حبابش نزدیک به صفره.
+                      حباب ۲۶ درصد یعنی داری باد هوا می‌خری! امروز طلای آبشده ۱۷ عیار بخر که حبابش نزدیک به صفره.
                     </p>
                   </div>
                 </div>
@@ -719,13 +687,13 @@ export default function UserDashboardComponent({
                   <div className="bg-[#1e222d]/60 p-3 rounded-2xl border border-[#2a2e39]">
                     <span className="text-blue-400 font-bold block mb-1">سیستم کوانت (Goldemy AI):</span>
                     <p className="text-gray-300 leading-relaxed font-sans">
-                      انس طلا با تکیه بر سطح حمایتی بتنی ۲۴۲۰ دلار، آماده صعود به کانال ۲۵۰۰ دلاری در بلندمدت است. واگرایی مثبت است.
+                      انس طلا با تکیه بر سطح حمایتی بتنی ۲۴۲۰ دلار، آماده صعود به کانال ۲۵۰۰ دلاری است.
                     </p>
                   </div>
                   <div className="bg-[#16241e] p-3 rounded-2xl border border-emerald-500/10">
                     <span className="text-emerald-400 font-bold block mb-1">مربی (حاج مرتضی):</span>
                     <p className="text-gray-300 leading-relaxed font-sans">
-                      منم واگرایی رو دوست دارم. باز کردن تعهد خرید پله‌ای طلا به موازات این حمایت منطقی است، به شرطی که اهرمت بالا نباشد و حد ضرر را بگذاری روی ۲۴۰۵ دلار.
+                      باز کردن تعهد خرید پله‌ای طلا منطقی است، به شرطی که اهرمت بالا نباشد و حد ضرر را بگذاری روی ۲۴۰۵ دلار.
                     </p>
                   </div>
                 </div>
@@ -736,28 +704,24 @@ export default function UserDashboardComponent({
                   <div className="bg-[#16241e] p-3 rounded-2xl border border-emerald-500/10">
                     <span className="text-emerald-400 font-bold block mb-1">مربی (حاج مرتضی):</span>
                     <p className="text-gray-300 leading-relaxed font-sans">
-                      بزرگ‌ترین دشمن تریدر در بازار طلا فومو (FOMO) یا ترس از جا ماندن است. برای نجات سرمایه، ابتدا باید صبور بودن و نشستن کنار گود بدون داشتن معامله فعال را تمرین کنید.
+                      بزرگ‌ترین دشمن تریدر ترس از جا ماندن است. ابتدا باید صبور بودن و نشستن کنار گود را تمرین کنید.
                     </p>
                   </div>
                   <div className="bg-[#24211a] p-3 rounded-2xl border border-yellow-500/10">
-                    <span className="text-[#ffd700] font-bold block mb-1">استاد طلاچی (تریدر فیزیکی):</span>
+                    <span className="text-[#ffd700] font-bold block mb-1">استاد طلاچی:</span>
                     <p className="text-gray-300 leading-relaxed font-sans">
-                      دقیقاً! وقتی طلا یک‌شبه پرواز می‌کنه، تریدر هول میشه و پله اول رو در سقف قیمتی می‌خره. بعدش بازار دنده‌عقب میره و بدبخت میشه. شکارچی باش، نه طعمه دلال‌ها!
+                      دقیقاً! وقتی طلا پرواز می‌کنه، تریدر هول میشه و پله اول رو در سقف می‌خره. شکارچی باش، نه طعمه دلال‌ها!
                     </p>
                   </div>
                 </div>
               )}
             </div>
           </div>
-
         </div>
-
       </div>
 
-      {/* ⑦ EVERYTHING ELSE (Muted secondary configuration & decorative sections at bottom) */}
+      {/* ⑦ EVERYTHING ELSE */}
       <div className="space-y-8 pt-6 border-t border-[#2a2e39]/50">
-        
-        {/* Dynamic configuration & Deposit (collapsed secondary priority) */}
         <div className="bg-[#131722]/60 border border-[#2a2e39]/60 rounded-3xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
             <div>
@@ -803,7 +767,6 @@ export default function UserDashboardComponent({
           </div>
         </div>
 
-        {/* Goldemy Ecosystem Pillars (Decorative secondary block) */}
         <div className="bg-[#131722]/20 border border-[#2a2e39]/30 rounded-3xl p-6 space-y-4">
           <div className="flex justify-between items-center text-[11px] text-gray-500">
             <span className="font-bold">ارکان و اتصالات گلدِمی (Goldemy OS Pillars)</span>
@@ -826,10 +789,9 @@ export default function UserDashboardComponent({
             ))}
           </div>
         </div>
-
       </div>
 
-      {/* DAILY CHALLENGE MODAL POPUP */}
+      {/* DAILY CHALLENGE MODAL */}
       <AnimatePresence>
         {showChallenge && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
@@ -936,7 +898,6 @@ export default function UserDashboardComponent({
 
       {/* STICKY ACTIVE AI COACH CHAT WIDGET */}
       <div className="fixed bottom-6 left-6 z-50 select-none">
-        {/* Floating Action Button (FAB) */}
         <button
           onClick={() => setIsChatOpen(!isChatOpen)}
           className="relative w-14 h-14 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 text-slate-950 flex items-center justify-center shadow-[0_4px_20px_rgba(245,158,11,0.4)] hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer border border-[#ffd700]"
@@ -951,11 +912,9 @@ export default function UserDashboardComponent({
               </span>
             </div>
           )}
-          {/* Pulsing halo */}
           <span className="absolute -inset-1.5 rounded-full border border-yellow-500/30 animate-ping pointer-events-none" />
         </button>
 
-        {/* Floating Chat Panel */}
         <AnimatePresence>
           {isChatOpen && (
             <motion.div
@@ -966,7 +925,7 @@ export default function UserDashboardComponent({
               dir="rtl"
             >
               {/* Header */}
-              <div className="bg-[#1e222d] border-b border-[#2a2e39] p-4 flex justify-between items-center">
+              <div className="bg-[#1e222d] border-b border-[#2a2e39] p-4 flex justify-between items-center shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="relative">
                     <img
@@ -977,8 +936,8 @@ export default function UserDashboardComponent({
                     <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#1a1e29] animate-pulse" />
                   </div>
                   <div>
-                    <h5 className="text-xs font-black text-white">حجره مشورت با حاج مرتضی و طلاچی</h5>
-                    <span className="text-[9.5px] text-emerald-400 font-bold block mt-0.5">مربی هوشمند و فعال بازار آنلاین</span>
+                    <h5 className="text-xs font-black text-white">حجره مشورت با حاج مرتضی</h5>
+                    <span className="text-[9.5px] text-emerald-400 font-bold block mt-0.5">متصل به هوش مصنوعی زنده</span>
                   </div>
                 </div>
                 <button
@@ -1003,15 +962,16 @@ export default function UserDashboardComponent({
                         alt={msg.name}
                         className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#2a2e39]"
                       />
-                      <div className="max-w-[80%]">
-                        <div className="flex items-center gap-1.5 mb-1 justify-start">
+                      <div className="max-w-[85%] flex flex-col overflow-hidden">
+                        <div className={`flex items-center gap-1.5 mb-1 ${isMentor ? 'justify-start' : 'justify-end'}`}>
                           <span className={`text-[9.5px] font-black ${isMentor ? 'text-[#ffd700]' : 'text-purple-400'}`}>
                             {msg.name}
                           </span>
                           <span className="text-[8px] text-gray-500">{msg.time}</span>
                         </div>
+                        {/* اینجا جادوی رفع باگ اتفاق افتاده! اضافه شدن کلاس‌های شکستن خطوط */}
                         <div
-                          className={`p-3 rounded-2xl text-[11px] leading-relaxed border ${
+                          className={`p-3 rounded-2xl text-[11px] leading-relaxed border whitespace-pre-wrap break-words overflow-hidden ${
                             isMentor
                               ? 'bg-[#1e222d] text-gray-200 border-[#2a2e39] rounded-tr-none'
                               : 'bg-indigo-600/20 text-indigo-200 border-indigo-500/30 rounded-tl-none'
@@ -1032,17 +992,17 @@ export default function UserDashboardComponent({
                       className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#2a2e39]"
                     />
                     <div className="bg-[#1e222d] border border-[#2a2e39] p-2.5 rounded-2xl rounded-tr-none text-[10px] text-gray-400 font-bold">
-                      مربی در حال نوشتن پاسخ عیار بالا...
+                      مربی در حال بررسی پیام شماست...
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Quick Reply Actions */}
-              <div className="p-2 border-t border-[#2a2e39]/50 bg-[#141822] flex gap-1.5 overflow-x-auto select-none no-scrollbar">
+              <div className="p-2 border-t border-[#2a2e39]/50 bg-[#141822] flex gap-1.5 overflow-x-auto select-none no-scrollbar shrink-0">
                 {[
-                  { text: 'حباب سکه چیست؟', val: 'حباب سکه امامی ضرب ۸۶ امروزه چقدر است؟' },
-                  { text: 'قیمت امروز طلا؟', val: 'پیش‌بینی قیمت امروز طلا و نوسان انس چیه؟' },
+                  { text: 'تحلیل حسابم', val: 'استاد، لطفاً وضعیت معاملات من در حساب دمو رو نگاه کن و بگو کجا دارم اشتباه می‌کنم؟' },
+                  { text: 'قیمت امروز طلا؟', val: 'حاجی، با توجه به حباب و وضعیت فعلی، بازار رو چطور می‌بینی؟' },
                   { text: 'غلبه بر ترس ضرر؟', val: 'چگونه می‌توانم بر ترس و استرس ضرر در معاملاتم غلبه کنم؟' }
                 ].map((act, idx) => (
                   <button
@@ -1056,7 +1016,7 @@ export default function UserDashboardComponent({
               </div>
 
               {/* Input Footer */}
-              <div className="p-3 bg-[#1e222d] border-t border-[#2a2e39] flex gap-2">
+              <div className="p-3 bg-[#1e222d] border-t border-[#2a2e39] flex gap-2 shrink-0">
                 <input
                   type="text"
                   value={chatInput}
