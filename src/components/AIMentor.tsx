@@ -1,22 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Sparkles, 
-  BrainCircuit, 
-  TrendingUp, 
-  Coins, 
-  ShieldAlert, 
-  RefreshCw, 
-  UserCheck, 
+import {
+  Sparkles,
+  BrainCircuit,
   Award,
+  RefreshCw,
+  UserCheck,
   AlertCircle,
-  HelpCircle,
   MessageSquareQuote,
   Zap,
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
 import { CompletedTrade, Position, Order } from '../types.js';
+
+// ──────────────────────────────────────────────
+// Backend URL
+// ──────────────────────────────────────────────
+const BACKEND_URL = 'https://goldemy-backend-v2-production.up.railway.app';
 
 interface AIMentorFeedback {
   mentorName: string;
@@ -47,34 +48,30 @@ interface AIMentorProps {
 
 const DEFAULT_FEEDBACK: AIMentorFeedback = {
   mentorName: "حاج مرتضی (پیر دیرِ بازار طلا)",
-  overallRating: 82,
-  ratingLabel: "معامله‌گر مستعد اما نیازمند صبر بازار",
-  harshTruth: "پسر جان، برق سکه و جادوی مظنه طلا چشم‌های خیلی‌ها رو کور کرده! یادت باشه، طلا عیار ۲۴ است ولی عیار صبر تو باید ۱۰۰ باشه. اگر بدون محاسبه حباب و مدیریت بیعانه در قله‌ها شیرجه بزنی، بازار با یک باد مخالفِ اونس جهانی، تمام دار و ندارت رو قورت میده و اسمت رو می‌زنه روی تابلوی سوخته‌های پله‌آهنی!",
-  detailedFeedback: "با ترازوی تجربه حجره‌ام وقتی سبک‌سنگین می‌کنم، می‌بینم در شکار موقعیت‌های صعودی و تشخیص کف‌های حمایتی (محدوده خرید تعهدی) دستِ‌گرمی داری و چشمت با نمودار آشناست؛ اما هنوز در تله‌ی روانیِ «ترس از جا ماندن» (FOMO) اسیر می‌شوی. با یک نوسان جزئی پله معاملاتی دست‌پاچه می‌شوی و زودتر از موعد ماشه تسویه را می‌کشی، یا برعکس، در صف‌های خریدِ کاذبِ دلال‌ها با اهرم غیرمنطقی وارد می‌شوی. بازار آبشده تهران شوخی‌بردار نیست؛ اینجا فرمول طلای ۱۸ عیار ضرب در ۴.۳۳۱۵۲ حساب دو دوتا چهارتاست. اگر حجم ریالی هر پله معاملاتی‌ات با عمق جیب و موجودی کل همخوانی نداشته باشد، نوسانات سایه‌ای و حباب‌های موقت تو را به خاک سیاه می‌نشاند. انضباط داشته باش و حجمت را همیشه روی ترازوی تعادل نگه دار.",
+  overallRating: 0,
+  ratingLabel: "منتظر تحلیل اولیه",
+  harshTruth: "هنوز معامله‌ای ثبت نکردی. وارد ترمینال شو و اولین معامله‌ات را انجام بده تا بتونم رفتارت رو تحلیل کنم.",
+  detailedFeedback: "Trading DNA شما هنوز شکل نگرفته. با هر معامله‌ای که ثبت کنی، من الگوهای رفتاری‌ات رو شناسایی می‌کنم — نقاط قوت و ضعفت رو پیدا می‌کنم و مسیر بهبود رو بهت نشون میدم.",
   actionableTips: [
-    "هرگز بیش از ۷ الی ۱۰ درصد از کل بنکداری ریالی خود را در یک تک‌پله معاملاتی تعهدی درگیر نکنید تا حاشیه امن بیعانه‌تان زیر نوسانات شدید بازار مچاله نشود.",
-    "همواره فرمول حباب طلای آبشده را با اونس جهانی و نرخ دلار بازار آزاد کالیبره کنید؛ اگر نوسان مظنه تهران همگام با این دو لنگر نبود، بدانید بازی دلال‌های پله‌آهنی است و عقب بایستید.",
-    "انضباط روزانه را رعایت کنید؛ پس از ثبت ۲ معامله ضرردهِ متوالی، سیستم معاملاتی را کاملاً بسته و تا تثبیت مظنه فردا ظهر، قدم به سبزه میدان نگذارید تا ذهنتان به تعادل برسد."
+    "وارد ترمینال معاملاتی شو و اولین معامله آزمایشی خود را ثبت کن.",
+    "بعد از ثبت حداقل ۳ معامله، تحلیل شخصی‌سازی‌شده شما فعال می‌شود.",
+    "هر روز حداقل ۱۵ دقیقه در سایت فعال باش تا Trading DNA تکمیل شود."
   ],
-  toneIndicator: "بزرگوارانه، دلسوز، بی‌تعارف و پر از فوت کوزه‌گری"
+  toneIndicator: "منتظر شروع کار شما"
 };
 
 export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
   const [feedback, setFeedback] = useState<AIMentorFeedback>(DEFAULT_FEEDBACK);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Accordion / Collapse States
   const [isHarshTruthExpanded, setIsHarshTruthExpanded] = useState(false);
   const [isDetailedFeedbackExpanded, setIsDetailedFeedbackExpanded] = useState(false);
 
-  // Reset expansion states when feedback changes
   useEffect(() => {
     setIsHarshTruthExpanded(false);
     setIsDetailedFeedbackExpanded(false);
   }, [feedback]);
 
-  // Helper to format Persian digits
   const formatPersian = (num: number, digits = 0) => {
     return new Intl.NumberFormat('fa-IR', {
       minimumFractionDigits: digits,
@@ -86,15 +83,18 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/ai-mentor', {
+      const token = localStorage.getItem('goldemy_auth_token') || '';
+
+      const response = await fetch(`${BACKEND_URL}/api/ai-mentor`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           tradeData: tradeData || {
-            rialBalance: 250000000,
-            goldBalance: 125.5,
+            rialBalance: 500000000,
+            goldBalance: 0,
             positions: [],
             orders: [],
             pnl: 0,
@@ -110,276 +110,203 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
       });
 
       if (!response.ok) {
-        throw new Error('سیستم مربی در حال حاضر در دسترس نیست. لطفاً مجدداً تلاش کنید.');
+        throw new Error('سیستم مربی در دسترس نیست. لطفاً مجدداً تلاش کنید.');
       }
 
       const data = await response.json();
+
       if (data.error) {
         throw new Error(data.error);
       }
-      setFeedback(data);
+
+      // New backend returns { uiResponse: {...}, dnaUpdate: {...} }
+      // Old format returns { mentorName, overallRating, ... } directly
+      if (data.uiResponse) {
+        setFeedback(data.uiResponse);
+      } else {
+        // Fallback for direct format
+        setFeedback({
+          mentorName: data.mentorName || DEFAULT_FEEDBACK.mentorName,
+          overallRating: data.overallRating || 0,
+          ratingLabel: data.ratingLabel || DEFAULT_FEEDBACK.ratingLabel,
+          harshTruth: data.harshTruth || '',
+          detailedFeedback: data.detailedFeedback || '',
+          actionableTips: data.actionableTips || [],
+          toneIndicator: data.toneIndicator || ''
+        });
+      }
     } catch (err: any) {
-      console.error('Error in AIMentor:', err);
-      setError(err.message || 'خطا در ارتباط با سرور مربی هوشمند.');
+      console.error('AI Mentor error:', err);
+      setError(err.message || 'خطا در ارتباط با سرور مربی.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Run on mount to automatically analyze if tradeData changes
+  // Auto-analyze when trades exist
   useEffect(() => {
-    // Only auto-analyze if there are trades to analyze, otherwise keep default guidance
-    if (tradeData && tradeData.completedTrades && tradeData.completedTrades.length > 0) {
+    if (tradeData?.completedTrades && tradeData.completedTrades.length > 0) {
       analyzeTrades();
     }
   }, [tradeData?.completedTrades?.length]);
 
-  // Color mappings based on score
   const getScoreColor = (score: number) => {
-    if (score >= 80) return 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10 shadow-[0_0_15px_rgba(16,185,129,0.15)]';
-    if (score >= 55) return 'text-amber-400 border-amber-500/30 bg-amber-500/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]';
-    return 'text-rose-400 border-rose-500/30 bg-rose-500/10 shadow-[0_0_15px_rgba(239,68,68,0.15)]';
+    if (score >= 80) return 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10';
+    if (score >= 55) return 'text-amber-400 border-amber-500/30 bg-amber-500/10';
+    if (score > 0) return 'text-rose-400 border-rose-500/30 bg-rose-500/10';
+    return 'text-gray-400 border-gray-500/30 bg-gray-500/10';
   };
 
   const getProgressColor = (score: number) => {
     if (score >= 80) return 'stroke-emerald-400';
     if (score >= 55) return 'stroke-amber-400';
-    return 'stroke-rose-400';
+    if (score > 0) return 'stroke-rose-400';
+    return 'stroke-gray-500';
   };
 
   return (
     <div className="text-right" dir="rtl" id="ai-mentor-container">
-      <div className="relative overflow-hidden rounded-3xl bg-slate-950/85 backdrop-blur-xl border border-purple-500/20 p-6 md:p-8 shadow-[0_20px_50px_rgba(147,51,234,0.12)]">
-        {/* Ambient premium lights */}
-        <div className="absolute -top-24 -right-24 w-72 h-72 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_60%,rgba(147,51,234,0.03))]" />
+      <div className="relative overflow-hidden rounded-2xl bg-[#131722] border border-purple-500/15 p-5 md:p-6">
+        {/* Subtle ambient */}
+        <div className="absolute -top-20 -right-20 w-56 h-56 bg-purple-600/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-amber-500/3 rounded-full blur-3xl pointer-events-none" />
 
         {/* Header */}
-        <div className="relative flex flex-col sm:flex-row items-center justify-between border-b border-purple-500/10 pb-6 mb-6 gap-4">
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <div className="absolute -inset-1 rounded-xl bg-gradient-to-tr from-amber-400 to-purple-600 opacity-60 blur animate-pulse" />
-              <div className="relative p-2.5 bg-slate-900 border border-purple-400/30 rounded-xl text-amber-400">
-                <BrainCircuit className="h-6 w-6 animate-pulse" />
-              </div>
+        <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-[#2a2e39] pb-4 mb-5 gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-[#1e222d] border border-purple-500/20 rounded-lg text-amber-400">
+              <BrainCircuit className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-black text-white">حجره مشاوره حاج مرتضی</h3>
-                <span className="text-[10px] bg-amber-400/10 text-amber-400 font-bold px-2 py-0.5 rounded-full border border-amber-400/20">هوش مصنوعی گلدِمی</span>
+                <h3 className="text-sm font-black text-white">حجره مشاوره حاج مرتضی</h3>
+                <span className="text-[9px] bg-amber-400/10 text-amber-400 font-bold px-1.5 py-0.5 rounded-full border border-amber-400/15">AI</span>
               </div>
-              <p className="text-xs text-gray-400 mt-1">نصیحت‌ها و نقدهای دلسوزانه اما بی‌تعارف پیرِ بازار طلای تهران با ۱۰ سال تجربه</p>
+              <p className="text-[10px] text-gray-500 mt-0.5">تحلیل هوشمند Trading DNA شما</p>
             </div>
           </div>
 
-          <button
-            onClick={analyzeTrades}
-            disabled={loading}
-            className="relative group overflow-hidden rounded-xl bg-gradient-to-r from-amber-500 to-purple-600 p-[1px] shadow-[0_4px_15px_rgba(245,158,11,0.2)] hover:shadow-[0_4px_25px_rgba(147,51,234,0.3)] transition-all duration-300 disabled:opacity-50"
-            id="btn-analyze-trades"
-          >
-            <div className="relative flex items-center gap-2 bg-slate-950 hover:bg-slate-900 px-4 py-2 rounded-[11px] text-xs font-bold text-white transition-all duration-300">
-              <RefreshCw className={`h-3.5 w-3.5 text-amber-400 ${loading ? 'animate-spin' : ''}`} />
-              <span>{loading ? 'در حال سبک‌سنگین کردن معاملات...' : 'به‌روزرسانی تحلیل حاج مرتضی'}</span>
-            </div>
+          <button onClick={analyzeTrades} disabled={loading}
+            className="flex items-center gap-1.5 bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] text-white px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50">
+            <RefreshCw className={`h-3.5 w-3.5 text-amber-400 ${loading ? 'animate-spin' : ''}`} />
+            <span>{loading ? 'در حال تحلیل...' : 'تحلیل مجدد'}</span>
           </button>
         </div>
 
-        {/* Error State */}
+        {/* Error */}
         {error && (
-          <motion.div 
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center gap-3 text-rose-300 text-xs"
-          >
-            <AlertCircle className="h-5 w-5 shrink-0 text-rose-400" />
+          <div className="mb-5 p-3 bg-red-500/10 border border-red-500/15 rounded-xl flex items-center gap-2 text-red-300 text-[11px]">
+            <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
-          </motion.div>
+          </div>
         )}
 
-        {/* Loading Spinner Overlays or Contents */}
+        {/* Content */}
         <div className="relative">
           <AnimatePresence mode="wait">
             {loading ? (
-              <motion.div
-                key="loading-state"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex flex-col items-center justify-center py-12 space-y-4"
-              >
-                <div className="relative w-16 h-16">
-                  <div className="absolute inset-0 rounded-full border-4 border-purple-500/10" />
-                  <div className="absolute inset-0 rounded-full border-4 border-t-amber-400 border-r-purple-500 animate-spin" />
+              <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="flex flex-col items-center justify-center py-10 space-y-3">
+                <div className="relative w-12 h-12">
+                  <div className="absolute inset-0 rounded-full border-3 border-purple-500/10" />
+                  <div className="absolute inset-0 rounded-full border-3 border-t-amber-400 border-r-purple-500 animate-spin" />
                 </div>
-                <div className="text-center">
-                  <p className="text-sm font-black text-amber-400">حاج مرتضی عینک پیرمردی‌اش را می‌زند...</p>
-                  <p className="text-xs text-gray-400 mt-1">در حال تحلیل حساب، دفعات سوددهی، موازنه ریسک و بررسی حباب طلا</p>
-                </div>
+                <p className="text-xs font-bold text-amber-400">در حال تحلیل...</p>
               </motion.div>
             ) : (
-              <motion.div
-                key="content-state"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.4 }}
-                className="grid grid-cols-1 lg:grid-cols-12 gap-6"
-              >
-                {/* Left Sidebar - Mentor Status */}
-                <div className="lg:col-span-4 flex flex-col items-center justify-between p-5 bg-slate-900/50 rounded-2xl border border-purple-500/10 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-full blur-2xl pointer-events-none" />
-                  
-                  {/* Avatar Circle with Ring */}
-                  <div className="relative group flex justify-center mb-4">
-                    <div className="absolute -inset-2 rounded-full bg-gradient-to-tr from-amber-400 to-purple-600 opacity-30 blur-md group-hover:opacity-50 transition duration-300" />
-                    <div className="relative w-24 h-24 rounded-full border-2 border-amber-400/60 p-1 bg-slate-950 shadow-inner overflow-hidden flex items-center justify-center">
-                      <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center text-4xl">
-                        👳‍♂️
-                      </div>
-                    </div>
-                    <div className="absolute -bottom-1 bg-gradient-to-r from-amber-500 to-purple-600 text-[10px] text-white px-3 py-0.5 rounded-full shadow-md font-bold">
-                      {feedback.mentorName}
+              <motion.div key="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}
+                className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+                {/* Left: Score */}
+                <div className="lg:col-span-4 flex flex-col items-center p-4 bg-[#1e222d]/50 rounded-xl border border-[#2a2e39]">
+                  {/* Avatar */}
+                  <div className="w-16 h-16 rounded-full border-2 border-amber-400/40 p-0.5 bg-[#131722] flex items-center justify-center mb-3">
+                    <div className="w-full h-full rounded-full bg-[#1e222d] flex items-center justify-center text-2xl">
+                      <BrainCircuit className="h-8 w-8 text-amber-400" />
                     </div>
                   </div>
 
-                  {/* Circular Score Rating */}
-                  <div className="flex flex-col items-center w-full text-center space-y-2 mt-2">
-                    <span className="text-xs text-gray-400 font-bold block">نمره انضباط معامله‌گری</span>
-                    
-                    <div className="relative flex items-center justify-center w-28 h-28">
-                      {/* SVG Circle Progress */}
+                  {/* Score Circle */}
+                  <div className="flex flex-col items-center w-full text-center space-y-1.5">
+                    <span className="text-[10px] text-gray-500 font-bold">نمره انضباط</span>
+                    <div className="relative flex items-center justify-center w-24 h-24">
                       <svg className="w-full h-full transform -rotate-90">
-                        <circle
-                          cx="56"
-                          cy="56"
-                          r="48"
-                          className="stroke-slate-800"
-                          strokeWidth="8"
-                          fill="transparent"
-                        />
-                        <motion.circle
-                          cx="56"
-                          cy="56"
-                          r="48"
-                          className={getProgressColor(feedback.overallRating)}
-                          strokeWidth="8"
-                          fill="transparent"
-                          strokeDasharray={301.6}
-                          initial={{ strokeDashoffset: 301.6 }}
-                          animate={{ strokeDashoffset: 301.6 - (301.6 * feedback.overallRating) / 100 }}
-                          transition={{ duration: 1.2, ease: "easeOut" }}
-                          strokeLinecap="round"
-                        />
+                        <circle cx="48" cy="48" r="40" className="stroke-[#2a2e39]" strokeWidth="6" fill="transparent" />
+                        <motion.circle cx="48" cy="48" r="40" className={getProgressColor(feedback.overallRating)} strokeWidth="6" fill="transparent"
+                          strokeDasharray={251.3} initial={{ strokeDashoffset: 251.3 }}
+                          animate={{ strokeDashoffset: 251.3 - (251.3 * feedback.overallRating) / 100 }}
+                          transition={{ duration: 1, ease: "easeOut" }} strokeLinecap="round" />
                       </svg>
                       <div className="absolute flex flex-col items-center justify-center">
-                        <span className="text-2xl font-black text-white">{formatPersian(feedback.overallRating)}</span>
-                        <span className="text-[9px] text-gray-500 uppercase">از ۱۰۰</span>
+                        <span className="text-xl font-black text-white">{formatPersian(feedback.overallRating)}</span>
+                        <span className="text-[8px] text-gray-500">از ۱۰۰</span>
                       </div>
                     </div>
-
-                    <div className={`text-xs font-black px-4 py-1 rounded-full border mt-2 ${getScoreColor(feedback.overallRating)}`}>
+                    <div className={`text-[10px] font-bold px-3 py-0.5 rounded-full border ${getScoreColor(feedback.overallRating)}`}>
                       {feedback.ratingLabel}
                     </div>
                   </div>
 
-                  {/* Tone Indicator */}
-                  <div className="w-full mt-5 pt-4 border-t border-purple-500/10 flex items-center justify-between text-xs text-gray-400">
-                    <span>حس و حال حاج مرتضی:</span>
-                    <span className="font-bold text-amber-300 bg-amber-400/5 px-2.5 py-0.5 rounded-md border border-amber-400/10">{feedback.toneIndicator}</span>
+                  {/* Tone */}
+                  <div className="w-full mt-4 pt-3 border-t border-[#2a2e39] flex items-center justify-between text-[10px] text-gray-400">
+                    <span>لحن مربی:</span>
+                    <span className="font-bold text-amber-300 bg-amber-400/5 px-2 py-0.5 rounded border border-amber-400/10">{feedback.toneIndicator}</span>
                   </div>
                 </div>
 
-                {/* Right Content - Feedback and Tips */}
-                <div className="lg:col-span-8 flex flex-col space-y-6">
-                  
-                  {/* Brutal Truth Card */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 to-transparent border-r-4 border-amber-400 bg-slate-900/40 relative">
-                    <MessageSquareQuote className="absolute top-2 left-3 h-10 w-10 text-white/5 rotate-180 pointer-events-none" />
-                    <div className="text-[11px] text-amber-400 font-bold uppercase tracking-widest mb-1 flex items-center gap-1">
+                {/* Right: Feedback */}
+                <div className="lg:col-span-8 flex flex-col space-y-4">
+                  {/* Harsh Truth */}
+                  <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/8 to-transparent border-r-3 border-amber-400 bg-[#1e222d]/30">
+                    <div className="text-[10px] text-amber-400 font-bold uppercase tracking-widest mb-1 flex items-center gap-1">
                       <Zap className="h-3 w-3 animate-bounce" />
-                      <span>حرف حساب و تلخ حاج مرتضی:</span>
+                      <span>حرف حساب حاج مرتضی:</span>
                     </div>
-                    
-                    <div>
-                      <p className={`text-sm font-black text-white leading-relaxed transition-all duration-300 ${isHarshTruthExpanded ? '' : 'line-clamp-2'}`}>
-                        {feedback.harshTruth}
-                      </p>
-                      {feedback.harshTruth.length > 90 && (
-                        <button
-                          onClick={() => setIsHarshTruthExpanded(!isHarshTruthExpanded)}
-                          className="mt-2 text-xs text-slate-400 hover:text-slate-200 transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        >
-                          {isHarshTruthExpanded ? (
-                            <>
-                              <span>بستن</span>
-                              <ChevronUp className="h-3.5 w-3.5" />
-                            </>
-                          ) : (
-                            <>
-                              <span>بیشتر بخوانید...</span>
-                              <ChevronDown className="h-3.5 w-3.5" />
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
+                    <p className={`text-xs font-bold text-white leading-relaxed transition-all ${isHarshTruthExpanded ? '' : 'line-clamp-2'}`}>
+                      {feedback.harshTruth}
+                    </p>
+                    {feedback.harshTruth.length > 80 && (
+                      <button onClick={() => setIsHarshTruthExpanded(!isHarshTruthExpanded)}
+                        className="mt-1.5 text-[10px] text-gray-400 hover:text-gray-200 transition-colors font-medium flex items-center gap-0.5 cursor-pointer">
+                        {isHarshTruthExpanded ? <><span>بستن</span><ChevronUp className="h-3 w-3" /></> : <><span>بیشتر...</span><ChevronDown className="h-3 w-3" /></>}
+                      </button>
+                    )}
                   </div>
 
                   {/* Detailed Analysis */}
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-bold text-gray-400 flex items-center gap-1.5">
-                      <Award className="h-4 w-4 text-purple-400" />
-                      <span>تحلیل تفصیلی حجره:</span>
+                  <div className="space-y-1.5">
+                    <h4 className="text-[10px] font-bold text-gray-400 flex items-center gap-1">
+                      <Award className="h-3.5 w-3.5 text-purple-400" />
+                      <span>تحلیل تفصیلی:</span>
                     </h4>
-                    <div className="p-5 rounded-2xl bg-slate-900/30 border border-purple-500/10 text-xs text-gray-300 leading-relaxed">
-                      <p className={`whitespace-pre-wrap transition-all duration-300 ${isDetailedFeedbackExpanded ? '' : 'line-clamp-2'}`}>
+                    <div className="p-3.5 rounded-xl bg-[#1e222d]/30 border border-[#2a2e39] text-[11px] text-gray-300 leading-relaxed">
+                      <p className={`whitespace-pre-wrap transition-all ${isDetailedFeedbackExpanded ? '' : 'line-clamp-2'}`}>
                         {feedback.detailedFeedback}
                       </p>
-                      {feedback.detailedFeedback.length > 120 && (
-                        <button
-                          onClick={() => setIsDetailedFeedbackExpanded(!isDetailedFeedbackExpanded)}
-                          className="mt-2.5 text-xs text-slate-400 hover:text-slate-200 transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        >
-                          {isDetailedFeedbackExpanded ? (
-                            <>
-                              <span>بستن</span>
-                              <ChevronUp className="h-3.5 w-3.5" />
-                            </>
-                          ) : (
-                            <>
-                              <span>بیشتر بخوانید...</span>
-                              <ChevronDown className="h-3.5 w-3.5" />
-                            </>
-                          )}
+                      {feedback.detailedFeedback.length > 100 && (
+                        <button onClick={() => setIsDetailedFeedbackExpanded(!isDetailedFeedbackExpanded)}
+                          className="mt-2 text-[10px] text-gray-400 hover:text-gray-200 transition-colors font-medium flex items-center gap-0.5 cursor-pointer">
+                          {isDetailedFeedbackExpanded ? <><span>بستن</span><ChevronUp className="h-3 w-3" /></> : <><span>بیشتر...</span><ChevronDown className="h-3 w-3" /></>}
                         </button>
                       )}
                     </div>
                   </div>
 
-                  {/* Actionable Tips */}
-                  <div className="space-y-3">
-                    <h4 className="text-xs font-bold text-gray-400 flex items-center gap-1.5">
-                      <UserCheck className="h-4 w-4 text-emerald-400" />
-                      <span>۳ فوت کوزه‌گری برای بازار طلای ایران:</span>
+                  {/* Tips */}
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-bold text-gray-400 flex items-center gap-1">
+                      <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>توصیه‌های عملی:</span>
                     </h4>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       {feedback.actionableTips.map((tip, idx) => (
-                        <div 
-                          key={idx}
-                          className="p-4 rounded-xl bg-slate-900/50 border border-purple-500/10 hover:border-amber-500/20 transition duration-300 flex flex-col justify-between group relative"
-                        >
-                          <div className="absolute top-3 left-3 text-[22px] font-black text-white/5 group-hover:text-amber-500/10 transition duration-300 font-mono">
-                            {formatPersian(idx + 1)}
-                          </div>
-                          <div className="h-1.5 w-1.5 rounded-full bg-amber-400 mb-3" />
-                          <p className="text-xs text-gray-300 leading-relaxed font-medium">{tip}</p>
+                        <div key={idx} className="p-3 rounded-lg bg-[#1e222d]/50 border border-[#2a2e39] hover:border-amber-500/15 transition">
+                          <div className="h-1 w-1 rounded-full bg-amber-400 mb-2" />
+                          <p className="text-[10px] text-gray-300 leading-relaxed">{tip}</p>
                         </div>
                       ))}
                     </div>
                   </div>
-
                 </div>
               </motion.div>
             )}
