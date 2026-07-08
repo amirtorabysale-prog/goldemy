@@ -13,7 +13,7 @@ import {
   ServerMessage,
   OrderType
 } from './types.js';
-import TradingViewWidget from './components/TradingViewWidget.js';
+import TradingViewWidget from './components/TradingViewWidget';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Coins,
