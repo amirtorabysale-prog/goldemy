@@ -49,7 +49,7 @@ class MarketEngine {
       asks.push({ price: askPrice, volume: askVolume, percent: 0 });
     }
     bids.forEach(item => { item.percent = Math.min(100, Math.round((item.volume / totalBidVolume) * 250)); });
-    asks.forEach(item => { item.percent = Math.min(100, Math.round((item.volume / totalAskVolume) * totalAskVolume) * 250)); });
+    asks.forEach(item => { item.percent = Math.min(100, Math.round((item.volume / totalAskVolume) * 250)); });
     return { bids, asks };
   }
 
