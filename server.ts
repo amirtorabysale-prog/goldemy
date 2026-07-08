@@ -170,12 +170,12 @@ function getGeminiClient(): GoogleGenAI {
   return aiClient;
 }
 
-// 🧠 AI MEMORY ENGINE & STRUCTURED OUTPUT (World-Class Architecture)
+// AI Mentor Endpoint with Memory Engine
 app.post('/api/ai-mentor', async (req, res) => {
   try {
     const { tradeData, reflection, chatHistory } = req.body;
-    const userId = "goldemy_user_1"; // در آینده این آی‌دی را از اکانت کاربر می‌گیریم
-    
+    const userId = "goldemy_user_1";
+
     if (!process.env.GEMINI_API_KEY) {
       return res.status(200).json({
         mentorName: "حاج مرتضی",
@@ -186,7 +186,6 @@ app.post('/api/ai-mentor', async (req, res) => {
       });
     }
 
-    // ۱. فراخوانی حافظه کاربر از دیتابیس قبل از جواب دادن
     const userDNA = await MemoryEngine.getUserDNA(userId);
     const ai = getGeminiClient();
     
@@ -197,17 +196,17 @@ app.post('/api/ai-mentor', async (req, res) => {
     const prompt = `
     شما 'حاج مرتضی' هستید، مربی اختصاصی و هوشمند بازار طلای آبشده.
     
-    🧠 حافظه دیتابیس شما از این کاربر (Trading DNA):
+    حافظه دیتابیس شما از این کاربر (Trading DNA):
     - سطح: ${userDNA.level}
     - روزهای فعالیت: ${userDNA.daysActive}
     - سطح طمع: ${userDNA.psychology.greedLevel} از ۱۰۰
     - ویژگی بارز او: ${userDNA.psychology.dominantTrait}
     - خلاصه گفتگوی قبلی: ${userDNA.lastChatSummary}
     
-    📜 تاریخچه گفتگوی اخیر:
+    تاریخچه گفتگوی اخیر:
     ${recentHistory}
     
-    📩 پیام جدید کاربر: "${reflection}"
+    پیام جدید کاربر: "${reflection}"
 
     ماموریت شما:
     ۱. با توجه به پیام کاربر و حافظه بالا، یک پاسخ مینیمال، دوستانه و تعاملی بده.
@@ -278,92 +277,12 @@ app.post('/api/ai-mentor', async (req, res) => {
     const responseText = response.text || "{}";
     const aiData = JSON.parse(responseText.trim());
 
-    // ۲. ذخیره پنهان (Silent Save): آپدیت دیتابیس در پس‌زمینه بدون معطل کردن کاربر
     if (aiData.dnaUpdate) {
       MemoryEngine.updateUserDNA(userId, aiData.dnaUpdate).catch(err => console.error("DB Save Error:", err));
     }
 
-    // ۳. ارسال بخشِ نمایشی به مرورگر
     res.json(aiData.uiResponse);
 
-  } catch (err: any) {
-    console.error('Error in AI Mentor API:', err);
-    res.status(500).json({ error: err.message || 'Internal Server Error' });
-  }
-});
-    }
-
-    const ai = getGeminiClient();
-    
-    // تبدیل تاریخچه به فرمت خوانا برای AI
-    const recentHistory = chatHistory && chatHistory.length > 0 
-      ? chatHistory.map((m: any) => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n') 
-      : 'این اولین پیام کاربر است.';
-
-    const prompt = `
-    شما 'حاج مرتضی' هستید، مربی اختصاصی و هوشمند بازار طلای آبشده (سبزه میدان).
-    
-    🧠 اطلاعات حافظه شما از این کاربر (Memory Engine):
-    - نام فرضی: ${userProfile?.name || 'رفیق'}
-    - روزهای فعالیت: ${userProfile?.daysActive || 1} روز
-    - سطح: ${userProfile?.level || 'در حال یادگیری'}
-    
-    📜 تاریخچه گفتگوی اخیر شما:
-    ${recentHistory}
-    
-    📩 پیام جدید کاربر: "${reflection}"
-
-    قوانین خروجی شما (بسیار حیاتی):
-    ۱. هوش مکالمه: کاربر را بشناس و به سابقه او اشاره کن (مثلاً: "امروز روز سومته، یادت نره دیروز در مورد فومو صحبت کردیم...").
-    ۲. تکه‌تکه و مینیمال: جواب‌های بلند و مقاله‌ای ممنوع! جملات کوتاه، بریده و کاربردی بده.
-    ۳. اگر کاربر فقط سلام کرد: فقط با گرمی و صمیمیت جواب بده و بپرس امروز چه کمکی می‌خواهد. نیازی به تحلیل بازار و نصیحت نیست.
-    ۴. بلوک‌های بصری: نکاتت را در قالب بلوک‌های تکه تکه (نکته، هشدار، تمرین) بده.
-    ۵. روانشناسی: اگر حساسیتی دیدی (طمع، ترس) شاخص آن را در psychMetrics قرار بده. در غیر این صورت فیلد psychMetrics را نده.
-    ۶. تعامل: همیشه پاسخ را با یک سؤال چالش‌برانگیز یا راهگشا تمام کن.
-    
-    ساختار دقیق خروجی (JSON):
-    `;
-    
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            mentorName: { type: Type.STRING },
-            greeting: { type: Type.STRING },
-            shortAnswer: { type: Type.STRING },
-            visualBlocks: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  icon: { type: Type.STRING },
-                  title: { type: Type.STRING },
-                  content: { type: Type.STRING }
-                }
-              }
-            },
-            psychMetrics: {
-              type: Type.OBJECT,
-              properties: {
-                emotion: { type: Type.STRING },
-                score: { type: Type.NUMBER },
-                advice: { type: Type.STRING }
-              }
-            },
-            followUpQuestion: { type: Type.STRING }
-          },
-          required: ["mentorName", "greeting", "shortAnswer", "visualBlocks", "followUpQuestion"]
-        },
-        systemInstruction: "شما یک مربی با حافظه شخصی‌سازی‌شده و ساختاریافته هستید. پاسخ مقاله‌ای ممنوع است.",
-      }
-    });
-    
-    const responseText = response.text || "{}";
-    res.json(JSON.parse(responseText.trim()));
   } catch (err: any) {
     console.error('Error in AI Mentor API:', err);
     res.status(500).json({ error: err.message || 'Internal Server Error' });
