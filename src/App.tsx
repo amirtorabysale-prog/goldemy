@@ -1,19 +1,91 @@
 /**
- * Goldemy v2 — Self-Contained Frontend
- * NO external component imports except TradingViewWidget
- * Everything else is inlined to avoid missing file errors
+ * Goldemy v2 — 100% Self-Contained Frontend
+ * ZERO external component imports. All types + components inline.
+ * Login uses real API: /api/auth/send-otp + /api/auth/verify-otp
  */
 
 import { useEffect, useState, useRef } from 'react';
-import {
-  MarketTick,
-  OrderBook,
-  Candle,
-  UserState,
-  ServerMessage,
-  OrderType
-} from './types.js';
-import TradingViewWidget from './components/TradingViewWidget.tsx';
+
+// ──────────────────────────────────────────────
+// Inline Types (was: ./types.js)
+// ──────────────────────────────────────────────
+interface MarketTick {
+  price: number;
+  change: number;
+  high: number;
+  low: number;
+  open: number;
+  volume: number;
+  timestamp: number;
+}
+
+interface OrderBookEntry {
+  price: number;
+  amount: number;
+}
+
+interface OrderBook {
+  bids: OrderBookEntry[];
+  asks: OrderBookEntry[];
+}
+
+interface Candle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+interface Position {
+  id: string;
+  type: string;
+  amount: number;
+  entryPrice: number;
+  pnl: number;
+}
+
+interface CompletedTrade {
+  id: string;
+  type: string;
+  amount: number;
+  entryPrice: number;
+  exitPrice: number;
+  pnl: number;
+  timestamp: number;
+}
+
+interface UserState {
+  rialBalance: number;
+  goldBalance: number;
+  positions: Position[];
+  orders: unknown[];
+  pnl: number;
+  completedTrades: CompletedTrade[];
+  pnlHistory: { time: string; pnl: number }[];
+}
+
+interface ServerMessage {
+  type: string;
+  data: any;
+}
+
+type OrderType = 'BUY' | 'SELL';
+
+// ──────────────────────────────────────────────
+// Inline TradingView (was: ./components/TradingViewWidget)
+// ──────────────────────────────────────────────
+function InlineTradingView() {
+  return (
+    <iframe
+      title="TradingView Chart"
+      style={{ width: '100%', height: '100%', border: 'none' }}
+      src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview&symbol=OANDA:XAUUSD&interval=15&theme=dark&style=1&locale=fa_IR&toolbar_bg=%23131722&enable_publishing=false&hide_top_toolbar=false&hide_side_toolbar=false&allow_symbol_change=false&details=true&withdateranges=true"
+      allowFullScreen
+    />
+  );
+}
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Coins,
@@ -286,15 +358,15 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden h-[500px] flex flex-col">
       <div className="border-b border-[#2a2e39] bg-[#1e222d] px-3 py-2 flex items-center justify-between">
         <span className="text-[10px] font-bold text-gray-400">دفتر سفارشات</span>
-        <span className={`text-[10px] font-mono font-bold ${tick.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-          {tick.change24h >= 0 ? '▲' : '▼'} {Math.abs(tick.change24h).toLocaleString('fa-IR')}
+        <span className={`text-[10px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+          {tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR')}
         </span>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5 text-[10px] font-mono">
         {[...orderBook.asks].reverse().map((a, i) => (
           <div key={`a-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(a.price)}>
-            <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${a.percent || Math.min((a.volume / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
-            <span className="text-red-400 relative z-10">{a.volume.toFixed(1)} گ</span>
+            <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${Math.min((a.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+            <span className="text-red-400 relative z-10">{a.amount.toFixed(1)} گ</span>
             <span className="text-gray-300 relative z-10">{a.price.toLocaleString('fa-IR')}</span>
           </div>
         ))}
@@ -304,8 +376,8 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
         </div>
         {orderBook.bids.map((b, i) => (
           <div key={`b-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(b.price)}>
-            <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${b.percent || Math.min((b.volume / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
-            <span className="text-emerald-400 relative z-10">{b.volume.toFixed(1)} گ</span>
+            <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${Math.min((b.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+            <span className="text-emerald-400 relative z-10">{b.amount.toFixed(1)} گ</span>
             <span className="text-gray-300 relative z-10">{b.price.toLocaleString('fa-IR')}</span>
           </div>
         ))}
@@ -703,15 +775,15 @@ export default function App() {
             <>
               <div className="flex items-center gap-1.5">
                 <span className="text-[#8e929e]">مظنه:</span>
-                <span className={`font-bold font-mono ${tick.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                <span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                   {formatPersian(tick.price)}
                 </span>
               </div>
               <div className="h-3 w-px bg-[#2a2e39]" />
               <div className="flex items-center gap-1.5">
                 <span className="text-[#8e929e]">تغییر:</span>
-                <span className={`font-bold font-mono ${tick.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {tick.change24h >= 0 ? '+' : ''}{formatPersian(tick.change24h)}
+                <span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {tick.change >= 0 ? '+' : ''}{formatPersian(tick.change)}
                 </span>
               </div>
             </>
@@ -824,7 +896,7 @@ export default function App() {
                     </div>
                   </div>
                   <div className="flex-1 relative overflow-hidden bg-[#131722]">
-                    <div className="absolute inset-0"><TradingViewWidget /></div>
+                    <InlineTradingView />
                   </div>
                 </div>
 
@@ -982,8 +1054,8 @@ export default function App() {
                   </div>
                   <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
                     <span className="text-[10px] text-gray-500 block mb-1">سود/زیان کل</span>
-                    <span className={`text-xl font-bold font-mono ${(userState.totalPnl ?? userState.pnl) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                      {(userState.totalPnl ?? userState.pnl) >= 0 ? '+' : ''}{formatPersian(userState.totalPnl ?? userState.pnl)}
+                    <span className={`text-xl font-bold font-mono ${userState.totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {userState.totalPnl >= 0 ? '+' : ''}{formatPersian(userState.totalPnl)}
                     </span>
                   </div>
                 </div>
@@ -1021,8 +1093,8 @@ export default function App() {
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
                       <TrendingUp className="h-5 w-5 text-amber-400 mx-auto mb-1.5" />
                       <p className="text-[10px] text-gray-500">سود/زیان</p>
-                      <p className={`text-sm font-bold font-mono mt-0.5 ${(userState.totalPnl ?? userState.pnl) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {(userState.totalPnl ?? userState.pnl) >= 0 ? '+' : ''}{formatPersian(userState.totalPnl ?? userState.pnl)}
+                      <p className={`text-sm font-bold font-mono mt-0.5 ${userState.totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {userState.totalPnl >= 0 ? '+' : ''}{formatPersian(userState.totalPnl)}
                       </p>
                     </div>
                   </div>
