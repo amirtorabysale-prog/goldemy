@@ -13,7 +13,7 @@ import {
   ServerMessage,
   OrderType
 } from './types.js';
-import TradingViewWidget from './components/TradingViewWidget';
+import TradingViewWidget from './components/TradingViewWidget.tsx';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Coins,
@@ -133,7 +133,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   const [error, setError] = useState('');
 
   const handleSendOtp = async () => {
-    if (phone.length < 10) { setError('شماره صحیح نیست'); return; }
+    if (!/^09\d{9}$/.test(phone)) { setError('شماره باید ۱۱ رقم و با ۰۹ شروع شود'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${backendUrl}/api/auth/send-otp`, {
@@ -142,14 +142,15 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
         body: JSON.stringify({ phone })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok) {
         setStep('otp');
         setError('');
       } else {
-        setError(data.message || 'خطا');
+        setError(data.error || data.message || 'خطا در ارسال کد');
       }
-    } catch {
+    } catch (err) {
       setError('خطا در ارتباط با سرور');
+      console.error('OTP error:', err);
     } finally {
       setLoading(false);
     }
@@ -165,16 +166,17 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
         body: JSON.stringify({ phone, code: otp })
       });
       const data = await res.json();
-      if (data.success && data.token) {
+      if (res.ok && data.accessToken) {
         localStorage.setItem('goldemy_is_logged_in', 'true');
         localStorage.setItem('goldemy_user_phone', phone);
-        localStorage.setItem('goldemy_auth_token', data.token);
-        onLoginSuccess(phone, data.token);
+        localStorage.setItem('goldemy_auth_token', data.accessToken);
+        onLoginSuccess(phone, data.accessToken);
       } else {
-        setError(data.message || 'کد اشتباه است');
+        setError(data.error || data.message || 'کد اشتباه یا منقضی شده');
       }
-    } catch {
+    } catch (err) {
       setError('خطا در ارتباط با سرور');
+      console.error('Verify error:', err);
     } finally {
       setLoading(false);
     }
@@ -207,7 +209,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
                   type="tel"
                   dir="ltr"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder="09123456789"
                   className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white font-mono placeholder:text-gray-600 focus:outline-none focus:border-amber-500/50 transition-all text-center"
                   maxLength={11}
@@ -284,15 +286,15 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden h-[500px] flex flex-col">
       <div className="border-b border-[#2a2e39] bg-[#1e222d] px-3 py-2 flex items-center justify-between">
         <span className="text-[10px] font-bold text-gray-400">دفتر سفارشات</span>
-        <span className={`text-[10px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-          {tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR')}
+        <span className={`text-[10px] font-mono font-bold ${tick.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+          {tick.change24h >= 0 ? '▲' : '▼'} {Math.abs(tick.change24h).toLocaleString('fa-IR')}
         </span>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5 text-[10px] font-mono">
         {[...orderBook.asks].reverse().map((a, i) => (
           <div key={`a-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(a.price)}>
-            <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${Math.min((a.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
-            <span className="text-red-400 relative z-10">{a.amount.toFixed(1)} گ</span>
+            <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${a.percent || Math.min((a.volume / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+            <span className="text-red-400 relative z-10">{a.volume.toFixed(1)} گ</span>
             <span className="text-gray-300 relative z-10">{a.price.toLocaleString('fa-IR')}</span>
           </div>
         ))}
@@ -302,8 +304,8 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
         </div>
         {orderBook.bids.map((b, i) => (
           <div key={`b-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(b.price)}>
-            <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${Math.min((b.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
-            <span className="text-emerald-400 relative z-10">{b.amount.toFixed(1)} گ</span>
+            <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${b.percent || Math.min((b.volume / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+            <span className="text-emerald-400 relative z-10">{b.volume.toFixed(1)} گ</span>
             <span className="text-gray-300 relative z-10">{b.price.toLocaleString('fa-IR')}</span>
           </div>
         ))}
@@ -701,15 +703,15 @@ export default function App() {
             <>
               <div className="flex items-center gap-1.5">
                 <span className="text-[#8e929e]">مظنه:</span>
-                <span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                <span className={`font-bold font-mono ${tick.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                   {formatPersian(tick.price)}
                 </span>
               </div>
               <div className="h-3 w-px bg-[#2a2e39]" />
               <div className="flex items-center gap-1.5">
                 <span className="text-[#8e929e]">تغییر:</span>
-                <span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {tick.change >= 0 ? '+' : ''}{formatPersian(tick.change)}
+                <span className={`font-bold font-mono ${tick.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {tick.change24h >= 0 ? '+' : ''}{formatPersian(tick.change24h)}
                 </span>
               </div>
             </>
@@ -980,8 +982,8 @@ export default function App() {
                   </div>
                   <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
                     <span className="text-[10px] text-gray-500 block mb-1">سود/زیان کل</span>
-                    <span className={`text-xl font-bold font-mono ${userState.totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                      {userState.totalPnl >= 0 ? '+' : ''}{formatPersian(userState.totalPnl)}
+                    <span className={`text-xl font-bold font-mono ${(userState.totalPnl ?? userState.pnl) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {(userState.totalPnl ?? userState.pnl) >= 0 ? '+' : ''}{formatPersian(userState.totalPnl ?? userState.pnl)}
                     </span>
                   </div>
                 </div>
@@ -1019,8 +1021,8 @@ export default function App() {
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
                       <TrendingUp className="h-5 w-5 text-amber-400 mx-auto mb-1.5" />
                       <p className="text-[10px] text-gray-500">سود/زیان</p>
-                      <p className={`text-sm font-bold font-mono mt-0.5 ${userState.totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {userState.totalPnl >= 0 ? '+' : ''}{formatPersian(userState.totalPnl)}
+                      <p className={`text-sm font-bold font-mono mt-0.5 ${(userState.totalPnl ?? userState.pnl) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {(userState.totalPnl ?? userState.pnl) >= 0 ? '+' : ''}{formatPersian(userState.totalPnl ?? userState.pnl)}
                       </p>
                     </div>
                   </div>
