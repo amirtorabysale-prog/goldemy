@@ -12,8 +12,6 @@ import {
   ServerMessage,
   OrderType
 } from './types.js';
-import TradingChart from './components/TradingChart.js';
-import { useLivePrices } from './hooks/useLivePrices.js';
 import OrderBookComponent from './components/OrderBookComponent.js';
 import OrderEntryPanel from './components/OrderEntryPanel.js';
 import UserDashboardComponent from './components/UserDashboardComponent.js';
@@ -129,8 +127,6 @@ const VIP_CLASSES = [
 ];
 
 export default function App() {
-  const { liveMaznePrice, globalGoldSpot, usdIrtPrice, colors: tickColors } = useLivePrices();
-
   const [tick, setTick] = useState<MarketTick | null>(null);
   const [orderBook, setOrderBook] = useState<OrderBook | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -403,17 +399,17 @@ export default function App() {
         <div className="hidden lg:flex items-center gap-5 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-5">
           <div className="flex items-center gap-1.5">
             <span className="text-[#8e929e]">مظنه:</span>
-            <span className="font-bold font-mono" style={{ color: tickColors.mazne }}>{formatPersian(liveMaznePrice)}</span>
+            <span className="font-bold font-mono text-amber-400">{formatPersian(tick?.maznePrice || 0)}</span>
           </div>
           <div className="h-3 w-px bg-[#2a2e39]" />
           <div className="flex items-center gap-1.5">
             <span className="text-[#8e929e]">دلار:</span>
-            <span className="font-bold font-mono" style={{ color: tickColors.usd }}>{formatPersian(usdIrtPrice)}</span>
+            <span className="font-bold font-mono text-gray-300">{formatPersian(tick?.usdIrtPrice || 0)}</span>
           </div>
           <div className="h-3 w-px bg-[#2a2e39]" />
           <div className="flex items-center gap-1.5">
             <span className="text-[#8e929e]">انس:</span>
-            <span className="font-bold font-mono" style={{ color: tickColors.goldSpot }}>{globalGoldSpot.toLocaleString('fa-IR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
+            <span className="font-bold font-mono text-yellow-300">{(tick?.globalGoldSpot || 0).toLocaleString('fa-IR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
           </div>
         </div>
 
@@ -529,7 +525,7 @@ export default function App() {
                     {chartTab === 'tradingview' ? (
                       <div className="absolute inset-0"><TradingViewWidget /></div>
                     ) : (
-                      <div className="absolute inset-0 p-4"><TradingChart candles={candles} /></div>
+                      <div className="absolute inset-0 flex items-center justify-center text-gray-500 text-sm">نمودار داخلی غیرفعال</div>
                     )}
                   </div>
                 </div>
