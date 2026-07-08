@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  phone       String   @unique
+  email       String?
+  displayName String?
+  avatarUrl   String?
+  role        String   @default("user")
+  isVerified  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tradingDNA    UserTradingDNA?
+  trades        Trade[]
+  chatHistory   ChatMessage[]
+  otpRecords    OtpRecord[]
+  achievements  UserAchievement[]
+}
+
+model UserTradingDNA {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  level           String   @default("beginner")
+  daysActive      Int      @default(1)
+  totalTrades     Int      @default(0)
+  winRate         Float    @default(0)
+  totalPnl        Int      @default(0)
+  greedLevel      Int      @default(50)
+  fearLevel       Int      @default(50)
+  disciplineScore Int      @default(50)
+  dominantTrait   String   @default("neutral")
+  lastChatSummary String?
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  content   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Trade {
+  id         String    @id @default(cuid())
+  userId     String
+  type       String
+  goldAmount Float
+  entryPrice Int
+  exitPrice  Int?
+  pnl        Int?
+  status     String    @default("open")
+  notes      String?
+  emotion    String?
+  createdAt  DateTime  @default(now())
+  closedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model OtpRecord {
+  id         String   @id @default(cuid())
+  userId     String
+  code       String
+  purpose    String   @default("login")
+  attempts   Int      @default(0)
+  verified   Boolean  @default(false)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, verified])
+}
+
+model UserAchievement {
+  id          String   @id @default(cuid())
+  userId      String
+  achievementId String
+  unlockedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+}

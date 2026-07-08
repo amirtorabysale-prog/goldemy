@@ -1,0 +1,33 @@
+import rateLimit from 'express-rate-limit';
+
+export const generalLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 100,
+  message: { error: 'تعداد درخواست‌های شما زیاد است. لطفاً کمی صبر کنید.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+export const otpLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 3,
+  message: { error: 'تعداد دفعات درخواست کد تایید زیاد است. 5 دقیقه صبر کنید.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+export const otpVerifyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: { error: 'تعداد تلاش‌ها زیاد است. لطفاً کمی صبر کنید.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+export const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: { error: 'تعداد درخواست‌های هوش مصنوعی زیاد است. کمی صبر کنید.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
