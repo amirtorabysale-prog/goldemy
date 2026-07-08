@@ -26,7 +26,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-ts-tradingview-widgets": "^1.2.4",
-    "lightweight-charts": "^4.2.0",
+    "lightweight-charts": "^4.2.1",
     "ws": "^8.18.1"
   },
   "devDependencies": {
