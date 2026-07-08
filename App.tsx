@@ -1,6 +1,7 @@
 /**
- * Goldemy v2 — Clean Minimal Frontend
- * Unified: Frontend + Backend on the same server
+ * Goldemy v2 — Self-Contained Frontend
+ * NO external component imports except TradingViewWidget
+ * Everything else is inlined to avoid missing file errors
  */
 
 import { useEffect, useState, useRef } from 'react';
@@ -12,13 +13,7 @@ import {
   ServerMessage,
   OrderType
 } from './types.js';
-import OrderBookComponent from './components/OrderBookComponent.js';
-import OrderEntryPanel from './components/OrderEntryPanel.js';
-import UserDashboardComponent from './components/UserDashboardComponent.js';
-import LandingPageComponent from './components/LandingPageComponent.js';
-import UserProfileComponent from './components/UserProfileComponent.js';
 import TradingViewWidget from './components/TradingViewWidget.js';
-import TickerTapeWidget from './components/TickerTapeWidget.js';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Coins,
@@ -28,7 +23,6 @@ import {
   Wifi,
   WifiOff,
   Activity,
-  Bell,
   Home,
   Grid,
   Award,
@@ -40,7 +34,9 @@ import {
   PlayCircle,
   Crown,
   TrendingUp,
-  ChevronLeft
+  ChevronLeft,
+  User,
+  Zap
 } from 'lucide-react';
 
 // ──────────────────────────────────────────────
@@ -126,6 +122,322 @@ const VIP_CLASSES = [
   }
 ];
 
+// ══════════════════════════════════════════════
+// INLINE: Landing Page Component
+// ══════════════════════════════════════════════
+function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
+  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSendOtp = async () => {
+    if (phone.length < 10) { setError('شماره صحیح نیست'); return; }
+    setLoading(true); setError('');
+    try {
+      const res = await fetch(`${backendUrl}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStep('otp');
+        setError('');
+      } else {
+        setError(data.message || 'خطا');
+      }
+    } catch {
+      setError('خطا در ارتباط با سرور');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (otp.length !== 5) { setError('کد ۵ رقمی وارد کنید'); return; }
+    setLoading(true); setError('');
+    try {
+      const res = await fetch(`${backendUrl}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, code: otp })
+      });
+      const data = await res.json();
+      if (data.success && data.token) {
+        localStorage.setItem('goldemy_is_logged_in', 'true');
+        localStorage.setItem('goldemy_user_phone', phone);
+        localStorage.setItem('goldemy_auth_token', data.token);
+        onLoginSuccess(phone, data.token);
+      } else {
+        setError(data.message || 'کد اشتباه است');
+      }
+    } catch {
+      setError('خطا در ارتباط با سرور');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Hero */}
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-12">
+        <div className="text-center mb-10 max-w-md">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center mx-auto mb-5 shadow-[0_0_40px_rgba(255,215,0,0.15)]">
+            <Coins className="h-8 w-8 text-white" />
+          </div>
+          <h1 className="text-3xl font-black text-white mb-3">
+            Gold<span className="text-[#ffd700]">emy</span>
+          </h1>
+          <p className="text-sm text-gray-400 leading-relaxed">
+            پلتفرم آموزش معاملات طلا با شبیه‌ساز حرفه‌ای بازار ایران
+          </p>
+        </div>
+
+        {/* Auth Card */}
+        <div className="w-full max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 shadow-2xl">
+          {step === 'phone' ? (
+            <div className="space-y-4">
+              <h2 className="text-sm font-bold text-white text-center">ورود به حساب</h2>
+              <p className="text-[11px] text-gray-400 text-center">شماره موبایل خود را وارد کنید</p>
+              <div className="relative">
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="09123456789"
+                  className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white font-mono placeholder:text-gray-600 focus:outline-none focus:border-amber-500/50 transition-all text-center"
+                  maxLength={11}
+                />
+              </div>
+              <button
+                onClick={handleSendOtp}
+                disabled={loading || phone.length < 10}
+                className="w-full bg-gradient-to-r from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 text-white font-bold py-3 rounded-xl text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {loading ? '...' : 'ارسال کد تایید'}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <h2 className="text-sm font-bold text-white text-center">تایید کد</h2>
+              <p className="text-[11px] text-gray-400 text-center" dir="ltr">
+                کد ارسال شده به {phone} را وارد کنید
+              </p>
+              <input
+                type="text"
+                dir="ltr"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                placeholder="12345"
+                className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-lg text-white font-mono placeholder:text-gray-600 focus:outline-none focus:border-amber-500/50 transition-all text-center tracking-[0.5em]"
+                maxLength={5}
+              />
+              <button
+                onClick={handleVerifyOtp}
+                disabled={loading || otp.length !== 5}
+                className="w-full bg-gradient-to-r from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 text-white font-bold py-3 rounded-xl text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {loading ? '...' : 'تایید و ورود'}
+              </button>
+              <button
+                onClick={() => { setStep('phone'); setOtp(''); setError(''); }}
+                className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors cursor-pointer"
+              >
+                تغییر شماره
+              </button>
+            </div>
+          )}
+          {error && (
+            <p className="text-xs text-red-400 text-center mt-3">{error}</p>
+          )}
+        </div>
+
+        {/* Features */}
+        <div className="grid grid-cols-3 gap-4 mt-10 max-w-sm w-full">
+          {[
+            { icon: TrendingUp, label: 'نمودار زنده' },
+            { icon: Zap, label: 'شبیه‌ساز معامله' },
+            { icon: Crown, label: 'کلاس‌های VIP' }
+          ].map((f, i) => (
+            <div key={i} className="text-center">
+              <div className="w-10 h-10 mx-auto rounded-xl bg-[#1e222d] border border-[#2a2e39] flex items-center justify-center mb-2">
+                <f.icon className="h-5 w-5 text-[#ffd700]" />
+              </div>
+              <span className="text-[10px] text-gray-400">{f.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// INLINE: Order Book Component
+// ══════════════════════════════════════════════
+function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderBook; tick: MarketTick; onPriceSelect: (p: number) => void }) {
+  return (
+    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden h-[500px] flex flex-col">
+      <div className="border-b border-[#2a2e39] bg-[#1e222d] px-3 py-2 flex items-center justify-between">
+        <span className="text-[10px] font-bold text-gray-400">دفتر سفارشات</span>
+        <span className={`text-[10px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+          {tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR')}
+        </span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-2 space-y-0.5 text-[10px] font-mono">
+        {[...orderBook.asks].reverse().map((a, i) => (
+          <div key={`a-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(a.price)}>
+            <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${Math.min((a.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+            <span className="text-red-400 relative z-10">{a.amount.toFixed(1)} گ</span>
+            <span className="text-gray-300 relative z-10">{a.price.toLocaleString('fa-IR')}</span>
+          </div>
+        ))}
+        <div className="text-center py-1.5 border-y border-[#2a2e39] my-1">
+          <span className="text-white font-bold text-xs">{tick.price.toLocaleString('fa-IR')}</span>
+          <span className="text-gray-500 text-[9px] mr-1">تومان</span>
+        </div>
+        {orderBook.bids.map((b, i) => (
+          <div key={`b-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(b.price)}>
+            <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${Math.min((b.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+            <span className="text-emerald-400 relative z-10">{b.amount.toFixed(1)} گ</span>
+            <span className="text-gray-300 relative z-10">{b.price.toLocaleString('fa-IR')}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// INLINE: Order Entry Panel
+// ══════════════════════════════════════════════
+function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice }: {
+  currentPrice: number; rialBalance: number; goldBalance: number;
+  onPlaceOrder: (type: OrderType, amount: number, price: number) => void;
+  selectedPrice: number | null;
+}) {
+  const [orderType, setOrderType] = useState<OrderType>('BUY');
+  const [amount, setAmount] = useState('1');
+  const [price, setPrice] = useState(currentPrice.toString());
+
+  useEffect(() => {
+    if (!selectedPrice) setPrice(currentPrice.toString());
+  }, [currentPrice, selectedPrice]);
+
+  useEffect(() => {
+    if (selectedPrice) setPrice(selectedPrice.toString());
+  }, [selectedPrice]);
+
+  const maxBuy = Math.floor(rialBalance / currentPrice * 10) / 10;
+  const maxSell = goldBalance;
+
+  const execute = () => {
+    const amt = parseFloat(amount);
+    const prc = parseInt(price);
+    if (!amt || amt <= 0 || !prc) return;
+    onPlaceOrder(orderType, amt, prc);
+  };
+
+  return (
+    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-[500px] flex flex-col overflow-hidden">
+      <div className="border-b border-[#2a2e39] px-3 py-2">
+        <span className="text-[10px] font-bold text-gray-400">ثبت سفارش</span>
+      </div>
+
+      {/* Buy/Sell Toggle */}
+      <div className="flex m-3 rounded-xl overflow-hidden border border-[#2a2e39]">
+        <button
+          onClick={() => setOrderType('BUY')}
+          className={`flex-1 py-2.5 text-[11px] font-bold transition-all cursor-pointer ${
+            orderType === 'BUY' ? 'bg-emerald-500 text-white' : 'bg-[#131722] text-gray-400 hover:text-white'
+          }`}
+        >خرید</button>
+        <button
+          onClick={() => setOrderType('SELL')}
+          className={`flex-1 py-2.5 text-[11px] font-bold transition-all cursor-pointer ${
+            orderType === 'SELL' ? 'bg-red-500 text-white' : 'bg-[#131722] text-gray-400 hover:text-white'
+          }`}
+        >فروش</button>
+      </div>
+
+      <div className="flex-1 px-3 space-y-3">
+        {/* Price */}
+        <div>
+          <label className="text-[10px] text-gray-500 block mb-1">قیمت (تومان/گرم)</label>
+          <input
+            dir="ltr"
+            type="number"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500/50"
+          />
+        </div>
+
+        {/* Amount */}
+        <div>
+          <label className="text-[10px] text-gray-500 block mb-1">مقدار (گرم)</label>
+          <input
+            dir="ltr"
+            type="number"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500/50"
+            step="0.1"
+            min="0.1"
+          />
+          <div className="flex gap-1 mt-1.5">
+            {[0.1, 0.5, 1, 5, 10].map(v => (
+              <button key={v} onClick={() => setAmount(v.toString())} className="flex-1 bg-[#131722] border border-[#2a2e39] rounded py-1 text-[9px] text-gray-400 hover:text-white hover:border-amber-500/30 transition-all cursor-pointer">
+                {v} گ
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Max button */}
+        <button
+          onClick={() => setAmount((orderType === 'BUY' ? maxBuy : maxSell).toFixed(1))}
+          className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg py-1.5 text-[10px] text-gray-400 hover:text-white hover:border-amber-500/30 transition-all cursor-pointer"
+        >
+          حداکثر ({orderType === 'BUY' ? maxBuy.toFixed(1) : maxSell.toFixed(1)} گ)
+        </button>
+
+        {/* Total */}
+        <div className="bg-[#131722] rounded-lg p-2.5 border border-[#2a2e39]/60">
+          <div className="flex justify-between text-[10px]">
+            <span className="text-gray-500">ارزش معامله:</span>
+            <span className="text-white font-mono font-bold">
+              {((parseFloat(amount) || 0) * (parseInt(price) || 0)).toLocaleString('fa-IR')} ت
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Submit */}
+      <div className="p-3 pt-0">
+        <button
+          onClick={execute}
+          disabled={!parseFloat(amount) || !parseInt(price)}
+          className={`w-full py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer ${
+            orderType === 'BUY'
+              ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
+              : 'bg-red-500 hover:bg-red-400 text-white'
+          }`}
+        >
+          {orderType === 'BUY' ? 'خرید طلا' : 'فروش طلا'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// MAIN APP
+// ══════════════════════════════════════════════
 export default function App() {
   const [tick, setTick] = useState<MarketTick | null>(null);
   const [orderBook, setOrderBook] = useState<OrderBook | null>(null);
@@ -154,7 +466,6 @@ export default function App() {
     addToast('ورود شما با موفقیت انجام شد.', 'success');
   };
 
-  const [chartTab, setChartTab] = useState<'tradingview' | 'interactive'>('tradingview');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -162,13 +473,10 @@ export default function App() {
   const [isProfileHovered, setIsProfileHovered] = useState(false);
 
   // ──────────────────────────────────────────────
-  // WebSocket — connected to new backend
+  // WebSocket
   // ──────────────────────────────────────────────
   const connectWebSocket = () => {
-    if (wsRef.current) {
-      wsRef.current.close();
-    }
-
+    if (wsRef.current) wsRef.current.close();
     setConnection('CONNECTING');
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -176,9 +484,7 @@ export default function App() {
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
-    if (connectTimeoutRef.current) {
-      clearTimeout(connectTimeoutRef.current);
-    }
+    if (connectTimeoutRef.current) clearTimeout(connectTimeoutRef.current);
     connectTimeoutRef.current = setTimeout(() => {
       if (ws.readyState !== WebSocket.OPEN) {
         console.log('WS timeout, falling back to HTTP polling');
@@ -238,9 +544,7 @@ export default function App() {
 
     ws.onclose = () => {
       setConnection('DISCONNECTED');
-      reconnectTimeoutRef.current = setTimeout(() => {
-        connectWebSocket();
-      }, 4000);
+      reconnectTimeoutRef.current = setTimeout(() => connectWebSocket(), 4000);
     };
 
     ws.onerror = () => {
@@ -258,11 +562,10 @@ export default function App() {
   }, []);
 
   // ──────────────────────────────────────────────
-  // HTTP Polling Fallback (market data only)
+  // HTTP Polling Fallback
   // ──────────────────────────────────────────────
   useEffect(() => {
     if (connection === 'CONNECTED') return;
-
     let isSubscribed = true;
     const pollData = async () => {
       try {
@@ -277,7 +580,6 @@ export default function App() {
         console.warn('Polling error:', err);
       }
     };
-
     pollData();
     const interval = setInterval(pollData, 2000);
     return () => { isSubscribed = false; clearInterval(interval); };
@@ -286,7 +588,7 @@ export default function App() {
   // ──────────────────────────────────────────────
   // Actions via WebSocket
   // ──────────────────────────────────────────────
-  const sendAction = async (action: any) => {
+  const sendAction = async (action: Record<string, unknown>) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(action));
     } else {
@@ -296,10 +598,6 @@ export default function App() {
 
   const handlePlaceOrder = (type: OrderType, amount: number, price: number) => {
     sendAction({ type: 'PLACE_ORDER', data: { type, amount, price } });
-  };
-
-  const handleCancelOrder = (id: string) => {
-    sendAction({ type: 'CANCEL_ORDER', data: { id } });
   };
 
   const handleClosePosition = (id: string) => {
@@ -335,7 +633,7 @@ export default function App() {
   };
 
   // ──────────────────────────────────────────────
-  // Navigation Items (desktop + mobile)
+  // Navigation
   // ──────────────────────────────────────────────
   const navItems = [
     { id: 'dashboard', label: 'داشبورد', icon: Home },
@@ -350,7 +648,7 @@ export default function App() {
   if (!isLoggedIn) {
     return (
       <div className="min-h-screen bg-[#0d0f14] text-gray-300 font-sans flex flex-col overflow-x-hidden select-none" dir="rtl">
-        <LandingPageComponent onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />
+        <InlineLandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />
         <div className="fixed top-20 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
           <AnimatePresence>
             {toasts.map((toast) => (
@@ -388,32 +686,37 @@ export default function App() {
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="گلدِمی" className="w-8 h-8 rounded-lg shadow-[0_0_15px_rgba(255,215,0,0.2)] object-cover" />
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-[0_0_15px_rgba(255,215,0,0.2)]">
+              <Coins className="h-4 w-4 text-white" />
+            </div>
             <span className="text-lg font-extrabold text-white tracking-tight">
               Gold<span className="text-[#ffd700]">emy</span>
             </span>
           </div>
         </div>
 
-        {/* Live Ticker (desktop) */}
+        {/* Live Price (desktop) */}
         <div className="hidden lg:flex items-center gap-5 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-5">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#8e929e]">مظنه:</span>
-            <span className="font-bold font-mono text-amber-400">{formatPersian(tick?.maznePrice || 0)}</span>
-          </div>
-          <div className="h-3 w-px bg-[#2a2e39]" />
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#8e929e]">دلار:</span>
-            <span className="font-bold font-mono text-gray-300">{formatPersian(tick?.usdIrtPrice || 0)}</span>
-          </div>
-          <div className="h-3 w-px bg-[#2a2e39]" />
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#8e929e]">انس:</span>
-            <span className="font-bold font-mono text-yellow-300">{(tick?.globalGoldSpot || 0).toLocaleString('fa-IR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
-          </div>
+          {tick && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[#8e929e]">مظنه:</span>
+                <span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {formatPersian(tick.price)}
+                </span>
+              </div>
+              <div className="h-3 w-px bg-[#2a2e39]" />
+              <div className="flex items-center gap-1.5">
+                <span className="text-[#8e929e]">تغییر:</span>
+                <span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {tick.change >= 0 ? '+' : ''}{formatPersian(tick.change)}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Right side: balance, connection, profile */}
+        {/* Right side */}
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full text-[11px] font-bold">
             <Coins className="h-3.5 w-3.5" />
@@ -495,7 +798,7 @@ export default function App() {
         {/* ── MAIN CONTENT ── */}
         <main className="flex-1 md:mr-[220px] p-4 sm:p-6 space-y-0 min-h-[calc(100vh-3.5rem)]">
 
-          {/* TERMINAL */}
+          {/* ═══ TERMINAL ═══ */}
           {activeTab === 'terminal' ? (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -510,30 +813,23 @@ export default function App() {
               </div>
 
               <div className="flex flex-col lg:flex-row gap-4 items-start w-full">
-                {/* Chart */}
+                {/* Chart — Only TradingView */}
                 <div className="w-full lg:w-[70%] flex flex-col h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden">
                   <div className="border-b border-[#2a2e39] bg-[#1e222d] p-2.5 flex justify-between items-center select-none">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold text-white">نمودار</span>
-                      <div className="flex gap-1 bg-[#121620] p-0.5 rounded border border-[#2a2e39]">
-                        <button onClick={() => setChartTab('tradingview')} className={`px-2 py-0.5 text-[10px] rounded transition-colors ${chartTab === 'tradingview' ? 'bg-[#2a2e39] text-[#ffd700] font-bold' : 'text-gray-400'}`}>TradingView</button>
-                        <button onClick={() => setChartTab('interactive')} className={`px-2 py-0.5 text-[10px] rounded transition-colors ${chartTab === 'interactive' ? 'bg-[#2a2e39] text-[#ffd700] font-bold' : 'text-gray-400'}`}>شبیه‌ساز</button>
-                      </div>
+                      <span className="text-[9px] bg-[#121620] p-0.5 px-2 rounded border border-[#2a2e39] text-[#ffd700] font-bold">TradingView</span>
                     </div>
                   </div>
                   <div className="flex-1 relative overflow-hidden bg-[#131722]">
-                    {chartTab === 'tradingview' ? (
-                      <div className="absolute inset-0"><TradingViewWidget /></div>
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center text-gray-500 text-sm">نمودار داخلی غیرفعال</div>
-                    )}
+                    <div className="absolute inset-0"><TradingViewWidget /></div>
                   </div>
                 </div>
 
                 {/* Order Book */}
                 <div className="w-full lg:w-[15%]">
                   {orderBook && tick ? (
-                    <OrderBookComponent orderBook={orderBook} tick={tick} onPriceSelect={(price) => setSelectedPrice(price)} />
+                    <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={(price) => setSelectedPrice(price)} />
                   ) : (
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center text-gray-500 text-xs h-[500px] flex items-center justify-center">در حال دریافت...</div>
                   )}
@@ -542,7 +838,7 @@ export default function App() {
                 {/* Order Entry */}
                 <div className="w-full lg:w-[15%]">
                   {userState && tick ? (
-                    <OrderEntryPanel currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} />
+                    <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} />
                   ) : (
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center text-gray-500 text-xs h-[500px] flex items-center justify-center">در حال بارگذاری...</div>
                   )}
@@ -574,7 +870,7 @@ export default function App() {
                     !userState || userState.positions.length === 0 ? (
                       <div className="py-8 text-center text-gray-500 text-xs space-y-1">
                         <Coins className="h-6 w-6 text-gray-600 mx-auto opacity-40" />
-                        <p>موقعیت بازی وجود ندارد.</p>
+                        <p>موقعیت باز وجود ندارد.</p>
                       </div>
                     ) : (
                       <div className="overflow-x-auto">
@@ -659,43 +955,100 @@ export default function App() {
             </div>
 
           ) : activeTab === 'profile' ? (
-            userState ? (
-              <UserProfileComponent
-                userState={userState}
-                onCancelOrder={handleCancelOrder}
-                onClosePosition={handleClosePosition}
-                onResetAccount={handleResetAccount}
-                onDeposit={handleDeposit}
-                currentPrice={tick?.price}
-                onLogout={() => {
-                  localStorage.removeItem('goldemy_is_logged_in');
-                  localStorage.removeItem('goldemy_auth_token');
-                  localStorage.removeItem('goldemy_user_phone');
-                  setIsLoggedIn(false);
-                }}
-                addToast={addToast}
-              />
-            ) : (
-              <div className="text-center p-12 text-gray-500">در حال بارگذاری...</div>
-            )
+            /* ═══ PROFILE ═══ */
+            <div className="space-y-6 max-w-3xl">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <User className="h-5 w-5 text-[#ffd700]" />
+                پروفایل کاربری
+              </h2>
+
+              {userState ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
+                    <span className="text-[10px] text-gray-500 block mb-1">موجودی ریالی</span>
+                    <span className="text-xl font-bold text-white font-mono">{formatPersian(userState.rialBalance)}</span>
+                    <span className="text-xs text-gray-400 mr-1">تومان</span>
+                  </div>
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
+                    <span className="text-[10px] text-gray-500 block mb-1">موجودی طلایی</span>
+                    <span className="text-xl font-bold text-[#ffd700] font-mono">{formatPersian(userState.goldBalance, 2)}</span>
+                    <span className="text-xs text-gray-400 mr-1">گرم</span>
+                  </div>
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
+                    <span className="text-[10px] text-gray-500 block mb-1">تعداد معاملات</span>
+                    <span className="text-xl font-bold text-white font-mono">{userState.completedTrades.length.toLocaleString('fa-IR')}</span>
+                  </div>
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
+                    <span className="text-[10px] text-gray-500 block mb-1">سود/زیان کل</span>
+                    <span className={`text-xl font-bold font-mono ${userState.totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {userState.totalPnl >= 0 ? '+' : ''}{formatPersian(userState.totalPnl)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center p-12 text-gray-500">در حال بارگذاری...</div>
+              )}
+            </div>
 
           ) : activeTab === 'dashboard' ? (
-            userState ? (
-              <UserDashboardComponent
-                userState={userState}
-                onCancelOrder={handleCancelOrder}
-                onClosePosition={handleClosePosition}
-                onResetAccount={handleResetAccount}
-                onDeposit={handleDeposit}
-                currentPrice={tick?.price}
-                onNavigate={(tab) => setActiveTab(tab)}
-              />
-            ) : (
-              <div className="text-center p-12 text-gray-500">در حال بارگذاری داشبورد...</div>
-            )
+            /* ═══ DASHBOARD ═══ */
+            <div className="space-y-6 max-w-4xl">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Home className="h-5 w-5 text-[#ffd700]" />
+                داشبورد
+              </h2>
+
+              {userState ? (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
+                      <Coins className="h-5 w-5 text-emerald-400 mx-auto mb-1.5" />
+                      <p className="text-[10px] text-gray-500">ریال</p>
+                      <p className="text-sm font-bold text-white font-mono mt-0.5">{formatPersian(userState.rialBalance)}</p>
+                    </div>
+                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
+                      <Coins className="h-5 w-5 text-[#ffd700] mx-auto mb-1.5" />
+                      <p className="text-[10px] text-gray-500">طلای آب‌شده</p>
+                      <p className="text-sm font-bold text-[#ffd700] font-mono mt-0.5">{formatPersian(userState.goldBalance, 2)} گ</p>
+                    </div>
+                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
+                      <Activity className="h-5 w-5 text-blue-400 mx-auto mb-1.5" />
+                      <p className="text-[10px] text-gray-500">معاملات</p>
+                      <p className="text-sm font-bold text-white font-mono mt-0.5">{userState.completedTrades.length.toLocaleString('fa-IR')}</p>
+                    </div>
+                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
+                      <TrendingUp className="h-5 w-5 text-amber-400 mx-auto mb-1.5" />
+                      <p className="text-[10px] text-gray-500">سود/زیان</p>
+                      <p className={`text-sm font-bold font-mono mt-0.5 ${userState.totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {userState.totalPnl >= 0 ? '+' : ''}{formatPersian(userState.totalPnl)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4">
+                    <h3 className="text-xs font-bold text-gray-400 mb-3">دسترسی سریع</h3>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => setActiveTab('terminal')} className="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-[11px] font-bold py-2 px-4 rounded-lg transition-all cursor-pointer">
+                        ورود به ترمینال
+                      </button>
+                      <button onClick={() => { handleDeposit(50000000); addToast('۵۰ میلیون تومان واریز شد.', 'success'); }}
+                        className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold py-2 px-4 rounded-lg transition-all cursor-pointer">
+                        شارژ ۵۰ میلیون
+                      </button>
+                      <button onClick={() => { handleResetAccount(); addToast('حساب ریست شد.', 'info'); }}
+                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-[11px] font-bold py-2 px-4 rounded-lg transition-all cursor-pointer">
+                        ریست حساب
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="text-center p-12 text-gray-500">در حال بارگذاری...</div>
+              )}
+            </div>
 
           ) : activeTab === 'vip-classes' ? (
-            /* ── VIP CLASSES SECTION ── */
+            /* ═══ VIP CLASSES ═══ */
             <div className="space-y-6 max-w-5xl">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -705,7 +1058,6 @@ export default function App() {
                 <p className="text-xs text-gray-400 mt-1">مسیر یادگیری تخصصی معاملات طلا — از مبتدی تا حرفه‌ای</p>
               </div>
 
-              {/* Level Progress Bar */}
               <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-gray-400">سطح فعلی شما</span>
@@ -717,11 +1069,9 @@ export default function App() {
                 <p className="text-[10px] text-gray-500 mt-1.5">۲ از ۱۳ درس تکمیل شده</p>
               </div>
 
-              {/* Classes Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {VIP_CLASSES.map((cls) => (
                   <div key={cls.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden hover:border-[#ffd700]/30 transition-all group">
-                    {/* Card Header */}
                     <div className="p-4 pb-3">
                       <div className="flex items-center justify-between mb-2">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -741,13 +1091,9 @@ export default function App() {
                       <span className="text-[10px] text-gray-500 block mb-1">{cls.category}</span>
                       <h3 className="text-sm font-bold text-white">{cls.title}</h3>
                     </div>
-
-                    {/* Card Body */}
                     <div className="px-4 pb-3">
                       <p className="text-[11px] text-gray-400 leading-relaxed">{cls.description}</p>
                     </div>
-
-                    {/* Card Footer */}
                     <div className="border-t border-[#2a2e39] px-4 py-2.5 flex items-center justify-between">
                       <div className="flex items-center gap-3 text-[10px] text-gray-500">
                         <span className="flex items-center gap-1"><PlayCircle className="h-3 w-3" />{cls.lessons} درس</span>
@@ -769,7 +1115,7 @@ export default function App() {
             </div>
 
           ) : activeTab === 'settings' ? (
-            /* ── SETTINGS ── */
+            /* ═══ SETTINGS ═══ */
             <div className="space-y-6 max-w-2xl">
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <Settings className="h-5 w-5 text-gray-400" />
@@ -835,7 +1181,9 @@ export default function App() {
               <div>
                 <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#2a2e39]/50">
                   <div className="flex items-center gap-2">
-                    <img src="/logo.png" alt="گلدِمی" className="w-7 h-7 rounded-lg object-cover" />
+                    <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center">
+                      <Coins className="h-3.5 w-3.5 text-white" />
+                    </div>
                     <span className="text-sm font-extrabold text-white">Gold<span className="text-[#ffd700]">emy</span></span>
                   </div>
                   <button onClick={() => setIsDrawerOpen(false)} className="p-1 text-gray-400 hover:text-white rounded-lg cursor-pointer"><X className="h-5 w-5" /></button>
