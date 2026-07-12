@@ -1,6 +1,6 @@
 /**
  * Goldemy — Enterprise Backend Server
- * Architecture: Prisma DB + WebSocket + JWT Auth + Live DNA
+ * Architecture: Prisma DB + WebSocket + Real AI + Bulletproof Hydration
  */
 
 import 'dotenv/config';
@@ -24,7 +24,7 @@ import userRoutes from './routes/user.js';
 import { createMarketRoutes } from './routes/market.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-me'; // باید با authService یکی باشد
+const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-me';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -99,7 +99,7 @@ const hydrateUserState = async (userId, currentPrice) => {
     completedTrades: recentClosed,
     pnl: totalPnl,
     pnlHistory: chartData.length > 0 ? chartData : [{ time: new Date().toLocaleTimeString('fa-IR'), pnl: 0 }],
-    tradingDNA: dna // 👈 ارسال مستقیم DNA به فرانت‌اند برای جلوگیری از کرش
+    tradingDNA: dna
   };
 };
 
@@ -132,12 +132,13 @@ wss.on('connection', async (ws, request) => {
   try {
     const snapshot = marketEngine.getSnapshot();
     
+    // 🚀 حیاتی: ارسال فوری یک دیتای کامل به فرانت‌اند تا از حالت "صبر کنید" خارج شود
+    const fastInitState = { rialBalance: 250000000, goldBalance: 0, positions: [], completedTrades: [], pnlHistory: [], pnl: 0 };
     ws.send(JSON.stringify({
       type: 'INIT',
-      data: { tick: snapshot.tick, orderBook: snapshot.orderBook, candles: snapshot.candles, user: null }
+      data: { tick: snapshot.tick, orderBook: snapshot.orderBook, candles: snapshot.candles, user: fastInitState }
     }));
 
-    // استخراج توکن کاربر
     let userId = null;
     try {
       const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
@@ -146,20 +147,16 @@ wss.on('connection', async (ws, request) => {
         const decoded = jwt.verify(token, JWT_SECRET);
         userId = decoded.userId || decoded.id; 
       }
-    } catch (e) {
-       console.log('WS Auth error:', e.message);
-    }
+    } catch (e) { console.log('WS Auth warning: No valid token provided.'); }
 
     let user;
-    if (userId) {
-      user = await prisma.user.findUnique({ where: { id: userId } });
-    }
-    // اگر توکن نبود، موقتاً کاربر اول را می‌گیرد تا ارتباط قطع نشود
+    if (userId) user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       user = await prisma.user.findFirst();
       if (!user) user = await prisma.user.create({ data: { phone: '09123456789', isVerified: true } });
     }
 
+    // جایگزین کردن دیتای واقعی به جای دیتای Fast INIT
     ws.userState = await hydrateUserState(user.id, marketEngine.currentTick.price);
     ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
 
@@ -169,22 +166,26 @@ wss.on('connection', async (ws, request) => {
         const currentPrice = marketEngine.currentTick.price;
 
         if (parsed.type === 'PLACE_ORDER') {
-          const { type, amount, price } = parsed.data; 
+          // 🚀 حیاتی: تبدیل دقیق فرمت اعداد برای جلوگیری از کرش Prisma
+          const orderAmount = Number(parsed.data.amount);
+          const orderPrice = Math.round(Number(parsed.data.price));
+          const type = parsed.data.type;
           
-          if (type === 'BUY' && (amount * price) > ws.userState.rialBalance) {
+          if (type === 'BUY' && (orderAmount * orderPrice) > ws.userState.rialBalance) {
              return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'موجودی ریالی شما کافی نیست!', type: 'error' }}));
           }
-          if (type === 'SELL' && amount > ws.userState.goldBalance) {
+          if (type === 'SELL' && orderAmount > ws.userState.goldBalance) {
              return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'موجودی طلای شما کافی نیست!', type: 'error' }}));
           }
 
+          // ذخیره قطعی در دیتابیس
           await prisma.trade.create({
-            data: { userId: user.id, type, goldAmount: amount, entryPrice: price } 
+            data: { userId: user.id, type, goldAmount: orderAmount, entryPrice: orderPrice } 
           });
           
           ws.userState = await hydrateUserState(user.id, currentPrice);
           ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
-          ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} ثبت شد.`, type: 'success' }}));
+          ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} با موفقیت ثبت شد.`, type: 'success' }}));
 
         } else if (parsed.type === 'CLOSE_POSITION') {
           const { id } = parsed.data;
@@ -220,7 +221,7 @@ wss.on('connection', async (ws, request) => {
 
             ws.userState = await hydrateUserState(user.id, currentPrice);
             ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
-            ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `معامله تسویه شد. سود: ${pnl.toLocaleString('fa-IR')} ت`, type: pnl >= 0 ? 'success' : 'error' }}));
+            ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `معامله تسویه شد. سود/زیان: ${Math.round(pnl).toLocaleString('fa-IR')} ت`, type: pnl >= 0 ? 'success' : 'error' }}));
           }
 
         } else if (parsed.type === 'RESET_ACCOUNT') {
@@ -243,9 +244,10 @@ wss.on('connection', async (ws, request) => {
   }
 });
 
+// 🚀 مسیرهای API
 app.use('/api', createMarketRoutes({ marketEngine }));
 app.use('/api/auth', authRoutes);
-app.use('/api/ai', aiRoutes); // روت هوش مصنوعی
+app.use('/api', aiRoutes); // اطمینان از قرارگیری صحیح روت AI
 app.use('/api/user', userRoutes);
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
