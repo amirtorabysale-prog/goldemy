@@ -29,6 +29,10 @@ import { createMarketRoutes } from './routes/market.js';
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 const app = express();
+
+// 🚀 خط طلایی برای رفع خطای Railway و express-rate-limit
+app.set('trust proxy', 1);
+
 const server = http.createServer(app);
 
 // ============ Security ============
