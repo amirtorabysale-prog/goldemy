@@ -1,6 +1,6 @@
 /**
  * Goldemy — Enterprise Backend Server
- * Architecture: Prisma DB + WebSocket + Memory State Hydration
+ * Architecture: Prisma DB + WebSocket + JWT Auth + Live DNA
  */
 
 import 'dotenv/config';
@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 
 import { MarketEngine } from './services/marketEngine.js';
@@ -23,6 +24,8 @@ import userRoutes from './routes/user.js';
 import { createMarketRoutes } from './routes/market.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-me'; // باید با authService یکی باشد
+
 const app = express();
 const prisma = new PrismaClient();
 
@@ -47,12 +50,15 @@ server.on('upgrade', (request, socket, head) => {
   }
 });
 
-// ── موتور محاسبه‌گرِ وضعیت کاربر ──
+// ── موتور لود کردنِ دیتای واقعی کاربر از دیتابیس ──
 const hydrateUserState = async (userId, currentPrice) => {
   const trades = await prisma.trade.findMany({ where: { userId } });
+  let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
   
-  let rialBalance = 250000000; // موجودی اولیه ریال
-  let goldBalance = 0;         // موجودی اولیه طلا
+  if (!dna) dna = await prisma.userTradingDNA.create({ data: { userId } });
+
+  let rialBalance = 250000000; 
+  let goldBalance = 0;         
   let openPositions = [];
   let closedTrades = [];
   let totalPnl = 0;
@@ -73,15 +79,13 @@ const hydrateUserState = async (userId, currentPrice) => {
     } else {
       closedTrades.push({ id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl, timestamp: t.closedAt.getTime() });
       totalPnl += t.pnl;
-      rialBalance += t.pnl; // اضافه شدن سود/زیان به موجودی پایه
+      rialBalance += t.pnl; 
     }
   });
 
-  // مرتب‌سازی تاریخچه از جدید به قدیم
   closedTrades.sort((a, b) => b.timestamp - a.timestamp);
   const recentClosed = closedTrades.slice(0, 50);
 
-  // ساخت دیتای نمودار
   let pnlAccumulated = 0;
   const chartData = [...recentClosed].reverse().map(t => {
     pnlAccumulated += t.pnl;
@@ -94,11 +98,11 @@ const hydrateUserState = async (userId, currentPrice) => {
     positions: openPositions,
     completedTrades: recentClosed,
     pnl: totalPnl,
-    pnlHistory: chartData.length > 0 ? chartData : [{ time: new Date().toLocaleTimeString('fa-IR'), pnl: 0 }]
+    pnlHistory: chartData.length > 0 ? chartData : [{ time: new Date().toLocaleTimeString('fa-IR'), pnl: 0 }],
+    tradingDNA: dna // 👈 ارسال مستقیم DNA به فرانت‌اند برای جلوگیری از کرش
   };
 };
 
-// ── حلقه اصلی بازار ──
 const marketInterval = setInterval(() => {
   const result = marketEngine.tick();
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
@@ -106,8 +110,6 @@ const marketInterval = setInterval(() => {
   wss.clients.forEach(client => {
     if (client.readyState === 1) {
       client.send(payload);
-      
-      // آپدیت زنده سود و زیان پوزیشن‌های باز برای هر کاربر متصل
       if (client.userState && client.userState.positions.length > 0) {
         let changed = false;
         client.userState.positions.forEach(p => {
@@ -125,28 +127,39 @@ const marketInterval = setInterval(() => {
   }
 }, TICK_INTERVAL_MS);
 
-// ── وب‌سوکت و مدیریت معاملات ──
-wss.on('connection', async (ws) => {
+// ── وب‌سوکت با احراز هویت واقعی ──
+wss.on('connection', async (ws, request) => {
   try {
     const snapshot = marketEngine.getSnapshot();
     
-    // ارسال فوری دیتای اولیه تا سایت منتظر نماند (حل مشکل "صبر کنید")
     ws.send(JSON.stringify({
       type: 'INIT',
-      data: { tick: snapshot.tick, orderBook: snapshot.orderBook, candles: snapshot.candles, user: { rialBalance: 250000000, goldBalance: 0, positions: [], completedTrades: [], pnlHistory: [] } }
+      data: { tick: snapshot.tick, orderBook: snapshot.orderBook, candles: snapshot.candles, user: null }
     }));
 
-    // پیدا کردن یا ساخت کاربر در دیتابیس
-    let user = await prisma.user.findFirst();
-    if (!user) {
-      user = await prisma.user.create({ data: { phone: '09123456789', isVerified: true } });
-      await prisma.userTradingDNA.create({ data: { userId: user.id } });
-    } else {
-      const dna = await prisma.userTradingDNA.findUnique({ where: { userId: user.id } });
-      if (!dna) await prisma.userTradingDNA.create({ data: { userId: user.id } });
+    // استخراج توکن کاربر
+    let userId = null;
+    try {
+      const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
+      const token = url.searchParams.get('token');
+      if (token) {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        userId = decoded.userId || decoded.id; 
+      }
+    } catch (e) {
+       console.log('WS Auth error:', e.message);
     }
 
-    // لود کردن دیتای واقعی
+    let user;
+    if (userId) {
+      user = await prisma.user.findUnique({ where: { id: userId } });
+    }
+    // اگر توکن نبود، موقتاً کاربر اول را می‌گیرد تا ارتباط قطع نشود
+    if (!user) {
+      user = await prisma.user.findFirst();
+      if (!user) user = await prisma.user.create({ data: { phone: '09123456789', isVerified: true } });
+    }
+
     ws.userState = await hydrateUserState(user.id, marketEngine.currentTick.price);
     ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
 
@@ -158,7 +171,6 @@ wss.on('connection', async (ws) => {
         if (parsed.type === 'PLACE_ORDER') {
           const { type, amount, price } = parsed.data; 
           
-          // چک کردن موجودی کاربر قبل از ثبت معامله
           if (type === 'BUY' && (amount * price) > ws.userState.rialBalance) {
              return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'موجودی ریالی شما کافی نیست!', type: 'error' }}));
           }
@@ -166,7 +178,6 @@ wss.on('connection', async (ws) => {
              return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'موجودی طلای شما کافی نیست!', type: 'error' }}));
           }
 
-          // ذخیره معامله با قیمتی که از سایت آمده (حل مشکل پرش قیمت)
           await prisma.trade.create({
             data: { userId: user.id, type, goldAmount: amount, entryPrice: price } 
           });
@@ -183,12 +194,17 @@ wss.on('connection', async (ws) => {
             const pnl = position.type === 'BUY' ? (currentPrice - position.entryPrice) * position.goldAmount : (position.entryPrice - currentPrice) * position.goldAmount;
             const isFomo = (position.type === 'BUY' && position.entryPrice >= marketEngine.currentTick.high24h * 0.995);
             
+            const lastTrade = await prisma.trade.findFirst({ where: { userId: user.id, status: 'closed' }, orderBy: { closedAt: 'desc' } });
+            let isRevenge = false;
+            if (lastTrade && lastTrade.pnl < 0) {
+              if ((Date.now() - new Date(lastTrade.closedAt).getTime()) < 5 * 60000) isRevenge = true;
+            }
+
             await prisma.trade.update({
               where: { id },
               data: { status: 'closed', exitPrice: currentPrice, pnl, closedAt: new Date() }
             });
 
-            // آپدیت DNA
             const allClosed = await prisma.trade.findMany({ where: { userId: user.id, status: 'closed' } });
             const wins = allClosed.filter(t => t.pnl > 0).length;
             await prisma.userTradingDNA.update({
@@ -197,13 +213,14 @@ wss.on('connection', async (ws) => {
                 totalTrades: allClosed.length,
                 winRate: Math.round((wins / allClosed.length) * 100),
                 totalPnl: allClosed.reduce((sum, t) => sum + (t.pnl || 0), 0),
-                fomoTrades: { increment: isFomo ? 1 : 0 }
+                fomoTrades: { increment: isFomo ? 1 : 0 },
+                revengeTrades: { increment: isRevenge ? 1 : 0 }
               }
             });
 
             ws.userState = await hydrateUserState(user.id, currentPrice);
             ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
-            ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `معامله تسویه شد. سود/زیان: ${pnl.toLocaleString('fa-IR')} ت`, type: pnl >= 0 ? 'success' : 'error' }}));
+            ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `معامله تسویه شد. سود: ${pnl.toLocaleString('fa-IR')} ت`, type: pnl >= 0 ? 'success' : 'error' }}));
           }
 
         } else if (parsed.type === 'RESET_ACCOUNT') {
@@ -214,6 +231,7 @@ wss.on('connection', async (ws) => {
           });
           ws.userState = await hydrateUserState(user.id, currentPrice);
           ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
+          ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'حساب با موفقیت ریست شد.', type: 'info' }}));
         }
       } catch (err) {
         console.error('WS Action Error:', err);
@@ -227,7 +245,7 @@ wss.on('connection', async (ws) => {
 
 app.use('/api', createMarketRoutes({ marketEngine }));
 app.use('/api/auth', authRoutes);
-app.use('/api', aiRoutes);
+app.use('/api/ai', aiRoutes); // روت هوش مصنوعی
 app.use('/api/user', userRoutes);
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 

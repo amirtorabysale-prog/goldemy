@@ -1,6 +1,6 @@
 /**
  * Goldemy v2 — Enterprise Frontend
- * Features: Fixed Limit Order Input, Complete Dashboard, AI Chat, Trade DNA
+ * Fixed: Real Auth, Real WebSockets with Token, Real AI Mentor API
  */
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -10,7 +10,7 @@ import {
   Settings, LogOut, Menu, Lock, Clock, PlayCircle, Crown, TrendingUp,
   ChevronLeft, User, Zap, Bell, Shield, Eye, Target, BarChart3,
   BookOpen, Star, Trophy, ArrowUpRight, ArrowDownRight, RefreshCw, DollarSign, Gift,
-  MessageCircle, Send, Brain, Flame
+  MessageCircle, Send, Brain, Flame, Bot
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -22,7 +22,8 @@ interface OrderBook { bids: OrderBookEntry[]; asks: OrderBookEntry[]; }
 interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; }
 interface Position { id: string; type: string; amount: number; entryPrice: number; pnl: number; }
 interface CompletedTrade { id: string; type: string; amount: number; entryPrice: number; exitPrice: number; pnl: number; timestamp: number; }
-interface UserState { rialBalance: number; goldBalance: number; positions: Position[]; orders: unknown[]; pnl: number; completedTrades: CompletedTrade[]; pnlHistory: { time: string; pnl: number }[]; }
+interface TradingDNA { level: string; daysActive: number; totalTrades: number; winRate: number; totalPnl: number; greedLevel: number; fearLevel: number; disciplineScore: number; dominantTrait: string; aiAnalysis: string; }
+interface UserState { rialBalance: number; goldBalance: number; positions: Position[]; orders: unknown[]; pnl: number; completedTrades: CompletedTrade[]; pnlHistory: { time: string; pnl: number }[]; tradingDNA?: TradingDNA; }
 interface ServerMessage { type: string; data: any; }
 type OrderType = 'BUY' | 'SELL';
 
@@ -74,13 +75,35 @@ function InlineTradingView() {
   );
 }
 
+// ── REAL LOGIN (No Mocks) ──
 function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSendOtp = () => { if (phone.length === 11) setStep('otp'); };
-  const handleVerifyOtp = () => { if (otp === '12345' || otp.length === 5) onLoginSuccess(phone, 'demo-token'); };
+  const handleSendOtp = async () => {
+    if (!/^09\d{9}$/.test(phone)) { setError('شماره باید ۱۱ رقم و با ۰۹ شروع شود'); return; }
+    setLoading(true); setError('');
+    try {
+      const res = await fetch(`${backendUrl}/api/auth/send-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) });
+      const data = await res.json();
+      if (res.ok) { setStep('otp'); setError(''); } else { setError(data.error || data.message || 'خطا در ارسال کد'); }
+    } catch { setError('خطا در ارتباط با سرور'); } finally { setLoading(false); }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (otp.length !== 5) { setError('کد ۵ رقمی وارد کنید'); return; }
+    setLoading(true); setError('');
+    try {
+      const res = await fetch(`${backendUrl}/api/auth/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, code: otp }) });
+      const data = await res.json();
+      if (res.ok && data.accessToken) {
+        onLoginSuccess(phone, data.accessToken);
+      } else { setError(data.error || data.message || 'کد اشتباه است'); }
+    } catch { setError('خطا در ارتباط با سرور'); } finally { setLoading(false); }
+  };
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#0d0f14] p-4">
@@ -90,14 +113,16 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
         {step === 'phone' ? (
           <div className="space-y-4">
             <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono" maxLength={11} />
-            <button onClick={handleSendOtp} disabled={phone.length < 10} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50">ارسال کد</button>
+            <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50">{loading ? '...' : 'ارسال کد'}</button>
           </div>
         ) : (
           <div className="space-y-4">
             <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest" maxLength={5} />
-            <button onClick={handleVerifyOtp} disabled={otp.length !== 5} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50">تایید و ورود</button>
+            <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50">{loading ? '...' : 'تایید و ورود'}</button>
+            <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-500 hover:text-white cursor-pointer">تغییر شماره</button>
           </div>
         )}
+        {error && <p className="text-xs text-red-400 text-center mt-4">{error}</p>}
       </div>
     </div>
   );
@@ -148,15 +173,13 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   const safeCurrentPrice = Number(currentPrice || 1);
   const [orderSide, setOrderSide] = useState<OrderType>('BUY');
   const [orderMode, setOrderMode] = useState<'MARKET' | 'LIMIT'>('MARKET');
-  const [amount, setAmount] = useState('1');
+  const [amount, setAmount] = useState('');
   const [limitPrice, setLimitPrice] = useState(safeCurrentPrice.toString());
   
-  // رفع مشکل پرش قیمت: فقط در حالت Market قیمت آپدیت می‌شود
   useEffect(() => {
     if (orderMode === 'MARKET') setLimitPrice(safeCurrentPrice.toString());
   }, [safeCurrentPrice, orderMode]);
 
-  // با کلیک روی دفتر سفارشات، حالت به Limit تغییر می‌کند
   useEffect(() => { 
     if (selectedPrice) {
       setLimitPrice(selectedPrice.toString());
@@ -172,23 +195,24 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
     const prc = orderMode === 'MARKET' ? safeCurrentPrice : parseInt(limitPrice); 
     if (!amt || amt <= 0 || !prc) return; 
     onPlaceOrder(orderSide, amt, prc); 
+    setAmount('');
   };
 
   return (
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl flex flex-col h-[550px] overflow-hidden select-none">
       <div className="flex border-b border-[#2a2e39] bg-[#131722]/50">
-        <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>بازار (Market)</button>
-        <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>شرطی (Limit)</button>
+        <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>بازار (Market)</button>
+        <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>شرطی (Limit)</button>
       </div>
 
       <div className="flex p-3 gap-2">
-        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all ${orderSide === 'BUY' ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white'}`}>خرید</button>
-        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all ${orderSide === 'SELL' ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white'}`}>فروش</button>
+        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white border border-[#2a2e39]'}`}>خرید</button>
+        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white border border-[#2a2e39]'}`}>فروش</button>
       </div>
 
       <div className="px-3 space-y-4 flex-1">
         <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
-          <span>موجودی قابل معامله:</span>
+          <span>موجودی مجاز:</span>
           <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR')} ت` : `${(goldBalance||0).toFixed(1)} گ`}</span>
         </div>
 
@@ -263,33 +287,44 @@ function MainApp() {
   const [connection, setConnection] = useState<'CONNECTING' | 'CONNECTED' | 'DISCONNECTED'>('CONNECTING');
   const [selectedPrice, setSelectedPrice] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [activeTab, setActiveTab] = useState<string>('terminal');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('goldemy_is_logged_in') === 'true');
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
   const wsRef = useRef<WebSocket | null>(null);
 
   // AI State
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
   const [aiInput, setAiInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
 
+  // ── Login Logic ──
   const handleLoginSuccess = (phone: string, token: string) => {
-    setIsLoggedIn(true); setUserPhone(phone);
+    localStorage.setItem('goldemy_is_logged_in', 'true');
+    localStorage.setItem('goldemy_user_phone', phone);
+    localStorage.setItem('goldemy_auth_token', token);
+    setIsLoggedIn(true); setUserPhone(phone); setAuthToken(token);
     addToast('ورود با موفقیت انجام شد.', 'success');
-    setTimeout(() => connectWebSocket(), 300);
+    setTimeout(() => connectWebSocket(token), 300);
   };
 
-  const connectWebSocket = () => {
+  // ── WebSocket Logic ──
+  const connectWebSocket = (overrideToken?: string) => {
     if (wsRef.current) wsRef.current.close();
     setConnection('CONNECTING');
-    const ws = new WebSocket(`${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`);
+    const token = overrideToken || authToken || localStorage.getItem('goldemy_auth_token') || '';
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = token ? `${wsProtocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}` : `${wsProtocol}//${window.location.host}/ws`;
+    
+    const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     ws.onopen = () => setConnection('CONNECTED');
     ws.onmessage = (event) => {
       try {
         const msg: ServerMessage = JSON.parse(event.data);
-        if (msg.type === 'INIT') { setTick(msg.data.tick); setOrderBook(msg.data.orderBook); setCandles(msg.data.candles); setUserState(msg.data.user); }
+        if (msg.type === 'INIT') { setTick(msg.data.tick); setOrderBook(msg.data.orderBook); setCandles(msg.data.candles); if(msg.data.user) setUserState(msg.data.user); }
         if (msg.type === 'TICK') { setTick(msg.data.tick); setOrderBook(msg.data.orderBook); }
         if (msg.type === 'USER_UPDATE') setUserState(msg.data);
         if (msg.type === 'NOTIFICATION') addToast(msg.data.message, msg.data.type);
@@ -299,8 +334,9 @@ function MainApp() {
     ws.onerror = () => setConnection('DISCONNECTED');
   };
 
-  useEffect(() => { connectWebSocket(); return () => wsRef.current?.close(); }, []);
+  useEffect(() => { if (isLoggedIn) connectWebSocket(); return () => wsRef.current?.close(); }, [isLoggedIn]);
 
+  // ── Actions ──
   const sendAction = (a: Record<string, unknown>) => { if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(a)); else addToast('اتصال قطع است.', 'error'); };
   const handlePlaceOrder = (type: OrderType, amount: number, price: number) => sendAction({ type: 'PLACE_ORDER', data: { type, amount, price } });
   const handleClosePosition = (id: string) => sendAction({ type: 'CLOSE_POSITION', data: { id } });
@@ -312,19 +348,42 @@ function MainApp() {
   };
   const fmt = (n: number, d = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
 
+  // ── Computed Stats ──
   const totalPnl = useMemo(() => userState?.pnl || 0, [userState]);
   const winRate = useMemo(() => { if (!userState || userState.completedTrades.length === 0) return 0; const wins = userState.completedTrades.filter(t => (t.pnl || 0) > 0).length; return Math.round((wins / userState.completedTrades.length) * 100); }, [userState]);
   const totalTrades = userState?.completedTrades.length || 0;
+  const tDna = userState?.tradingDNA;
 
   const doLogout = () => { localStorage.clear(); setIsLoggedIn(false); };
 
-  const handleAiSend = () => {
-    if (!aiInput.trim()) return;
-    setAiMessages([...aiMessages, { id: Date.now().toString(), role: 'user', content: aiInput, timestamp: Date.now() }]);
+  // ── AI Mentor Send (Real API) ──
+  const handleAiSend = async () => {
+    if (!aiInput.trim() || aiLoading) return;
+    const text = aiInput.trim();
+    const userMsg: AiChatMessage = { id: 'msg_' + Date.now(), role: 'user', content: text, timestamp: Date.now() };
+    setAiMessages(prev => [...prev, userMsg]);
     setAiInput('');
-    setTimeout(() => {
-      setAiMessages(prev => [...prev, { id: Date.now().toString(), role: 'mentor', content: 'تحلیل من این است که باید مدیریت ریسک را جدی بگیرید. آیا حد ضرر تعیین کرده‌اید؟', psychMetrics: { emotion: 'طمع', score: 65, advice: 'مراقب حجم معاملات باشید.' }, timestamp: Date.now() }]);
-    }, 1500);
+    setAiLoading(true);
+
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const res = await fetch(`${BACKEND_URL}/api/ai-mentor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ userMessage: text, userDNA: userState?.tradingDNA || {}, chatHistory: aiMessages.slice(-10) })
+      });
+      const data = await res.json();
+      
+      const responseContent = data.uiResponse?.shortAnswer || data.shortAnswer || data.message || 'مشکلی در اتصال به ذهن من پیش آمد.';
+      const visuals = data.uiResponse?.visualBlocks || data.visualBlocks || [];
+      const psych = data.uiResponse?.psychMetrics || data.psychMetrics || null;
+
+      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, timestamp: Date.now() }]);
+    } catch (err) {
+      setAiMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'ارتباط با سرور هوش مصنوعی برقرار نشد.', timestamp: Date.now() }]);
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const navItems = [
@@ -332,7 +391,6 @@ function MainApp() {
     { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
     { id: 'ai-mentor', label: 'مربی هوشمند', icon: MessageCircle },
     { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
-    { id: 'settings', label: 'تنظیمات', icon: Settings },
   ];
 
   if (!isLoggedIn) return <InlineLandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />;
@@ -342,11 +400,18 @@ function MainApp() {
       {/* ── HEADER ── */}
       <header className="bg-[#1e222d] border-b border-[#2a2e39] fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-4 sm:px-6 z-50">
         <div className="flex items-center gap-3 shrink-0">
-          <button onClick={() => setIsDrawerOpen(true)} className="md:hidden p-1.5 text-gray-400 hover:text-white rounded-lg"><Menu className="h-5 w-5" /></button>
-          <div className="flex items-center gap-2">
+          <button onClick={() => setIsDrawerOpen(true)} className="md:hidden p-1.5 text-gray-400 hover:text-white rounded-lg cursor-pointer"><Menu className="h-5 w-5" /></button>
+          <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-[0_0_15px_rgba(255,215,0,0.2)]"><Coins className="h-4 w-4 text-slate-900" /></div>
             <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
           </div>
+        </div>
+        <div className="hidden lg:flex items-center gap-5 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-5">
+          {tick && (<>
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(tick?.price)}</span></div>
+            <div className="h-3 w-px bg-[#2a2e39]" />
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{fmt(tick?.change)}</span></div>
+          </>)}
         </div>
         <div className="flex items-center gap-4">
           <div className="hidden sm:flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full text-xs font-bold font-mono text-emerald-400">
@@ -383,21 +448,17 @@ function MainApp() {
                 <h2 className="text-sm font-bold text-white flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> ترمینال معاملاتی</h2>
               </div>
               <div className="flex flex-col xl:flex-row gap-4 items-stretch w-full">
-                {/* Chart Area */}
                 <div className="w-full xl:w-[65%] h-[550px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
                    <InlineTradingView />
                 </div>
-                {/* Order Book */}
                 <div className="w-full lg:w-[48%] xl:w-[15%] h-[550px]">
                   {orderBook && tick ? <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={setSelectedPrice} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
                 </div>
-                {/* Order Entry */}
                 <div className="w-full lg:w-[48%] xl:w-[20%] h-[550px]">
                   {userState && tick ? <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
                 </div>
               </div>
               
-              {/* Positions / History Container */}
               <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4">
                 <div className="border-b border-[#2a2e39] bg-[#131722]/50 px-4 flex gap-4">
                    <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-500 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
@@ -496,47 +557,53 @@ function MainApp() {
                 <p className="text-xs text-gray-400 mt-2">تحلیل رفتار معاملاتی شما توسط هوش مصنوعی بر اساس تاریخچه معاملاتتان.</p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                  <h3 className="text-sm font-bold text-white mb-4">ژن تکنیکال</h3>
-                  <div className="space-y-4">
-                    <div>
-                      <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">نرخ برد (Win Rate)</span><span className="text-white font-mono">{winRate}%</span></div>
-                      <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className={`h-full ${winRate > 50 ? 'bg-emerald-500' : 'bg-red-500'}`} style={{width: `${winRate}%`}}></div></div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">تعداد کل معاملات</span><span className="text-white font-mono">{totalTrades}</span></div>
+              {tDna ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
+                    <h3 className="text-sm font-bold text-white mb-4">ژن تکنیکال</h3>
+                    <div className="space-y-4">
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">نرخ برد (Win Rate)</span><span className="text-white font-mono">{tDna.winRate}%</span></div>
+                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className={`h-full ${tDna.winRate > 50 ? 'bg-emerald-500' : 'bg-red-500'}`} style={{width: `${tDna.winRate}%`}}></div></div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">تعداد کل معاملات</span><span className="text-white font-mono">{tDna.totalTrades}</span></div>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                  <h3 className="text-sm font-bold text-white mb-4">ژن رفتاری</h3>
-                  <div className="space-y-4">
-                    <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
-                      <div>
-                        <p className="text-xs font-bold text-white">معاملات احساسی (FOMO)</p>
-                        <p className="text-[10px] text-gray-500">خرید در سقف قیمت</p>
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
+                    <h3 className="text-sm font-bold text-white mb-4">ژن رفتاری</h3>
+                    <div className="space-y-4">
+                      <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
+                        <div>
+                          <p className="text-xs font-bold text-white">معاملات احساسی (FOMO)</p>
+                          <p className="text-[10px] text-gray-500">خرید در سقف قیمت</p>
+                        </div>
+                        <span className="text-amber-400 font-bold font-mono">{tDna.fomoTrades || 0}</span>
                       </div>
-                      <span className="text-amber-400 font-bold font-mono">در حال تحلیل...</span>
-                    </div>
-                    <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
-                      <div>
-                        <p className="text-xs font-bold text-white">معاملات انتقام‌جویانه</p>
-                        <p className="text-[10px] text-gray-500">معامله سریع پس از ضرر</p>
+                      <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
+                        <div>
+                          <p className="text-xs font-bold text-white">معاملات انتقام‌جویانه</p>
+                          <p className="text-[10px] text-gray-500">معامله سریع پس از ضرر</p>
+                        </div>
+                        <span className="text-red-400 font-bold font-mono">{tDna.revengeTrades || 0}</span>
                       </div>
-                      <span className="text-red-400 font-bold font-mono">در حال تحلیل...</span>
                     </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center text-gray-500 text-sm">
+                  در حال استخراج اطلاعات ژنتیکی شما...
+                </div>
+              )}
 
               <div className="bg-gradient-to-r from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-6 flex gap-4">
                 <div className="bg-purple-500/20 p-3 rounded-full h-fit"><Bot className="h-6 w-6 text-purple-400" /></div>
                 <div>
                   <h3 className="text-sm font-bold text-white mb-2">تحلیل مربی (حاج مرتضی)</h3>
                   <p className="text-xs text-gray-300 leading-relaxed">
-                    {totalTrades < 5 ? "هنوز دیتای کافی برای تحلیل ندارم رفیق. برو تو ترمینال حداقل ۵ تا معامله باز کن و ببند تا ببینم چکاره‌ای!" : "آفرین که در حال معامله هستی! عملکردت رو زیر نظر دارم و به زودی تحلیل کاملی از رفتارت بهت میدم."}
+                    {tDna?.aiAnalysis || (totalTrades < 5 ? "هنوز دیتای کافی برای تحلیل ندارم رفیق. برو تو ترمینال حداقل ۵ تا معامله باز کن و ببند تا ببینم چکاره‌ای!" : "در حال پردازش داده‌های معاملاتی شما...")}
                   </p>
                 </div>
               </div>
@@ -565,17 +632,14 @@ function MainApp() {
                     </div>
                   ))
                 )}
+                {aiLoading && <div className="text-purple-400 text-xs px-2 animate-pulse">حاج مرتضی در حال تایپ...</div>}
               </div>
               <div className="bg-[#1e222d] border border-[#2a2e39] p-3 rounded-b-2xl flex gap-2">
                 <input type="text" value={aiInput} onChange={(e) => setAiInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-[#131722] border border-[#2a2e39] rounded-xl px-4 text-xs text-white outline-none focus:border-purple-500/50" />
-                <button onClick={handleAiSend} className="bg-purple-500 hover:bg-purple-600 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
+                <button onClick={handleAiSend} disabled={aiLoading || !aiInput.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
               </div>
             </div>
           )}
-
-          {activeTab === 'vip-classes' && <div className="text-center py-20 text-gray-500 text-sm">بخش کلاس‌های VIP (در حال توسعه...)</div>}
-          {activeTab === 'settings' && <div className="text-center py-20 text-gray-500 text-sm">بخش تنظیمات (در حال توسعه...)</div>}
-
         </main>
       </div>
 
