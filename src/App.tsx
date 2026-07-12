@@ -1,7 +1,7 @@
 /**
  * Goldemy v2 — 100% Self-Contained Frontend (Bulletproof Version)
  * ZERO external component imports. All types + components inline.
- * Includes Error Boundaries and Safe Data Access to prevent Black Screens.
+ * Includes Ultimate Safe Data Parsing to prevent ANY .toFixed errors.
  */
 
 import React, { useEffect, useState, useRef } from 'react';
@@ -21,7 +21,7 @@ const BACKEND_URL = '';
 // Types
 // ──────────────────────────────────────────────
 interface MarketTick { price: number; change: number; high: number; low: number; open: number; volume: number; timestamp: number; }
-interface OrderBookEntry { price: number; amount: number; }
+interface OrderBookEntry { price: number; amount?: number; volume?: number; }
 interface OrderBook { bids: OrderBookEntry[]; asks: OrderBookEntry[]; }
 interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; }
 interface Position { id: string; type: string; amount: number; entryPrice: number; pnl: number; }
@@ -41,7 +41,7 @@ const VIP_CLASSES = [
 ];
 
 // ──────────────────────────────────────────────
-// Error Boundary (ضد صفحه سیاه)
+// Error Boundary
 // ──────────────────────────────────────────────
 class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean, error: Error | null}> {
   constructor(props: {children: React.ReactNode}) {
@@ -166,51 +166,73 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   );
 }
 
+// ──────────────────────────────────────────────
+// SAFE ORDER BOOK
+// ──────────────────────────────────────────────
 function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderBook; tick: MarketTick; onPriceSelect: (p: number) => void }) {
+  const tickChange = Number(tick?.change || 0);
+  const tickPrice = Number(tick?.price || 0);
+
   return (
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden h-[500px] flex flex-col">
       <div className="border-b border-[#2a2e39] bg-[#1e222d] px-3 py-2 flex items-center justify-between">
         <span className="text-[10px] font-bold text-gray-400">دفتر سفارشات</span>
-        <span className={`text-[10px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-          {tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR')}
+        <span className={`text-[10px] font-mono font-bold ${tickChange >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+          {tickChange >= 0 ? '▲' : '▼'} {Math.abs(tickChange).toLocaleString('fa-IR')}
         </span>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5 text-[10px] font-mono">
-        {[...(orderBook?.asks || [])].reverse().map((a, i) => (
-          <div key={`a-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(a.price)}>
-            <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${Math.min((a.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
-            <span className="text-red-400 relative z-10">{a.amount.toFixed(1)} گ</span>
-            <span className="text-gray-300 relative z-10">{a.price.toLocaleString('fa-IR')}</span>
-          </div>
-        ))}
+        {[...(orderBook?.asks || [])].reverse().map((a, i) => {
+          // جادوی ایمن‌سازی اینجاست: اگر amount نبود، volume رو بگیر، اگر هیچکدوم نبود ۰ بذار
+          const amt = Number(a.amount ?? a.volume ?? 0);
+          const prc = Number(a.price ?? 0);
+          return (
+            <div key={`a-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(prc)}>
+              <div className="absolute inset-0 bg-red-500/5 rounded" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+              <span className="text-red-400 relative z-10">{amt.toFixed(1)} گ</span>
+              <span className="text-gray-300 relative z-10">{prc.toLocaleString('fa-IR')}</span>
+            </div>
+          );
+        })}
+        
         <div className="text-center py-1.5 border-y border-[#2a2e39] my-1">
-          <span className="text-white font-bold text-xs">{tick.price.toLocaleString('fa-IR')}</span>
+          <span className="text-white font-bold text-xs">{tickPrice.toLocaleString('fa-IR')}</span>
           <span className="text-gray-500 text-[9px] mr-1">تومان</span>
         </div>
-        {(orderBook?.bids || []).map((b, i) => (
-          <div key={`b-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(b.price)}>
-            <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${Math.min((b.amount / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
-            <span className="text-emerald-400 relative z-10">{b.amount.toFixed(1)} گ</span>
-            <span className="text-gray-300 relative z-10">{b.price.toLocaleString('fa-IR')}</span>
-          </div>
-        ))}
+        
+        {(orderBook?.bids || []).map((b, i) => {
+          const amt = Number(b.amount ?? b.volume ?? 0);
+          const prc = Number(b.price ?? 0);
+          return (
+            <div key={`b-${i}`} className="flex items-center justify-between py-1 px-2 rounded hover:bg-white/5 cursor-pointer relative" onClick={() => onPriceSelect(prc)}>
+              <div className="absolute inset-0 bg-emerald-500/5 rounded" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, marginLeft: 'auto', right: 0 }} />
+              <span className="text-emerald-400 relative z-10">{amt.toFixed(1)} گ</span>
+              <span className="text-gray-300 relative z-10">{prc.toLocaleString('fa-IR')}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
+// ──────────────────────────────────────────────
+// SAFE ORDER ENTRY
+// ──────────────────────────────────────────────
 function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice }: {
   currentPrice: number; rialBalance: number; goldBalance: number; onPlaceOrder: (type: OrderType, amount: number, price: number) => void; selectedPrice: number | null;
 }) {
   const [orderType, setOrderType] = useState<OrderType>('BUY');
   const [amount, setAmount] = useState('1');
-  const [price, setPrice] = useState(currentPrice.toString());
+  const safeCurrentPrice = Number(currentPrice || 1);
+  const [price, setPrice] = useState(safeCurrentPrice.toString());
 
-  useEffect(() => { if (!selectedPrice) setPrice(currentPrice.toString()); }, [currentPrice, selectedPrice]);
-  useEffect(() => { if (selectedPrice) setPrice(selectedPrice.toString()); }, [selectedPrice]);
+  useEffect(() => { if (!selectedPrice) setPrice(Number(currentPrice || 1).toString()); }, [currentPrice, selectedPrice]);
+  useEffect(() => { if (selectedPrice) setPrice(Number(selectedPrice).toString()); }, [selectedPrice]);
 
-  const maxBuy = Math.floor(rialBalance / currentPrice * 10) / 10;
-  const maxSell = goldBalance;
+  const maxBuy = Math.floor(Number(rialBalance || 0) / safeCurrentPrice * 10) / 10;
+  const maxSell = Number(goldBalance || 0);
+  
   const execute = () => { const amt = parseFloat(amount); const prc = parseInt(price); if (!amt || amt <= 0 || !prc) return; onPlaceOrder(orderType, amt, prc); };
 
   return (
@@ -234,8 +256,8 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
             ))}
           </div>
         </div>
-        <button onClick={() => setAmount((orderType === 'BUY' ? maxBuy : maxSell).toFixed(1))} className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg py-1.5 text-[10px] text-gray-400 hover:text-white hover:border-amber-500/30 transition-all cursor-pointer">
-          حداکثر ({orderType === 'BUY' ? maxBuy.toFixed(1) : maxSell.toFixed(1)} گ)
+        <button onClick={() => setAmount(Number(orderType === 'BUY' ? maxBuy : maxSell).toFixed(1))} className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg py-1.5 text-[10px] text-gray-400 hover:text-white hover:border-amber-500/30 transition-all cursor-pointer">
+          حداکثر ({Number(orderType === 'BUY' ? maxBuy : maxSell).toFixed(1)} گ)
         </button>
         <div className="bg-[#131722] rounded-lg p-2.5 border border-[#2a2e39]/60">
           <div className="flex justify-between text-[10px]">
@@ -282,7 +304,7 @@ function MainApp() {
   const connectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [isProfileHovered, setIsProfileHovered] = useState(false);
 
-  const formatPersian = (num: number, digits = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(num || 0);
+  const formatPersian = (num: number, digits = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(num) || 0);
   const addToast = (message: string, type: 'success' | 'info' | 'error') => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts(prev => [...prev, { id, message, type }]);
@@ -370,9 +392,9 @@ function MainApp() {
         <div className="hidden lg:flex items-center gap-5 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-5">
           {tick && (
             <>
-              <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatPersian(tick.price)}</span></div>
+              <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatPersian(tick?.price || 0)}</span></div>
               <div className="h-3 w-px bg-[#2a2e39]" />
-              <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.change >= 0 ? '+' : ''}{formatPersian(tick.change)}</span></div>
+              <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{formatPersian(tick?.change || 0)}</span></div>
             </>
           )}
         </div>
@@ -500,7 +522,6 @@ function MainApp() {
   );
 }
 
-// Wrap app with ErrorBoundary before exporting
 export default function App() {
   return (
     <ErrorBoundary>
