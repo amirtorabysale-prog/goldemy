@@ -1,5 +1,5 @@
 /**
- * Goldemy — Unified Server (Fast INIT + DNA Engine Enabled)
+ * Goldemy — Unified Server (Fast INIT + DNA Engine Enabled + Pro Order Entry)
  * بک‌اند و سرو فایل‌های فرانت‌اند در یک سرور.
  */
 
@@ -65,7 +65,7 @@ const marketInterval = setInterval(() => {
 // ============ WebSocket (Trade DNA Engine) ============
 wss.on('connection', async (ws) => {
   
-  // 🚀 1. ارسال فوری دیتا (Fast INIT) برای جلوگیری از گیر کردنِ فرم در سایت
+  // 🚀 1. ارسال فوری دیتا (Fast INIT)
   try {
     const snapshot = marketEngine.getSnapshot();
     const fallbackUser = {
@@ -85,7 +85,7 @@ wss.on('connection', async (ws) => {
     console.error('Error sending fast INIT:', err);
   }
 
-  // 🧠 2. بارگذاری دیتای واقعی از دیتابیس (بدون اینکه سایت را منتظر بگذارد)
+  // 🧠 2. بارگذاری دیتای واقعی از دیتابیس
   try {
     let user = await prisma.user.findFirst();
     if (!user) {
@@ -133,7 +133,6 @@ wss.on('connection', async (ws) => {
       }));
     };
 
-    // ارسال دیتای اصلی کاربر
     await sendUserUpdate();
 
     // 📡 گوش دادن به دستورات سایت
@@ -143,9 +142,12 @@ wss.on('connection', async (ws) => {
         const currentPrice = marketEngine.currentTick.price;
 
         if (parsed.type === 'PLACE_ORDER') {
-          const { type, amount } = parsed.data;
+          // 👈 تغییر کلیدی: قیمت (price) مستقیماً از سایت دریافت می‌شود
+          const { type, amount, price } = parsed.data; 
+          
           await prisma.trade.create({
-            data: { userId: user.id, type, goldAmount: amount, entryPrice: currentPrice }
+            // 👈 قیمت ارسالی سایت (price) به جای currentPrice سرور ذخیره می‌شود
+            data: { userId: user.id, type, goldAmount: amount, entryPrice: price } 
           });
           ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `معامله ${type === 'BUY' ? 'خرید' : 'فروش'} با موفقیت ثبت شد.`, type: 'success' }}));
           await sendUserUpdate();
