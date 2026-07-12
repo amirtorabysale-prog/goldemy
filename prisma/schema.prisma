@@ -101,3 +101,24 @@ model UserAchievement {
 
   @@unique([userId, achievementId])
 }
+// اضافه کردن این خط به داخل model User (اگر از قبل نیست)
+// tradeDna TradeDNA?
+
+model TradeDNA {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  
+  // ژن‌های تکنیکال
+  totalTrades    Int      @default(0)   // کل معاملات
+  winRate        Float    @default(0)   // درصد پیروزی
+  avgRiskReward  Float    @default(0)   // میانگین ریسک به ریوارد
+  
+  // ژن‌های روانی (Behavioral)
+  revengeTrades  Int      @default(0)   // تعداد معاملات انتقام‌جویانه
+  fomoTrades     Int      @default(0)   // تعداد معاملات از روی ترسِ جا ماندن
+  
+  // تحلیل متنیِ هوش مصنوعی
+  aiAnalysis     String   @default("هنوز دیتای کافی برای تحلیل ژنتیک معاملاتی شما وجود ندارد. حداقل ۵ معامله انجام دهید.")
+  updatedAt      DateTime @updatedAt
+}
