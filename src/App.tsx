@@ -334,6 +334,12 @@ function MainApp() {
     setToasts(p => [...p, { id, message, type }]);
     setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), 4000);
   };
+  
+  // اضافه شدن تابع حذف Toast
+  const removeToast = (id: string) => {
+    setToasts(p => p.filter(t => t.id !== id));
+  };
+  
   const fmt = (n: number, d = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
 
   const totalPnl = useMemo(() => userState?.pnl || 0, [userState]);
@@ -434,7 +440,7 @@ function MainApp() {
           
           {/* ════ TERMINAL PAGE ════ */}
           {activeTab === 'terminal' && (
-            <div className="space-y-4 h-full flex flex-col max-w-[1600px] mx-auto">
+            <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10"> {/* اصلاح اسکرول در این خط */}
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> ترمینال معاملاتی</h2>
               </div>
