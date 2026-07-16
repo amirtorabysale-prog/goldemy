@@ -4,8 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+<<<<<<< HEAD
     "build": "prisma generate && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "prisma db push --skip-generate --accept-data-loss && node dist/server.cjs",
+=======
+    "build": "prisma generate && prisma db push --skip-generate --accept-data-loss && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "start": "node dist/server.cjs",
+>>>>>>> 50b43ff88cf676fa34e2cb1b827f38623e509931
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev --name init",
