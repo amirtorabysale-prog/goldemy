@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai'; // مطمئن شو npm install @google/genai را زده باشی
+import { GoogleGenAI, Type } from '@google/genai';
 
 let aiClient = null;
 
@@ -15,33 +15,90 @@ class AiMentorService {
   static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [] }) {
     if (!process.env.GEMINI_API_KEY) {
       return { 
-        uiResponse: { mentorName: 'حاج مرتضی', greeting: 'خطا', shortAnswer: 'API Key تنظیم نشده', visualBlocks: [], followUpQuestion: '' }, 
+        uiResponse: { 
+            mentorName: 'حاج مرتضی', 
+            greeting: 'خطا', 
+            shortAnswer: 'کلید API تنظیم نشده.', 
+            visualBlocks: [], 
+            followUpQuestion: 'از ادمین بپرس!' 
+        }, 
         dnaUpdate: {} 
       };
     }
 
     const ai = getClient();
-    const recentHistory = chatHistory.map(m => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n');
+    
+    // مرتب‌سازی تاریخچه چت برای تزریق به هوش مصنوعی
+    const recentHistory = chatHistory && chatHistory.length > 0
+      ? chatHistory.map(m => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n')
+      : 'این اولین پیام است.';
 
     const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید. 
-    اطلاعات کاربر: ${JSON.stringify(userDNA)}
+    اطلاعات معاملاتی کاربر (Trading DNA): ${JSON.stringify(userDNA)}
     تاریخچه گفتگو: ${recentHistory}
-    پیام کاربر: ${userMessage}
-    پاسخ باید با فرمت JSON دقیق باشد.`;
+    پیام جدید کاربر: "${userMessage}"
+    پاسخ باید دقیقاً مطابق با ساختار JSON درخواستی باشد.`;
 
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-2.0-flash', // مدل اصلاح شده
+        // مدل روی 1.5-flash تنظیم شد تا مشکل محدودیت سهمیه (429) برطرف شود
+        model: 'gemini-1.5-flash', 
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
-          // Schema همان است که قبلاً داشتی و درست بود
-        }
+          systemInstruction: 'شما مربی بازار طلای آبشده (حاج مرتضی) هستید. پاسخ‌های صریح و بازاری بدهید.',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              uiResponse: {
+                type: Type.OBJECT,
+                properties: {
+                  mentorName: { type: Type.STRING },
+                  greeting: { type: Type.STRING },
+                  shortAnswer: { type: Type.STRING },
+                  visualBlocks: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: { icon: { type: Type.STRING }, title: { type: Type.STRING }, content: { type: Type.STRING } },
+                    },
+                  },
+                  psychMetrics: {
+                    type: Type.OBJECT,
+                    properties: { emotion: { type: Type.STRING }, score: { type: Type.NUMBER }, advice: { type: Type.STRING } },
+                  },
+                  followUpQuestion: { type: Type.STRING },
+                },
+                required: ['mentorName', 'greeting', 'shortAnswer', 'visualBlocks', 'followUpQuestion'],
+              },
+              dnaUpdate: {
+                type: Type.OBJECT,
+                properties: {
+                  greedLevel: { type: Type.NUMBER },
+                  fearLevel: { type: Type.NUMBER },
+                  dominantTrait: { type: Type.STRING },
+                  lastChatSummary: { type: Type.STRING },
+                },
+              },
+            },
+            required: ['uiResponse', 'dnaUpdate'],
+          },
+        },
       });
+
       return JSON.parse(response.text().trim());
     } catch (error) {
       console.error("AI Error:", error);
-      return { uiResponse: { mentorName: 'حاج مرتضی', greeting: 'خطا', shortAnswer: 'ارتباط با سرور هوش مصنوعی قطع شد.', visualBlocks: [], followUpQuestion: '' }, dnaUpdate: {} };
+      return { 
+        uiResponse: { 
+            mentorName: 'حاج مرتضی', 
+            greeting: 'خطا', 
+            shortAnswer: 'ارتباط با هسته پردازشی قطع شد. دوباره امتحان کن.', 
+            visualBlocks: [], 
+            followUpQuestion: '' 
+        }, 
+        dnaUpdate: {} 
+      };
     }
   }
 }
