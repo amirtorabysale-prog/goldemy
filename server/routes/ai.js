@@ -1,57 +1,40 @@
-import { Router } from 'express';
-import { AiMentorService } from '../services/aiMentor.js';
-import { MemoryEngine } from '../services/MemoryEngine.js';
-import { authMiddleware, optionalAuth } from '../middleware/auth.js';
-import { aiLimiter } from '../middleware/rateLimiter.js';
+import express from 'express';
+// دقت کن که مسیر فایل aiMentor.js نسبت به این فایل درست باشد
+// اگر aiMentor.js در پوشه اصلی (root) است، مسیر زیر درست است:
+import { AiMentorService } from '../aiMentor.js'; 
 
-const router = Router();
+const router = express.Router();
 
-router.post('/ai-mentor', aiLimiter, optionalAuth, async (req, res) => {
+// مسیر نهایی این روت در سرور می‌شود: /api/ai-mentor
+router.post('/ai-mentor', async (req, res) => {
   try {
-    const { reflection, chatHistory } = req.body;
+    const { userMessage, userDNA, chatHistory } = req.body;
 
-    if (!reflection || typeof reflection !== 'string') {
-      return res.status(400).json({ error: 'متن پیام الزامی است.' });
-    }
-
-    let userId = req.user?.userId || 'demo_user';
-    let userDNA = {
-      level: 'در حال یادگیری', daysActive: 1, totalTrades: 0, winRate: 0,
-      psychology: { greedLevel: 50, fearLevel: 50, dominantTrait: 'neutral' },
-      lastChatSummary: null,
-    };
-
-    if (req.user) {
-      try {
-        userDNA = await MemoryEngine.getUserDNA(userId);
-      } catch (err) {
-        console.error('Error fetching DNA:', err.message);
-      }
-    }
-
+    // فراخوانی مغزِ حاج مرتضی و ارسال دیتا به آن
     const aiResult = await AiMentorService.getResponse({
-      userId, userMessage: reflection, userDNA, chatHistory: chatHistory || [],
+      userId: req.user?.id || 'temp_user', // در صورت داشتن میدلورِ احراز هویت
+      userMessage: userMessage || '',
+      userDNA: userDNA || {},
+      chatHistory: chatHistory || []
     });
 
-    const uiResponse = aiResult.uiResponse || aiResult;
-    const dnaUpdate = aiResult.dnaUpdate || null;
+    // برگرداندن جواب به فرانت‌اند (دقیقاً با فرمتی که React انتظار دارد)
+    res.status(200).json(aiResult);
 
-    if (req.user) {
-      MemoryEngine.saveMessage(userId, 'user', reflection).catch(e => console.error('Save msg error:', e));
-      const mentorText = uiResponse.shortAnswer || '';
-      MemoryEngine.saveMessage(userId, 'mentor', mentorText, {
-        psychMetrics: uiResponse.psychMetrics || null,
-      }).catch(e => console.error('Save msg error:', e));
-
-      if (dnaUpdate) {
-        MemoryEngine.updateUserDNA(userId, dnaUpdate).catch(e => console.error('DNA update error:', e));
-      }
-    }
-
-    res.json(uiResponse);
-  } catch (err) {
-    console.error('Error in AI Mentor:', err);
-    res.status(500).json({ error: 'خطا در ارتباط با مربی هوشمند.' });
+  } catch (error) {
+    console.error("AI Route Error:", error);
+    
+    // ارسال پیام خطای استاندارد برای فرانت‌اند تا کرش نکند
+    res.status(500).json({
+      uiResponse: {
+        mentorName: 'حاج مرتضی',
+        greeting: 'مشکلی پیش اومده رفیق.',
+        shortAnswer: 'متاسفانه هسته پردازشی من الان در دسترس نیست. اینترنت و کلید سرور رو چک کن.',
+        visualBlocks: [],
+        followUpQuestion: 'می‌خوای دوباره تلاش کنی؟'
+      },
+      dnaUpdate: {}
+    });
   }
 });
 
