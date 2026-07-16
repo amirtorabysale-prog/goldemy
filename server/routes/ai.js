@@ -1,7 +1,6 @@
 import express from 'express';
-// دقت کن که مسیر فایل aiMentor.js نسبت به این فایل درست باشد
-// اگر aiMentor.js در پوشه اصلی (root) است، مسیر زیر درست است:
-import { AiMentorService } from '../aiMentor.js'; 
+// مسیر اصلاح شده برای دسترسی به فایل aiMentor.js در پوشه services
+import { AiMentorService } from '../services/aiMentor.js'; 
 
 const router = express.Router();
 
@@ -12,7 +11,7 @@ router.post('/ai-mentor', async (req, res) => {
 
     // فراخوانی مغزِ حاج مرتضی و ارسال دیتا به آن
     const aiResult = await AiMentorService.getResponse({
-      userId: req.user?.id || 'temp_user', // در صورت داشتن میدلورِ احراز هویت
+      userId: req.user?.id || 'temp_user', 
       userMessage: userMessage || '',
       userDNA: userDNA || {},
       chatHistory: chatHistory || []
