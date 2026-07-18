@@ -14,9 +14,6 @@ import {
 } from 'lucide-react';
 import { CompletedTrade, Position, Order } from '../types.js';
 
-// ──────────────────────────────────────────────
-// Backend URL — same server (unified project)
-// ──────────────────────────────────────────────
 const BACKEND_URL = '';
 
 interface AIMentorFeedback {
@@ -49,15 +46,14 @@ interface AIMentorProps {
 const DEFAULT_FEEDBACK: AIMentorFeedback = {
   mentorName: "حاج مرتضی (پیر دیرِ بازار طلا)",
   overallRating: 0,
-  ratingLabel: "منتظر تحلیل اولیه",
-  harshTruth: "هنوز معامله‌ای ثبت نکردی. وارد ترمینال شو و اولین معامله‌ات را انجام بده تا بتونم رفتارت رو تحلیل کنم.",
-  detailedFeedback: "Trading DNA شما هنوز شکل نگرفته. با هر معامله‌ای که ثبت کنی، من الگوهای رفتاری‌ات رو شناسایی می‌کنم — نقاط قوت و ضعفت رو پیدا می‌کنم و مسیر بهبود رو بهت نشون میدم.",
+  ratingLabel: "منتظر تحلیل",
+  harshTruth: "هنوز معامله‌ای ثبت نکردی. وارد ترمینال شو و اولین معامله‌ات را انجام بده.",
+  detailedFeedback: "با هر معامله‌ای که ثبت کنی، من الگوهای رفتاری‌ات رو شناسایی می‌کنم.",
   actionableTips: [
-    "وارد ترمینال معاملاتی شو و اولین معامله آزمایشی خود را ثبت کن.",
-    "بعد از ثبت حداقل ۳ معامله، تحلیل شخصی‌سازی‌شده شما فعال می‌شود.",
-    "هر روز حداقل ۱۵ دقیقه در سایت فعال باش تا Trading DNA تکمیل شود."
+    "وارد ترمینال معاملاتی شو و معامله باز کن.",
+    "بعد از ثبت حداقل ۳ معامله، تحلیل فعال می‌شود."
   ],
-  toneIndicator: "منتظر شروع کار شما"
+  toneIndicator: "منتظر شروع"
 };
 
 export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
@@ -85,6 +81,7 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
     try {
       const token = localStorage.getItem('goldemy_auth_token') || '';
 
+      // ارسال دقیقِ دیتایی که بک‌اند انتظار دارد
       const response = await fetch(`${BACKEND_URL}/api/ai-mentor`, {
         method: 'POST',
         headers: {
@@ -92,48 +89,33 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
-          tradeData: tradeData || {
-            rialBalance: 500000000,
-            goldBalance: 0,
-            positions: [],
-            orders: [],
-            pnl: 0,
-            completedTrades: []
-          },
-          marketContext: marketContext || {
-            price: 4250000,
-            maznePrice: 18400000,
-            globalGoldSpot: 2340.0,
-            usdIrtPrice: 59000
-          }
+          userMessage: "لطفاً بر اساس اطلاعات معاملاتی من، وضعیت فعلی‌ام را تحلیل کن.",
+          userDNA: tradeData || {},
+          chatHistory: [] // اضافه شدن هیستوری خالی برای جلوگیری از خطای بک‌اند
         }),
       });
 
       if (!response.ok) {
-        throw new Error('سیستم مربی در دسترس نیست. لطفاً مجدداً تلاش کنید.');
+        throw new Error('ارتباط با هسته پردازشی مربی برقرار نشد.');
       }
 
       const data = await response.json();
 
-      if (data.error) {
-        throw new Error(data.error);
-      }
-
-      // New backend returns { uiResponse: {...}, dnaUpdate: {...} }
-      // Old format returns { mentorName, overallRating, ... } directly
+      // ترجمه دیتای جدید بک‌اند به ساختار UI قدیمی فرانت‌اند
       if (data.uiResponse) {
-        setFeedback(data.uiResponse);
-      } else {
-        // Fallback for direct format
+        const ui = data.uiResponse;
         setFeedback({
-          mentorName: data.mentorName || DEFAULT_FEEDBACK.mentorName,
-          overallRating: data.overallRating || 0,
-          ratingLabel: data.ratingLabel || DEFAULT_FEEDBACK.ratingLabel,
-          harshTruth: data.harshTruth || '',
-          detailedFeedback: data.detailedFeedback || '',
-          actionableTips: data.actionableTips || [],
-          toneIndicator: data.toneIndicator || ''
+          mentorName: ui.mentorName || DEFAULT_FEEDBACK.mentorName,
+          overallRating: ui.psychMetrics?.score || 50,
+          ratingLabel: ui.psychMetrics?.emotion || 'در حال بررسی',
+          harshTruth: ui.shortAnswer || 'تحلیلی در دسترس نیست.',
+          detailedFeedback: ui.followUpQuestion || 'به معاملاتت ادامه بده.',
+          // تبدیل آبجکت‌های visualBlocks به متن ساده برای لیست نکات
+          actionableTips: ui.visualBlocks?.map((b: any) => `${b.title}: ${b.content}`) || [],
+          toneIndicator: ui.greeting || 'جدی'
         });
+      } else {
+        throw new Error('ساختار پاسخ هوش مصنوعی نامعتبر است.');
       }
     } catch (err: any) {
       console.error('AI Mentor error:', err);
@@ -143,7 +125,6 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
     }
   };
 
-  // Auto-analyze when trades exist
   useEffect(() => {
     if (tradeData?.completedTrades && tradeData.completedTrades.length > 0) {
       analyzeTrades();
@@ -167,11 +148,9 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
   return (
     <div className="text-right" dir="rtl" id="ai-mentor-container">
       <div className="relative overflow-hidden rounded-2xl bg-[#131722] border border-purple-500/15 p-5 md:p-6">
-        {/* Subtle ambient */}
         <div className="absolute -top-20 -right-20 w-56 h-56 bg-purple-600/5 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-amber-500/3 rounded-full blur-3xl pointer-events-none" />
 
-        {/* Header */}
         <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-[#2a2e39] pb-4 mb-5 gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-[#1e222d] border border-purple-500/20 rounded-lg text-amber-400">
@@ -193,7 +172,6 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
           </button>
         </div>
 
-        {/* Error */}
         {error && (
           <div className="mb-5 p-3 bg-red-500/10 border border-red-500/15 rounded-xl flex items-center gap-2 text-red-300 text-[11px]">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -201,7 +179,6 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
           </div>
         )}
 
-        {/* Content */}
         <div className="relative">
           <AnimatePresence mode="wait">
             {loading ? (
@@ -217,16 +194,13 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
               <motion.div key="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}
                 className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-                {/* Left: Score */}
                 <div className="lg:col-span-4 flex flex-col items-center p-4 bg-[#1e222d]/50 rounded-xl border border-[#2a2e39]">
-                  {/* Avatar */}
                   <div className="w-16 h-16 rounded-full border-2 border-amber-400/40 p-0.5 bg-[#131722] flex items-center justify-center mb-3">
                     <div className="w-full h-full rounded-full bg-[#1e222d] flex items-center justify-center text-2xl">
                       <BrainCircuit className="h-8 w-8 text-amber-400" />
                     </div>
                   </div>
 
-                  {/* Score Circle */}
                   <div className="flex flex-col items-center w-full text-center space-y-1.5">
                     <span className="text-[10px] text-gray-500 font-bold">نمره انضباط</span>
                     <div className="relative flex items-center justify-center w-24 h-24">
@@ -247,16 +221,13 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
                     </div>
                   </div>
 
-                  {/* Tone */}
                   <div className="w-full mt-4 pt-3 border-t border-[#2a2e39] flex items-center justify-between text-[10px] text-gray-400">
                     <span>لحن مربی:</span>
                     <span className="font-bold text-amber-300 bg-amber-400/5 px-2 py-0.5 rounded border border-amber-400/10">{feedback.toneIndicator}</span>
                   </div>
                 </div>
 
-                {/* Right: Feedback */}
                 <div className="lg:col-span-8 flex flex-col space-y-4">
-                  {/* Harsh Truth */}
                   <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/8 to-transparent border-r-3 border-amber-400 bg-[#1e222d]/30">
                     <div className="text-[10px] text-amber-400 font-bold uppercase tracking-widest mb-1 flex items-center gap-1">
                       <Zap className="h-3 w-3 animate-bounce" />
@@ -273,7 +244,6 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
                     )}
                   </div>
 
-                  {/* Detailed Analysis */}
                   <div className="space-y-1.5">
                     <h4 className="text-[10px] font-bold text-gray-400 flex items-center gap-1">
                       <Award className="h-3.5 w-3.5 text-purple-400" />
@@ -292,7 +262,6 @@ export default function AIMentor({ tradeData, marketContext }: AIMentorProps) {
                     </div>
                   </div>
 
-                  {/* Tips */}
                   <div className="space-y-2">
                     <h4 className="text-[10px] font-bold text-gray-400 flex items-center gap-1">
                       <UserCheck className="h-3.5 w-3.5 text-emerald-400" />

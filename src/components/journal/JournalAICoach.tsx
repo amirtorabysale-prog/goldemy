@@ -50,18 +50,19 @@ export default function JournalAICoach({ trades }: JournalAICoachProps) {
     setError(null);
 
     try {
-      // ارسال درخواست به سرور (همان مسیرِ اصلاح شده)
+      const token = localStorage.getItem('goldemy_auth_token') || '';
+      
       const response = await fetch('/api/ai-mentor', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
-          reflection: reflectionText,
-          // فرستادن معاملاتِ کاربر به هوش مصنوعی برای تحلیل دقیق
-          tradeData: {
-            completedTrades: trades
-          }
+          // تطابق دقیق با بک‌اند
+          userMessage: reflectionText,
+          userDNA: { completedTrades: trades },
+          chatHistory: [] 
         })
       });
 
@@ -70,7 +71,23 @@ export default function JournalAICoach({ trades }: JournalAICoachProps) {
       }
 
       const data = await response.json();
-      setAiFeedback(data);
+      
+      // ترجمه اسکیما
+      if (data.uiResponse) {
+        const ui = data.uiResponse;
+        setAiFeedback({
+          mentorName: ui.mentorName || 'حاج مرتضی',
+          overallRating: ui.psychMetrics?.score || 50,
+          ratingLabel: ui.psychMetrics?.emotion || 'نامشخص',
+          harshTruth: ui.shortAnswer || 'تحلیلی در دسترس نیست.',
+          detailedFeedback: ui.followUpQuestion || 'صحبت‌های شما دریافت شد.',
+          actionableTips: ui.visualBlocks?.map((b: any) => `${b.title}: ${b.content}`) || [],
+          toneIndicator: ui.greeting || 'جدی'
+        });
+      } else {
+        throw new Error('ساختار پاسخ هوش مصنوعی نامعتبر است.');
+      }
+
     } catch (err: any) {
       setError(err.message || 'خطای ناشناخته در ارتباط با سرور.');
     } finally {
@@ -93,7 +110,6 @@ export default function JournalAICoach({ trades }: JournalAICoachProps) {
   return (
     <div className="space-y-6 text-right" dir="rtl">
       
-      {/* بخش چت و صحبت با مربی */}
       <div className="bg-[#171d2b] border border-[#2a2e39] rounded-2xl p-5 space-y-4 shadow-lg">
         <div className="flex items-center gap-2 border-b border-[#2a2e39]/50 pb-3">
           <Brain className="h-5 w-5 text-[#ffd700]" />
@@ -142,7 +158,6 @@ export default function JournalAICoach({ trades }: JournalAICoachProps) {
         </div>
       </div>
 
-      {/* نمایش پاسخ زنده هوش مصنوعی */}
       {aiFeedback && (
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
@@ -181,7 +196,7 @@ export default function JournalAICoach({ trades }: JournalAICoachProps) {
             </div>
 
             <div className="bg-[#121620] rounded-xl p-4 border border-[#2a2e39]">
-              <h4 className="text-[11px] font-bold text-[#00ff88] mb-3">۳ توصیه عملی برای فردا:</h4>
+              <h4 className="text-[11px] font-bold text-[#00ff88] mb-3">توصیه‌های عملی:</h4>
               <ul className="space-y-2">
                 {aiFeedback.actionableTips.map((tip, index) => (
                   <li key={index} className="flex gap-2 text-xs text-gray-300">

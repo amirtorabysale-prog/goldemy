@@ -1,36 +1,40 @@
 import express from 'express';
-// مسیر اصلاح شده برای دسترسی به فایل aiMentor.js در پوشه services
 import { AiMentorService } from '../services/aiMentor.js'; 
 
 const router = express.Router();
 
-// مسیر نهایی این روت در سرور می‌شود: /api/ai-mentor
 router.post('/ai-mentor', async (req, res) => {
   try {
-    const { userMessage, userDNA, chatHistory } = req.body;
+    // حل مشکل شماره ۲: پشتیبانی از هر دو فرمت ارسالی فرانت‌اند
+    const { 
+      userMessage, tradeData, 
+      userDNA, marketContext, 
+      chatHistory 
+    } = req.body;
 
-    // فراخوانی مغزِ حاج مرتضی و ارسال دیتا به آن
+    // یکسان‌سازی متغیرها برای ارسال به مغز هوش مصنوعی
+    const finalMessage = userMessage || (marketContext && marketContext.query) || "سلام، وضعیت معاملات من رو بررسی کن.";
+    const finalDNA = userDNA || tradeData || {};
+    const finalHistory = Array.isArray(chatHistory) ? chatHistory : [];
+
     const aiResult = await AiMentorService.getResponse({
       userId: req.user?.id || 'temp_user', 
-      userMessage: userMessage || '',
-      userDNA: userDNA || {},
-      chatHistory: chatHistory || []
+      userMessage: finalMessage,
+      userDNA: finalDNA,
+      chatHistory: finalHistory
     });
 
-    // برگرداندن جواب به فرانت‌اند (دقیقاً با فرمتی که React انتظار دارد)
     res.status(200).json(aiResult);
 
   } catch (error) {
     console.error("AI Route Error:", error);
-    
-    // ارسال پیام خطای استاندارد برای فرانت‌اند تا کرش نکند
     res.status(500).json({
       uiResponse: {
         mentorName: 'حاج مرتضی',
         greeting: 'مشکلی پیش اومده رفیق.',
-        shortAnswer: 'متاسفانه هسته پردازشی من الان در دسترس نیست. اینترنت و کلید سرور رو چک کن.',
+        shortAnswer: 'متاسفانه ارتباط بک‌اند من با سیستم مرکزی قطع شد.',
         visualBlocks: [],
-        followUpQuestion: 'می‌خوای دوباره تلاش کنی؟'
+        followUpQuestion: 'می‌خوای یه رفرش بکنی؟'
       },
       dnaUpdate: {}
     });

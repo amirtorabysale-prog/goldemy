@@ -15,38 +15,32 @@ class AiMentorService {
   static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [] }) {
     if (!process.env.GEMINI_API_KEY) {
       return { 
-        uiResponse: { 
-            mentorName: 'حاج مرتضی', 
-            greeting: 'خطا', 
-            shortAnswer: 'کلید API تنظیم نشده.', 
-            visualBlocks: [], 
-            followUpQuestion: 'از ادمین بپرس!' 
-        }, 
+        uiResponse: { mentorName: 'حاج مرتضی', greeting: 'خطا', shortAnswer: 'کلید API تنظیم نشده.', visualBlocks: [], followUpQuestion: 'از ادمین بپرس!' }, 
         dnaUpdate: {} 
       };
     }
 
     const ai = getClient();
     
-    // مرتب‌سازی تاریخچه چت برای تزریق به هوش مصنوعی
+    // حفظ حافظه: تبدیل آرایه تاریخچه به متن قابل فهم برای هوش مصنوعی
     const recentHistory = chatHistory && chatHistory.length > 0
       ? chatHistory.map(m => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n')
       : 'این اولین پیام است.';
 
     const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید. 
-    اطلاعات معاملاتی کاربر (Trading DNA): ${JSON.stringify(userDNA)}
+    اطلاعات معاملاتی کاربر: ${JSON.stringify(userDNA)}
     تاریخچه گفتگو: ${recentHistory}
     پیام جدید کاربر: "${userMessage}"
     پاسخ باید دقیقاً مطابق با ساختار JSON درخواستی باشد.`;
 
     try {
-      const response = await ai.models.generateContent({
-        // مدل روی 1.5-flash تنظیم شد تا مشکل محدودیت سهمیه (429) برطرف شود
-        model: 'gemini-1.5-flash', 
+      // ساخت درخواست اصلی به جمینای با مدل اصلاح‌شده
+      const aiPromise = ai.models.generateContent({
+        model: 'gemini-2.0-flash', // حل مشکل شماره ۱ گزارش
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
-          systemInstruction: 'شما مربی بازار طلای آبشده (حاج مرتضی) هستید. پاسخ‌های صریح و بازاری بدهید.',
+          systemInstruction: 'شما مربی بازار طلای آبشده هستید. پاسخ‌های بازاری بدهید.',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
@@ -86,14 +80,32 @@ class AiMentorService {
         },
       });
 
-      return JSON.parse(response.text().trim());
+      // حل مشکل شماره ۴: تنظیم Timeout ۱۲ ثانیه‌ای
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('TIMEOUT')), 12000)
+      );
+
+      // مسابقه بین جواب گوگل و تایم‌اوت!
+      const response = await Promise.race([aiPromise, timeoutPromise]);
+      const rawText = response.text().trim();
+
+      // حل مشکل شماره ۳: Safe Parse برای جلوگیری از کرش
+      try {
+        const parsedData = JSON.parse(rawText);
+        if (!parsedData.uiResponse) throw new Error("JSON format is incomplete");
+        return parsedData;
+      } catch (parseError) {
+        console.error("Safe Parse Error:", parseError);
+        throw new Error("پاسخ دریافتی ساختار نامعتبر داشت.");
+      }
+
     } catch (error) {
-      console.error("AI Error:", error);
+      console.error("AI Service Error:", error.message);
       return { 
         uiResponse: { 
             mentorName: 'حاج مرتضی', 
-            greeting: 'خطا', 
-            shortAnswer: 'ارتباط با هسته پردازشی قطع شد. دوباره امتحان کن.', 
+            greeting: 'خطا در ارتباط', 
+            shortAnswer: error.message === 'TIMEOUT' ? 'هسته پردازشی در زمان مقرر پاسخ نداد. ترافیک بالاست.' : 'ارتباط با سرور مرکزی قطع شد.', 
             visualBlocks: [], 
             followUpQuestion: '' 
         }, 
@@ -102,4 +114,5 @@ class AiMentorService {
     }
   }
 }
+
 export { AiMentorService };
