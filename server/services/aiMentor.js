@@ -1,34 +1,22 @@
-import { GoogleGenAI, Type } from '@google/genai';
-
-let aiClient = null;
-
-function getClient() {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error('GEMINI_API_KEY is required');
-    // ساخت کلاینت با کلید پولی شما
-    aiClient = new GoogleGenAI({ apiKey });
-  }
-  return aiClient;
-}
+import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 
 class AiMentorService {
   static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [] }) {
-    if (!process.env.GEMINI_API_KEY) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    
+    if (!apiKey) {
       return { 
-        uiResponse: { mentorName: 'حاج مرتضی', greeting: 'خطا', shortAnswer: 'کلید API تنظیم نشده.', visualBlocks: [], followUpQuestion: '' }, 
+        uiResponse: { mentorName: 'حاج مرتضی', greeting: 'خطا', shortAnswer: 'کلید API در سرور یافت نشد.', visualBlocks: [], followUpQuestion: '' }, 
         dnaUpdate: {} 
       };
     }
 
-    const ai = getClient();
-    
-    // فشرده‌سازی تاریخچه
+    // فشرده‌سازی تاریخچه برای جلوگیری از هدررفت توکن
     const recentHistory = chatHistory && chatHistory.length > 0
       ? chatHistory.slice(-4).map(m => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n')
       : 'این اولین پیام است.';
 
-    // فشرده‌سازی DNA
+    // فشرده‌سازی اطلاعات معاملات
     let safeDNA = { ...userDNA };
     if (safeDNA.completedTrades && safeDNA.completedTrades.length > 5) {
         safeDNA.completedTrades = safeDNA.completedTrades.slice(0, 5); 
@@ -38,61 +26,65 @@ class AiMentorService {
     اطلاعات کاربر: ${JSON.stringify(safeDNA)}
     تاریخچه گفتگو: ${recentHistory}
     پیام کاربر: "${userMessage}"
-    پاسخ را در فرمت JSON دقیق بفرست.`;
+    پاسخ را دقیقاً مطابق با ساختار JSON بازگردان.`;
 
-    const schemaConfig = {
-      responseMimeType: 'application/json',
-      systemInstruction: 'شما مربی دلسوز و باتجربه بازار طلای آبشده هستید.',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          uiResponse: {
-            type: Type.OBJECT,
-            properties: {
-              mentorName: { type: Type.STRING },
-              greeting: { type: Type.STRING },
-              shortAnswer: { type: Type.STRING },
-              visualBlocks: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { icon: { type: Type.STRING }, title: { type: Type.STRING }, content: { type: Type.STRING } } } },
-              psychMetrics: { type: Type.OBJECT, properties: { emotion: { type: Type.STRING }, score: { type: Type.NUMBER }, advice: { type: Type.STRING } } },
-              followUpQuestion: { type: Type.STRING },
+    // ساختار دقیق JSON برای پکیج generative-ai
+    const responseSchema = {
+      type: SchemaType.OBJECT,
+      properties: {
+        uiResponse: {
+          type: SchemaType.OBJECT,
+          properties: {
+            mentorName: { type: SchemaType.STRING },
+            greeting: { type: SchemaType.STRING },
+            shortAnswer: { type: SchemaType.STRING },
+            visualBlocks: {
+              type: SchemaType.ARRAY,
+              items: { type: SchemaType.OBJECT, properties: { icon: { type: SchemaType.STRING }, title: { type: SchemaType.STRING }, content: { type: SchemaType.STRING } } }
             },
-            required: ['mentorName', 'greeting', 'shortAnswer', 'visualBlocks', 'followUpQuestion'],
+            psychMetrics: { type: SchemaType.OBJECT, properties: { emotion: { type: SchemaType.STRING }, score: { type: SchemaType.NUMBER }, advice: { type: SchemaType.STRING } } },
+            followUpQuestion: { type: SchemaType.STRING },
           },
-          dnaUpdate: {
-            type: Type.OBJECT,
-            properties: { greedLevel: { type: Type.NUMBER }, fearLevel: { type: Type.NUMBER }, dominantTrait: { type: Type.STRING }, lastChatSummary: { type: Type.STRING } },
-          },
+          required: ['mentorName', 'greeting', 'shortAnswer', 'visualBlocks', 'followUpQuestion'],
         },
-        required: ['uiResponse', 'dnaUpdate'],
+        dnaUpdate: {
+          type: SchemaType.OBJECT,
+          properties: { greedLevel: { type: SchemaType.NUMBER }, fearLevel: { type: SchemaType.NUMBER }, dominantTrait: { type: SchemaType.STRING }, lastChatSummary: { type: SchemaType.STRING } },
+        },
       },
+      required: ['uiResponse', 'dnaUpdate'],
     };
 
-    // 🚀 لیست استراتژیک برای اکانت‌های شارژ شده (Paid)
-    const MODELS = [
-      'gemini-1.5-pro',   // انتخاب اول: پرچمدار و باهوش‌ترین مدل پایدار
-      'gemini-1.5-flash', // انتخاب دوم: مدل سریع و پایدار
-      'gemini-pro'        // انتخاب سوم: مدل قدیمی‌تر اما همیشه در دسترس
-    ];
+    const genAI = new GoogleGenerativeAI(apiKey);
     
+    // استفاده از مدل‌های پایدار نسخه ۱.۵ (ابتدا flash برای سرعت، سپس pro)
+    const MODELS = ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-1.5-flash-8b'];
     let lastError = null;
 
     for (const modelName of MODELS) {
       try {
         console.log(`[AI Engine] Trying model: ${modelName}...`);
-        const aiPromise = ai.models.generateContent({ model: modelName, contents: prompt, config: schemaConfig });
-        
-        // زمان انتظار را کمی بیشتر کردیم چون مدل pro عمیق‌تر فکر می‌کند
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          systemInstruction: 'شما مربی دلسوز و حرفه‌ای بازار طلای آبشده هستید. پاسخ‌های صریح و بازاری بدهید.',
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: responseSchema,
+          }
+        });
+
+        // مسابقه بین جواب گوگل و تایم‌اوت ۱۵ ثانیه‌ای
+        const aiPromise = model.generateContent(prompt);
         const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 15000));
         
-        const response = await Promise.race([aiPromise, timeoutPromise]);
+        const result = await Promise.race([aiPromise, timeoutPromise]);
+        const rawText = result.response.text().trim();
         
-        const rawText = response.text().trim();
         return JSON.parse(rawText);
 
       } catch (error) {
         console.warn(`[AI Fallback] Model ${modelName} failed. Error:`, error.message);
         lastError = error;
-        // اگر تایم‌اوت شد حلقه را بشکن
         if (error.message === 'TIMEOUT') break; 
       }
     }
@@ -102,10 +94,10 @@ class AiMentorService {
     return { 
       uiResponse: { 
           mentorName: 'حاج مرتضی', 
-          greeting: 'مشکل در نام‌گذاری مدل', 
-          shortAnswer: 'گوگل در حال آپدیت سرورهاست. به لاگ‌های Railway نگاه کن.', 
+          greeting: 'قطعی ارتباط', 
+          shortAnswer: 'ارتباط با مغز مرکزی گوگل با مشکل مواجه شد. در حال عیب‌یابی هستم.', 
           visualBlocks: [], 
-          followUpQuestion: 'دوباره تلاش کن.' 
+          followUpQuestion: 'لطفاً چند دقیقه دیگر پیام بده.' 
       }, 
       dnaUpdate: {} 
     };
