@@ -136,6 +136,23 @@ const hydrateUserState = async (userId, currentPrice) => {
   };
 };
 
+// ══════════════════════════════════════════════
+// ⚡ TIER 3: Performance (Cache hydrateUserState)
+// ══════════════════════════════════════════════
+const userStateCache = new Map();
+
+const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) => {
+  // اگر کش وجود داشت و آپدیت اجباری نخواستیم، دیتای آماده را از RAM بده
+  if (!forceRefresh && userStateCache.has(userId)) {
+    return userStateCache.get(userId);
+  }
+  
+  // اگر کش نبود یا معامله جدیدی رخ داد، از دیتابیس بخوان و در RAM ذخیره کن
+  const state = await hydrateUserState(userId, currentPrice);
+  userStateCache.set(userId, state);
+  return state;
+};
+
 const marketInterval = setInterval(() => {
   const result = marketEngine.tick();
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
@@ -183,7 +200,8 @@ wss.on('connection', async (ws, request) => {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) return ws.close(4001, 'User not found');
 
-    ws.userState = await hydrateUserState(user.id, marketEngine.currentTick.price);
+    // ⚡ خواندن از کش (بسیار سریع)
+    ws.userState = await getHydratedUserState(user.id, marketEngine.currentTick.price);
     ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
 
     ws.on('message', async (message) => {
@@ -205,7 +223,8 @@ wss.on('connection', async (ws, request) => {
 
           await prisma.trade.create({ data: { userId: user.id, type, goldAmount: orderAmount, entryPrice: orderPrice } });
           
-          ws.userState = await hydrateUserState(user.id, currentPrice);
+          // ⚡ آپدیت اجباری کش (forceRefresh = true)
+          ws.userState = await getHydratedUserState(user.id, currentPrice, true);
           ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
           ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} ثبت شد.`, type: 'success' }}));
 
@@ -246,7 +265,8 @@ wss.on('connection', async (ws, request) => {
               });
             });
 
-            ws.userState = await hydrateUserState(user.id, currentPrice);
+            // ⚡ آپدیت اجباری کش (forceRefresh = true)
+            ws.userState = await getHydratedUserState(user.id, currentPrice, true);
             ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
             ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `تسویه شد. سود/زیان: ${Math.round(pnl).toLocaleString('fa-IR')} ت`, type: pnl >= 0 ? 'success' : 'error' }}));
           }
@@ -260,7 +280,8 @@ wss.on('connection', async (ws, request) => {
               data: { totalTrades: 0, winRate: 0, fomoTrades: 0, revengeTrades: 0, totalPnl: 0 }
             })
           ]);
-          ws.userState = await hydrateUserState(user.id, currentPrice);
+          // ⚡ آپدیت اجباری کش (forceRefresh = true)
+          ws.userState = await getHydratedUserState(user.id, currentPrice, true);
           ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
           ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'حساب با موفقیت ریست شد.', type: 'info' }}));
         }
