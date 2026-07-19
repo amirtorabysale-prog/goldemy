@@ -1,7 +1,13 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-me';
+// 🛑 قفل امنیتی شماره ۱: جلوگیری از روشن شدن سرور در صورت نبود کلید (قانون Fail-Secure)
+if (!process.env.JWT_SECRET) {
+  console.error("🔥 CRITICAL FATAL ERROR: JWT_SECRET is missing in environment variables!");
+  process.exit(1); // خاموش کردن اجباری سرور برای جلوگیری از هک شدن
+}
+
+const JWT_SECRET = process.env.JWT_SECRET;
 
 export function generateAccessToken(userId, phone) {
   return jwt.sign(
@@ -35,7 +41,7 @@ export function authMiddleware(req, res, next) {
     if (err.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'توکن منقضی شده. لطفاً دوباره وارد شوید.' });
     }
-    return res.status(401).json({ error: 'توکن نامعتبر.' });
+    return res.status(401).json({ error: 'توکن نامعتبر یا دستکاری شده است.' });
   }
 }
 
