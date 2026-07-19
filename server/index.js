@@ -23,8 +23,13 @@ import aiRoutes from './routes/ai.js';
 import userRoutes from './routes/user.js';
 import { createMarketRoutes } from './routes/market.js';
 
+// 🛑 قفل امنیتی JWT در فایل اصلی
+if (!process.env.JWT_SECRET) {
+  console.error("🔥 CRITICAL FATAL ERROR: JWT_SECRET is missing in environment variables!");
+  process.exit(1);
+}
+const JWT_SECRET = process.env.JWT_SECRET;
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-me';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -32,7 +37,23 @@ const prisma = new PrismaClient();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
 
-app.use(cors({ origin: (origin, callback) => callback(null, true), credentials: true }));
+// 🛡️ قفل امنیتی CORS (Tier 1 Fix) - فقط دامنه‌های مجاز اجازه دسترسی دارند
+const allowedOrigins = process.env.ALLOWED_ORIGINS 
+  ? process.env.ALLOWED_ORIGINS.split(',') 
+  : ['http://localhost:5173', 'https://goldemy.org', 'https://www.goldemy.org', 'https://goldemy.up.railway.app'];
+
+app.use(cors({ 
+  origin: (origin, callback) => {
+    // اجازه به درخواست‌های بدون origin (مثل ابزارهای سرور یا موبایل) یا دامنه‌های تایید شده
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('دسترسی توسط CORS مسدود شد.'));
+    }
+  }, 
+  credentials: true 
+}));
+
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 app.use(express.json());
 app.use(cookieParser());
@@ -132,7 +153,7 @@ wss.on('connection', async (ws, request) => {
   try {
     const snapshot = marketEngine.getSnapshot();
     
-    // 🚀 حیاتی: ارسال فوری یک دیتای کامل به فرانت‌اند تا از حالت "صبر کنید" خارج شود
+    // ارسال فوری یک دیتای پایه به فرانت‌اند
     const fastInitState = { rialBalance: 250000000, goldBalance: 0, positions: [], completedTrades: [], pnlHistory: [], pnl: 0 };
     ws.send(JSON.stringify({
       type: 'INIT',
@@ -143,17 +164,19 @@ wss.on('connection', async (ws, request) => {
     try {
       const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
       const token = url.searchParams.get('token');
-      if (token) {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        userId = decoded.userId || decoded.id; 
-      }
-    } catch (e) { console.log('WS Auth warning: No valid token provided.'); }
+      if (!token) throw new Error('Token missing');
+      
+      const decoded = jwt.verify(token, JWT_SECRET);
+      userId = decoded.userId || decoded.id; 
+    } catch (e) { 
+      // 🛡️ قفل امنیتی WebSocket (Tier 1 Fix) - قطع اتصال در صورت نبود یا خرابی توکن
+      ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'توکن نامعتبر است. لطفا دوباره وارد شوید.', type: 'error' } }));
+      return ws.close(4001, 'Unauthorized'); 
+    }
 
-    let user;
-    if (userId) user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
-      user = await prisma.user.findFirst();
-      if (!user) user = await prisma.user.create({ data: { phone: '09123456789', isVerified: true } });
+      return ws.close(4001, 'User not found');
     }
 
     // جایگزین کردن دیتای واقعی به جای دیتای Fast INIT
@@ -166,10 +189,18 @@ wss.on('connection', async (ws, request) => {
         const currentPrice = marketEngine.currentTick.price;
 
         if (parsed.type === 'PLACE_ORDER') {
-          // 🚀 حیاتی: تبدیل دقیق فرمت اعداد برای جلوگیری از کرش Prisma
+          // 🛡️ قفل امنیتی Input Validation (Tier 1 Fix) - جلوگیری از SQL Injection و مقادیر منفی/نامعتبر
           const orderAmount = Number(parsed.data.amount);
           const orderPrice = Math.round(Number(parsed.data.price));
           const type = parsed.data.type;
+          
+          if (!['BUY', 'SELL'].includes(type) || isNaN(orderAmount) || orderAmount <= 0 || isNaN(orderPrice) || orderPrice <= 0) {
+            return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'دیتای سفارش نامعتبر است!', type: 'error' }}));
+          }
+
+          if (orderAmount > 50000) { // محدودیت حداکثر حجم معامله برای جلوگیری از خطای سرریز اعداد
+            return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'حجم سفارش بیش از سقف مجاز است!', type: 'error' }}));
+          }
           
           if (type === 'BUY' && (orderAmount * orderPrice) > ws.userState.rialBalance) {
              return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'موجودی ریالی شما کافی نیست!', type: 'error' }}));
@@ -178,7 +209,6 @@ wss.on('connection', async (ws, request) => {
              return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'موجودی طلای شما کافی نیست!', type: 'error' }}));
           }
 
-          // ذخیره قطعی در دیتابیس
           await prisma.trade.create({
             data: { userId: user.id, type, goldAmount: orderAmount, entryPrice: orderPrice } 
           });
@@ -189,9 +219,15 @@ wss.on('connection', async (ws, request) => {
 
         } else if (parsed.type === 'CLOSE_POSITION') {
           const { id } = parsed.data;
+          
+          // 🛡️ اعتبار سنجی ID برای جلوگیری از تزریق دیتابیس
+          if (!id || typeof id !== 'string') {
+            return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'آیدی معامله نامعتبر است.', type: 'error' }}));
+          }
+
           const position = await prisma.trade.findUnique({ where: { id } });
           
-          if (position && position.status === 'open') {
+          if (position && position.status === 'open' && position.userId === user.id) { // اطمینان از اینکه معامله مال خود کاربر است
             const pnl = position.type === 'BUY' ? (currentPrice - position.entryPrice) * position.goldAmount : (position.entryPrice - currentPrice) * position.goldAmount;
             const isFomo = (position.type === 'BUY' && position.entryPrice >= marketEngine.currentTick.high24h * 0.995);
             
@@ -247,7 +283,7 @@ wss.on('connection', async (ws, request) => {
 // 🚀 مسیرهای API
 app.use('/api', createMarketRoutes({ marketEngine }));
 app.use('/api/auth', authRoutes);
-app.use('/api', aiRoutes); // اطمینان از قرارگیری صحیح روت AI
+app.use('/api', aiRoutes); 
 app.use('/api/user', userRoutes);
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
