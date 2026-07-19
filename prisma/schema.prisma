@@ -85,19 +85,20 @@ model Trade {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, status])
+  // 🚀 قفل سرعتی (Tier 2 Fix): ایندکس ترکیبی برای سریع‌ترین جستجو و مرتب‌سازی
+  @@index([userId, status, closedAt])
   @@index([userId, createdAt])
 }
 
 model OtpRecord {
-  id         String   @id @default(cuid())
-  userId     String
-  code       String
-  purpose    String   @default("login")
-  attempts   Int      @default(0)
-  verified   Boolean  @default(false)
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
+  id        String   @id @default(cuid())
+  userId    String
+  code      String
+  purpose   String   @default("login")
+  attempts  Int      @default(0)
+  verified  Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
