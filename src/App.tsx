@@ -300,14 +300,24 @@ function MainApp() {
   };
 
   const connectWebSocket = (overrideToken?: string) => {
-    if (wsRef.current) wsRef.current.close();
+    // 🚀 جلوگیری قطعی از حلقه بی‌نهایت (Infinite Loop) در ریکانکت‌ها
+    if (wsRef.current) {
+      wsRef.current.onclose = null;
+      wsRef.current.close();
+    }
+    
     setConnection('CONNECTING');
-    const token = overrideToken || authToken || localStorage.getItem('goldemy_auth_token') || '';
+    
+    // 🚀 جلوگیری از ارسال توکن‌های خراب یا کلمه null به سرور
+    let token = overrideToken || authToken || localStorage.getItem('goldemy_auth_token') || '';
+    if (token === 'undefined' || token === 'null') token = '';
+    
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = token ? `${wsProtocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}` : `${wsProtocol}//${window.location.host}/ws`;
     
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    
     ws.onopen = () => setConnection('CONNECTED');
     ws.onmessage = (event) => {
       try {
@@ -318,11 +328,24 @@ function MainApp() {
         if (msg.type === 'NOTIFICATION') addToast(msg.data.message, msg.data.type);
       } catch (e) {}
     };
-    ws.onclose = () => { setConnection('DISCONNECTED'); setTimeout(() => connectWebSocket(), 4000); };
+    
+    ws.onclose = () => { 
+      setConnection('DISCONNECTED'); 
+      setTimeout(() => connectWebSocket(), 4000); 
+    };
     ws.onerror = () => setConnection('DISCONNECTED');
   };
 
-  useEffect(() => { if (isLoggedIn) connectWebSocket(); return () => wsRef.current?.close(); }, [isLoggedIn]);
+  // 🚀 کنترل دقیق چرخه حیات (Lifecycle) در ری‌اکت
+  useEffect(() => { 
+    if (isLoggedIn) connectWebSocket(); 
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      }
+    }; 
+  }, [isLoggedIn]);
 
   // ── Actions ──
   const sendAction = (a: Record<string, unknown>) => { if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(a)); else addToast('اتصال با سرور قطع است.', 'error'); };
@@ -335,7 +358,6 @@ function MainApp() {
     setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), 4000);
   };
   
-  // اضافه شدن تابع حذف Toast
   const removeToast = (id: string) => {
     setToasts(p => p.filter(t => t.id !== id));
   };
@@ -360,7 +382,6 @@ function MainApp() {
 
     try {
       const token = authToken || localStorage.getItem('goldemy_auth_token');
-      // مسیر دقیق API شما برای هوش مصنوعی
       const res = await fetch(`${BACKEND_URL}/api/ai-mentor`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -370,7 +391,6 @@ function MainApp() {
       if (!res.ok) throw new Error('Network Error');
       const data = await res.json();
       
-      // تلاش برای استخراج محتوا بر اساس مدل‌های مختلف API
       const responseContent = data.uiResponse?.shortAnswer || data.shortAnswer || data.message || 'پاسخ هوش مصنوعی دریافت شد.';
       const visuals = data.uiResponse?.visualBlocks || data.visualBlocks || [];
       const psych = data.uiResponse?.psychMetrics || data.psychMetrics || null;
@@ -440,7 +460,7 @@ function MainApp() {
           
           {/* ════ TERMINAL PAGE ════ */}
           {activeTab === 'terminal' && (
-            <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10"> {/* اصلاح اسکرول در این خط */}
+            <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> ترمینال معاملاتی</h2>
               </div>
