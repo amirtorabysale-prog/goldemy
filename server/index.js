@@ -42,26 +42,19 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 const app = express();
 
-// تنظیم کلاینت Prisma با لاگر داخلی
-const prisma = new PrismaClient({
-  log: ['warn', 'error'],
-});
+const prisma = new PrismaClient({ log: ['warn', 'error'] });
 
 app.set('trust proxy', 1);
 const server = http.createServer(app);
 
-// 🛡️ قفل امنیتی CORS
 const allowedOrigins = process.env.ALLOWED_ORIGINS 
   ? process.env.ALLOWED_ORIGINS.split(',') 
   : ['http://localhost:5173', 'https://goldemy.org', 'https://www.goldemy.org', 'https://goldemy.up.railway.app'];
 
 app.use(cors({ 
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('دسترسی توسط CORS مسدود شد.'));
-    }
+    if (!origin || allowedOrigins.includes(origin)) callback(null, true);
+    else callback(new Error('دسترسی توسط CORS مسدود شد.'));
   }, 
   credentials: true 
 }));
@@ -83,44 +76,54 @@ server.on('upgrade', (request, socket, head) => {
   }
 });
 
-// ── موتور لود کردنِ دیتای واقعی کاربر از دیتابیس ──
+// ══════════════════════════════════════════════
+// ⚡ TIER 3: Pagination & DB Optimization
+// ══════════════════════════════════════════════
 const hydrateUserState = async (userId, currentPrice) => {
-  const trades = await prisma.trade.findMany({ where: { userId } });
   let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
-  
   if (!dna) dna = await prisma.userTradingDNA.create({ data: { userId } });
 
-  let rialBalance = 250000000; 
+  // ۱. واکشی فقط معاملات باز (جلوگیری از پر شدن رم)
+  const openTrades = await prisma.trade.findMany({ where: { userId, status: 'open' } });
+  
+  // ۲. واکشی فقط ۵۰ معامله آخر برای تاریخچه کاربر (Pagination)
+  const recentClosedRaw = await prisma.trade.findMany({
+    where: { userId, status: 'closed' },
+    orderBy: { closedAt: 'desc' },
+    take: 50
+  });
+
+  // ۳. محاسبه سود کل مستقیما توسط دیتابیس (بدون لود کردن کل دیتا)
+  const closedAgg = await prisma.trade.aggregate({
+    where: { userId, status: 'closed' },
+    _sum: { pnl: true }
+  });
+  const totalClosedPnl = closedAgg._sum.pnl || 0;
+
+  let rialBalance = 250000000 + totalClosedPnl; 
   let goldBalance = 0;         
   let openPositions = [];
-  let closedTrades = [];
-  let totalPnl = 0;
 
-  trades.forEach(t => {
-    if (t.status === 'open') {
-      if (t.type === 'BUY') {
-        rialBalance -= (t.goldAmount * t.entryPrice);
-        goldBalance += t.goldAmount;
-        const pnl = (currentPrice - t.entryPrice) * t.goldAmount;
-        openPositions.push({ id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, pnl });
-      } else {
-        rialBalance += (t.goldAmount * t.entryPrice);
-        goldBalance -= t.goldAmount;
-        const pnl = (t.entryPrice - currentPrice) * t.goldAmount;
-        openPositions.push({ id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, pnl });
-      }
+  openTrades.forEach(t => {
+    if (t.type === 'BUY') {
+      rialBalance -= (t.goldAmount * t.entryPrice);
+      goldBalance += t.goldAmount;
+      const pnl = (currentPrice - t.entryPrice) * t.goldAmount;
+      openPositions.push({ id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, pnl });
     } else {
-      closedTrades.push({ id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl, timestamp: t.closedAt.getTime() });
-      totalPnl += t.pnl;
-      rialBalance += t.pnl; 
+      rialBalance += (t.goldAmount * t.entryPrice);
+      goldBalance -= t.goldAmount;
+      const pnl = (t.entryPrice - currentPrice) * t.goldAmount;
+      openPositions.push({ id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, pnl });
     }
   });
 
-  closedTrades.sort((a, b) => b.timestamp - a.timestamp);
-  const recentClosed = closedTrades.slice(0, 50);
+  const completedTrades = recentClosedRaw.map(t => ({
+    id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl, timestamp: t.closedAt.getTime()
+  }));
 
   let pnlAccumulated = 0;
-  const chartData = [...recentClosed].reverse().map(t => {
+  const chartData = [...completedTrades].reverse().map(t => {
     pnlAccumulated += t.pnl;
     return { time: new Date(t.timestamp).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }), pnl: pnlAccumulated };
   });
@@ -129,29 +132,30 @@ const hydrateUserState = async (userId, currentPrice) => {
     rialBalance,
     goldBalance,
     positions: openPositions,
-    completedTrades: recentClosed,
-    pnl: totalPnl,
+    completedTrades,
+    pnl: totalClosedPnl,
     pnlHistory: chartData.length > 0 ? chartData : [{ time: new Date().toLocaleTimeString('fa-IR'), pnl: 0 }],
     tradingDNA: dna
   };
 };
 
 // ══════════════════════════════════════════════
-// ⚡ TIER 3: Performance (Cache hydrateUserState)
+// ⚡ TIER 3: Cache System
 // ══════════════════════════════════════════════
 const userStateCache = new Map();
 
 const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) => {
-  // اگر کش وجود داشت و آپدیت اجباری نخواستیم، دیتای آماده را از RAM بده
-  if (!forceRefresh && userStateCache.has(userId)) {
-    return userStateCache.get(userId);
-  }
-  
-  // اگر کش نبود یا معامله جدیدی رخ داد، از دیتابیس بخوان و در RAM ذخیره کن
+  if (!forceRefresh && userStateCache.has(userId)) return userStateCache.get(userId);
   const state = await hydrateUserState(userId, currentPrice);
   userStateCache.set(userId, state);
   return state;
 };
+
+// ══════════════════════════════════════════════
+// ⚡ TIER 3: Tick Frequency Optimization
+// ══════════════════════════════════════════════
+// تضمین میکنیم که آپدیت بازار هرگز سریع‌تر از 1 ثانیه نباشد تا CPU سرور نسوزد
+const OPTIMIZED_TICK_INTERVAL = Math.max(TICK_INTERVAL_MS || 1000, 1000); 
 
 const marketInterval = setInterval(() => {
   const result = marketEngine.tick();
@@ -175,7 +179,7 @@ const marketInterval = setInterval(() => {
     const candlePayload = JSON.stringify({ type: 'CANDLE_UPDATE', data: result.candleUpdate });
     wss.clients.forEach(client => { if (client.readyState === 1) client.send(candlePayload); });
   }
-}, TICK_INTERVAL_MS);
+}, OPTIMIZED_TICK_INTERVAL);
 
 // ── وب‌سوکت ──
 wss.on('connection', async (ws, request) => {
@@ -200,12 +204,30 @@ wss.on('connection', async (ws, request) => {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) return ws.close(4001, 'User not found');
 
-    // ⚡ خواندن از کش (بسیار سریع)
     ws.userState = await getHydratedUserState(user.id, marketEngine.currentTick.price);
     ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
 
+    // ══════════════════════════════════════════════
+    // ⚡ TIER 3: WebSocket Rate Limiter Variables
+    // ══════════════════════════════════════════════
+    ws.messageCount = 0;
+    ws.lastMessageTime = Date.now();
+    const WS_RATE_LIMIT = 5; // حداکثر 5 درخواست در ثانیه
+
     ws.on('message', async (message) => {
       try {
+        // ⚡ اعمال محدودیت سرعت وب‌سوکت
+        const now = Date.now();
+        if (now - ws.lastMessageTime > 1000) {
+          ws.messageCount = 0;
+          ws.lastMessageTime = now;
+        }
+        ws.messageCount++;
+
+        if (ws.messageCount > WS_RATE_LIMIT) {
+          return ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'درخواست‌های شما بیش از حد مجاز است. لطفا کمی صبر کنید.', type: 'warning' } }));
+        }
+
         const parsed = JSON.parse(message);
         const currentPrice = marketEngine.currentTick.price;
 
@@ -223,7 +245,6 @@ wss.on('connection', async (ws, request) => {
 
           await prisma.trade.create({ data: { userId: user.id, type, goldAmount: orderAmount, entryPrice: orderPrice } });
           
-          // ⚡ آپدیت اجباری کش (forceRefresh = true)
           ws.userState = await getHydratedUserState(user.id, currentPrice, true);
           ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
           ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} ثبت شد.`, type: 'success' }}));
@@ -243,36 +264,35 @@ wss.on('connection', async (ws, request) => {
               if ((Date.now() - new Date(lastTrade.closedAt).getTime()) < 5 * 60000) isRevenge = true;
             }
 
-            // 🛡️ TIER 2 FIX: Database Transactions 
             await prisma.$transaction(async (tx) => {
               await tx.trade.update({
                 where: { id },
                 data: { status: 'closed', exitPrice: currentPrice, pnl, closedAt: new Date() }
               });
 
-              const allClosed = await tx.trade.findMany({ where: { userId: user.id, status: 'closed' } });
-              const wins = allClosed.filter(t => t.pnl > 0).length;
+              // ⚡ TIER 3: بهینه‌سازی محاسبات DNA بدون لود کردن کل دیتابیس
+              const totalClosedCount = await tx.trade.count({ where: { userId: user.id, status: 'closed' } });
+              const winningTradesCount = await tx.trade.count({ where: { userId: user.id, status: 'closed', pnl: { gt: 0 } } });
+              const totalPnlAgg = await tx.trade.aggregate({ where: { userId: user.id, status: 'closed' }, _sum: { pnl: true } });
               
               await tx.userTradingDNA.update({
                 where: { userId: user.id },
                 data: {
-                  totalTrades: allClosed.length,
-                  winRate: Math.round((wins / allClosed.length) * 100),
-                  totalPnl: allClosed.reduce((sum, t) => sum + (t.pnl || 0), 0),
+                  totalTrades: totalClosedCount,
+                  winRate: totalClosedCount > 0 ? Math.round((winningTradesCount / totalClosedCount) * 100) : 0,
+                  totalPnl: totalPnlAgg._sum.pnl || 0,
                   fomoTrades: { increment: isFomo ? 1 : 0 },
                   revengeTrades: { increment: isRevenge ? 1 : 0 }
                 }
               });
             });
 
-            // ⚡ آپدیت اجباری کش (forceRefresh = true)
             ws.userState = await getHydratedUserState(user.id, currentPrice, true);
             ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
             ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: `تسویه شد. سود/زیان: ${Math.round(pnl).toLocaleString('fa-IR')} ت`, type: pnl >= 0 ? 'success' : 'error' }}));
           }
 
         } else if (parsed.type === 'RESET_ACCOUNT') {
-          // 🛡️ TIER 2 FIX: Batch Transactions 
           await prisma.$transaction([
             prisma.trade.deleteMany({ where: { userId: user.id } }),
             prisma.userTradingDNA.update({
@@ -280,7 +300,6 @@ wss.on('connection', async (ws, request) => {
               data: { totalTrades: 0, winRate: 0, fomoTrades: 0, revengeTrades: 0, totalPnl: 0 }
             })
           ]);
-          // ⚡ آپدیت اجباری کش (forceRefresh = true)
           ws.userState = await getHydratedUserState(user.id, currentPrice, true);
           ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
           ws.send(JSON.stringify({ type: 'NOTIFICATION', data: { message: 'حساب با موفقیت ریست شد.', type: 'info' }}));
