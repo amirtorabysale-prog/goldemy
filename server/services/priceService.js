@@ -1,34 +1,36 @@
 import fetch from 'node-fetch';
 
 class PriceService {
-  // مقادیر پشتیبان (Fallback) برای مواقعی که ارتباط با صرافی قطع شود
-  static currentMazne = 115000000; 
+  static currentMazne = 17000000; 
   static currentGoldSpot = 4004.00; 
   static currentUsdPrice = 195000;
 
   static async updatePrices() {
     try {
-      // دریافت دیتای بازار از API عمومی صرافی تبدیل
       const res = await fetch('https://api.tabdeal.org/v3/ticker/24hr');
       
       if (res.ok) {
         const data = await res.json();
         
-        // جستجوی هوشمند برای پیدا کردن نماد PAXG (بر پایه IRT یا تومان)
+        // پیدا کردن نماد PAXG در صرافی تبدیل
         const paxgTicker = data.find(item => 
           item.symbol && item.symbol.toLowerCase().includes('paxg')
         );
 
         if (paxgTicker && paxgTicker.lastPrice) {
-          let price = Number(paxgTicker.lastPrice);
+          let ouncePrice = Number(paxgTicker.lastPrice);
           
-          // اگر قیمت به صورت ریال خام باشد (بیش از ۵۰۰ میلیون برای یک اونس طلا)، آن را به تومان تبدیل می‌کنیم
-          if (paxgTicker.symbol.toLowerCase().includes('irt') && price > 500000000) {
-            price = Math.floor(price / 10);
+          // اگر قیمت به صورت ریال خام باشد، به تومان تبدیل می‌کنیم
+          if (paxgTicker.symbol.toLowerCase().includes('irt') && ouncePrice > 500000000) {
+            ouncePrice = Math.floor(ouncePrice / 10);
           }
 
-          // ثبت قیمت نهاییِ ریالی/تومانی طلا در موتور سایت
-          this.currentMazne = Math.floor(price);
+          // 🚀 فرمول حیاتی: تبدیل قیمت "یک اونس" PAXG به "یک مثقال" (مظنه بازار تهران)
+          // ضریب تبدیل = (4.608 گرم مثقال / 31.1035 گرم اونس)
+          const rawMazne = ouncePrice * (4.608 / 31.1035);
+
+          this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
+          this.currentGoldSpot = ouncePrice; // ذخیره قیمت اونس واقعی برای نمایش در هدر
         }
       }
     } catch (error) {
