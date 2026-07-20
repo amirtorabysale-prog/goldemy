@@ -283,6 +283,7 @@ function MainApp() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
   const wsRef = useRef<WebSocket | null>(null);
+  const appReconnectAttempts = useRef(0); // 🚀 اضافه شده برای اکسپوننشیال بک‌آف
 
   // AI State
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
@@ -300,7 +301,6 @@ function MainApp() {
   };
 
   const connectWebSocket = (overrideToken?: string) => {
-    // 🚀 جلوگیری قطعی از حلقه بی‌نهایت (Infinite Loop) در ریکانکت‌ها
     if (wsRef.current) {
       wsRef.current.onclose = null;
       wsRef.current.close();
@@ -308,7 +308,6 @@ function MainApp() {
     
     setConnection('CONNECTING');
     
-    // 🚀 جلوگیری از ارسال توکن‌های خراب یا کلمه null به سرور
     let token = overrideToken || authToken || localStorage.getItem('goldemy_auth_token') || '';
     if (token === 'undefined' || token === 'null') token = '';
     
@@ -318,7 +317,11 @@ function MainApp() {
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     
-    ws.onopen = () => setConnection('CONNECTED');
+    ws.onopen = () => {
+      setConnection('CONNECTED');
+      appReconnectAttempts.current = 0; // 🚀 موفقیت در اتصال، ریست بک‌آف
+    };
+
     ws.onmessage = (event) => {
       try {
         const msg: ServerMessage = JSON.parse(event.data);
@@ -331,12 +334,15 @@ function MainApp() {
     
     ws.onclose = () => { 
       setConnection('DISCONNECTED'); 
-      setTimeout(() => connectWebSocket(), 4000); 
+      // 🚀 حل مشکل ۲ Railway: اعمال بک‌آف تصاعدی برای اپلیکیشن اصلی
+      const backoffTime = Math.min(4000 * Math.pow(2, appReconnectAttempts.current), 60000);
+      appReconnectAttempts.current += 1;
+      setTimeout(() => connectWebSocket(), backoffTime); 
     };
+
     ws.onerror = () => setConnection('DISCONNECTED');
   };
 
-  // 🚀 کنترل دقیق چرخه حیات (Lifecycle) در ری‌اکت
   useEffect(() => { 
     if (isLoggedIn) connectWebSocket(); 
     return () => {
@@ -369,7 +375,42 @@ function MainApp() {
   const totalTrades = userState?.completedTrades.length || 0;
   const tDna = userState?.tradingDNA;
 
-  const doLogout = () => { localStorage.clear(); setIsLoggedIn(false); };
+  const doLogout = () => { 
+    // 🚀 حل مشکل ۵ Railway: پاک کردن قطعی توکن و وضعیت‌ها
+    localStorage.removeItem('goldemy_auth_token');
+    localStorage.removeItem('goldemy_user_phone');
+    localStorage.removeItem('goldemy_is_logged_in');
+    localStorage.clear(); 
+    
+    setIsLoggedIn(false); 
+    setAuthToken('');
+    setUserPhone('');
+    
+    window.location.reload();
+  };
+
+  // 🚀 حل مشکل ۶ Railway: لود کردن تاریخچه از دیتابیس در هنگام ورود به صفحه AI Mentor
+  useEffect(() => {
+    if (activeTab === 'ai-mentor' && aiMessages.length === 0) {
+      const fetchHistory = async () => {
+        try {
+          const token = authToken || localStorage.getItem('goldemy_auth_token');
+          const res = await fetch(`${BACKEND_URL}/api/ai-mentor/history`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.history && data.history.length > 0) {
+              setAiMessages(data.history);
+            }
+          }
+        } catch (e) {
+          console.error("Failed to fetch chat history");
+        }
+      };
+      fetchHistory();
+    }
+  }, [activeTab, aiMessages.length, authToken]);
 
   // ── REAL AI FETCH ──
   const handleAiSend = async () => {

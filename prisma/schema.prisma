@@ -66,6 +66,7 @@ model ChatMessage {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId]) // 🚀 برای لود سریع تاریخچه چت‌ها
   @@index([userId, createdAt])
 }
 
@@ -85,7 +86,8 @@ model Trade {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // 🚀 قفل سرعتی (Tier 2 Fix): ایندکس ترکیبی برای سریع‌ترین جستجو و مرتب‌سازی
+  // 🚀 قفل سرعتی (Tier 2 Fix)
+  @@index([userId]) // ✅ مشکل ۴ Railway: جستجوی سریع فقط با userId
   @@index([userId, status, closedAt])
   @@index([userId, createdAt])
 }

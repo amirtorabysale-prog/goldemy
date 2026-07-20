@@ -41,6 +41,9 @@ export function useLivePrices(): LivePrices {
   }>({});
 
   const [isConnected, setIsConnected] = useState<boolean>(false);
+  
+  // 🚀 حل مشکل ۲ Railway: نگهداری تعداد تلاش‌ها برای الگوریتم بک‌آف تصاعدی
+  const reconnectAttempts = useRef<number>(0); 
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -124,6 +127,7 @@ export function useLivePrices(): LivePrices {
         ws.onopen = () => {
           if (!isMounted) return;
           setIsConnected(true);
+          reconnectAttempts.current = 0; // 🚀 اتصال موفق بود، ریست کردن شمارنده ریکانکت
           console.log(`useLivePrices: Connected to ${wsUrl}`);
           if (simulationInterval) {
             clearInterval(simulationInterval);
@@ -156,21 +160,31 @@ export function useLivePrices(): LivePrices {
         ws.onclose = () => {
           if (!isMounted) return;
           setIsConnected(false);
-          console.log(`useLivePrices: Connection closed on ${wsUrl}. Reconnecting in 5s...`);
           
           startSimulation();
 
+          // 🚀 حل مشکل ۲ Railway: الگوریتم Exponential Backoff (تاخیر از ۵ تا ۶۰ ثانیه)
+          const backoffTime = Math.min(5000 * Math.pow(2, reconnectAttempts.current), 60000);
+          console.log(`useLivePrices: Connection closed. Reconnecting in ${backoffTime / 1000}s...`);
+          
+          reconnectAttempts.current += 1;
+
           reconnectTimeout = setTimeout(() => {
             if (isMounted) connect();
-          }, 5000);
+          }, backoffTime);
         };
       } catch (e) {
         console.log(`useLivePrices: WebSocket initialization failed, falling back to local simulation`);
         setIsConnected(false);
         startSimulation();
+        
+        // 🚀 اعمال بک‌آف در صورت خطای اولیه
+        const backoffTime = Math.min(5000 * Math.pow(2, reconnectAttempts.current), 60000);
+        reconnectAttempts.current += 1;
+        
         reconnectTimeout = setTimeout(() => {
           if (isMounted) connect();
-        }, 5000);
+        }, backoffTime);
       }
     };
 

@@ -52,7 +52,6 @@ class AiMentorService {
     };
 
     try {
-      // 🚀 گام ۱: کشف خودکارِ مدل‌های زنده (Dynamic Discovery)
       const modelsResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
       const modelsData = await modelsResponse.json();
       
@@ -60,10 +59,9 @@ class AiMentorService {
         throw new Error("لیست مدل‌ها از گوگل دریافت نشد.");
       }
 
-      // 🚀 گام ۲: فیلتر کردن مدل‌هایی که قابلیت تولید متن (generateContent) دارند
       const validModels = modelsData.models
         .filter(m => m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => m.name.replace('models/', '')); // حذف پیشوند models/
+        .map(m => m.name.replace('models/', '')); 
       
       console.log("[AI Engine] Live models available:", validModels.join(', '));
 
@@ -71,15 +69,15 @@ class AiMentorService {
          throw new Error("هیچ مدلی برای کلید API شما فعال نیست.");
       }
 
-      // 🚀 گام ۳: انتخاب هوشمندِ بهترین مدل (اول flash، بعد pro، در نهایت هر مدلی که زنده بود!)
+      // 🚀 حل مشکل ۳ Railway: ارتقا به مدل 2.0-flash یا 1.5-pro
       const targetModelName = 
+        validModels.find(m => m.includes('2.0-flash') && !m.includes('vision')) || 
+        validModels.find(m => m.includes('1.5-pro') && !m.includes('vision')) || 
         validModels.find(m => m.includes('flash') && !m.includes('vision')) || 
-        validModels.find(m => m.includes('pro') && !m.includes('vision')) || 
         validModels[0];
 
       console.log(`[AI Engine] 🎯 Selected Best Model: ${targetModelName}`);
 
-      // 🚀 گام ۴: ارسال درخواست دقیق به مدلی که ۱۰۰٪ وجود دارد
       const genAI = new GoogleGenerativeAI(apiKey);
       const model = genAI.getGenerativeModel({
         model: targetModelName,
@@ -91,7 +89,8 @@ class AiMentorService {
       });
 
       const aiPromise = model.generateContent(prompt);
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 15000));
+      // 🚀 حل مشکل ۷ Railway: افزایش تایم‌اوت به ۳۰ ثانیه
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 30000));
       
       const result = await Promise.race([aiPromise, timeoutPromise]);
       const rawText = result.response.text().trim();
@@ -104,7 +103,7 @@ class AiMentorService {
         uiResponse: { 
             mentorName: 'حاج مرتضی', 
             greeting: 'خطای ارتباط با هسته', 
-            shortAnswer: `ارتباط با گوگل برقرار شد اما پاسخی نگرفتم. (جزئیات: ${error.message.substring(0, 40)})`, 
+            shortAnswer: `ارتباط با گوگل کند است یا قطع شده است. (جزئیات: ${error.message.substring(0, 40)})`, 
             visualBlocks: [], 
             followUpQuestion: 'کمی بعد دوباره تست کن.' 
         }, 
