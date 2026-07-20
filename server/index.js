@@ -15,6 +15,8 @@ import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 
 import { MarketEngine } from './services/marketEngine.js';
+import { PriceService } from './services/priceService.js'; // 🚀 ۱. اضافه شدن موتور قیمت نوبیتکس
+
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -41,7 +43,6 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 const app = express();
-
 const prisma = new PrismaClient({ log: ['warn', 'error'] });
 
 app.set('trust proxy', 1);
@@ -83,17 +84,14 @@ const hydrateUserState = async (userId, currentPrice) => {
   let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
   if (!dna) dna = await prisma.userTradingDNA.create({ data: { userId } });
 
-  // ۱. واکشی فقط معاملات باز (جلوگیری از پر شدن رم)
   const openTrades = await prisma.trade.findMany({ where: { userId, status: 'open' } });
   
-  // ۲. واکشی فقط ۵۰ معامله آخر برای تاریخچه کاربر (Pagination)
   const recentClosedRaw = await prisma.trade.findMany({
     where: { userId, status: 'closed' },
     orderBy: { closedAt: 'desc' },
     take: 50
   });
 
-  // ۳. محاسبه سود کل مستقیما توسط دیتابیس (بدون لود کردن کل دیتا)
   const closedAgg = await prisma.trade.aggregate({
     where: { userId, status: 'closed' },
     _sum: { pnl: true }
@@ -152,13 +150,37 @@ const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) 
 };
 
 // ══════════════════════════════════════════════
-// ⚡ TIER 3: Tick Frequency Optimization
+// 🚀 TIER 4: REAL TIME PRICE ENGINE (Nobitex Integration)
 // ══════════════════════════════════════════════
-// تضمین میکنیم که آپدیت بازار هرگز سریع‌تر از 1 ثانیه نباشد تا CPU سرور نسوزد
+// اجرای اولیه دریافت قیمت‌ها
+PriceService.updatePrices();
+
+// هر ۵ ثانیه قیمت‌های نوبیتکس را به‌روز می‌کنیم
+setInterval(async () => {
+  await PriceService.updatePrices();
+}, 5000);
+
 const OPTIMIZED_TICK_INTERVAL = Math.max(TICK_INTERVAL_MS || 1000, 1000); 
 
 const marketInterval = setInterval(() => {
+  // ۱. دیتای شبیه‌ساز کندل‌ها و اردر بوک را از موتور قدیمی می‌گیریم
   const result = marketEngine.tick();
+  
+  // ۲. قیمت‌های واقعی را از سرویس نوبیتکس می‌گیریم
+  const realPrices = PriceService.getLiveTick();
+
+  // ۳. 💉 تزریق قیمت واقعی به خروجی موتور (جایگزینی قیمت فیک)
+  result.tick.price = realPrices.maznePrice;          // قیمت اصلی که پایه PnL است
+  result.tick.maznePrice = realPrices.maznePrice;     // مظنه واقعی برای هدر سایت
+  result.tick.globalGoldSpot = realPrices.globalGoldSpot; // اونس جهانی
+  result.tick.usdIrtPrice = realPrices.usdIrtPrice;   // دلار تتر
+
+  // ۴. آپدیت کردن خود موتور برای محاسبات بعدی در وب‌سوکت
+  marketEngine.currentTick.price = realPrices.maznePrice;
+  if (!marketEngine.currentTick.high24h || realPrices.maznePrice > marketEngine.currentTick.high24h) {
+      marketEngine.currentTick.high24h = realPrices.maznePrice;
+  }
+
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
   
   wss.clients.forEach(client => {
@@ -167,6 +189,7 @@ const marketInterval = setInterval(() => {
       if (client.userState && client.userState.positions.length > 0) {
         let changed = false;
         client.userState.positions.forEach(p => {
+          // محاسبه PnL بر اساس قیمت کاملاً واقعی
           const newPnl = p.type === 'BUY' ? (result.tick.price - p.entryPrice) * p.amount : (p.entryPrice - result.tick.price) * p.amount;
           if (newPnl !== p.pnl) { p.pnl = newPnl; changed = true; }
         });
@@ -185,6 +208,14 @@ const marketInterval = setInterval(() => {
 wss.on('connection', async (ws, request) => {
   try {
     const snapshot = marketEngine.getSnapshot();
+    const realPrices = PriceService.getLiveTick(); 
+
+    // 💉 تزریق قیمت واقعی به لحظه ورود کاربر
+    snapshot.tick.price = realPrices.maznePrice;
+    snapshot.tick.maznePrice = realPrices.maznePrice;
+    snapshot.tick.globalGoldSpot = realPrices.globalGoldSpot;
+    snapshot.tick.usdIrtPrice = realPrices.usdIrtPrice;
+
     const fastInitState = { rialBalance: 250000000, goldBalance: 0, positions: [], completedTrades: [], pnlHistory: [], pnl: 0 };
     ws.send(JSON.stringify({ type: 'INIT', data: { tick: snapshot.tick, orderBook: snapshot.orderBook, candles: snapshot.candles, user: fastInitState } }));
 
@@ -207,16 +238,12 @@ wss.on('connection', async (ws, request) => {
     ws.userState = await getHydratedUserState(user.id, marketEngine.currentTick.price);
     ws.send(JSON.stringify({ type: 'USER_UPDATE', data: ws.userState }));
 
-    // ══════════════════════════════════════════════
-    // ⚡ TIER 3: WebSocket Rate Limiter Variables
-    // ══════════════════════════════════════════════
     ws.messageCount = 0;
     ws.lastMessageTime = Date.now();
-    const WS_RATE_LIMIT = 5; // حداکثر 5 درخواست در ثانیه
+    const WS_RATE_LIMIT = 5; 
 
     ws.on('message', async (message) => {
       try {
-        // ⚡ اعمال محدودیت سرعت وب‌سوکت
         const now = Date.now();
         if (now - ws.lastMessageTime > 1000) {
           ws.messageCount = 0;
@@ -229,7 +256,7 @@ wss.on('connection', async (ws, request) => {
         }
 
         const parsed = JSON.parse(message);
-        const currentPrice = marketEngine.currentTick.price;
+        const currentPrice = marketEngine.currentTick.price; // قیمت واقعی را می‌خواند
 
         if (parsed.type === 'PLACE_ORDER') {
           const orderAmount = Number(parsed.data.amount);
@@ -270,7 +297,6 @@ wss.on('connection', async (ws, request) => {
                 data: { status: 'closed', exitPrice: currentPrice, pnl, closedAt: new Date() }
               });
 
-              // ⚡ TIER 3: بهینه‌سازی محاسبات DNA بدون لود کردن کل دیتابیس
               const totalClosedCount = await tx.trade.count({ where: { userId: user.id, status: 'closed' } });
               const winningTradesCount = await tx.trade.count({ where: { userId: user.id, status: 'closed', pnl: { gt: 0 } } });
               const totalPnlAgg = await tx.trade.aggregate({ where: { userId: user.id, status: 'closed' }, _sum: { pnl: true } });
