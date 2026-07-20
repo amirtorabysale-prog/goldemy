@@ -1,38 +1,45 @@
 import fetch from 'node-fetch';
 
 class PriceService {
-  // مقادیر اولیه منطقی (حدود بازار فعلی) تا اگر نوبیتکس دیر جواب داد، عدد پرتی نبینیم
-  static currentUsdPrice = 62000;
-  static currentGoldSpot = 2740.00; 
-  static currentMazne = 25160000; 
+  // مقادیر پشتیبان (Fallback) برای مواقعی که ارتباط با صرافی قطع شود
+  static currentMazne = 115000000; 
+  static currentGoldSpot = 4004.00; 
+  static currentUsdPrice = 195000;
 
   static async updatePrices() {
     try {
-      const res = await fetch('https://api.nobitex.ir/v2/market/stats?srcCurrency=usdt&dstCurrency=irt');
-      const data = await res.json();
+      // دریافت دیتای بازار از API عمومی صرافی تبدیل
+      const res = await fetch('https://api.tabdeal.org/v3/ticker/24hr');
       
-      if (data.status === 'ok' && data.stats['usdt-irt']) {
-        const usdtToman = Math.floor(Number(data.stats['usdt-irt'].latest) / 10);
-        this.currentUsdPrice = usdtToman;
+      if (res.ok) {
+        const data = await res.json();
         
-        // شبیه‌سازی نوسان ریز برای اونس جهانی
-        this.currentGoldSpot = this.currentGoldSpot + ((Math.random() - 0.5) * 0.5);
+        // جستجوی هوشمند برای پیدا کردن نماد PAXG (بر پایه IRT یا تومان)
+        const paxgTicker = data.find(item => 
+          item.symbol && item.symbol.toLowerCase().includes('paxg')
+        );
 
-        // فرمول دقیق مظنه ۱۷ عیار بازار تهران
-        const rawMazne = (this.currentGoldSpot * this.currentUsdPrice * 4.608) / 31.1035;
-        this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
-        
-        console.log(`[Price Engine] آپدیت موفق - دلار: ${this.currentUsdPrice} | اونس: ${this.currentGoldSpot.toFixed(1)} | مظنه: ${this.currentMazne}`);
+        if (paxgTicker && paxgTicker.lastPrice) {
+          let price = Number(paxgTicker.lastPrice);
+          
+          // اگر قیمت به صورت ریال خام باشد (بیش از ۵۰۰ میلیون برای یک اونس طلا)، آن را به تومان تبدیل می‌کنیم
+          if (paxgTicker.symbol.toLowerCase().includes('irt') && price > 500000000) {
+            price = Math.floor(price / 10);
+          }
+
+          // ثبت قیمت نهاییِ ریالی/تومانی طلا در موتور سایت
+          this.currentMazne = Math.floor(price);
+        }
       }
     } catch (error) {
-      console.error('[Price Engine] خطا در اتصال به نوبیتکس (شاید Railway بلاک شده باشد):', error.message);
+      console.error('[Price Engine] خطا در دریافت PAXG از صرافی تبدیل:', error.message);
     }
   }
 
   static getLiveTick() {
     return {
       maznePrice: this.currentMazne,
-      globalGoldSpot: Number(this.currentGoldSpot.toFixed(2)),
+      globalGoldSpot: this.currentGoldSpot,
       usdIrtPrice: this.currentUsdPrice
     };
   }
