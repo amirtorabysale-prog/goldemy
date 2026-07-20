@@ -15,7 +15,7 @@ import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 
 import { MarketEngine } from './services/marketEngine.js';
-import { PriceService } from './services/priceService.js'; // 🚀 ۱. اضافه شدن موتور قیمت نوبیتکس
+import { PriceService } from './services/priceService.js'; 
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -34,7 +34,6 @@ const Logger = {
   warn: (msg, meta = '') => console.warn(`[WARN] ${new Date().toISOString()} - ${msg}`, meta)
 };
 
-// 🛑 قفل امنیتی JWT
 if (!process.env.JWT_SECRET) {
   Logger.error("🔥 CRITICAL FATAL ERROR: JWT_SECRET is missing in environment variables!");
   process.exit(1);
@@ -137,9 +136,6 @@ const hydrateUserState = async (userId, currentPrice) => {
   };
 };
 
-// ══════════════════════════════════════════════
-// ⚡ TIER 3: Cache System
-// ══════════════════════════════════════════════
 const userStateCache = new Map();
 
 const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) => {
@@ -150,12 +146,12 @@ const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) 
 };
 
 // ══════════════════════════════════════════════
-// 🚀 TIER 4: REAL TIME PRICE ENGINE (Nobitex Integration)
+// 🚀 TIER 4: REAL TIME PRICE ENGINE 
 // ══════════════════════════════════════════════
-// اجرای اولیه دریافت قیمت‌ها
+// دریافت اولیه قیمت‌ها
 PriceService.updatePrices();
 
-// هر ۵ ثانیه قیمت‌های نوبیتکس را به‌روز می‌کنیم
+// آپدیت دوره‌ای قیمت‌ها از نوبیتکس هر ۵ ثانیه
 setInterval(async () => {
   await PriceService.updatePrices();
 }, 5000);
@@ -163,23 +159,23 @@ setInterval(async () => {
 const OPTIMIZED_TICK_INTERVAL = Math.max(TICK_INTERVAL_MS || 1000, 1000); 
 
 const marketInterval = setInterval(() => {
-  // ۱. دیتای شبیه‌ساز کندل‌ها و اردر بوک را از موتور قدیمی می‌گیریم
-  const result = marketEngine.tick();
-  
-  // ۲. قیمت‌های واقعی را از سرویس نوبیتکس می‌گیریم
+  // ۱. اول قیمت واقعی را می‌گیریم
   const realPrices = PriceService.getLiveTick();
 
-  // ۳. 💉 تزریق قیمت واقعی به خروجی موتور (جایگزینی قیمت فیک)
-  result.tick.price = realPrices.maznePrice;          // قیمت اصلی که پایه PnL است
-  result.tick.maznePrice = realPrices.maznePrice;     // مظنه واقعی برای هدر سایت
-  result.tick.globalGoldSpot = realPrices.globalGoldSpot; // اونس جهانی
-  result.tick.usdIrtPrice = realPrices.usdIrtPrice;   // دلار تتر
-
-  // ۴. آپدیت کردن خود موتور برای محاسبات بعدی در وب‌سوکت
-  marketEngine.currentTick.price = realPrices.maznePrice;
-  if (!marketEngine.currentTick.high24h || realPrices.maznePrice > marketEngine.currentTick.high24h) {
-      marketEngine.currentTick.high24h = realPrices.maznePrice;
+  // ۲. 💉 تزریق حیاتی: قیمت واقعی باید قبل از تیک زدن موتور در آن قرار بگیرد
+  if (marketEngine.currentTick) {
+      marketEngine.currentTick.price = realPrices.maznePrice;
+      marketEngine.currentTick.maznePrice = realPrices.maznePrice;
+      marketEngine.currentTick.globalGoldSpot = realPrices.globalGoldSpot;
+      marketEngine.currentTick.usdIrtPrice = realPrices.usdIrtPrice;
+      
+      if (!marketEngine.currentTick.high24h || realPrices.maznePrice > marketEngine.currentTick.high24h) {
+          marketEngine.currentTick.high24h = realPrices.maznePrice;
+      }
   }
+
+  // ۳. حالا موتور با دیتاهای واقعی تیک می‌زند (اردر بوک روی قیمت واقعی ساخته می‌شود)
+  const result = marketEngine.tick();
 
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
   
@@ -189,7 +185,7 @@ const marketInterval = setInterval(() => {
       if (client.userState && client.userState.positions.length > 0) {
         let changed = false;
         client.userState.positions.forEach(p => {
-          // محاسبه PnL بر اساس قیمت کاملاً واقعی
+          // محاسبه PnL با قیمت واقعی
           const newPnl = p.type === 'BUY' ? (result.tick.price - p.entryPrice) * p.amount : (p.entryPrice - result.tick.price) * p.amount;
           if (newPnl !== p.pnl) { p.pnl = newPnl; changed = true; }
         });
@@ -207,15 +203,17 @@ const marketInterval = setInterval(() => {
 // ── وب‌سوکت ──
 wss.on('connection', async (ws, request) => {
   try {
-    const snapshot = marketEngine.getSnapshot();
     const realPrices = PriceService.getLiveTick(); 
 
-    // 💉 تزریق قیمت واقعی به لحظه ورود کاربر
-    snapshot.tick.price = realPrices.maznePrice;
-    snapshot.tick.maznePrice = realPrices.maznePrice;
-    snapshot.tick.globalGoldSpot = realPrices.globalGoldSpot;
-    snapshot.tick.usdIrtPrice = realPrices.usdIrtPrice;
+    // 💉 تزریق قیمت واقعی برای کلاینتی که تازه وصل شده قبل از گرفتن اسنپ‌شات
+    if (marketEngine.currentTick) {
+        marketEngine.currentTick.price = realPrices.maznePrice;
+        marketEngine.currentTick.maznePrice = realPrices.maznePrice;
+        marketEngine.currentTick.globalGoldSpot = realPrices.globalGoldSpot;
+        marketEngine.currentTick.usdIrtPrice = realPrices.usdIrtPrice;
+    }
 
+    const snapshot = marketEngine.getSnapshot();
     const fastInitState = { rialBalance: 250000000, goldBalance: 0, positions: [], completedTrades: [], pnlHistory: [], pnl: 0 };
     ws.send(JSON.stringify({ type: 'INIT', data: { tick: snapshot.tick, orderBook: snapshot.orderBook, candles: snapshot.candles, user: fastInitState } }));
 

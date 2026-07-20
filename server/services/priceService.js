@@ -1,30 +1,31 @@
-import fetch from 'node-fetch'; // (اگر Node.js نسخه ۱۸ به بالا داری، این خط را پاک کنی هم مشکلی نیست)
+import fetch from 'node-fetch';
 
 class PriceService {
-  static currentUsdPrice = 59000;
-  static currentGoldSpot = 2340.00; 
-  static currentMazne = 14250000;
+  // مقادیر اولیه منطقی (حدود بازار فعلی) تا اگر نوبیتکس دیر جواب داد، عدد پرتی نبینیم
+  static currentUsdPrice = 62000;
+  static currentGoldSpot = 2740.00; 
+  static currentMazne = 25160000; 
 
   static async updatePrices() {
     try {
-      // دریافت قیمت زنده تتر از نوبیتکس
       const res = await fetch('https://api.nobitex.ir/v2/market/stats?srcCurrency=usdt&dstCurrency=irt');
       const data = await res.json();
       
       if (data.status === 'ok' && data.stats['usdt-irt']) {
-        // تبدیل ریال نوبیتکس به تومان
         const usdtToman = Math.floor(Number(data.stats['usdt-irt'].latest) / 10);
         this.currentUsdPrice = usdtToman;
         
-        // شبیه‌سازی نوسان ریز برای اونس (تا زمانی که به یک API واقعی اونس وصل شوی)
+        // شبیه‌سازی نوسان ریز برای اونس جهانی
         this.currentGoldSpot = this.currentGoldSpot + ((Math.random() - 0.5) * 0.5);
 
-        // فرمول بازار تهران: (اونس * دلار * 4.608) / 31.1035
+        // فرمول دقیق مظنه ۱۷ عیار بازار تهران
         const rawMazne = (this.currentGoldSpot * this.currentUsdPrice * 4.608) / 31.1035;
         this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
+        
+        console.log(`[Price Engine] آپدیت موفق - دلار: ${this.currentUsdPrice} | اونس: ${this.currentGoldSpot.toFixed(1)} | مظنه: ${this.currentMazne}`);
       }
     } catch (error) {
-      console.error('[Price Engine] خطا در دریافت قیمت از نوبیتکس:', error.message);
+      console.error('[Price Engine] خطا در اتصال به نوبیتکس (شاید Railway بلاک شده باشد):', error.message);
     }
   }
 
