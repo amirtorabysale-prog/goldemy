@@ -69,11 +69,10 @@ class AiMentorService {
          throw new Error("هیچ مدلی برای کلید API شما فعال نیست.");
       }
 
-      // 🚀 حل مشکل ۳ Railway: ارتقا به مدل 2.0-flash یا 1.5-pro
+      // 🚀 حل خطای 404: قفل کردن روی نسخه‌های فوق‌پایدار 1.5 و چشم‌پوشی از نسخه 2.0
       const targetModelName = 
-        validModels.find(m => m.includes('2.0-flash') && !m.includes('vision')) || 
-        validModels.find(m => m.includes('1.5-pro') && !m.includes('vision')) || 
-        validModels.find(m => m.includes('flash') && !m.includes('vision')) || 
+        validModels.find(m => m === 'gemini-1.5-flash') || 
+        validModels.find(m => m === 'gemini-1.5-pro') || 
         validModels[0];
 
       console.log(`[AI Engine] 🎯 Selected Best Model: ${targetModelName}`);
@@ -89,7 +88,6 @@ class AiMentorService {
       });
 
       const aiPromise = model.generateContent(prompt);
-      // 🚀 حل مشکل ۷ Railway: افزایش تایم‌اوت به ۳۰ ثانیه
       const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 30000));
       
       const result = await Promise.race([aiPromise, timeoutPromise]);
@@ -103,7 +101,7 @@ class AiMentorService {
         uiResponse: { 
             mentorName: 'حاج مرتضی', 
             greeting: 'خطای ارتباط با هسته', 
-            shortAnswer: `ارتباط با گوگل کند است یا قطع شده است. (جزئیات: ${error.message.substring(0, 40)})`, 
+            shortAnswer: `ارتباط با گوگل برقرار نشد. (جزئیات: ${error.message.substring(0, 40)})`, 
             visualBlocks: [], 
             followUpQuestion: 'کمی بعد دوباره تست کن.' 
         }, 
