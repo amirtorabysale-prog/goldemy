@@ -2,31 +2,43 @@ import fetch from 'node-fetch';
 
 class PriceService {
   static currentMazne = 82000000; 
-  static currentGoldSpot = 4117.50; // اونس واقعی بازار
-  static currentUsdPrice = 191000;  // دلار/تپر واقعی بازار
+  static currentGoldSpot = 4117.50; // قیمت اونس تریدینگ‌ویو
+  static currentUsdPrice = 191000;  // قیمت دلار/تتر صرافی تبدیل
 
-  // ۱. دریافت زنده اونس جهانی طلا
-  static async fetchGoldSpot() {
+  // ۱. دریافت مستقیم و دقیق قیمت اونس طلا از API اسکنر تریدینگ‌ویو (OANDA:XAUUSD)
+  static async fetchGoldSpotFromTradingView() {
     try {
-      const res = await fetch('https://api.gold-api.com/price/XAU');
+      const res = await fetch('https://scanner.tradingview.com/cfd/scan', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0'
+        },
+        body: JSON.stringify({
+          symbols: { tickers: ["OANDA:XAUUSD"] },
+          columns: ["close"]
+        })
+      });
+
       if (res.ok) {
         const data = await res.json();
-        if (data && data.price) {
-          this.currentGoldSpot = Number(Number(data.price).toFixed(2));
+        if (data?.data?.[0]?.d?.[0]) {
+          // دیتای دقیقی که روی چارت تریدینگ‌ویو قرار دارد
+          this.currentGoldSpot = Number(Number(data.data[0].d[0]).toFixed(2));
           return;
         }
       }
-      
-      // Fallback: در صورت عدم پاسخگویی
-      const resTabdeal = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=PAXGUSDT');
-      if (resTabdeal.ok) {
-        const dataTabdeal = await resTabdeal.json();
-        if (dataTabdeal && dataTabdeal.price) {
-          this.currentGoldSpot = Number(Number(dataTabdeal.price).toFixed(2));
+
+      // Fallback 1: در صورت پاسخ ندادن اسکنر تریدینگ‌ویو، استفاده از Gold-API
+      const fallbackRes = await fetch('https://api.gold-api.com/price/XAU');
+      if (fallbackRes.ok) {
+        const fallbackData = await fallbackRes.json();
+        if (fallbackData?.price) {
+          this.currentGoldSpot = Number(Number(fallbackData.price).toFixed(2));
         }
       }
     } catch (error) {
-      console.error('[PriceEngine] Error fetching Gold Spot:', error.message);
+      console.error('[PriceEngine] Error fetching TradingView price:', error.message);
     }
   }
 
@@ -48,16 +60,16 @@ class PriceService {
     }
   }
 
-  // ۳. محاسبه دقیق مظنه ۱۷ عیار بازار تهران
+  // ۳. محاسبه دقیق مظنه ۱۷ عیار بازار تهران بر اساس فرمول استاندارد
   static recalculateMazne() {
-    // فرمول دقیق بازار تهران: (اونس * دلار) / 9.5742
+    // فرمول بازار تهران: (اونس تریدینگ‌ویو * دلار تبدیل) / 9.5742
     const rawMazne = (this.currentGoldSpot * this.currentUsdPrice) / 9.5742;
     this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
   }
 
   static async updatePrices() {
     await Promise.all([
-      this.fetchGoldSpot(),
+      this.fetchGoldSpotFromTradingView(),
       this.fetchUsdFromTabdeal()
     ]);
     this.recalculateMazne();
