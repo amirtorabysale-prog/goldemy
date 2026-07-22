@@ -1,14 +1,13 @@
 import fetch from 'node-fetch';
 
 class PriceService {
-  static currentMazne = 115000000; 
-  static currentGoldSpot = 4118.00; // مقدار اولیه منطبق بر بازار
-  static currentUsdPrice = 190663;
+  static currentMazne = 82000000; 
+  static currentGoldSpot = 4117.50; // اونس واقعی بازار
+  static currentUsdPrice = 191000;  // دلار/تپر واقعی بازار
 
-  // ۱. دریافت زنده اونس جهانی طلا (بدون نیاز به API Key)
+  // ۱. دریافت زنده اونس جهانی طلا
   static async fetchGoldSpot() {
     try {
-      // استفاده از سرویس رایگان gold-api
       const res = await fetch('https://api.gold-api.com/price/XAU');
       if (res.ok) {
         const data = await res.json();
@@ -18,7 +17,7 @@ class PriceService {
         }
       }
       
-      // Fallback: در صورت عدم پاسخگویی، استفاده از قیمت PAXG (طلا) صرافی تبدیل
+      // Fallback: در صورت عدم پاسخگویی
       const resTabdeal = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=PAXGUSDT');
       if (resTabdeal.ok) {
         const dataTabdeal = await resTabdeal.json();
@@ -49,9 +48,10 @@ class PriceService {
     }
   }
 
-  // ۳. محاسبه مظنه بازار تهران
+  // ۳. محاسبه دقیق مظنه ۱۷ عیار بازار تهران
   static recalculateMazne() {
-    const rawMazne = (this.currentGoldSpot * this.currentUsdPrice * 4.608) / 31.1035;
+    // فرمول دقیق بازار تهران: (اونس * دلار) / 9.5742
+    const rawMazne = (this.currentGoldSpot * this.currentUsdPrice) / 9.5742;
     this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
   }
 
