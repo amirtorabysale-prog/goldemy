@@ -1,6 +1,7 @@
 /**
  * Goldemy v2 — Enterprise Frontend
  * 100% REAL APIs. No Mocks. Real AI Fetch. Real WebSocket Auth.
+ * 🚀 ORACLE MODE ENABLED: Zero-latency price sync with TradingView
  */
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -24,8 +25,8 @@ interface MarketTick {
   open: number; 
   volume: number; 
   timestamp: number; 
-  globalGoldSpot?: number; // 🚀 اضافه شده
-  usdIrtPrice?: number;    // 🚀 اضافه شده
+  globalGoldSpot?: number; 
+  usdIrtPrice?: number;    
 }
 interface OrderBookEntry { price: number; amount?: number; volume?: number; }
 interface OrderBook { bids: OrderBookEntry[]; asks: OrderBookEntry[]; }
@@ -41,16 +42,6 @@ const BACKEND_URL = '';
 interface Toast { id: string; message: string; type: 'success' | 'info' | 'error'; }
 interface AiChatMessage { id: string; role: 'user' | 'mentor'; content: string; visualBlocks?: { icon: string; title: string; content: string }[]; psychMetrics?: { emotion: string; score: number; advice: string }; timestamp: number; }
 
-const VIP_CLASSES = [
-  { id: 1, category: 'تحلیل تکنیکال', title: 'خواندن نمودار شمعی', description: 'آشنایی با الگوهای شمعی ژاپنی', lessons: 8, duration: '۲ ساعت', locked: false, level: 'مقدماتی', color: 'emerald', progress: 100, lessonList: ['آشنایی با نمودار شمعی', 'انواع کندل‌ها', 'آزمون پایانی'] },
-  { id: 2, category: 'مدیریت ریسک', title: 'تعیین حجم معامله و حد ضرر', description: 'مدیریت سرمایه حرفه‌ای', lessons: 6, duration: '۲ ساعت', locked: true, level: 'متوسط', color: 'blue', progress: 0, lessonList: [] },
-];
-
-const MARKET_NEWS = [
-  { id: 1, title: 'اونس جهانی به بالاترین مقدار خود رسید', time: '۲ ساعت پیش', type: 'up' },
-  { id: 2, title: 'نرخ دلار در بازار آزاد کمی عقب‌نشینی کرد', time: '۴ ساعت پیش', type: 'down' },
-];
-
 // ══════════════════════════════════════════════
 // ERROR BOUNDARY
 // ══════════════════════════════════════════════
@@ -65,7 +56,7 @@ class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasErr
             <X className="h-12 w-12 text-red-400 mx-auto mb-4" />
             <h2 className="text-white font-bold mb-2 text-lg">خطای سیستم</h2>
             <p className="text-gray-400 text-xs mb-4">برنامه دچار اختلال شد.</p>
-            <button onClick={() => { localStorage.clear(); window.location.reload(); }} className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl mt-4">پاکسازی و شروع مجدد</button>
+            <button onClick={() => { localStorage.clear(); window.location.reload(); }} className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl mt-4 cursor-pointer">پاکسازی و شروع مجدد</button>
           </div>
         </div>
       );
@@ -85,7 +76,6 @@ function InlineTradingView() {
   );
 }
 
-// ── REAL LOGIN ──
 function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
@@ -122,13 +112,13 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
         <h1 className="text-2xl font-black text-white mb-6">ورود به گلدِمی</h1>
         {step === 'phone' ? (
           <div className="space-y-4">
-            <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono" maxLength={11} />
-            <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 transition-colors">{loading ? '...' : 'ارسال کد'}</button>
+            <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono outline-none focus:border-amber-500/50" maxLength={11} />
+            <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'ارسال کد'}</button>
           </div>
         ) : (
           <div className="space-y-4">
-            <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest" maxLength={5} />
-            <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 transition-colors">{loading ? '...' : 'تایید و ورود'}</button>
+            <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest outline-none focus:border-amber-500/50" maxLength={5} />
+            <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'تایید و ورود'}</button>
             <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-500 hover:text-white cursor-pointer">تغییر شماره</button>
           </div>
         )}
@@ -362,39 +352,57 @@ function MainApp() {
     }; 
   }, [isLoggedIn]);
 
-  // 🚀 REPORTER: دریافت و ارسال قیمت دلار از کلاینت به سرور 
+  // =========================================================
+  // 🚀 ORACLE REPORTER: دریافت و ارسال قیمت از کلاینت به سرور
+  // =========================================================
   useEffect(() => {
     if (connection !== 'CONNECTED' || !wsRef.current) return;
 
-    const fetchAndReportUSD = async () => {
+    const fetchAndReportPrices = async () => {
       try {
-        // دریافت قیمت تتر به ریال از API عمومی نوبیتکس (بدون نیاز به Auth)
-        const res = await fetch('https://api.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls');
-        const data = await res.json();
-        
-        if (data && data.status === 'ok' && data.stats['usdt-rls']) {
-          // تبدیل ریال نوبیتکس به تومان
-          const usdIrtPrice = Math.floor(Number(data.stats['usdt-rls'].latest) / 10);
-          
-          if (usdIrtPrice > 10000 && wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({
-              type: 'REPORT_USD_PRICE',
-              data: { usdIrtPrice }
-            }));
+        let usdIrtPrice: number | null = null;
+        let globalGoldSpot: number | null = null;
+
+        // ۱. دریافت زنده تتر از نوبیتکس
+        try {
+          const usdRes = await fetch('https://api.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls');
+          const usdData = await usdRes.json();
+          if (usdData?.status === 'ok') {
+            usdIrtPrice = Math.floor(Number(usdData.stats['usdt-rls'].latest) / 10);
           }
+        } catch(e) {}
+
+        // ۲. استخراج دقیق قیمت کلوز از اسکنر تریدینگ‌ویو (همگام‌سازی کامل با چارت)
+        try {
+          const tvRes = await fetch('https://scanner.tradingview.com/cfd/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: JSON.stringify({ symbols: { tickers: ["OANDA:XAUUSD"] }, columns: ["close"] })
+          });
+          const tvData = await tvRes.json();
+          if (tvData?.data?.[0]?.d?.[0]) {
+            globalGoldSpot = Number(tvData.data[0].d[0]);
+          }
+        } catch(e) {}
+
+        // ۳. ارسال آنی به سرور از طریق وب‌سوکت
+        if (wsRef.current?.readyState === WebSocket.OPEN && (usdIrtPrice || globalGoldSpot)) {
+          wsRef.current.send(JSON.stringify({
+            type: 'REPORT_PRICES',
+            data: { usdIrtPrice, globalGoldSpot }
+          }));
         }
-      } catch (err) {
-        console.error('Error fetching USD price:', err);
-      }
+      } catch (err) {}
     };
 
     // اجرا بلافاصله پس از اتصال
-    fetchAndReportUSD();
+    fetchAndReportPrices();
 
-    // به‌روزرسانی قیمت هر 30 ثانیه یکبار
-    const usdInterval = setInterval(fetchAndReportUSD, 30000);
-    return () => clearInterval(usdInterval);
+    // رفرش سریع هر 1.5 ثانیه برای همگام‌سازی زنده با چارت
+    const interval = setInterval(fetchAndReportPrices, 1500);
+    return () => clearInterval(interval);
   }, [connection]);
+  // =========================================================
 
   // ── Actions ──
   const sendAction = (a: Record<string, unknown>) => { if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(a)); else addToast('اتصال با سرور قطع است.', 'error'); };
@@ -411,7 +419,7 @@ function MainApp() {
     setToasts(p => p.filter(t => t.id !== id));
   };
   
-  const fmt = (n: number, d = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
+  const fmt = (n: number | undefined, d = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
 
   const totalPnl = useMemo(() => userState?.pnl || 0, [userState]);
   const winRate = useMemo(() => { if (!userState || userState.completedTrades.length === 0) return 0; const wins = userState.completedTrades.filter(t => (t.pnl || 0) > 0).length; return Math.round((wins / userState.completedTrades.length) * 100); }, [userState]);
@@ -496,6 +504,87 @@ function MainApp() {
 
   return (
     <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc] font-sans flex flex-col select-none" dir="rtl">
+      
+      {/* ── MOBILE DRAWER / SIDEBAR ── */}
+      <AnimatePresence>
+        {isDrawerOpen && (
+          <div className="fixed inset-0 z-[100] md:hidden flex" dir="rtl">
+            {/* پس‌زمینه تار (Backdrop) */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsDrawerOpen(false)}
+              className="fixed inset-0 bg-black/70 backdrop-blur-sm cursor-pointer"
+            />
+            
+            {/* منوی کشویی سمت راست */}
+            <motion.div 
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="relative w-[270px] bg-[#1e222d] border-l border-[#2a2e39] h-full flex flex-col z-10 mr-0 my-0"
+            >
+              {/* هدر منوی موبایل */}
+              <div className="p-4 border-b border-[#2a2e39] flex items-center justify-between bg-[#131722]">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-[0_0_15px_rgba(255,215,0,0.2)]">
+                    <Coins className="h-4 w-4 text-slate-900" />
+                  </div>
+                  <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
+                </div>
+                <button 
+                  onClick={() => setIsDrawerOpen(false)} 
+                  className="p-1.5 text-gray-400 hover:text-white rounded-lg bg-[#1e222d] border border-[#2a2e39] cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* آیتم‌های ناوبری */}
+              <div className="py-4 px-3 space-y-2 flex-1 overflow-y-auto">
+                {navItems.map(item => { 
+                  const Icon = item.icon; 
+                  const isActive = activeTab === item.id; 
+                  return (
+                    <button 
+                      key={item.id} 
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setIsDrawerOpen(false); // بستن خودکار منو پس از کلیک
+                      }} 
+                      className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-xs transition-all text-right border cursor-pointer ${
+                        isActive 
+                          ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold shadow-lg shadow-amber-500/5' 
+                          : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 text-amber-400" />
+                      <span>{item.label}</span>
+                    </button>
+                  ); 
+                })}
+              </div>
+
+              {/* دکمه خروج در انتهای منو */}
+              <div className="p-4 border-t border-[#2a2e39] bg-[#131722]/50">
+                <button 
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    doLogout();
+                  }} 
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>خروج از حساب</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* ── HEADER ── */}
       <header className="bg-[#1e222d] border-b border-[#2a2e39] fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-4 sm:px-6 z-50">
         <div className="flex items-center gap-3 shrink-0">
@@ -506,10 +595,10 @@ function MainApp() {
           </div>
         </div>
         
-        {/* 🚀 آپدیت نمایش اطلاعات هدر */}
+        {/* اطلاعات قیمتی زنده */}
         <div className="hidden lg:flex items-center gap-4 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-4">
           {tick && (<>
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString() || '---'}</span></div>
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '---'}</span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR') || '---'} <span className="text-[9px]">تومان</span></span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />

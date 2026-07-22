@@ -1,6 +1,6 @@
 /**
  * Goldemy — Enterprise Backend Server
- * Architecture: Prisma DB + WebSocket + Real AI + Bulletproof Hydration
+ * Architecture: Prisma DB + WebSocket + Real AI + Bulletproof Hydration (Oracle Mode)
  */
 
 import 'dotenv/config';
@@ -148,13 +148,6 @@ const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) 
 // ══════════════════════════════════════════════
 // 🚀 TIER 4: REAL TIME PRICE ENGINE 
 // ══════════════════════════════════════════════
-// دریافت اولیه قیمت‌ها
-PriceService.updatePrices();
-
-// آپدیت دوره‌ای قیمت‌ها از منابع (با کنترل Rate Limit داخلی) هر ۵ ثانیه
-setInterval(async () => {
-  await PriceService.updatePrices();
-}, 5000);
 
 const OPTIMIZED_TICK_INTERVAL = Math.max(TICK_INTERVAL_MS || 1000, 1000); 
 
@@ -254,17 +247,21 @@ wss.on('connection', async (ws, request) => {
         }
 
         const parsed = JSON.parse(message);
-        const currentPrice = marketEngine.currentTick.price; // قیمت واقعی را می‌خواند
+        const currentPrice = marketEngine.currentTick.price; 
 
         // =========================================================
-        // 🚀 سیستم Client-Relay: دریافت قیمت دلار از مرورگر کاربر
+        // 🚀 دریافت آنی قیمت طلا و دلار از فرانت‌اند کاربر (معماری Oracle)
         // =========================================================
-        if (parsed.type === 'REPORT_USD_PRICE') {
-          const { usdIrtPrice } = parsed.data;
+        if (parsed.type === 'REPORT_PRICES') {
+          const { usdIrtPrice, globalGoldSpot } = parsed.data;
+          
           if (usdIrtPrice && typeof usdIrtPrice === 'number') {
             PriceService.updateUsdPrice(usdIrtPrice);
           }
-          return; // عملیات تمام شد، از بلاک خارج می‌شویم
+          if (globalGoldSpot && typeof globalGoldSpot === 'number') {
+            PriceService.updateGoldPrice(globalGoldSpot);
+          }
+          return; 
         }
         // =========================================================
 
