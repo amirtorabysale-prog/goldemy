@@ -1,12 +1,1 @@
-import { Router } from 'express';
-
-export function createMarketRoutes({ marketEngine }) {
-  const router = Router();
-
-  router.get('/market-data', (req, res) => {
-    const snapshot = marketEngine.getSnapshot();
-    res.json(snapshot);
-  });
-
-  return router;
-}
+import { Router } from 'express';\nimport { PriceService } from '../services/priceService.js';\n\nexport function createMarketRoutes({ marketEngine }) {\n  const router = Router();\n\n  router.get('/market-data', (req, res) => {\n    const snapshot = marketEngine.getSnapshot();\n    res.json(snapshot);\n  });\n\n  // 🚀 API جدید برای قیمت‌های زنده\n  router.get('/live-prices', (req, res) => {\n    const livePrices = PriceService.getLiveTick();\n    res.json({\n      success: true,\n      data: {\n        maznePrice: livePrices.maznePrice,      // قیمت طلا (ریالی/گرم)\n        globalGoldSpot: livePrices.globalGoldSpot, // اونس (USD)\n        usdIrtPrice: livePrices.usdIrtPrice,    // دلار به ریال\n        lastUpdate: livePrices.lastUpdate\n      }\n    });\n  });\n\n  // 🔄 API برای آپدیت دستی قیمت‌ها\n  router.post('/update-prices', async (req, res) => {\n    try {\n      await PriceService.updatePrices();\n      const livePrices = PriceService.getLiveTick();\n      res.json({ success: true, data: livePrices });\n    } catch (error) {\n      res.status(500).json({ success: false, error: error.message });\n    }\n  });\n\n  return router;\n}\n
