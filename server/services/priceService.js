@@ -3,44 +3,59 @@ import WebSocket from 'ws';
 
 class PriceService {
   static currentMazne = 82000000; 
-  static currentGoldSpot = 4118.00; // قیمت لایو اونس تریدینگ‌ویو
-  static currentUsdPrice = 191000;  // قیمت لایو تتر تبدیل
+  static currentGoldSpot = 4120.80; // آپدیت اولیه
+  static currentUsdPrice = 191000;
   static tvWs = null;
 
-  // 🌐 ۱. اتصال مستقیم و لایو به وب‌سوکت رسمی تریدینگ‌ویو (OANDA:XAUUSD)
+  // 🛠 تابع کمکی برای ساختاربندی دقیق پیام‌های تریدینگ‌ویو
+  static createMessage(func, paramList) {
+    const msg = JSON.stringify({ m: func, p: paramList });
+    return `~m~${msg.length}~m~${msg}`;
+  }
+
+  // 🌐 ۱. اتصال لایو به تریدینگ‌ویو (نسخه مقاوم در برابر قطعی)
   static initTradingViewWS() {
     try {
-      // اتصال به سرور دیتای تریدینگ‌ویو
       const ws = new WebSocket('wss://data.tradingview.com/socket.io/websocket', {
         headers: { 'Origin': 'https://www.tradingview.com' }
       });
 
       ws.on('open', () => {
-        // ایجاد یک سشن دریافت دیتای زنده
-        const session = "qs_" + Math.random().toString(36).substring(2, 12);
+        console.log('[TV-WS] Connected to TradingView!');
         
-        // ارسال دستورات پروتکل تریدینگ‌ویو برای اشتراک روی نماد طلا
-        const msg1 = JSON.stringify({ m: "quote_create_session", p: [session] });
-        const msg2 = JSON.stringify({ m: "quote_set_fields", p: [session], ch: ["lp", "ch", "chp"] });
-        const msg3 = JSON.stringify({ m: "quote_add_symbols", p: [session, "OANDA:XAUUSD"] });
+        // ۱. ارسال توکن ورود رایگان (بدون این سرور مسدود می‌شود)
+        ws.send(this.createMessage("set_auth_token", ["unauthorized_user_token"]));
 
-        ws.send(`~m~${msg1.length}~m~${msg1}`);
-        ws.send(`~m~${msg2.length}~m~${msg2}`);
-        ws.send(`~m~${msg3.length}~m~${msg3}`);
+        // ۲. ساخت سشن ارتباطی
+        const session = "qs_" + Math.random().toString(36).substring(2, 12);
+        ws.send(this.createMessage("quote_create_session", [session]));
+        
+        // ۳. درخواست فقط برای آخرین قیمت (lp) جهت افزایش سرعت
+        ws.send(this.createMessage("quote_set_fields", [session, "lp"]));
+        
+        // ۴. اشتراک روی نماد اونس اواندا
+        ws.send(this.createMessage("quote_add_symbols", [session, "OANDA:XAUUSD"]));
       });
 
       ws.on('message', (data) => {
         const str = data.toString();
-        // دریافت پکت‌های قیمت از تریدینگ‌ویو
+        
+        // 🏓 پاسخ به ضربان قلب (پینگ) تریدینگ‌ویو برای جلوگیری از قطع شدن اتصال
+        if (str.match(/~m~\d+~m~~h~\d+/)) {
+          ws.send(str); // اکو کردن همان پینگ به سمت سرور
+          return;
+        }
+
+        // 📥 دریافت قیمت جدید
         if (str.includes('"m":"qsd"')) {
           try {
             const parts = str.split(/~m~\d+~m~/).filter(Boolean);
             parts.forEach(p => {
               const json = JSON.parse(p);
+              // استخراج آخرین قیمت (lp)
               if (json.m === 'qsd' && json.p[1]?.v?.lp) {
                 const newPrice = Number(json.p[1].v.lp);
-                if (newPrice > 0) {
-                  // 🎯 دریافت آخرین قیمت دقیق تا صدم دلار
+                if (newPrice > 0 && newPrice !== this.currentGoldSpot) {
                   this.currentGoldSpot = Number(newPrice.toFixed(2));
                   this.recalculateMazne();
                 }
@@ -50,18 +65,20 @@ class PriceService {
         }
       });
 
-      // اتصال مجدد خودکار در صورت قطع شدن اینترنت سرور
+      // 🔄 اتصال مجدد خودکار در صورت ری‌استارت شدن سرور
       ws.on('close', () => {
+        console.log('[TV-WS] Connection lost. Reconnecting in 3s...');
         setTimeout(() => this.initTradingViewWS(), 3000);
       });
 
-      ws.on('error', () => {
+      ws.on('error', (err) => {
+        console.error('[TV-WS] Error:', err.message);
         ws.close();
       });
 
       this.tvWs = ws;
     } catch (err) {
-      console.error('[TV-WS Engine] Error initializing WebSocket:', err.message);
+      console.error('[TV-WS] Fatal Error:', err.message);
     }
   }
 
@@ -84,13 +101,13 @@ class PriceService {
     }
   }
 
-  // 📐 ۳. محاسبه دقیق مظنه ۱۷ عیار بازار تهران بر اساس قیمت‌های وب‌سوکت
+  // 📐 ۳. محاسبه دقیق مظنه ۱۷ عیار بازار تهران
   static recalculateMazne() {
     const rawMazne = (this.currentGoldSpot * this.currentUsdPrice) / 9.5742;
     this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
   }
 
-  // آپدیت دوره‌ای قیمت دلار
+  // آپدیت دوره‌ای قیمت دلار (اونس به صورت لایو از وب‌سوکت تغذیه می‌شود)
   static async updatePrices() {
     await this.fetchUsdFromTabdeal();
   }
@@ -105,7 +122,7 @@ class PriceService {
   }
 }
 
-// 🚀 فعال‌سازی وب‌سوکت تریدینگ‌ویو به محض بالا آمدن سرور
+// 🚀 اجرای وب‌سوکت تریدینگ‌ویو به محض راه‌اندازی سرور
 PriceService.initTradingViewWS();
 
 export { PriceService };
