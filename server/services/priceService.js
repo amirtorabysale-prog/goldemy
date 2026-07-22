@@ -1,40 +1,50 @@
 import fetch from 'node-fetch';
 
 class PriceService {
-  static currentMazne = 17000000; 
-  static currentGoldSpot = 4004.00; 
-  static currentUsdPrice = 195000;
+  static currentMazne = 115000000; 
+  static currentGoldSpot = 2400.00; 
+  static currentUsdPrice = process.env.USD_RATE ? Number(process.env.USD_RATE) : 195000;
+  
+  // متغیری برای جلوگیری از اسپم شدن API اونس
+  static lastFetchTime = 0; 
 
-  static async updatePrices() {
+  // دریافت اونس جهانی از metals.dev (فقط هر ۲ دقیقه یک‌بار اجرا می‌شود تا بن نشویم)
+  static async fetchGoldSpot() {
     try {
-      const res = await fetch('https://api.tabdeal.org/v3/ticker/24hr');
-      
+      const res = await fetch('https://api.metals.dev/v1/latest?currency=USD&unit=troy_oz');
       if (res.ok) {
         const data = await res.json();
-        
-        // پیدا کردن نماد PAXG در صرافی تبدیل
-        const paxgTicker = data.find(item => 
-          item.symbol && item.symbol.toLowerCase().includes('paxg')
-        );
-
-        if (paxgTicker && paxgTicker.lastPrice) {
-          let ouncePrice = Number(paxgTicker.lastPrice);
-          
-          // اگر قیمت به صورت ریال خام باشد، به تومان تبدیل می‌کنیم
-          if (paxgTicker.symbol.toLowerCase().includes('irt') && ouncePrice > 500000000) {
-            ouncePrice = Math.floor(ouncePrice / 10);
-          }
-
-          // 🚀 فرمول حیاتی: تبدیل قیمت "یک اونس" PAXG به "یک مثقال" (مظنه بازار تهران)
-          // ضریب تبدیل = (4.608 گرم مثقال / 31.1035 گرم اونس)
-          const rawMazne = ouncePrice * (4.608 / 31.1035);
-
-          this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
-          this.currentGoldSpot = ouncePrice; // ذخیره قیمت اونس واقعی برای نمایش در هدر
+        if (data?.metals?.gold) {
+          this.currentGoldSpot = Number(data.metals.gold.toFixed(2));
+          this.recalculateMazne();
         }
       }
     } catch (error) {
-      console.error('[Price Engine] خطا در دریافت PAXG از صرافی تبدیل:', error.message);
+      console.error('[PriceEngine] Error fetching metals.dev:', error.message);
+    }
+  }
+
+  // متد دریافت قیمت دلار زنده از کلاینت (وب‌سوکت)
+  static updateUsdPrice(newPrice) {
+    if (newPrice && typeof newPrice === 'number' && newPrice > 0) {
+      this.currentUsdPrice = newPrice;
+      this.recalculateMazne();
+    }
+  }
+
+  // فرمول محاسبه مظنه بازار تهران
+  static recalculateMazne() {
+    const rawMazne = (this.currentGoldSpot * this.currentUsdPrice * 4.608) / 31.1035;
+    this.currentMazne = Math.floor(rawMazne / 1000) * 1000;
+  }
+
+  // این متد توسط index.js هر ۵ ثانیه صدا زده می‌شود، اما فقط هر ۲ دقیقه به اینترنت وصل می‌شود
+  static async updatePrices() {
+    const now = Date.now();
+    // 120000 میلی‌ثانیه = ۲ دقیقه
+    if (now - this.lastFetchTime > 120000) {
+      await this.fetchGoldSpot();
+      this.lastFetchTime = now;
     }
   }
 
@@ -42,7 +52,8 @@ class PriceService {
     return {
       maznePrice: this.currentMazne,
       globalGoldSpot: this.currentGoldSpot,
-      usdIrtPrice: this.currentUsdPrice
+      usdIrtPrice: this.currentUsdPrice,
+      lastUpdate: new Date().toISOString()
     };
   }
 }

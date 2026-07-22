@@ -16,7 +16,17 @@ import {
 // ══════════════════════════════════════════════
 // Types & Mock Data
 // ══════════════════════════════════════════════
-interface MarketTick { price: number; change: number; high: number; low: number; open: number; volume: number; timestamp: number; }
+interface MarketTick { 
+  price: number; 
+  change: number; 
+  high: number; 
+  low: number; 
+  open: number; 
+  volume: number; 
+  timestamp: number; 
+  globalGoldSpot?: number; // 🚀 اضافه شده
+  usdIrtPrice?: number;    // 🚀 اضافه شده
+}
 interface OrderBookEntry { price: number; amount?: number; volume?: number; }
 interface OrderBook { bids: OrderBookEntry[]; asks: OrderBookEntry[]; }
 interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; }
@@ -283,7 +293,7 @@ function MainApp() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
   const wsRef = useRef<WebSocket | null>(null);
-  const appReconnectAttempts = useRef(0); // 🚀 اضافه شده برای اکسپوننشیال بک‌آف
+  const appReconnectAttempts = useRef(0);
 
   // AI State
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
@@ -319,7 +329,7 @@ function MainApp() {
     
     ws.onopen = () => {
       setConnection('CONNECTED');
-      appReconnectAttempts.current = 0; // 🚀 موفقیت در اتصال، ریست بک‌آف
+      appReconnectAttempts.current = 0; 
     };
 
     ws.onmessage = (event) => {
@@ -334,7 +344,6 @@ function MainApp() {
     
     ws.onclose = () => { 
       setConnection('DISCONNECTED'); 
-      // 🚀 حل مشکل ۲ Railway: اعمال بک‌آف تصاعدی برای اپلیکیشن اصلی
       const backoffTime = Math.min(4000 * Math.pow(2, appReconnectAttempts.current), 60000);
       appReconnectAttempts.current += 1;
       setTimeout(() => connectWebSocket(), backoffTime); 
@@ -352,6 +361,40 @@ function MainApp() {
       }
     }; 
   }, [isLoggedIn]);
+
+  // 🚀 REPORTER: دریافت و ارسال قیمت دلار از کلاینت به سرور 
+  useEffect(() => {
+    if (connection !== 'CONNECTED' || !wsRef.current) return;
+
+    const fetchAndReportUSD = async () => {
+      try {
+        // دریافت قیمت تتر به ریال از API عمومی نوبیتکس (بدون نیاز به Auth)
+        const res = await fetch('https://api.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls');
+        const data = await res.json();
+        
+        if (data && data.status === 'ok' && data.stats['usdt-rls']) {
+          // تبدیل ریال نوبیتکس به تومان
+          const usdIrtPrice = Math.floor(Number(data.stats['usdt-rls'].latest) / 10);
+          
+          if (usdIrtPrice > 10000 && wsRef.current?.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify({
+              type: 'REPORT_USD_PRICE',
+              data: { usdIrtPrice }
+            }));
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching USD price:', err);
+      }
+    };
+
+    // اجرا بلافاصله پس از اتصال
+    fetchAndReportUSD();
+
+    // به‌روزرسانی قیمت هر 30 ثانیه یکبار
+    const usdInterval = setInterval(fetchAndReportUSD, 30000);
+    return () => clearInterval(usdInterval);
+  }, [connection]);
 
   // ── Actions ──
   const sendAction = (a: Record<string, unknown>) => { if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(a)); else addToast('اتصال با سرور قطع است.', 'error'); };
@@ -376,7 +419,6 @@ function MainApp() {
   const tDna = userState?.tradingDNA;
 
   const doLogout = () => { 
-    // 🚀 حل مشکل ۵ Railway: پاک کردن قطعی توکن و وضعیت‌ها
     localStorage.removeItem('goldemy_auth_token');
     localStorage.removeItem('goldemy_user_phone');
     localStorage.removeItem('goldemy_is_logged_in');
@@ -389,7 +431,6 @@ function MainApp() {
     window.location.reload();
   };
 
-  // 🚀 حل مشکل ۶ Railway: لود کردن تاریخچه از دیتابیس در هنگام ورود به صفحه AI Mentor
   useEffect(() => {
     if (activeTab === 'ai-mentor' && aiMessages.length === 0) {
       const fetchHistory = async () => {
@@ -464,13 +505,20 @@ function MainApp() {
             <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
           </div>
         </div>
-        <div className="hidden lg:flex items-center gap-5 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-5">
+        
+        {/* 🚀 آپدیت نمایش اطلاعات هدر */}
+        <div className="hidden lg:flex items-center gap-4 text-xs bg-[#131722] border border-[#2a2e39] rounded-full py-1 px-4">
           {tick && (<>
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString() || '---'}</span></div>
+            <div className="h-3 w-px bg-[#2a2e39]" />
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR') || '---'} <span className="text-[9px]">تومان</span></span></div>
+            <div className="h-3 w-px bg-[#2a2e39]" />
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(tick?.price)}</span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{fmt(tick?.change)}</span></div>
           </>)}
         </div>
+
         <div className="flex items-center gap-4">
           <div className="hidden sm:flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full text-xs font-bold font-mono text-emerald-400">
             {userState ? fmt(userState.rialBalance) : '---'} ت

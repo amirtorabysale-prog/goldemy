@@ -151,7 +151,7 @@ const getHydratedUserState = async (userId, currentPrice, forceRefresh = false) 
 // دریافت اولیه قیمت‌ها
 PriceService.updatePrices();
 
-// آپدیت دوره‌ای قیمت‌ها از نوبیتکس هر ۵ ثانیه
+// آپدیت دوره‌ای قیمت‌ها از منابع (با کنترل Rate Limit داخلی) هر ۵ ثانیه
 setInterval(async () => {
   await PriceService.updatePrices();
 }, 5000);
@@ -255,6 +255,18 @@ wss.on('connection', async (ws, request) => {
 
         const parsed = JSON.parse(message);
         const currentPrice = marketEngine.currentTick.price; // قیمت واقعی را می‌خواند
+
+        // =========================================================
+        // 🚀 سیستم Client-Relay: دریافت قیمت دلار از مرورگر کاربر
+        // =========================================================
+        if (parsed.type === 'REPORT_USD_PRICE') {
+          const { usdIrtPrice } = parsed.data;
+          if (usdIrtPrice && typeof usdIrtPrice === 'number') {
+            PriceService.updateUsdPrice(usdIrtPrice);
+          }
+          return; // عملیات تمام شد، از بلاک خارج می‌شویم
+        }
+        // =========================================================
 
         if (parsed.type === 'PLACE_ORDER') {
           const orderAmount = Number(parsed.data.amount);
