@@ -1,7 +1,7 @@
 /**
  * Goldemy v2 — Enterprise Frontend (Phase 2 & Built-in Audio)
  * 100% REAL APIs. No External Audio Files Required (Web Audio API Synthesizer).
- * 🚀 ORACLE MODE + MOBILE HEADER FIXED
+ * 🚀 ORACLE MODE + MOBILE HEADER FIXED + TABDEAL REALTIME USD
  */
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -422,7 +422,7 @@ function MainApp() {
   }, [isLoggedIn]);
 
   // =========================================================
-  // 🚀 ORACLE REPORTER
+  // 🚀 ORACLE REPORTER (Tabdeal API for Tether & TradingView for Gold)
   // =========================================================
   useEffect(() => {
     if (connection !== 'CONNECTED' || !wsRef.current) return;
@@ -432,14 +432,19 @@ function MainApp() {
         let usdIrtPrice: number | null = null;
         let globalGoldSpot: number | null = null;
 
+        // ۱. دریافت زنده و لحظه‌ای تتر از صرافی تبدیل
         try {
-          const usdRes = await fetch('https://api.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls');
+          const usdRes = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT');
           const usdData = await usdRes.json();
-          if (usdData?.status === 'ok') {
-            usdIrtPrice = Math.floor(Number(usdData.stats['usdt-rls'].latest) / 10);
+          if (usdData && usdData.price) {
+            const toman = Math.floor(Number(usdData.price));
+            if (toman > 10000) {
+              usdIrtPrice = toman;
+            }
           }
         } catch(e) {}
 
+        // ۲. دریافت زنده اونس از تریدینگ‌ویو
         try {
           const tvRes = await fetch('https://scanner.tradingview.com/cfd/scan', {
             method: 'POST',
