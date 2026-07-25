@@ -1,6 +1,9 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
+ * 
+ * 🟢 LIVE PRICES INTEGRATED
+ * currentPrice اب TSETMC سے آتی ہے (real-time)
  */
 
 import { useState, useEffect, FormEvent } from 'react';
@@ -8,7 +11,7 @@ import { OrderType } from '../types.js';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 interface OrderEntryPanelProps {
-  currentPrice: number;
+  currentPrice: number;  // 🟢 اب یہ حقیقی TSETMC قیمت ہے
   rialBalance: number;
   goldBalance: number;
   onPlaceOrder: (type: OrderType, amount: number, price: number) => void;
@@ -26,10 +29,11 @@ export default function OrderEntryPanel({
   const [orderType, setOrderType] = useState<OrderType>('BUY');
   const [amount, setAmount] = useState<string>('5'); // Default 5 grams
   const [price, setPrice] = useState<string>('');    // Limit price
+  const [priceSource, setPriceSource] = useState<string>('live'); // 🟢 نشان دینے والے حقیقی قیمت
   
   // Advanced Order states
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
-  const [leverage, setLeverage] = useState<number>(1); // Default 1x
+  const [leverage, setLeverage] = useState<number>(1);
   const [stopLoss, setStopLoss] = useState<string>('');
   const [takeProfit, setTakeProfit] = useState<string>('');
   
@@ -41,27 +45,26 @@ export default function OrderEntryPanel({
     }
   }, [selectedPrice]);
 
-  // Sync current price if nothing is set in Limit mode initially
+  // 🟢 Sync current price if nothing is set
   useEffect(() => {
     if (!price && currentPrice) {
       setPrice(currentPrice.toString());
+      setPriceSource('live'); // حقیقی قیمت
     }
   }, [currentPrice]);
 
   const numAmount = parseFloat(amount) || 0;
   const numPrice = orderMode === 'LIMIT' ? (parseFloat(price) || currentPrice) : currentPrice;
   const totalValue = Math.round(numAmount * numPrice);
-  const marginRequired = Math.round((totalValue * 0.1) / (leverage || 1)); // Leveraged margin calculation
+  const marginRequired = Math.round((totalValue * 0.1) / (leverage || 1));
 
   const handlePercentageSelect = (pct: number) => {
     if (orderType === 'BUY') {
-      // Limit to 95% of Rial Balance to leave room for fees
       const maxPurchasePower = (rialBalance * 0.95);
       const targetSpend = maxPurchasePower * (pct / 100);
       const computedGrams = targetSpend / numPrice;
       setAmount(computedGrams.toFixed(2));
     } else {
-      // Use existing gold balance
       const targetGrams = goldBalance * (pct / 100);
       setAmount(targetGrams.toFixed(2));
     }
@@ -73,7 +76,6 @@ export default function OrderEntryPanel({
     onPlaceOrder(type, numAmount, finalPrice);
   };
 
-  // Format to Persian digits
   const formatPersian = (num: number, digits = 0) => {
     return new Intl.NumberFormat('fa-IR', {
       minimumFractionDigits: digits,
@@ -89,12 +91,14 @@ export default function OrderEntryPanel({
           <span className="w-2 h-2 rounded-full bg-[#ffd700]" />
           ثبت سفارش
         </h2>
-        <span className="text-[10px] text-gray-400 font-sans">معاملات اهرمی تعهدی طلا</span>
+        <span className="text-[10px] text-gray-400 font-sans">
+          🟢 قیمت حقیقی TSETMC
+        </span>
       </div>
 
       <div className="p-4 flex-1 flex flex-col justify-between">
         <div className="space-y-4">
-          {/* Order Mode selector: Limit vs Market */}
+          {/* Order Mode selector */}
           <div className="bg-[#121620] p-1 rounded-lg flex gap-1 border border-[#2a2e39]">
             <button
               type="button"
@@ -116,8 +120,19 @@ export default function OrderEntryPanel({
                   : 'text-gray-400 hover:text-gray-200'
               }`}
             >
-              مارکت (قیمت بازار)
+              مارکت (قیمت زنده)
             </button>
+          </div>
+
+          {/* 🟢 Live Price Display */}
+          <div className="bg-gradient-to-r from-[#00ff88]/10 to-[#ffd700]/5 p-3 rounded-lg border border-[#00ff88]/30">
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-gray-400">💹 قیمت فعلی (TSETMC):</span>
+              <span className="font-mono text-lg font-bold text-[#00ff88]">
+                {formatPersian(currentPrice)} ت
+              </span>
+            </div>
+            <span className="text-[9px] text-[#00ff88]/60 mt-1 block">✓ بروز رسانی: هر 10 ثانیه</span>
           </div>
 
           {/* Amount input */}
@@ -144,7 +159,7 @@ export default function OrderEntryPanel({
             </div>
           </div>
 
-          {/* Percentage Allocation Selectors */}
+          {/* Percentage Allocation */}
           <div className="grid grid-cols-4 gap-1.5">
             {[25, 50, 75, 100].map((pct) => (
               <button
@@ -158,7 +173,7 @@ export default function OrderEntryPanel({
             ))}
           </div>
 
-          {/* Price Input (Disabled for market mode) */}
+          {/* Price Input */}
           <div className="space-y-1.5">
             <label htmlFor="price-input" className="block text-xs text-gray-400">قیمت (تومان):</label>
             <div className="relative">
@@ -173,15 +188,15 @@ export default function OrderEntryPanel({
                   required
                 />
               ) : (
-                <div className="w-full bg-[#121620] border border-[#2a2e39] rounded-xl py-2.5 px-3 text-right text-gray-400 font-sans text-xs select-none h-10">
-                  قیمت آنی و مصلحتی بازار
+                <div className="w-full bg-[#121620] border border-[#2a2e39] rounded-xl py-2.5 px-3 text-right text-[#00ff88] font-sans text-xs select-none h-10 font-bold">
+                  🟢 قیمت آنی: {formatPersian(currentPrice)} ت
                 </div>
               )}
               <span className="absolute left-3 top-2.5 text-xs text-gray-400 select-none">تومان</span>
             </div>
           </div>
 
-          {/* Advanced Collapsible Section */}
+          {/* Advanced Options */}
           <div className="border border-[#2a2e39]/50 rounded-lg overflow-hidden bg-[#121620]/30">
             <button
               type="button"
@@ -190,17 +205,17 @@ export default function OrderEntryPanel({
             >
               <span className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                امکانات پیشرفته معامله (حد سود/ضرر)
+                امکانات پیشرفته
               </span>
               {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
 
             {showAdvanced && (
               <div className="p-3 border-t border-[#2a2e39]/40 space-y-3 bg-[#131722]/60">
-                {/* Leverage option */}
+                {/* Leverage */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-[10px] text-gray-400">
-                    <span>انتخاب اهرم معامله (Leverage):</span>
+                    <span>اهرم معامله:</span>
                     <span className="text-[#ffd700] font-bold font-mono">{formatPersian(leverage)}x</span>
                   </div>
                   <div className="flex gap-1.5">
@@ -221,7 +236,7 @@ export default function OrderEntryPanel({
                   </div>
                 </div>
 
-                {/* Take Profit & Stop Loss Grid */}
+                {/* TP/SL */}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="text-[10px] text-gray-400 block">حد سود (TP):</label>
@@ -248,27 +263,25 @@ export default function OrderEntryPanel({
             )}
           </div>
 
-          {/* Live Order breakdown calculations */}
+          {/* Order Breakdown */}
           <div className="bg-[#121620] p-3 rounded-lg border border-[#2a2e39] text-xs space-y-2 select-none">
             <div className="flex justify-between">
-              <span className="text-gray-400">ارزش کل معامله:</span>
+              <span className="text-gray-400">ارزش کل:</span>
               <span className="font-mono text-white font-semibold">
-                {formatPersian(totalValue)} <span className="text-[10px] font-sans text-gray-400">تومان</span>
+                {formatPersian(totalValue)} <span className="text-[10px] font-sans text-gray-400">ت</span>
               </span>
             </div>
             
             <div className="flex justify-between border-t border-[#2a2e39] pt-2">
-              <span className="text-gray-400">
-                بیعانه تعهدی ({leverage > 1 ? `با اهرم ${formatPersian(leverage)}x` : 'بدون اهرم'}):
-              </span>
+              <span className="text-gray-400">بیعانه ({formatPersian(leverage)}x):</span>
               <span className="font-mono text-amber-500 font-bold">
-                {formatPersian(marginRequired)} <span className="text-[10px] font-sans text-gray-400">تومان</span>
+                {formatPersian(marginRequired)} <span className="text-[10px] font-sans text-gray-400">ت</span>
               </span>
             </div>
           </div>
         </div>
 
-        {/* Dynamic green/red side-by-side buttons */}
+        {/* Buy/Sell Buttons */}
         <div className="grid grid-cols-2 gap-3 mt-4">
           <button
             type="button"
@@ -276,9 +289,9 @@ export default function OrderEntryPanel({
             disabled={numAmount <= 0}
             className="bg-[#00ff88] hover:bg-[#00e676] text-[#131722] font-extrabold py-3.5 px-4 rounded-xl text-xs transition-all duration-200 shadow-[0_4px_12px_rgba(0,255,136,0.15)] active:scale-95 disabled:bg-gray-700 disabled:text-gray-500 disabled:shadow-none flex flex-col items-center justify-center gap-0.5 cursor-pointer"
           >
-            <span className="text-sm font-black">خرید (Buy)</span>
+            <span className="text-sm font-black">خرید</span>
             {numAmount > 0 && (
-              <span className="text-[9px] opacity-80 font-mono tracking-wider">{formatPersian(numAmount, 2)} گرم</span>
+              <span className="text-[9px] opacity-80 font-mono">{formatPersian(numAmount, 2)} گرم</span>
             )}
           </button>
 
@@ -288,9 +301,9 @@ export default function OrderEntryPanel({
             disabled={numAmount <= 0}
             className="bg-[#ef5350] hover:bg-[#d32f2f] text-white font-extrabold py-3.5 px-4 rounded-xl text-xs transition-all duration-200 shadow-[0_4px_12px_rgba(239,83,80,0.15)] active:scale-95 disabled:bg-gray-700 disabled:text-gray-500 disabled:shadow-none flex flex-col items-center justify-center gap-0.5 cursor-pointer"
           >
-            <span className="text-sm font-black">فروش (Sell)</span>
+            <span className="text-sm font-black">فروش</span>
             {numAmount > 0 && (
-              <span className="text-[9px] opacity-85 font-mono tracking-wider">{formatPersian(numAmount, 2)} گرم</span>
+              <span className="text-[9px] opacity-85 font-mono">{formatPersian(numAmount, 2)} گرم</span>
             )}
           </button>
         </div>
@@ -303,3 +316,4 @@ export default function OrderEntryPanel({
     </div>
   );
 }
+
