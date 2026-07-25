@@ -1,7 +1,7 @@
 /**
  * Goldemy v2 — Enterprise Frontend (Phase 2 & Built-in Audio)
  * 100% REAL APIs. No External Audio Files Required (Web Audio API Synthesizer).
- * 🚀 ORACLE MODE + ANTI-VPN/CORS CASCADING REPORTER + MOBILE HEADER FIXED
+ * 🚀 ORACLE MODE + FRONTEND OVERRIDE + ANTI-VPN/CORS CASCADING REPORTER
  */
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -333,6 +333,9 @@ function MainApp() {
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
 
+  // 🚀 گاوصندوق قیمت‌های لایو فرانت‌اند (برای بلاک کردن دیتای اشتباه سرور)
+  const livePricesRef = useRef<{ usd: number | null, gold: number | null }>({ usd: null, gold: null });
+
   // ── Price Flashing Animation ──
   const prevPriceRef = useRef<number | null>(null);
   const [priceFlash, setPriceFlash] = useState<'up' | 'down' | null>(null);
@@ -389,8 +392,39 @@ function MainApp() {
     ws.onmessage = (event) => {
       try {
         const msg: ServerMessage = JSON.parse(event.data);
-        if (msg.type === 'INIT') { setTick(msg.data.tick); setOrderBook(msg.data.orderBook); setCandles(msg.data.candles); if(msg.data.user) setUserState(msg.data.user); }
-        if (msg.type === 'TICK') { setTick(msg.data.tick); setOrderBook(msg.data.orderBook); }
+        
+        // 🔥 عملیات OVERRIDE: جایگذاری قیمت لایو کلاینت به جای قیمت سرور
+        if (msg.type === 'INIT' || msg.type === 'TICK') {
+          const st = msg.data.tick;
+          const lUsd = livePricesRef.current.usd;
+          const lGold = livePricesRef.current.gold;
+          
+          let finalPrice = st?.price || 0;
+          let finalUsd = st?.usdIrtPrice || 0;
+          let finalGold = st?.globalGoldSpot || 0;
+
+          if (st && lUsd && lGold) {
+            finalUsd = lUsd;
+            finalGold = lGold;
+            const rawMazne = (lGold * lUsd) / 9.5742;
+            finalPrice = Math.floor(rawMazne / 1000) * 1000;
+          }
+
+          setTick(prev => ({
+            ...(st || {}),
+            usdIrtPrice: finalUsd,
+            globalGoldSpot: finalGold,
+            price: finalPrice,
+            change: prev && prev.price > 0 ? finalPrice - prev.price : (st?.change || 0)
+          }));
+          
+          if (msg.data.orderBook) setOrderBook(msg.data.orderBook);
+          if (msg.type === 'INIT') {
+            if (msg.data.candles) setCandles(msg.data.candles); 
+            if (msg.data.user) setUserState(msg.data.user);
+          }
+        }
+        
         if (msg.type === 'USER_UPDATE') setUserState(msg.data);
         if (msg.type === 'NOTIFICATION') {
           addToast(msg.data.message, msg.data.type);
@@ -422,72 +456,94 @@ function MainApp() {
   }, [isLoggedIn]);
 
   // =========================================================
-  // 🚀 ORACLE REPORTER (Anti-VPN & Multi-Exchange)
+  // 🚀 ORACLE REPORTER (Live Fetch & Local State Override)
   // =========================================================
   useEffect(() => {
     if (connection !== 'CONNECTED' || !wsRef.current) return;
 
     const fetchAndReportPrices = async () => {
       try {
-        let usdIrtPrice: number | null = null;
-        let globalGoldSpot: number | null = null;
+        let usdPrice: number | null = null;
+        let goldPrice: number | null = null;
+        const timestamp = Date.now(); // کش‌باستر قدرتمند
 
-        // --- ۱. دریافت قیمت دلار (تتر) ---
+        // ۱. نوبیتکس (سریع‌ترین و بدون محدودیت برای IP ایران)
         try {
-          // تلاش اول: دریافت مستقیم از صرافی تبدیل
-          const tabRes = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT');
-          const tabData = await tabRes.json();
-          if (tabData?.price) usdIrtPrice = Math.floor(Number(tabData.price));
-        } catch (e) {
-          // تلاش دوم: استفاده از CORS Proxy برای دور زدن فیلترشکن
-          try {
-            const proxyRes = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT'));
-            const proxyData = await proxyRes.json();
-            if (proxyData?.price) usdIrtPrice = Math.floor(Number(proxyData.price));
-          } catch (err) {
-            // تلاش سوم: اتصال به دفتر سفارشات نوبیتکس با پراکسی آزاد
-            try {
-              const nobRes = await fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://api.nobitex.ir/v2/orderbook/USDTIRT'));
-              const nobData = await nobRes.json();
-              if (nobData?.status === 'ok' && nobData.asks?.length > 0) {
-                usdIrtPrice = Math.floor(Number(nobData.asks[0][0]) / 10);
-              }
-            } catch (err2) {}
+          const res = await fetch('https://api.nobitex.ir/v2/orderbook/USDTIRT');
+          const data = await res.json();
+          if (data?.status === 'ok' && data.asks?.length > 0) {
+            usdPrice = Math.floor(Number(data.asks[0][0]) / 10);
           }
+        } catch(e) {}
+
+        // ۲. تبدیل (اگر نوبیتکس قطع بود)
+        if (!usdPrice) {
+          try {
+            const res = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT');
+            const data = await res.json();
+            if (data?.price) usdPrice = Math.floor(Number(data.price));
+          } catch(e) {}
         }
 
-        // --- ۲. دریافت قیمت اونس جهانی ---
+        // ۳. پراکسی با دور زدن کش (اگر VPN روشن بود)
+        if (!usdPrice) {
+          try {
+            const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent('https://api.nobitex.ir/v2/orderbook/USDTIRT?t=' + timestamp)}`);
+            const data = await res.json();
+            if (data?.status === 'ok' && data.asks?.length > 0) {
+              usdPrice = Math.floor(Number(data.asks[0][0]) / 10);
+            }
+          } catch(e) {}
+        }
+
+        // 🌍 دریافت اونس جهانی
         try {
-          // تریدینگ‌ویو معمولا مشکل CORS ندارد
           const tvRes = await fetch('https://scanner.tradingview.com/cfd/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: JSON.stringify({ symbols: { tickers: ["OANDA:XAUUSD"] }, columns: ["close"] })
           });
           const tvData = await tvRes.json();
-          if (tvData?.data?.[0]?.d?.[0]) {
-            globalGoldSpot = Number(tvData.data[0].d[0]);
-          }
-        } catch (e) {}
+          if (tvData?.data?.[0]?.d?.[0]) goldPrice = Number(tvData.data[0].d[0]);
+        } catch(e) {}
 
-        // --- ۳. ارسال قیمت‌ها به سرور ---
-        if (wsRef.current?.readyState === WebSocket.OPEN && (usdIrtPrice || globalGoldSpot)) {
-          // جلوگیری از ارسال قیمت صفر یا اشتباه در اثر اختلال API
-          if ((usdIrtPrice && usdIrtPrice < 50000) || isNaN(usdIrtPrice as number)) {
-             usdIrtPrice = null;
-          }
-          if (usdIrtPrice || globalGoldSpot) {
-            wsRef.current.send(JSON.stringify({
-              type: 'REPORT_PRICES',
-              data: { usdIrtPrice, globalGoldSpot }
-            }));
-          }
+        // 🔥 ذخیره در گاوصندوق محلی فرانت‌اند (برای بلاک کردن قیمت‌های اشتباه سرور)
+        if (usdPrice && usdPrice > 50000) livePricesRef.current.usd = usdPrice;
+        if (goldPrice && goldPrice > 2000) livePricesRef.current.gold = goldPrice;
+
+        const finalUsd = livePricesRef.current.usd;
+        const finalGold = livePricesRef.current.gold;
+
+        // 🚀 آپدیت آنی و بدون تاخیر تصویر شما
+        if (finalUsd && finalGold) {
+          setTick(prev => {
+            const rawMazne = (finalGold * finalUsd) / 9.5742;
+            const newPrice = Math.floor(rawMazne / 1000) * 1000;
+            
+            // اگر قیمت تغییری نکرده، صفحه را الکی رندر نکن
+            if (prev && prev.price === newPrice) return prev;
+            
+            return {
+              ...(prev || {} as MarketTick),
+              usdIrtPrice: finalUsd,
+              globalGoldSpot: finalGold,
+              price: newPrice,
+              change: prev && prev.price > 0 ? newPrice - prev.price : 0
+            };
+          });
+        }
+
+        // ارسال به سرور برای پردازش معاملات
+        if (wsRef.current?.readyState === WebSocket.OPEN && (finalUsd || finalGold)) {
+          wsRef.current.send(JSON.stringify({
+            type: 'REPORT_PRICES',
+            data: { usdIrtPrice: finalUsd, globalGoldSpot: finalGold }
+          }));
         }
       } catch (err) {}
     };
 
     fetchAndReportPrices();
-    // رفرش هر 1.5 ثانیه برای جلوگیری از فشار به سرور پراکسی
     const interval = setInterval(fetchAndReportPrices, 1500); 
     return () => clearInterval(interval);
   }, [connection]);
@@ -587,7 +643,7 @@ function MainApp() {
       const visuals = data.uiResponse?.visualBlocks || data.visualBlocks || [];
       const psych = data.uiResponse?.psychMetrics || data.psychMetrics || null;
 
-      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, timestamp: Date.now() }]);
+      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, timestamp: Date.now() }, ]);
     } catch (err) {
       setAiMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'ارتباط با سرور هوش مصنوعی برقرار نشد. لطفاً اینترنت یا کلید API سرور را بررسی کنید.', timestamp: Date.now() }]);
     } finally {
