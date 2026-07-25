@@ -1,7 +1,7 @@
 /**
  * Goldemy v2 — Enterprise Frontend (Phase 2 & Built-in Audio)
  * 100% REAL APIs. No External Audio Files Required (Web Audio API Synthesizer).
- * 🚀 ORACLE MODE + MOBILE HEADER FIXED + TABDEAL REALTIME USD
+ * 🚀 ORACLE MODE + LIVE NOBITEX ORDERBOOK + MOBILE HEADER FIXED
  */
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -422,7 +422,7 @@ function MainApp() {
   }, [isLoggedIn]);
 
   // =========================================================
-  // 🚀 ORACLE REPORTER (Tabdeal API for Tether & TradingView for Gold)
+  // 🚀 ORACLE REPORTER (Live Nobitex Orderbook + TradingView)
   // =========================================================
   useEffect(() => {
     if (connection !== 'CONNECTED' || !wsRef.current) return;
@@ -432,17 +432,18 @@ function MainApp() {
         let usdIrtPrice: number | null = null;
         let globalGoldSpot: number | null = null;
 
-        // ۱. دریافت زنده و لحظه‌ای تتر از صرافی تبدیل
+        // ۱. دریافت تتر به صورت کاملاً زنده از "دفتر سفارشات" نوبیتکس (بدون یک ثانیه کش)
         try {
-          const usdRes = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT');
+          const usdRes = await fetch('https://api.nobitex.ir/v2/orderbook/USDTIRT');
           const usdData = await usdRes.json();
-          if (usdData && usdData.price) {
-            const toman = Math.floor(Number(usdData.price));
-            if (toman > 10000) {
-              usdIrtPrice = toman;
-            }
+          if (usdData?.status === 'ok' && usdData.asks && usdData.asks.length > 0) {
+            // خواندن پایین‌ترین قیمت فروشنده در لحظه و تبدیل ریال به تومان
+            const bestAskRial = Number(usdData.asks[0][0]);
+            usdIrtPrice = Math.floor(bestAskRial / 10);
           }
-        } catch(e) {}
+        } catch(e) {
+          console.error("USD Fetch Error:", e);
+        }
 
         // ۲. دریافت زنده اونس از تریدینگ‌ویو
         try {
@@ -455,7 +456,9 @@ function MainApp() {
           if (tvData?.data?.[0]?.d?.[0]) {
             globalGoldSpot = Number(tvData.data[0].d[0]);
           }
-        } catch(e) {}
+        } catch(e) {
+          console.error("Gold Fetch Error:", e);
+        }
 
         if (wsRef.current?.readyState === WebSocket.OPEN && (usdIrtPrice || globalGoldSpot)) {
           wsRef.current.send(JSON.stringify({
@@ -467,7 +470,8 @@ function MainApp() {
     };
 
     fetchAndReportPrices();
-    const interval = setInterval(fetchAndReportPrices, 1500);
+    // رفرش سریع‌تر برای حس زنده بودن بیشتر
+    const interval = setInterval(fetchAndReportPrices, 1200); 
     return () => clearInterval(interval);
   }, [connection]);
 
