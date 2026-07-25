@@ -1,7 +1,7 @@
 /**
  * Goldemy v2 — Enterprise Frontend (Phase 2 & Built-in Audio)
  * 100% REAL APIs. No External Audio Files Required (Web Audio API Synthesizer).
- * 🚀 ORACLE MODE + LIVE NOBITEX ORDERBOOK + MOBILE HEADER FIXED
+ * 🚀 ORACLE MODE + ANTI-VPN/CORS CASCADING REPORTER + MOBILE HEADER FIXED
  */
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -422,7 +422,7 @@ function MainApp() {
   }, [isLoggedIn]);
 
   // =========================================================
-  // 🚀 ORACLE REPORTER (Live Nobitex Orderbook + TradingView)
+  // 🚀 ORACLE REPORTER (Anti-VPN & Multi-Exchange)
   // =========================================================
   useEffect(() => {
     if (connection !== 'CONNECTED' || !wsRef.current) return;
@@ -432,21 +432,33 @@ function MainApp() {
         let usdIrtPrice: number | null = null;
         let globalGoldSpot: number | null = null;
 
-        // ۱. دریافت تتر به صورت کاملاً زنده از "دفتر سفارشات" نوبیتکس (بدون یک ثانیه کش)
+        // --- ۱. دریافت قیمت دلار (تتر) ---
         try {
-          const usdRes = await fetch('https://api.nobitex.ir/v2/orderbook/USDTIRT');
-          const usdData = await usdRes.json();
-          if (usdData?.status === 'ok' && usdData.asks && usdData.asks.length > 0) {
-            // خواندن پایین‌ترین قیمت فروشنده در لحظه و تبدیل ریال به تومان
-            const bestAskRial = Number(usdData.asks[0][0]);
-            usdIrtPrice = Math.floor(bestAskRial / 10);
+          // تلاش اول: دریافت مستقیم از صرافی تبدیل
+          const tabRes = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT');
+          const tabData = await tabRes.json();
+          if (tabData?.price) usdIrtPrice = Math.floor(Number(tabData.price));
+        } catch (e) {
+          // تلاش دوم: استفاده از CORS Proxy برای دور زدن فیلترشکن
+          try {
+            const proxyRes = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT'));
+            const proxyData = await proxyRes.json();
+            if (proxyData?.price) usdIrtPrice = Math.floor(Number(proxyData.price));
+          } catch (err) {
+            // تلاش سوم: اتصال به دفتر سفارشات نوبیتکس با پراکسی آزاد
+            try {
+              const nobRes = await fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://api.nobitex.ir/v2/orderbook/USDTIRT'));
+              const nobData = await nobRes.json();
+              if (nobData?.status === 'ok' && nobData.asks?.length > 0) {
+                usdIrtPrice = Math.floor(Number(nobData.asks[0][0]) / 10);
+              }
+            } catch (err2) {}
           }
-        } catch(e) {
-          console.error("USD Fetch Error:", e);
         }
 
-        // ۲. دریافت زنده اونس از تریدینگ‌ویو
+        // --- ۲. دریافت قیمت اونس جهانی ---
         try {
+          // تریدینگ‌ویو معمولا مشکل CORS ندارد
           const tvRes = await fetch('https://scanner.tradingview.com/cfd/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -456,22 +468,27 @@ function MainApp() {
           if (tvData?.data?.[0]?.d?.[0]) {
             globalGoldSpot = Number(tvData.data[0].d[0]);
           }
-        } catch(e) {
-          console.error("Gold Fetch Error:", e);
-        }
+        } catch (e) {}
 
+        // --- ۳. ارسال قیمت‌ها به سرور ---
         if (wsRef.current?.readyState === WebSocket.OPEN && (usdIrtPrice || globalGoldSpot)) {
-          wsRef.current.send(JSON.stringify({
-            type: 'REPORT_PRICES',
-            data: { usdIrtPrice, globalGoldSpot }
-          }));
+          // جلوگیری از ارسال قیمت صفر یا اشتباه در اثر اختلال API
+          if ((usdIrtPrice && usdIrtPrice < 50000) || isNaN(usdIrtPrice as number)) {
+             usdIrtPrice = null;
+          }
+          if (usdIrtPrice || globalGoldSpot) {
+            wsRef.current.send(JSON.stringify({
+              type: 'REPORT_PRICES',
+              data: { usdIrtPrice, globalGoldSpot }
+            }));
+          }
         }
       } catch (err) {}
     };
 
     fetchAndReportPrices();
-    // رفرش سریع‌تر برای حس زنده بودن بیشتر
-    const interval = setInterval(fetchAndReportPrices, 1200); 
+    // رفرش هر 1.5 ثانیه برای جلوگیری از فشار به سرور پراکسی
+    const interval = setInterval(fetchAndReportPrices, 1500); 
     return () => clearInterval(interval);
   }, [connection]);
 
