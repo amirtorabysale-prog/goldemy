@@ -22,8 +22,10 @@ model User {
   tradingDNA    UserTradingDNA?
   
   trades        Trade[]
-  chatHistory   ChatMessage[]
   otpRecords    OtpRecord[]
+  
+  // 🚀 فاز ۳ و ۴: تاریخچه هوش مصنوعی و مدال‌ها
+  aiMessages    AiMessage[]
   achievements  UserAchievement[]
 }
 
@@ -56,17 +58,18 @@ model UserTradingDNA {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model ChatMessage {
+// ✅ مدل ذخیره تاریخچه چت‌های هوش مصنوعی (فاز ۳)
+model AiMessage {
   id        String   @id @default(cuid())
   userId    String
-  role      String
-  content   String
+  role      String   // 'user' یا 'mentor'
+  content   String   @db.Text
   metadata  Json?
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId]) // 🚀 برای لود سریع تاریخچه چت‌ها
+  @@index([userId]) 
   @@index([userId, createdAt])
 }
 
@@ -87,7 +90,7 @@ model Trade {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // 🚀 قفل سرعتی (Tier 2 Fix)
-  @@index([userId]) // ✅ مشکل ۴ Railway: جستجوی سریع فقط با userId
+  @@index([userId]) 
   @@index([userId, status, closedAt])
   @@index([userId, createdAt])
 }
@@ -107,3 +110,15 @@ model OtpRecord {
   @@index([userId, verified])
 }
 
+// ✅ مدل گم‌شده برای ذخیره مدال‌ها و افتخارات کاربر (فاز ۴)
+model UserAchievement {
+  id          String   @id @default(cuid())
+  userId      String
+  badgeName   String
+  description String?
+  unlockedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
