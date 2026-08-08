@@ -4,6 +4,14 @@ import { generateAccessToken, generateRefreshToken } from '../middleware/auth.js
 
 const OTP_EXPIRY_MINUTES = 3;
 const OTP_LENGTH = 5;
+const OTP_MAX_ATTEMPTS = 5;
+
+// 🛡️ کد یک‌بارمصرف فقط در محیط توسعه به کلاینت برگردانده می‌شود.
+// در production هرگز — حتی اگر درگاه پیامک تنظیم نشده باشد.
+const IS_DEVELOPMENT = process.env.NODE_ENV === 'development';
+
+// پیام یکسان برای همه‌ی حالت‌های شکست تایید، تا از افشای وجود/عدم وجود کاربر جلوگیری شود
+const GENERIC_VERIFY_FAILURE = 'شماره یا کد تایید نامعتبر است.';
 
 class AuthService {
 
@@ -23,10 +31,11 @@ class AuthService {
 
     let user = await prisma.user.findUnique({ where: { phone } });
     if (!user) {
-      user = await prisma.user.create({ data: { phone }, include: { tradingDNA: true } });
+      user = await prisma.user.create({ data: { phone } });
     }
 
-    const code = crypto.randomInt(10000, 99999).toString();
+    // فضای کامل ۱۰۰٬۰۰۰ حالت (شامل کدهای دارای صفر ابتدایی)
+    const code = crypto.randomInt(0, 10 ** OTP_LENGTH).toString().padStart(OTP_LENGTH, '0');
 
     await prisma.otpRecord.create({
       data: {
@@ -35,34 +44,52 @@ class AuthService {
       },
     });
 
-    if (process.env.NODE_ENV === 'development' || !process.env.SMS_API_KEY) {
-      console.log(`\n🔑 OTP for ${phone}: ${code}\n`);
+    // کد همیشه فقط در لاگ سرور چاپ می‌شود (قابل مشاهده در Railway Logs)
+    console.log(`\n🔑 OTP for ${phone}: ${code}\n`);
+
+    if (IS_DEVELOPMENT) {
       return { success: true, message: 'کد تایید ارسال شد.', devOtp: code };
+    }
+
+    if (!process.env.SMS_API_KEY) {
+      console.error('⚠️ SMS_API_KEY تنظیم نشده است — کد تایید برای کاربر ارسال نشد. فقط در لاگ سرور موجود است.');
     }
 
     return { success: true, message: 'کد تایید پیامکی ارسال شد.' };
   }
 
   static async verifyOtp(phone, code) {
-    if (!phone || !code) return { success: false, message: 'شماره و کد الزامی است.' };
+    if (!phone || !code) return { success: false, message: GENERIC_VERIFY_FAILURE };
 
     const user = await prisma.user.findUnique({ where: { phone } });
-    if (!user) return { success: false, message: 'کاربر یافت نشد.' };
+    if (!user) return { success: false, message: GENERIC_VERIFY_FAILURE };
 
+    // 🛡️ سقف تلاش: کدی که بیش از حد مجاز اشتباه وارد شده باشد دیگر پذیرفته نمی‌شود
     const otpRecord = await prisma.otpRecord.findFirst({
-      where: { userId: user.id, code, verified: false, expiresAt: { gt: new Date() } },
+      where: {
+        userId: user.id,
+        code,
+        verified: false,
+        expiresAt: { gt: new Date() },
+        attempts: { lt: OTP_MAX_ATTEMPTS },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
     if (!otpRecord) {
       await prisma.otpRecord.updateMany({
-        where: { userId: user.id, verified: false },
+        where: { userId: user.id, verified: false, expiresAt: { gt: new Date() } },
         data: { attempts: { increment: 1 } },
       });
-      return { success: false, message: 'کد تایید نامعتبر یا منقضی شده.' };
+      return { success: false, message: GENERIC_VERIFY_FAILURE };
     }
 
     await prisma.otpRecord.update({ where: { id: otpRecord.id }, data: { verified: true } });
+    // باطل کردن سایر کدهای فعالِ همین کاربر پس از ورود موفق
+    await prisma.otpRecord.updateMany({
+      where: { userId: user.id, verified: false },
+      data: { attempts: OTP_MAX_ATTEMPTS },
+    });
     await prisma.user.update({ where: { id: user.id }, data: { isVerified: true } });
 
     const accessToken = generateAccessToken(user.id, user.phone);
