@@ -5,6 +5,9 @@ import prisma from '../config/db.js';
 
 const router = Router();
 
+const MAX_PAGE_SIZE = 100;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 router.use(authMiddleware);
 
 router.get('/profile', async (req, res) => {
@@ -24,8 +27,25 @@ router.put('/profile', async (req, res) => {
   try {
     const { displayName, email } = req.body;
     const data = {};
-    if (displayName) data.displayName = displayName;
-    if (email) data.email = email;
+
+    if (displayName !== undefined) {
+      if (typeof displayName !== 'string' || displayName.trim().length === 0 || displayName.length > 60) {
+        return res.status(400).json({ error: 'نام نمایشی باید بین ۱ تا ۶۰ کاراکتر باشد.' });
+      }
+      data.displayName = displayName.trim();
+    }
+
+    if (email !== undefined) {
+      if (typeof email !== 'string' || !EMAIL_PATTERN.test(email) || email.length > 200) {
+        return res.status(400).json({ error: 'ایمیل نامعتبر است.' });
+      }
+      data.email = email.trim();
+    }
+
+    if (Object.keys(data).length === 0) {
+      return res.status(400).json({ error: 'داده‌ای برای به‌روزرسانی ارسال نشده است.' });
+    }
+
     const user = await prisma.user.update({
       where: { id: req.user.userId }, data,
       select: { id: true, phone: true, email: true, displayName: true },
@@ -38,11 +58,16 @@ router.put('/profile', async (req, res) => {
 
 router.get('/trades', async (req, res) => {
   try {
-    const { status, limit = 50, offset = 0 } = req.query;
+    const { status } = req.query;
+    // بدون کران، parseInt روی ورودی نامعتبر NaN می‌داد و مقدار بزرگ کوئری سنگین می‌ساخت
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), MAX_PAGE_SIZE);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
     const where = { userId: req.user.userId };
-    if (status) where.status = status;
+    if (status === 'open' || status === 'closed') where.status = status;
+
     const [trades, total] = await Promise.all([
-      prisma.trade.findMany({ where, orderBy: { createdAt: 'desc' }, take: parseInt(limit), skip: parseInt(offset) }),
+      prisma.trade.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset }),
       prisma.trade.count({ where }),
     ]);
     res.json({ trades, total });
@@ -51,18 +76,18 @@ router.get('/trades', async (req, res) => {
   }
 });
 
-router.post('/trades', async (req, res) => {
-  try {
-    const { type, amount, entryPrice, exitPrice, pnl, status, emotion, notes } = req.body;
-    if (!type || !amount || !entryPrice) {
-      return res.status(400).json({ error: 'نوع، مقدار و قیمت ورودی الزامی هستند.' });
-    }
-    const trade = await MemoryEngine.recordTrade(req.user.userId, { type, amount, entryPrice, exitPrice, pnl, status, emotion, notes });
-    res.json({ message: 'معامله ثبت شد.', trade });
-  } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
-  }
-});
+// ══════════════════════════════════════════════════════════════════════════
+// 🛑 مسیر POST /trades حذف شد.
+//
+// این مسیر به کاربر اجازه می‌داد یک معامله با status و pnl دلخواه ثبت کند.
+// چون موجودی ریالی از «۲۵۰ میلیون + مجموع pnl معاملات بسته‌شده» محاسبه می‌شود،
+// یک درخواست ساده کافی بود تا کاربر موجودی خودش را از هیچ بسازد — بدون عبور از
+// هیچ‌کدام از محافظت‌های موتور معاملاتی (تراکنش، قفل ردیف، بررسی موجودی).
+//
+// ثبت معامله فقط و فقط از طریق پیام PLACE_ORDER روی WebSocket انجام می‌شود که
+// قیمت را از اوراکل سرور می‌گیرد و موجودی را داخل تراکنش قفل‌شده اعتبارسنجی می‌کند.
+// فرانت‌اند هرگز از این مسیر استفاده نمی‌کرد.
+// ══════════════════════════════════════════════════════════════════════════
 
 router.get('/dna', async (req, res) => {
   try {
