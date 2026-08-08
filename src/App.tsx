@@ -15,35 +15,17 @@ import {
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
-// Types
+// Types — تعریف‌ها در src/types.ts نگهداری می‌شوند تا با قرارداد سرور یکی بمانند
 // ══════════════════════════════════════════════
-interface MarketTick { 
-  price: number; 
-  change: number; 
-  high: number; 
-  low: number; 
-  open: number; 
-  volume: number; 
-  timestamp: number; 
-  globalGoldSpot?: number; 
-  usdIrtPrice?: number;   
-}
-interface OrderBookEntry { price: number; amount?: number; volume?: number; }
-interface OrderBook { bids: OrderBookEntry[]; asks: OrderBookEntry[]; }
-interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; }
-interface Position { id: string; type: string; amount: number; entryPrice: number; pnl: number; }
-interface CompletedTrade { id: string; type: string; amount: number; entryPrice: number; exitPrice: number; pnl: number; timestamp: number; }
-interface TradingDNA { level: string; daysActive: number; totalTrades: number; winRate: number; totalPnl: number; greedLevel: number; fearLevel: number; disciplineScore: number; dominantTrait: string; aiAnalysis: string; fomoTrades: number; revengeTrades: number; }
-interface UserState { rialBalance: number; goldBalance: number; positions: Position[]; orders: unknown[]; pnl: number; completedTrades: CompletedTrade[]; pnlHistory: { time: string; pnl: number }[]; tradingDNA?: TradingDNA; }
-interface ServerMessage { type: string; data: any; }
-type OrderType = 'BUY' | 'SELL';
+import type {
+  MarketTick, OrderBook, Candle, UserState, ServerMessage,
+  OrderType, Toast, AiChatMessage,
+} from './types';
 
 const BACKEND_URL = '';
 // سرور خودش هر ۱۵ ثانیه قیمت را از منبع اصلی می‌گیرد؛ گزارش کلاینت فقط پشتیبان است،
 // پس نیازی به کوبیدن هر ۱٫۵ ثانیه به APIهای شخص ثالث نیست.
 const REPORT_INTERVAL_MS = 10000;
-interface Toast { id: string; message: string; type: 'success' | 'info' | 'error'; }
-interface AiChatMessage { id: string; role: 'user' | 'mentor'; content: string; visualBlocks?: { icon: string; title: string; content: string }[]; psychMetrics?: { emotion: string; score: number; advice: string }; timestamp: number; }
 
 // ══════════════════════════════════════════════
 // 🎵 ZERO-DEPENDENCY AUDIO SYNTHESIZER (Web Audio API)
@@ -181,7 +163,7 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
       </div>
       <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[10px] font-mono">
         {[...(orderBook?.asks || [])].reverse().map((a, i) => {
-          const amt = Number(a.amount ?? a.volume ?? 0); const prc = Number(a.price ?? 0);
+          const amt = Number(a.volume ?? 0); const prc = Number(a.price ?? 0);
           return (
             <div key={`a-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
               <div className="absolute inset-0 bg-red-500/10 rounded opacity-50" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, right: 0 }} />
@@ -194,7 +176,7 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
           <span className={`font-bold text-sm ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.price.toLocaleString('fa-IR')}</span>
         </div>
         {(orderBook?.bids || []).map((b, i) => {
-          const amt = Number(b.amount ?? b.volume ?? 0); const prc = Number(b.price ?? 0);
+          const amt = Number(b.volume ?? 0); const prc = Number(b.price ?? 0);
           return (
             <div key={`b-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
               <div className="absolute inset-0 bg-emerald-500/10 rounded opacity-50" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, right: 0 }} />

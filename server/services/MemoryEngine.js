@@ -42,34 +42,9 @@ class MemoryEngine {
     });
   }
 
-  static async recordTrade(userId, tradeData) {
-    const trade = await prisma.trade.create({
-      data: {
-        userId, type: tradeData.type, goldAmount: tradeData.amount,
-        entryPrice: tradeData.entryPrice, exitPrice: tradeData.exitPrice,
-        pnl: tradeData.pnl, status: tradeData.status || 'open',
-        emotion: tradeData.emotion, notes: tradeData.notes,
-      },
-    });
-
-    if (tradeData.status === 'closed') {
-      await prisma.userTradingDNA.upsert({
-        where: { userId },
-        create: { userId, totalTrades: 1, totalPnl: tradeData.pnl || 0 },
-        update: { totalTrades: { increment: 1 }, totalPnl: { increment: tradeData.pnl || 0 } },
-      });
-      const [closedCount, winCount] = await Promise.all([
-        prisma.trade.count({ where: { userId, status: 'closed' } }),
-        prisma.trade.count({ where: { userId, status: 'closed', pnl: { gt: 0 } } }),
-      ]);
-      await prisma.userTradingDNA.update({
-        where: { userId },
-        data: { winRate: closedCount > 0 ? Math.round((winCount / closedCount) * 100) : 0 },
-      });
-    }
-
-    return trade;
-  }
+  // 🛑 recordTrade حذف شد: تنها فراخوانی‌کننده‌اش مسیر POST /api/user/trades بود که
+  // اجازه می‌داد کاربر status و pnl دلخواه بفرستد و موجودی خودش را جعل کند.
+  // ثبت و تسویه‌ی معامله فقط در server/index.js و داخل تراکنش قفل‌شده انجام می‌شود.
 }
 
 export { MemoryEngine };
