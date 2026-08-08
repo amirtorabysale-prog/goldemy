@@ -39,6 +39,9 @@ interface ServerMessage { type: string; data: any; }
 type OrderType = 'BUY' | 'SELL';
 
 const BACKEND_URL = '';
+// سرور خودش هر ۱۵ ثانیه قیمت را از منبع اصلی می‌گیرد؛ گزارش کلاینت فقط پشتیبان است،
+// پس نیازی به کوبیدن هر ۱٫۵ ثانیه به APIهای شخص ثالث نیست.
+const REPORT_INTERVAL_MS = 10000;
 interface Toast { id: string; message: string; type: 'success' | 'info' | 'error'; }
 interface AiChatMessage { id: string; role: 'user' | 'mentor'; content: string; visualBlocks?: { icon: string; title: string; content: string }[]; psychMetrics?: { emotion: string; score: number; advice: string }; timestamp: number; }
 
@@ -342,12 +345,15 @@ function MainApp() {
 
   useEffect(() => {
     if (!tick?.price) return;
-    if (prevPriceRef.current !== null && prevPriceRef.current !== tick.price) {
-      setPriceFlash(tick.price > prevPriceRef.current ? 'up' : 'down');
-      const timer = setTimeout(() => setPriceFlash(null), 600);
-      return () => clearTimeout(timer);
-    }
+    // ⚠️ باگ قبلی: مرجع فقط وقتی قیمت تغییر نکرده بود به‌روز می‌شد، پس جهت فلش
+    // برای همیشه نسبت به اولین قیمت سنجیده می‌شد. حالا همیشه به‌روز می‌شود.
+    const previous = prevPriceRef.current;
     prevPriceRef.current = tick.price;
+    if (previous === null || previous === tick.price) return;
+
+    setPriceFlash(tick.price > previous ? 'up' : 'down');
+    const timer = setTimeout(() => setPriceFlash(null), 600);
+    return () => clearTimeout(timer);
   }, [tick?.price]);
 
   const toggleMute = () => {
@@ -377,47 +383,35 @@ function MainApp() {
     
     let token = overrideToken || authToken || localStorage.getItem('goldemy_auth_token') || '';
     if (token === 'undefined' || token === 'null') token = '';
-    
+
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = token ? `${wsProtocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}` : `${wsProtocol}//${window.location.host}/ws`;
-    
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
     wsRef.current = ws;
-    
+
     ws.onopen = () => {
       setConnection('CONNECTED');
-      appReconnectAttempts.current = 0; 
+      appReconnectAttempts.current = 0;
+      // 🛡️ توکن دیگر در Query String آدرس نمی‌رود (نشت در لاگ سرور و پراکسی).
+      // بلافاصله پس از برقراری اتصال، در بدنه‌ی پیام AUTH ارسال می‌شود.
+      ws.send(JSON.stringify({ type: 'AUTH', data: { token } }));
     };
 
     ws.onmessage = (event) => {
       try {
         const msg: ServerMessage = JSON.parse(event.data);
         
-        // 🔥 عملیات OVERRIDE: جایگذاری قیمت لایو کلاینت به جای قیمت سرور
+        // ✅ قیمت سرور تنها منبع حقیقت است.
+        // پیش‌تر فرانت‌اند قیمت را محلی بازنویسی می‌کرد؛ نتیجه این بود که کاربر یک قیمت
+        // می‌دید ولی معامله‌اش روی قیمت دیگری (قیمت سرور) اجرا می‌شد.
         if (msg.type === 'INIT' || msg.type === 'TICK') {
           const st = msg.data.tick;
-          const lUsd = livePricesRef.current.usd;
-          const lGold = livePricesRef.current.gold;
-          
-          let finalPrice = st?.price || 0;
-          let finalUsd = st?.usdIrtPrice || 0;
-          let finalGold = st?.globalGoldSpot || 0;
-
-          if (st && lUsd && lGold) {
-            finalUsd = lUsd;
-            finalGold = lGold;
-            const rawMazne = (lGold * lUsd) / 9.5742;
-            finalPrice = Math.floor(rawMazne / 1000) * 1000;
+          if (st) {
+            setTick(prev => ({
+              ...st,
+              change: prev && prev.price > 0 ? st.price - prev.price : 0,
+            }));
           }
 
-          setTick(prev => ({
-            ...(st || {}),
-            usdIrtPrice: finalUsd,
-            globalGoldSpot: finalGold,
-            price: finalPrice,
-            change: prev && prev.price > 0 ? finalPrice - prev.price : (st?.change || 0)
-          }));
-          
           if (msg.data.orderBook) setOrderBook(msg.data.orderBook);
           if (msg.type === 'INIT') {
             if (msg.data.candles) setCandles(msg.data.candles); 
@@ -435,11 +429,22 @@ function MainApp() {
       } catch (e) {}
     };
     
-    ws.onclose = () => { 
-      setConnection('DISCONNECTED'); 
+    ws.onclose = (event) => {
+      setConnection('DISCONNECTED');
+
+      // کد ۴۰۰۱ یعنی سرور توکن را رد کرده. تلاش دوباره بی‌فایده است و فقط
+      // باعث حلقه‌ی بی‌پایان اتصال مجدد و فشار روی سرور می‌شود.
+      if (event.code === 4001) {
+        localStorage.removeItem('goldemy_auth_token');
+        localStorage.removeItem('goldemy_is_logged_in');
+        setAuthToken('');
+        setIsLoggedIn(false);
+        return;
+      }
+
       const backoffTime = Math.min(4000 * Math.pow(2, appReconnectAttempts.current), 60000);
       appReconnectAttempts.current += 1;
-      setTimeout(() => connectWebSocket(), backoffTime); 
+      setTimeout(() => connectWebSocket(), backoffTime);
     };
 
     ws.onerror = () => setConnection('DISCONNECTED');
@@ -507,33 +512,14 @@ function MainApp() {
           if (tvData?.data?.[0]?.d?.[0]) goldPrice = Number(tvData.data[0].d[0]);
         } catch(e) {}
 
-        // 🔥 ذخیره در گاوصندوق محلی فرانت‌اند (برای بلاک کردن قیمت‌های اشتباه سرور)
         if (usdPrice && usdPrice > 50000) livePricesRef.current.usd = usdPrice;
         if (goldPrice && goldPrice > 2000) livePricesRef.current.gold = goldPrice;
 
         const finalUsd = livePricesRef.current.usd;
         const finalGold = livePricesRef.current.gold;
 
-        // 🚀 آپدیت آنی و بدون تاخیر تصویر شما
-        if (finalUsd && finalGold) {
-          setTick(prev => {
-            const rawMazne = (finalGold * finalUsd) / 9.5742;
-            const newPrice = Math.floor(rawMazne / 1000) * 1000;
-            
-            // اگر قیمت تغییری نکرده، صفحه را الکی رندر نکن
-            if (prev && prev.price === newPrice) return prev;
-            
-            return {
-              ...(prev || {} as MarketTick),
-              usdIrtPrice: finalUsd,
-              globalGoldSpot: finalGold,
-              price: newPrice,
-              change: prev && prev.price > 0 ? newPrice - prev.price : 0
-            };
-          });
-        }
-
-        // ارسال به سرور برای پردازش معاملات
+        // گزارش به سرور. سرور این داده را فقط به‌عنوان منبع پشتیبان و از طریق
+        // اجماع بین چند گزارش‌دهنده استفاده می‌کند — نه مستقیم و نه به‌تنهایی.
         if (wsRef.current?.readyState === WebSocket.OPEN && (finalUsd || finalGold)) {
           wsRef.current.send(JSON.stringify({
             type: 'REPORT_PRICES',
@@ -544,7 +530,7 @@ function MainApp() {
     };
 
     fetchAndReportPrices();
-    const interval = setInterval(fetchAndReportPrices, 1500); 
+    const interval = setInterval(fetchAndReportPrices, REPORT_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [connection]);
 

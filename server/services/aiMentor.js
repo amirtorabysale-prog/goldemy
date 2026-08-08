@@ -1,81 +1,94 @@
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 
+const AI_TIMEOUT_MS = 30000;
+const MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // نتیجه‌ی کشف مدل ۶ ساعت کش می‌شود
+const PREFERRED_MODELS = ['gemini-1.5-flash', 'gemini-1.5-pro'];
+
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+let modelCache = { name: null, at: 0 };
+
+const responseSchema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    uiResponse: {
+      type: SchemaType.OBJECT,
+      properties: {
+        mentorName: { type: SchemaType.STRING },
+        greeting: { type: SchemaType.STRING },
+        shortAnswer: { type: SchemaType.STRING },
+        visualBlocks: {
+          type: SchemaType.ARRAY,
+          items: { type: SchemaType.OBJECT, properties: { icon: { type: SchemaType.STRING }, title: { type: SchemaType.STRING }, content: { type: SchemaType.STRING } } },
+        },
+        psychMetrics: { type: SchemaType.OBJECT, properties: { emotion: { type: SchemaType.STRING }, score: { type: SchemaType.NUMBER }, advice: { type: SchemaType.STRING } } },
+        followUpQuestion: { type: SchemaType.STRING },
+      },
+      required: ['mentorName', 'greeting', 'shortAnswer', 'visualBlocks', 'followUpQuestion'],
+    },
+    dnaUpdate: {
+      type: SchemaType.OBJECT,
+      properties: { greedLevel: { type: SchemaType.NUMBER }, fearLevel: { type: SchemaType.NUMBER }, dominantTrait: { type: SchemaType.STRING }, lastChatSummary: { type: SchemaType.STRING } },
+    },
+  },
+  required: ['uiResponse', 'dnaUpdate'],
+};
+
+const fallbackResponse = (shortAnswer) => ({
+  uiResponse: {
+    mentorName: 'حاج مرتضی',
+    greeting: 'خطای ارتباط با هسته',
+    shortAnswer,
+    visualBlocks: [],
+    followUpQuestion: 'کمی بعد دوباره تست کن.',
+  },
+  dnaUpdate: {},
+});
+
+/** نام بهترین مدل در دسترس را برمی‌گرداند (با کش، تا به ازای هر پیام یک درخواست اضافه به گوگل نرود). */
+async function resolveModelName(apiKey) {
+  if (modelCache.name && Date.now() - modelCache.at < MODEL_CACHE_TTL_MS) {
+    return modelCache.name;
+  }
+
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await response.json();
+  if (!Array.isArray(data?.models)) throw new Error('MODEL_LIST_UNAVAILABLE');
+
+  const available = data.models
+    .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+    .map((m) => m.name.replace('models/', ''));
+
+  if (available.length === 0) throw new Error('NO_MODEL_ENABLED');
+
+  const selected = PREFERRED_MODELS.find((name) => available.includes(name)) || available[0];
+  modelCache = { name: selected, at: Date.now() };
+  console.log(`[AI Engine] 🎯 Selected model: ${selected} (cached for 6h)`);
+  return selected;
+}
+
 class AiMentorService {
   static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [] }) {
     const apiKey = process.env.GEMINI_API_KEY;
-    
     if (!apiKey) {
-      return { uiResponse: { mentorName: 'حاج مرتضی', greeting: 'خطا', shortAnswer: 'کلید API در سرور یافت نشد.', visualBlocks: [], followUpQuestion: '' }, dnaUpdate: {} };
+      return fallbackResponse('سرویس هوش مصنوعی روی سرور پیکربندی نشده است.');
     }
 
-    // فشرده‌سازی تاریخچه
-    const recentHistory = chatHistory && chatHistory.length > 0
-      ? chatHistory.slice(-4).map(m => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n')
+    const recentHistory = chatHistory.length > 0
+      ? chatHistory.slice(-4).map((m) => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n')
       : 'این اولین پیام است.';
 
-    // فشرده‌سازی DNA
-    let safeDNA = { ...userDNA };
-    if (safeDNA.completedTrades && safeDNA.completedTrades.length > 5) {
-        safeDNA.completedTrades = safeDNA.completedTrades.slice(0, 5); 
-    }
-
-    const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید. 
-    اطلاعات کاربر: ${JSON.stringify(safeDNA)}
+    const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید.
+    اطلاعات کاربر: ${JSON.stringify(userDNA)}
     تاریخچه گفتگو: ${recentHistory}
     پیام کاربر: "${userMessage}"
     پاسخ را دقیقاً مطابق با ساختار JSON بازگردان.`;
 
-    const responseSchema = {
-      type: SchemaType.OBJECT,
-      properties: {
-        uiResponse: {
-          type: SchemaType.OBJECT,
-          properties: {
-            mentorName: { type: SchemaType.STRING },
-            greeting: { type: SchemaType.STRING },
-            shortAnswer: { type: SchemaType.STRING },
-            visualBlocks: {
-              type: SchemaType.ARRAY,
-              items: { type: SchemaType.OBJECT, properties: { icon: { type: SchemaType.STRING }, title: { type: SchemaType.STRING }, content: { type: SchemaType.STRING } } }
-            },
-            psychMetrics: { type: SchemaType.OBJECT, properties: { emotion: { type: SchemaType.STRING }, score: { type: SchemaType.NUMBER }, advice: { type: SchemaType.STRING } } },
-            followUpQuestion: { type: SchemaType.STRING },
-          },
-          required: ['mentorName', 'greeting', 'shortAnswer', 'visualBlocks', 'followUpQuestion'],
-        },
-        dnaUpdate: {
-          type: SchemaType.OBJECT,
-          properties: { greedLevel: { type: SchemaType.NUMBER }, fearLevel: { type: SchemaType.NUMBER }, dominantTrait: { type: SchemaType.STRING }, lastChatSummary: { type: SchemaType.STRING } },
-        },
-      },
-      required: ['uiResponse', 'dnaUpdate'],
-    };
-
+    let timeoutHandle;
     try {
-      const modelsResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
-      const modelsData = await modelsResponse.json();
-      
-      if (!modelsData.models) {
-        throw new Error("لیست مدل‌ها از گوگل دریافت نشد.");
-      }
-
-      const validModels = modelsData.models
-        .filter(m => m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => m.name.replace('models/', '')); 
-      
-      console.log("[AI Engine] Live models available:", validModels.join(', '));
-
-      if (validModels.length === 0) {
-         throw new Error("هیچ مدلی برای کلید API شما فعال نیست.");
-      }
-
-      // 🚀 حل خطای 404: قفل کردن روی نسخه‌های فوق‌پایدار 1.5 و چشم‌پوشی از نسخه 2.0
-      const targetModelName = 
-        validModels.find(m => m === 'gemini-1.5-flash') || 
-        validModels.find(m => m === 'gemini-1.5-pro') || 
-        validModels[0];
-
-      console.log(`[AI Engine] 🎯 Selected Best Model: ${targetModelName}`);
+      const targetModelName = await resolveModelName(apiKey);
 
       const genAI = new GoogleGenerativeAI(apiKey);
       const model = genAI.getGenerativeModel({
@@ -83,30 +96,24 @@ class AiMentorService {
         systemInstruction: 'شما مربی دلسوز و حرفه‌ای بازار طلای آبشده هستید. پاسخ‌های صریح و بازاری بدهید.',
         generationConfig: {
           responseMimeType: 'application/json',
-          responseSchema: responseSchema,
-        }
+          responseSchema,
+        },
       });
 
-      const aiPromise = model.generateContent(prompt);
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 30000));
-      
-      const result = await Promise.race([aiPromise, timeoutPromise]);
-      const rawText = result.response.text().trim();
-      
-      return JSON.parse(rawText);
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutHandle = setTimeout(() => reject(new Error('TIMEOUT')), AI_TIMEOUT_MS);
+      });
+
+      const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
+      return JSON.parse(result.response.text().trim());
 
     } catch (error) {
-      console.error("AI Master Fallback Error:", error.message);
-      return { 
-        uiResponse: { 
-            mentorName: 'حاج مرتضی', 
-            greeting: 'خطای ارتباط با هسته', 
-            shortAnswer: `ارتباط با گوگل برقرار نشد. (جزئیات: ${error.message.substring(0, 40)})`, 
-            visualBlocks: [], 
-            followUpQuestion: 'کمی بعد دوباره تست کن.' 
-        }, 
-        dnaUpdate: {} 
-      };
+      // 🛡️ جزئیات خطای داخلی در production به کاربر نشان داده نمی‌شود
+      console.error(`AI Master Fallback Error [user=${userId}]:`, error.message);
+      const detail = IS_PRODUCTION ? '' : ` (جزئیات: ${String(error.message).slice(0, 60)})`;
+      return fallbackResponse(`ارتباط با سرویس هوش مصنوعی برقرار نشد.${detail}`);
+    } finally {
+      clearTimeout(timeoutHandle);
     }
   }
 }

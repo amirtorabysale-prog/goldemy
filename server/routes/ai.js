@@ -1,42 +1,89 @@
-import express from 'express';
-import { AiMentorService } from '../services/aiMentor.js'; 
+import { Router } from 'express';
+import { AiMentorService } from '../services/aiMentor.js';
+import { MemoryEngine } from '../services/MemoryEngine.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { aiLimiter } from '../middleware/rateLimiter.js';
 
-const router = express.Router();
+const router = Router();
 
-router.post('/ai-mentor', async (req, res) => {
+const MAX_MESSAGE_LENGTH = 2000;
+const HISTORY_TURNS_FOR_PROMPT = 10;
+const HISTORY_ITEMS_FOR_UI = 40;
+
+const serializeMessage = (row) => ({
+  id: row.id,
+  role: row.role,
+  content: row.content,
+  visualBlocks: row.metadata?.visualBlocks ?? [],
+  psychMetrics: row.metadata?.psychMetrics ?? null,
+  timestamp: row.createdAt.getTime(),
+});
+
+// ✅ مسیری که فرانت‌اند صدا می‌زد ولی وجود نداشت
+router.get('/ai-mentor/history', authMiddleware, async (req, res, next) => {
   try {
-    // حل مشکل شماره ۲: پشتیبانی از هر دو فرمت ارسالی فرانت‌اند
-    const { 
-      userMessage, tradeData, 
-      userDNA, marketContext, 
-      chatHistory 
-    } = req.body;
+    const rows = await MemoryEngine.getRecentMessages(req.user.userId, HISTORY_ITEMS_FOR_UI);
+    res.json({ history: rows.reverse().map(serializeMessage) });
+  } catch (err) {
+    next(err);
+  }
+});
 
-    // یکسان‌سازی متغیرها برای ارسال به مغز هوش مصنوعی
-    const finalMessage = userMessage || (marketContext && marketContext.query) || "سلام، وضعیت معاملات من رو بررسی کن.";
-    const finalDNA = userDNA || tradeData || {};
-    const finalHistory = Array.isArray(chatHistory) ? chatHistory : [];
+router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
+  const userId = req.user.userId;
 
-    const aiResult = await AiMentorService.getResponse({
-      userId: req.user?.id || 'temp_user', 
-      userMessage: finalMessage,
-      userDNA: finalDNA,
-      chatHistory: finalHistory
-    });
+  try {
+    const rawMessage = req.body?.userMessage ?? req.body?.marketContext?.query;
+    if (typeof rawMessage !== 'string' || rawMessage.trim().length === 0) {
+      return res.status(400).json({ error: 'متن پیام الزامی است.' });
+    }
+    const userMessage = rawMessage.trim().slice(0, MAX_MESSAGE_LENGTH);
+
+    // 🛡️ تاریخچه و پروفایل از دیتابیس خوانده می‌شوند، نه از بدنه‌ی درخواست کلاینت.
+    const [userDNA, historyRows] = await Promise.all([
+      MemoryEngine.getUserDNA(userId),
+      MemoryEngine.getRecentMessages(userId, HISTORY_TURNS_FOR_PROMPT),
+    ]);
+    const chatHistory = historyRows.reverse().map((row) => ({ role: row.role, content: row.content }));
+
+    await MemoryEngine.saveMessage(userId, 'user', userMessage);
+
+    const aiResult = await AiMentorService.getResponse({ userId, userMessage, userDNA, chatHistory });
+
+    const ui = aiResult?.uiResponse;
+    if (ui?.shortAnswer) {
+      await MemoryEngine.saveMessage(userId, 'mentor', ui.shortAnswer, {
+        visualBlocks: ui.visualBlocks ?? [],
+        psychMetrics: ui.psychMetrics ?? null,
+      });
+    }
+
+    // ✅ dnaUpdate تا امروز هرگز ذخیره نمی‌شد — حالا روی پروفایل کاربر اعمال می‌شود.
+    const dnaUpdate = aiResult?.dnaUpdate;
+    if (dnaUpdate && Object.keys(dnaUpdate).length > 0) {
+      await MemoryEngine.updateUserDNA(userId, {
+        psychology: {
+          greedLevel: dnaUpdate.greedLevel,
+          fearLevel: dnaUpdate.fearLevel,
+          dominantTrait: dnaUpdate.dominantTrait,
+        },
+        lastChatSummary: dnaUpdate.lastChatSummary,
+      });
+    }
 
     res.status(200).json(aiResult);
 
   } catch (error) {
-    console.error("AI Route Error:", error);
-    res.status(500).json({
+    console.error('AI Route Error:', error.message);
+    res.status(502).json({
       uiResponse: {
         mentorName: 'حاج مرتضی',
         greeting: 'مشکلی پیش اومده رفیق.',
         shortAnswer: 'متاسفانه ارتباط بک‌اند من با سیستم مرکزی قطع شد.',
         visualBlocks: [],
-        followUpQuestion: 'می‌خوای یه رفرش بکنی؟'
+        followUpQuestion: 'می‌خوای یه رفرش بکنی؟',
       },
-      dnaUpdate: {}
+      dnaUpdate: {},
     });
   }
 });

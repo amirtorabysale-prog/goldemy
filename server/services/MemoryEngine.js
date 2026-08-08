@@ -18,21 +18,28 @@ class MemoryEngine {
   static async updateUserDNA(userId, updates) {
     const data = {};
     if (updates.psychology) {
-      if (updates.psychology.greedLevel !== undefined) data.greedLevel = Math.max(0, Math.min(100, updates.psychology.greedLevel));
-      if (updates.psychology.fearLevel !== undefined) data.fearLevel = Math.max(0, Math.min(100, updates.psychology.fearLevel));
-      if (updates.psychology.dominantTrait) data.dominantTrait = updates.psychology.dominantTrait;
+      if (updates.psychology.greedLevel !== undefined) data.greedLevel = Math.max(0, Math.min(100, Math.round(updates.psychology.greedLevel)));
+      if (updates.psychology.fearLevel !== undefined) data.fearLevel = Math.max(0, Math.min(100, Math.round(updates.psychology.fearLevel)));
+      if (updates.psychology.dominantTrait) data.dominantTrait = String(updates.psychology.dominantTrait).slice(0, 120);
     }
-    if (updates.lastChatSummary) data.lastChatSummary = updates.lastChatSummary;
+    if (updates.lastChatSummary) data.lastChatSummary = String(updates.lastChatSummary).slice(0, 1000);
     if (Object.keys(data).length === 0) return;
     await prisma.userTradingDNA.upsert({ where: { userId }, create: { userId, ...data }, update: data });
   }
 
+  // ✅ مدل در schema.prisma نامش AiMessage است (نه ChatMessage)
   static async saveMessage(userId, role, content, metadata = null) {
-    await prisma.chatMessage.create({ data: { userId, role, content, metadata: metadata || undefined } });
+    return prisma.aiMessage.create({
+      data: { userId, role, content, metadata: metadata || undefined },
+    });
   }
 
   static async getRecentMessages(userId, limit = 20) {
-    return prisma.chatMessage.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: limit });
+    return prisma.aiMessage.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
   }
 
   static async recordTrade(userId, tradeData) {
@@ -51,11 +58,13 @@ class MemoryEngine {
         create: { userId, totalTrades: 1, totalPnl: tradeData.pnl || 0 },
         update: { totalTrades: { increment: 1 }, totalPnl: { increment: tradeData.pnl || 0 } },
       });
-      const closedTrades = await prisma.trade.findMany({ where: { userId, status: 'closed' }, select: { pnl: true } });
-      const wins = closedTrades.filter(t => t.pnl > 0).length;
+      const [closedCount, winCount] = await Promise.all([
+        prisma.trade.count({ where: { userId, status: 'closed' } }),
+        prisma.trade.count({ where: { userId, status: 'closed', pnl: { gt: 0 } } }),
+      ]);
       await prisma.userTradingDNA.update({
         where: { userId },
-        data: { winRate: Math.round((wins / closedTrades.length) * 100) },
+        data: { winRate: closedCount > 0 ? Math.round((winCount / closedCount) * 100) : 0 },
       });
     }
 

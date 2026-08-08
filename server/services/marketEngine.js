@@ -5,11 +5,13 @@ import {
 class MarketEngine {
   constructor() {
     this.currentTick = {
-      price: INITIAL_GRAM_PRICE, change24h: 1.45,
+      price: INITIAL_GRAM_PRICE, change24h: 0,
       high24h: INITIAL_GRAM_PRICE * 1.025, low24h: INITIAL_GRAM_PRICE * 0.985,
       lastTickTime: Date.now(), maznePrice: Math.round(INITIAL_GRAM_PRICE * MAZNE_MULTIPLIER),
       globalGoldSpot: 2340.0, usdIrtPrice: 59000,
     };
+    // مرجع محاسبه‌ی درصد تغییر — با اولین قیمت واقعیِ اوراکل مقداردهی می‌شود
+    this.sessionOpenPrice = null;
     this.candles = [];
     this.activeCandle = null;
     this.activeCandleStartTime = 0;
@@ -54,16 +56,28 @@ class MarketEngine {
   }
 
   tick() {
-    const newPrice = Math.round(this.currentTick.price + (Math.random() - 0.5) * 200);
+    const previous = this.currentTick;
+    const newPrice = Math.round(previous.price + (Math.random() - 0.5) * 200);
+
+    // اولین تیک پس از رسیدن قیمت واقعی، مرجع و کف/سقف را بازنشانی می‌کند.
+    // بدون این، change24h نسبت به قیمت «گرم» سنجیده می‌شد در حالی که price یک «مظنه» است.
+    if (this.sessionOpenPrice === null) {
+      this.sessionOpenPrice = newPrice;
+      previous.high24h = newPrice;
+      previous.low24h = newPrice;
+    }
+
     this.currentTick = {
       price: newPrice,
-      change24h: Math.round(((newPrice - INITIAL_GRAM_PRICE) / INITIAL_GRAM_PRICE) * 10000) / 100,
-      high24h: Math.max(this.currentTick.high24h, newPrice),
-      low24h: Math.min(this.currentTick.low24h, newPrice),
+      change24h: Math.round(((newPrice - this.sessionOpenPrice) / this.sessionOpenPrice) * 10000) / 100,
+      high24h: Math.max(previous.high24h, newPrice),
+      low24h: Math.min(previous.low24h, newPrice),
       lastTickTime: Date.now(),
-      maznePrice: Math.round(newPrice * MAZNE_MULTIPLIER),
-      globalGoldSpot: Math.round((this.currentTick.globalGoldSpot + (Math.random() - 0.5) * 0.4) * 10) / 10,
-      usdIrtPrice: Math.round(this.currentTick.usdIrtPrice + (Math.random() - 0.5) * 15),
+      // ⚠️ price خودش مظنه است — ضرب دوباره در MAZNE_MULTIPLIER قیمت را ۴٫۳۳ برابر می‌کرد.
+      maznePrice: newPrice,
+      // این دو فیلد متعلق به اوراکل هستند و نباید با نویز تصادفی بازنویسی شوند.
+      globalGoldSpot: previous.globalGoldSpot,
+      usdIrtPrice: previous.usdIrtPrice,
     };
     this.orderBook = this._generateOrderBook(newPrice);
 
