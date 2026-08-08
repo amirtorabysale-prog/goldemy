@@ -1,11 +1,13 @@
 // ══════════════════════════════════════════════
 // Goldemy — Frontend Type Definitions
-// Must match server data structures exactly
+//
+// این فایل تنها منبع تعریف تایپ‌هاست و باید دقیقاً با چیزی که سرور
+// (server/index.js و server/services/marketEngine.js) می‌فرستد یکی باشد.
 // ══════════════════════════════════════════════
 
 export type OrderType = 'BUY' | 'SELL';
 
-// Server sends: price, change24h, high24h, low24h, lastTickTime, maznePrice, globalGoldSpot, usdIrtPrice
+/** سرور در پیام‌های INIT و TICK می‌فرستد. */
 export interface MarketTick {
   price: number;
   change24h: number;
@@ -15,9 +17,10 @@ export interface MarketTick {
   maznePrice: number;
   globalGoldSpot: number;
   usdIrtPrice: number;
+  /** سرور این را نمی‌فرستد — کلاینت آن را از اختلاف با تیک قبلی حساب می‌کند. */
+  change?: number;
 }
 
-// Server sends: { bids: [{price, volume, percent}], asks: [{price, volume, percent}] }
 export interface OrderBookEntry {
   price: number;
   volume: number;
@@ -29,7 +32,6 @@ export interface OrderBook {
   asks: OrderBookEntry[];
 }
 
-// Server sends: { time, open, high, low, close }
 export interface Candle {
   time: number;
   open: number;
@@ -51,25 +53,70 @@ export interface CompletedTrade {
   type: OrderType;
   amount: number;
   entryPrice: number;
-  exitPrice: number;
+  exitPrice: number | null;
   pnl: number;
   timestamp: number;
 }
 
-// Server INIT user: { rialBalance, goldBalance, positions, orders, pnl, completedTrades, pnlHistory }
+/** پروفایل رفتاری کاربر — از جدول UserTradingDNA می‌آید. */
+export interface TradingDNA {
+  level: string;
+  daysActive: number;
+  totalTrades: number;
+  winRate: number;
+  totalPnl: number;
+  greedLevel: number;
+  fearLevel: number;
+  disciplineScore: number;
+  dominantTrait: string;
+  aiAnalysis: string;
+  fomoTrades: number;
+  revengeTrades: number;
+}
+
+/** سرور در پیام USER_UPDATE می‌فرستد. */
 export interface UserState {
   rialBalance: number;
   goldBalance: number;
   positions: Position[];
-  orders: unknown[];
   pnl: number;
-  totalPnl?: number; // alias for compatibility
   completedTrades: CompletedTrade[];
   pnlHistory: { time: string; pnl: number }[];
+  tradingDNA?: TradingDNA;
 }
 
-// WebSocket message envelope
+export type ServerMessageType = 'INIT' | 'TICK' | 'CANDLE_UPDATE' | 'USER_UPDATE' | 'NOTIFICATION';
+
 export interface ServerMessage {
-  type: 'INIT' | 'TICK' | 'CANDLE_UPDATE' | 'USER_UPDATE' | 'NOTIFICATION';
+  type: ServerMessageType;
   data: any;
+}
+
+// ── تایپ‌های مخصوص رابط کاربری ──
+
+export interface Toast {
+  id: string;
+  message: string;
+  type: 'success' | 'info' | 'error';
+}
+
+export interface AiVisualBlock {
+  icon: string;
+  title: string;
+  content: string;
+}
+
+export interface AiPsychMetrics {
+  emotion: string;
+  score: number;
+  advice: string;
+}
+
+export interface AiChatMessage {
+  id: string;
+  role: 'user' | 'mentor';
+  content: string;
+  visualBlocks?: AiVisualBlock[];
+  psychMetrics?: AiPsychMetrics | null;
+  timestamp: number;
 }
