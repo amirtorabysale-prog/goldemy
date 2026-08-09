@@ -16,7 +16,7 @@ import jwt from 'jsonwebtoken';
 import prisma from './config/db.js';
 import { MarketEngine } from './services/marketEngine.js';
 import { PriceService } from './services/priceService.js';
-import { fetchUpstreamPrices } from './services/upstreamPrices.js';
+import { fetchGoldSpot, fetchUsdIrt } from './services/upstreamPrices.js';
 import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
@@ -55,7 +55,13 @@ const WS_RATE_LIMIT = 5;                     // پیام بر ثانیه در ه
 const WS_MAX_PAYLOAD_BYTES = 16 * 1024;
 const WS_AUTH_TIMEOUT_MS = 15_000;
 const WS_HEARTBEAT_MS = 30_000;
-const UPSTREAM_REFRESH_MS = 15_000;
+const GOLD_REFRESH_MS = 15_000;              // TradingView — رایگان و بدون محدودیت سهمیه
+// نواسان سهمیه‌ی رایگانش ۱۲۰ درخواست در ماه است. هر ۸ ساعت یک‌بار ≈ ۹۰ درخواست
+// در ماه، با حاشیه‌ی امنیت. اگر NAVASAN_API_KEY تنظیم نشده باشد، این فراخوانی
+// فقط منابع رایگان صرافی‌های ایرانی را امتحان می‌کند (که معمولاً از خارج ایران
+// شکست می‌خورند) و بی‌صدا به اجماع کلاینت‌ها می‌افتد — دقیقاً رفتار قبلی.
+const USD_REFRESH_MS = 8 * 60 * 60 * 1000;
+const NAVASAN_API_KEY = process.env.NAVASAN_API_KEY || '';
 const RECENT_CLOSED_TRADES = 50;
 
 class OrderError extends Error {}
@@ -202,22 +208,38 @@ const applyOraclePrices = () => {
   return prices;
 };
 
-// واکشی قیمت از منبع مورد اعتماد سرور (مستقل از کلاینت‌ها)
-const refreshUpstreamPrices = async () => {
+// ══════════════════════════════════════════════
+// واکشی قیمت از منابع مورد اعتماد سرور — طلا و دلار با فرکانس جدا، چون طلا
+// (TradingView) رایگان و بدون محدودیت است ولی دلار (نواسان) سهمیه‌ی ماهانه دارد.
+// ══════════════════════════════════════════════
+const refreshGoldPrice = async () => {
   try {
-    const prices = await fetchUpstreamPrices();
-    if (prices.globalGoldSpot === null && prices.usdIrtPrice === null) {
-      Logger.warn('⚠️ Upstream price sources unreachable — falling back to client consensus.');
-      return;
-    }
-    PriceService.setUpstream(prices);
+    const globalGoldSpot = await fetchGoldSpot();
+    if (globalGoldSpot !== null) PriceService.setUpstream({ globalGoldSpot });
   } catch (err) {
-    Logger.error('Upstream price refresh failed', err);
+    Logger.error('Gold price refresh failed', err);
   }
 };
 
-refreshUpstreamPrices();
-const upstreamInterval = setInterval(refreshUpstreamPrices, UPSTREAM_REFRESH_MS);
+const refreshUsdPrice = async () => {
+  try {
+    const usdIrtPrice = await fetchUsdIrt(NAVASAN_API_KEY);
+    if (usdIrtPrice !== null) {
+      PriceService.setUpstream({ usdIrtPrice });
+    } else if (!NAVASAN_API_KEY) {
+      Logger.warn('⚠️ منابع رایگان دلار در دسترس نبودند و NAVASAN_API_KEY تنظیم نشده — اجماع کلاینت‌ها جایگزین می‌شود.');
+    } else {
+      Logger.warn('⚠️ هیچ‌کدام از منابع دلار (شامل نواسان) پاسخ ندادند — اجماع کلاینت‌ها جایگزین می‌شود.');
+    }
+  } catch (err) {
+    Logger.error('USD price refresh failed', err);
+  }
+};
+
+refreshGoldPrice();
+refreshUsdPrice();
+const goldInterval = setInterval(refreshGoldPrice, GOLD_REFRESH_MS);
+const usdInterval = setInterval(refreshUsdPrice, USD_REFRESH_MS);
 
 const marketInterval = setInterval(() => {
   PriceService.reconcile();
@@ -511,7 +533,8 @@ const gracefulShutdown = async (signal) => {
   Logger.warn(`🛑 سیگنال ${signal} دریافت شد. در حال آماده‌سازی برای خاموشی...`);
 
   clearInterval(marketInterval);
-  clearInterval(upstreamInterval);
+  clearInterval(goldInterval);
+  clearInterval(usdInterval);
   clearInterval(heartbeatInterval);
 
   const forceExit = setTimeout(() => {
