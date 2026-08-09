@@ -46,6 +46,8 @@ export interface Position {
   amount: number;
   entryPrice: number;
   pnl?: number;
+  takeProfit?: number | null;
+  stopLoss?: number | null;
 }
 
 export interface CompletedTrade {

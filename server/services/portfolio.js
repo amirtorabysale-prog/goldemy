@@ -67,6 +67,51 @@ export function checkPriceLimit({ type, executionPrice, limitPrice }) {
 }
 
 /**
+ * اعتبارسنجی سطوح حد سود / حد ضرر نسبت به نوع سفارش و قیمت اجرا.
+ * هر دو اختیاری‌اند؛ هرکدام داده نشود null برمی‌گردد (یعنی «تنظیم نشده»).
+ *
+ * منطق جهت: برای خرید، سود با بالا رفتن قیمت محقق می‌شود پس حد سود باید بالاتر
+ * از قیمت ورود و حد ضرر پایین‌تر باشد؛ برای فروش برعکس.
+ */
+export function validateTpSl({ type, executionPrice, takeProfit, stopLoss }) {
+  const result = { ok: true, takeProfit: null, stopLoss: null };
+
+  if (takeProfit !== undefined && takeProfit !== null && takeProfit !== '') {
+    const tp = Math.round(Number(takeProfit));
+    if (!Number.isFinite(tp) || tp <= 0) return { ok: false, error: 'حد سود نامعتبر است.' };
+    if (type === 'BUY' && tp <= executionPrice) return { ok: false, error: 'حد سود باید بالاتر از قیمت ورود باشد.' };
+    if (type === 'SELL' && tp >= executionPrice) return { ok: false, error: 'حد سود باید پایین‌تر از قیمت ورود باشد.' };
+    result.takeProfit = tp;
+  }
+
+  if (stopLoss !== undefined && stopLoss !== null && stopLoss !== '') {
+    const sl = Math.round(Number(stopLoss));
+    if (!Number.isFinite(sl) || sl <= 0) return { ok: false, error: 'حد ضرر نامعتبر است.' };
+    if (type === 'BUY' && sl >= executionPrice) return { ok: false, error: 'حد ضرر باید پایین‌تر از قیمت ورود باشد.' };
+    if (type === 'SELL' && sl <= executionPrice) return { ok: false, error: 'حد ضرر باید بالاتر از قیمت ورود باشد.' };
+    result.stopLoss = sl;
+  }
+
+  return result;
+}
+
+/**
+ * آیا قیمت جاری به یکی از سطوح حد سود/ضرر یک پوزیشن باز رسیده؟
+ * خروجی 'takeProfit' | 'stopLoss' | null. اگر هر دو هم‌زمان برخورد کنند
+ * (جهش قیمتی بزرگ)، حد ضرر اولویت دارد — محافظه‌کارانه‌تر برای کاربر.
+ */
+export function checkTpSlTrigger({ type, takeProfit, stopLoss, currentPrice }) {
+  if (type === 'BUY') {
+    if (stopLoss != null && currentPrice <= stopLoss) return 'stopLoss';
+    if (takeProfit != null && currentPrice >= takeProfit) return 'takeProfit';
+  } else if (type === 'SELL') {
+    if (stopLoss != null && currentPrice >= stopLoss) return 'stopLoss';
+    if (takeProfit != null && currentPrice <= takeProfit) return 'takeProfit';
+  }
+  return null;
+}
+
+/**
  * سود/زیان تحقق‌نیافته‌ی یک پوزیشن باز.
  * هم ردیف دیتابیس (goldAmount) و هم پوزیشن ارسالی به کلاینت (amount) را می‌پذیرد.
  */
@@ -110,6 +155,8 @@ export function positionsFrom(openTrades, currentPrice) {
     amount: trade.goldAmount,
     entryPrice: trade.entryPrice,
     pnl: unrealizedPnl(trade, currentPrice),
+    takeProfit: trade.takeProfit ?? null,
+    stopLoss: trade.stopLoss ?? null,
   }));
 }
 

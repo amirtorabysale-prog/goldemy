@@ -20,6 +20,7 @@ import { fetchGoldSpot, fetchUsdIrt } from './services/upstreamPrices.js';
 import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
+  validateTpSl, checkTpSlTrigger,
 } from './services/portfolio.js';
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 
@@ -158,6 +159,30 @@ const notify = (ws, message, type = 'info') => safeSend(ws, { type: 'NOTIFICATIO
 /** 🔒 قفل ردیف کاربر — جلوگیری از رقابت هم‌زمان (double-spend) بین چند اتصال */
 const lockUserRow = (tx, userId) => tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
 
+/**
+ * تسویه‌ی یک پوزیشن باز — چه با دستور دستی کاربر (CLOSE_POSITION) و چه با
+ * برخورد خودکار به حد سود/ضرر (checkTakeProfitStopLoss). هر دو مسیر باید
+ * دقیقاً همین شرطِ status:'open' و همین بازسازیِ کامل DNA را طی کنند تا
+ * تسویه‌ی دوباره غیرممکن بماند و DNA هیچ‌وقت با تاریخچه‌ی واقعی دچار انحراف نشود.
+ * ⚠️ فراخوان مسئول باز کردن lockUserRow(tx, userId) پیش از این تابع است.
+ */
+async function settleOpenTrade(tx, { id, userId, exitPrice, pnl, isFomo, isRevenge }) {
+  const updated = await tx.trade.updateMany({
+    where: { id, userId, status: 'open' },
+    data: { status: 'closed', exitPrice, pnl, closedAt: new Date(), isFomo, isRevenge },
+  });
+  if (updated.count !== 1) throw new OrderError('این معامله پیش‌تر تسویه شده است.');
+
+  const closedTrades = await tx.trade.findMany({ where: { userId, status: 'closed' } });
+  const dnaSnapshot = computeDnaSnapshot(closedTrades, INITIAL_RIAL_BALANCE);
+
+  await tx.userTradingDNA.upsert({
+    where: { userId },
+    create: { userId, ...dnaSnapshot },
+    update: dnaSnapshot,
+  });
+}
+
 async function hydrateUserState(userId, currentPrice) {
   let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
   if (!dna) dna = await prisma.userTradingDNA.create({ data: { userId } });
@@ -217,6 +242,61 @@ const applyOraclePrices = () => {
   return prices;
 };
 
+/**
+ * پایش خودکار حد سود/ضرر — مستقل از اتصال کاربر. چون کاربر ممکن است هنگام
+ * برخورد قیمت به سطحش آفلاین باشد، این چک نمی‌تواند داخل هندلر یک پیام WS
+ * زندگی کند؛ باید بخشی از حلقه‌ی تیک بازار باشد که همیشه در حال اجراست.
+ *
+ * قیمتِ خروج دقیقاً همان سطح TP/SL ثبت‌شده است (نه قیمت لحظه‌ی برخورد) —
+ * ساده‌تر و برای کاربر قابل پیش‌بینی‌تر از شبیه‌سازی لغزش قیمت (slippage).
+ */
+async function checkTakeProfitStopLoss(currentPrice) {
+  const candidates = await prisma.trade.findMany({
+    where: { status: 'open', OR: [{ takeProfit: { not: null } }, { stopLoss: { not: null } }] },
+  });
+  if (candidates.length === 0) return;
+
+  for (const position of candidates) {
+    const trigger = checkTpSlTrigger({
+      type: position.type, takeProfit: position.takeProfit, stopLoss: position.stopLoss, currentPrice,
+    });
+    if (!trigger) continue;
+
+    const exitPrice = trigger === 'takeProfit' ? position.takeProfit : position.stopLoss;
+    const pnl = Math.round(unrealizedPnl(position, exitPrice));
+    const isFomo = detectFomo({ type: position.type, entryPrice: position.entryPrice, high24h: marketEngine.currentTick.high24h });
+    const lastTrade = await prisma.trade.findFirst({
+      where: { userId: position.userId, status: 'closed' },
+      orderBy: { closedAt: 'desc' },
+    });
+    const isRevenge = detectRevenge({ previousClosedTrade: lastTrade, openedAt: position.createdAt });
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await lockUserRow(tx, position.userId);
+        await settleOpenTrade(tx, { id: position.id, userId: position.userId, exitPrice, pnl, isFomo, isRevenge });
+      });
+    } catch (err) {
+      // کاربر خودش هم‌زمان دستی تسویه کرده — نه خطا، فقط رقابت بی‌ضرر روی زمان.
+      if (err instanceof OrderError) continue;
+      Logger.error('TP/SL auto-settle failed', err);
+      continue;
+    }
+
+    const label = trigger === 'takeProfit' ? 'حد سود' : 'حد ضرر';
+    for (const client of wss.clients) {
+      if (client.readyState !== 1 || client.userId !== position.userId) continue;
+      try {
+        client.userState = await hydrateUserState(position.userId, currentPrice);
+        safeSend(client, { type: 'USER_UPDATE', data: client.userState });
+        notify(client, `پوزیشن با ${label} در قیمت ${exitPrice.toLocaleString('fa-IR')} به‌طور خودکار تسویه شد.`, pnl >= 0 ? 'success' : 'error');
+      } catch (err) {
+        Logger.error('TP/SL notify failed', err);
+      }
+    }
+  }
+}
+
 // ══════════════════════════════════════════════
 // واکشی قیمت از منابع مورد اعتماد سرور — طلا و دلار با فرکانس جدا، چون طلا
 // (TradingView) رایگان و بدون محدودیت است ولی دلار (نواسان) سهمیه‌ی ماهانه دارد.
@@ -275,6 +355,9 @@ const marketInterval = setInterval(() => {
     const candlePayload = JSON.stringify({ type: 'CANDLE_UPDATE', data: result.candleUpdate });
     wss.clients.forEach((client) => safeSend(client, candlePayload));
   }
+
+  // 🎯 fire-and-forget — نباید حلقه‌ی تیکِ هر-یک-ثانیه‌ی بازار را منتظر یک کوئری دیتابیس نگه دارد.
+  checkTakeProfitStopLoss(result.tick.price).catch((err) => Logger.error('checkTakeProfitStopLoss failed', err));
 }, OPTIMIZED_TICK_INTERVAL);
 
 // اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند
@@ -402,6 +485,13 @@ wss.on('connection', (ws) => {
         const priceGuard = checkPriceLimit({ type, executionPrice, limitPrice: parsed.data?.limitPrice });
         if (!priceGuard.ok) return notify(ws, priceGuard.error, 'error');
 
+        const tpSl = validateTpSl({
+          type, executionPrice,
+          takeProfit: parsed.data?.takeProfit,
+          stopLoss: parsed.data?.stopLoss,
+        });
+        if (!tpSl.ok) return notify(ws, tpSl.error, 'error');
+
         try {
           // ✅ چک موجودی داخل تراکنش و روی داده‌ی دیتابیس انجام می‌شود، نه روی کش اتصال
           await prisma.$transaction(async (tx) => {
@@ -411,7 +501,12 @@ wss.on('connection', (ws) => {
             const affordability = checkAffordability({ type, amount: orderAmount, executionPrice, rialBalance, goldBalance });
             if (!affordability.ok) throw new OrderError(affordability.error);
 
-            await tx.trade.create({ data: { userId, type, goldAmount: orderAmount, entryPrice: executionPrice } });
+            await tx.trade.create({
+              data: {
+                userId, type, goldAmount: orderAmount, entryPrice: executionPrice,
+                takeProfit: tpSl.takeProfit, stopLoss: tpSl.stopLoss,
+              },
+            });
           });
         } catch (err) {
           if (err instanceof OrderError) return notify(ws, err.message, 'error');
@@ -448,26 +543,11 @@ wss.on('connection', (ws) => {
         const isRevenge = detectRevenge({ previousClosedTrade: lastTrade, openedAt: position.createdAt });
 
         try {
+          // ✅ شرط status:'open' و بازسازی DNA در settleOpenTrade متمرکز شده‌اند —
+          // همان مسیری که checkTakeProfitStopLoss برای تسویه‌ی خودکار استفاده می‌کند.
           await prisma.$transaction(async (tx) => {
             await lockUserRow(tx, userId);
-
-            // ✅ شرط status:'open' داخل خودِ update — تسویه‌ی دوباره غیرممکن می‌شود
-            const updated = await tx.trade.updateMany({
-              where: { id, userId, status: 'open' },
-              data: { status: 'closed', exitPrice: currentPrice, pnl, closedAt: new Date(), isFomo, isRevenge },
-            });
-            if (updated.count !== 1) throw new OrderError('این معامله پیش‌تر تسویه شده است.');
-
-            // 🧬 Trading DNA همیشه از صفر، از کل تاریخچه‌ی واقعی بازسازی می‌شود — نه با
-            // افزایش تدریجی. این‌طوری هیچ‌وقت با داده‌ی واقعی دچار انحراف نمی‌شود.
-            const closedTrades = await tx.trade.findMany({ where: { userId, status: 'closed' } });
-            const dnaSnapshot = computeDnaSnapshot(closedTrades, INITIAL_RIAL_BALANCE);
-
-            await tx.userTradingDNA.upsert({
-              where: { userId },
-              create: { userId, ...dnaSnapshot },
-              update: dnaSnapshot,
-            });
+            await settleOpenTrade(tx, { id, userId, exitPrice: currentPrice, pnl, isFomo, isRevenge });
           });
         } catch (err) {
           if (err instanceof OrderError) return notify(ws, err.message, 'error');
