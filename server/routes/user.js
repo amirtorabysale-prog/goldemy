@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
 import { validateJournalEntry } from '../services/journal.js';
+import { buildDnaInsights } from '../services/dnaInsights.js';
 import prisma from '../config/db.js';
 
 const router = Router();
@@ -123,7 +124,18 @@ router.patch('/trades/:id', async (req, res) => {
 router.get('/dna', async (req, res) => {
   try {
     const dna = await MemoryEngine.getUserDNA(req.user.userId);
-    res.json(dna);
+    // تفسیر کنار خود اعداد می‌آید تا فرانت‌اند مجبور نباشد آستانه‌ها را دوباره تعریف کند
+    // (و با تغییر فرمول‌ها، هر دو جا از هم جدا نیفتند).
+    const insights = buildDnaInsights({
+      totalTrades: dna.totalTrades,
+      greedLevel: dna.psychology.greedLevel,
+      fearLevel: dna.psychology.fearLevel,
+      disciplineScore: dna.psychology.disciplineScore,
+      avgRiskReward: dna.avgRiskReward,
+      fomoTrades: dna.fomoTrades,
+      revengeTrades: dna.revengeTrades,
+    });
+    res.json({ ...dna, insights });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }

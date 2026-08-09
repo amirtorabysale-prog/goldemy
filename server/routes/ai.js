@@ -16,6 +16,7 @@ const serializeMessage = (row) => ({
   content: row.content,
   visualBlocks: row.metadata?.visualBlocks ?? [],
   psychMetrics: row.metadata?.psychMetrics ?? null,
+  followUpQuestion: row.metadata?.followUpQuestion ?? null,
   timestamp: row.createdAt.getTime(),
 });
 
@@ -55,6 +56,7 @@ router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
       await MemoryEngine.saveMessage(userId, 'mentor', ui.shortAnswer, {
         visualBlocks: ui.visualBlocks ?? [],
         psychMetrics: ui.psychMetrics ?? null,
+        followUpQuestion: ui.followUpQuestion ?? null,
       });
     }
 

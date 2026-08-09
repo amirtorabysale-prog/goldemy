@@ -126,5 +126,28 @@ export interface AiChatMessage {
   content: string;
   visualBlocks?: AiVisualBlock[];
   psychMetrics?: AiPsychMetrics | null;
+  followUpQuestion?: string | null;
   timestamp: number;
+}
+
+/** تفسیر یک متریک رفتاری — از server/services/dnaInsights.js می‌آید. */
+export interface DnaMetricInsight {
+  key: 'greed' | 'fear' | 'discipline' | 'risk';
+  title: string;
+  /** عنوان کوتاه برای برچسب نمودار رادار. */
+  short?: string;
+  value: number;
+  display: string;
+  label: string;
+  tone: 'good' | 'warn' | 'bad' | 'neutral';
+  advice: string | null;
+  /** آیا این متریک به حد نصاب داده رسیده؟ اگر نه، عددش مقدار جانشین است نه اندازه‌گیری. */
+  ready: boolean;
+}
+
+export interface DnaInsights {
+  ready: boolean;
+  tradesNeeded: number;
+  metrics: DnaMetricInsight[];
+  headline: string;
 }

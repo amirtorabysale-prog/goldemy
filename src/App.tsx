@@ -20,7 +20,7 @@ import {
 // ══════════════════════════════════════════════
 import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
-  OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion,
+  OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion, DnaInsights, DnaMetricInsight,
 } from './types';
 
 const BACKEND_URL = '';
@@ -37,6 +37,14 @@ const EMOTIONS: { value: JournalEmotion; label: string; emoji: string }[] = [
   { value: 'excited', label: 'هیجان‌زده', emoji: '🤩' },
 ];
 const emotionMeta = (value?: string | null) => EMOTIONS.find((e) => e.value === value) || null;
+
+/** سؤال‌های شروع مکالمه — کاربر تازه‌کار با صفحه‌ی خالی روبه‌رو نشود. */
+const AI_STARTERS = [
+  'رفتار معاملاتی من چه ایرادی دارد؟',
+  'چطور جلوی معامله‌ی انتقام‌جویانه را بگیرم؟',
+  'حد ضرر را کجا بگذارم؟',
+  'مظنه چیست و چطور محاسبه می‌شود؟',
+];
 // سرور خودش هر ۱۵ ثانیه قیمت را از منبع اصلی می‌گیرد؛ گزارش کلاینت فقط پشتیبان است،
 // پس نیازی به کوبیدن هر ۱٫۵ ثانیه به APIهای شخص ثالث نیست.
 const REPORT_INTERVAL_MS = 10000;
@@ -385,6 +393,123 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   );
 }
 
+const TONE_COLORS: Record<string, { text: string; bar: string; ring: string }> = {
+  good:    { text: 'text-emerald-400', bar: 'bg-emerald-500', ring: 'border-emerald-500/30' },
+  warn:    { text: 'text-amber-400',   bar: 'bg-amber-500',   ring: 'border-amber-500/30' },
+  bad:     { text: 'text-red-400',     bar: 'bg-red-500',     ring: 'border-red-500/30' },
+  neutral: { text: 'text-gray-400',    bar: 'bg-gray-600',    ring: 'border-[#2a2e39]' },
+};
+
+/**
+ * نمودار رادار چهار متریک رفتاری — یک نگاه واحد به کل پروفایل، به‌جای چهار نوار جدا.
+ * ریسک می‌تواند بالای ۱۰۰٪ باشد، پس برای رسم کراندار می‌شود (عدد واقعی جدا نمایش داده می‌شود).
+ */
+function DnaRadar({ metrics }: { metrics: DnaMetricInsight[] }) {
+  const size = 240;
+  const center = size / 2;
+  const maxRadius = 82;
+  const rings = [0.25, 0.5, 0.75, 1];
+
+  const pointAt = (index: number, ratio: number) => {
+    const angle = (Math.PI * 2 * index) / metrics.length - Math.PI / 2;
+    return [center + Math.cos(angle) * maxRadius * ratio, center + Math.sin(angle) * maxRadius * ratio];
+  };
+
+  // متریکی که به حد نصاب نرسیده عددش جانشین است — رسمش، یک اندازه‌گیریِ ناموجود را واقعی جلوه می‌دهد.
+  const ratioOf = (m: DnaMetricInsight) => (m.ready ? Math.min(Math.max(m.value, 0), 100) / 100 : 0);
+  const polygon = metrics.map((m, i) => pointAt(i, ratioOf(m)).join(',')).join(' ');
+
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[240px] mx-auto" role="img" aria-label="نمودار رادار پروفایل رفتاری">
+      {rings.map((r) => (
+        <polygon
+          key={r}
+          points={metrics.map((_, i) => pointAt(i, r).join(',')).join(' ')}
+          fill="none" stroke="#2a2e39" strokeWidth="1"
+        />
+      ))}
+      {metrics.map((_, i) => {
+        const [x, y] = pointAt(i, 1);
+        return <line key={i} x1={center} y1={center} x2={x} y2={y} stroke="#2a2e39" strokeWidth="1" />;
+      })}
+
+      <polygon points={polygon} fill="rgba(168,85,247,0.22)" stroke="#a855f7" strokeWidth="2" strokeLinejoin="round" />
+      {metrics.map((m, i) => {
+        const [x, y] = pointAt(i, ratioOf(m));
+        return <circle key={m.key} cx={x} cy={y} r="3.5" fill={m.ready ? '#a855f7' : '#4b5563'} />;
+      })}
+
+      {metrics.map((m, i) => {
+        const [x, y] = pointAt(i, 1.32);
+        return (
+          <text key={m.key} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fill="#9ba3b2" fontSize="10" fontWeight="700">
+            {m.short || m.title}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * پیام مربی — علاوه بر متن، کارت‌های بینش و وضعیت روانی و سؤال پیشنهادی را نشان می‌دهد.
+ * ⚠️ این سه بخش از قبل توسط مدل تولید و در دیتابیس ذخیره می‌شدند، ولی هیچ‌وقت رسم نمی‌شدند.
+ */
+function MentorMessage({ msg, onFollowUp }: { msg: AiChatMessage; onFollowUp: (q: string) => void }) {
+  const psych = msg.psychMetrics;
+  const blocks = msg.visualBlocks || [];
+
+  return (
+    <div className="flex gap-2.5 justify-start">
+      <div className="bg-purple-500/20 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 mt-0.5">
+        <Bot className="w-4 h-4 text-purple-400" />
+      </div>
+      <div className="max-w-[85%] space-y-2">
+        <div className="bg-[#1e222d] text-gray-200 border border-[#2a2e39] p-3.5 rounded-2xl rounded-tr-sm text-xs leading-loose whitespace-pre-wrap">
+          {msg.content}
+        </div>
+
+        {blocks.length > 0 && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {blocks.map((b, i) => (
+              <div key={i} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <span className="text-sm">{b.icon}</span>
+                  <span className="text-[11px] font-bold text-white">{b.title}</span>
+                </div>
+                <p className="text-[10px] text-gray-400 leading-relaxed">{b.content}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {psych?.advice && (
+          <div className="bg-purple-500/5 border border-purple-500/25 rounded-xl p-3 space-y-2">
+            <div className="flex justify-between items-center">
+              <span className="text-[10px] font-bold text-purple-300 flex items-center gap-1.5"><Brain className="h-3.5 w-3.5" /> وضعیت روانی: {psych.emotion}</span>
+              <span className="text-[10px] font-mono text-purple-300">{psych.score}</span>
+            </div>
+            <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
+              <div className="h-full bg-purple-400 rounded-full transition-all" style={{ width: `${Math.min(Math.max(psych.score, 0), 100)}%` }} />
+            </div>
+            <p className="text-[10px] text-gray-300 leading-relaxed">{psych.advice}</p>
+          </div>
+        )}
+
+        {msg.followUpQuestion && (
+          <button
+            onClick={() => onFollowUp(msg.followUpQuestion!)}
+            className="text-right w-full bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-2.5 text-[10px] text-gray-400 hover:text-purple-300 transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <MessageCircle className="h-3 w-3 shrink-0" />
+            <span>{msg.followUpQuestion}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function MiniPnlChart({ data }: { data: { time: string; pnl: number }[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -443,6 +568,8 @@ function MainApp() {
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const aiScrollRef = useRef<HTMLDivElement>(null);
+  const [dnaInsights, setDnaInsights] = useState<DnaInsights | null>(null);
 
   // 🚀 گاوصندوق قیمت‌های لایو فرانت‌اند (برای بلاک کردن دیتای اشتباه سرور)
   const livePricesRef = useRef<{ usd: number | null, gold: number | null }>({ usd: null, gold: null });
@@ -739,6 +866,24 @@ function MainApp() {
   const totalTrades = userState?.completedTrades.length || 0;
   const tDna = userState?.tradingDNA;
 
+  // تفسیر متریک‌ها سمت سرور ساخته می‌شود (server/services/dnaInsights.js) تا آستانه‌ها
+  // در دو جا تعریف نشوند. هر بار که DNA عوض شد (یعنی معامله‌ای تسویه شد) دوباره خوانده می‌شود.
+  const dnaSignature = tDna ? `${tDna.totalTrades}:${tDna.greedLevel}:${tDna.fearLevel}:${tDna.disciplineScore}:${tDna.avgRiskReward}` : '';
+  useEffect(() => {
+    if (!isLoggedIn || !dnaSignature) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = authToken || localStorage.getItem('goldemy_auth_token');
+        const res = await fetch(`${BACKEND_URL}/api/user/dna`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data.insights) setDnaInsights(data.insights);
+      } catch { /* تفسیر اختیاری است — نبودش نباید صفحه را بشکند */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn, dnaSignature, authToken]);
+
   const doLogout = () => { 
     localStorage.removeItem('goldemy_auth_token');
     localStorage.removeItem('goldemy_user_phone');
@@ -775,9 +920,16 @@ function MainApp() {
   }, [activeTab, aiMessages.length, authToken]);
 
   // ── REAL AI FETCH ──
-  const handleAiSend = async () => {
-    if (!aiInput.trim() || aiLoading) return;
-    const text = aiInput.trim();
+  // با هر پیام جدید تا انتها اسکرول شود، وگرنه پاسخ تازه زیر تای صفحه گم می‌شود.
+  useEffect(() => {
+    const el = aiScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [aiMessages, aiLoading]);
+
+  const handleAiSend = async (preset?: string) => {
+    const raw = preset ?? aiInput;
+    if (!raw.trim() || aiLoading) return;
+    const text = raw.trim();
     const userMsg: AiChatMessage = { id: 'msg_' + Date.now(), role: 'user', content: text, timestamp: Date.now() };
     setAiMessages(prev => [...prev, userMsg]);
     setAiInput('');
@@ -797,8 +949,9 @@ function MainApp() {
       const responseContent = data.uiResponse?.shortAnswer || data.shortAnswer || data.message || 'پاسخ هوش مصنوعی دریافت شد.';
       const visuals = data.uiResponse?.visualBlocks || data.visualBlocks || [];
       const psych = data.uiResponse?.psychMetrics || data.psychMetrics || null;
+      const followUp = data.uiResponse?.followUpQuestion || null;
 
-      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, timestamp: Date.now() }, ]);
+      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, followUpQuestion: followUp, timestamp: Date.now() }, ]);
     } catch (err) {
       setAiMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'ارتباط با سرور هوش مصنوعی برقرار نشد. لطفاً اینترنت یا کلید API سرور را بررسی کنید.', timestamp: Date.now() }]);
     } finally {
@@ -1163,81 +1316,86 @@ function MainApp() {
               </div>
 
               {tDna ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                    <h3 className="text-sm font-bold text-white mb-4">ژن تکنیکال</h3>
-                    <div className="space-y-4">
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">نرخ برد (Win Rate)</span><span className="text-white font-mono">{tDna.winRate}%</span></div>
-                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className={`h-full ${tDna.winRate > 50 ? 'bg-emerald-500' : 'bg-red-500'}`} style={{width: `${tDna.winRate}%`}}></div></div>
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">تعداد کل معاملات</span><span className="text-white font-mono">{tDna.totalTrades}</span></div>
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">میانگین ریسک هر معامله</span><span className="text-white font-mono">{Math.round((tDna.avgRiskReward || 0) * 100)}% سرمایه</span></div>
-                        <p className="text-[9px] text-gray-500 mt-1">به‌طور میانگین چه سهمی از سرمایه‌تان را در هر معامله وارد کرده‌اید.</p>
-                      </div>
+                <>
+                  {/* جمع‌بندی — مهم‌ترین چیزی که کاربر باید همین حالا بداند */}
+                  <div className="bg-gradient-to-l from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-5 flex gap-4">
+                    <div className="bg-purple-500/20 p-3 rounded-full h-fit shrink-0"><Bot className="h-5 w-5 text-purple-400" /></div>
+                    <div className="space-y-2">
+                      <h3 className="text-sm font-bold text-white">تحلیل حاج مرتضی</h3>
+                      <p className="text-xs text-gray-300 leading-relaxed">
+                        {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری شما...'}
+                      </p>
+                      <button onClick={() => setActiveTab('ai-mentor')} className="text-[11px] text-purple-300 hover:text-purple-200 font-bold cursor-pointer flex items-center gap-1">
+                        <MessageCircle className="h-3.5 w-3.5" /> درباره‌ی این تحلیل با من حرف بزن
+                      </button>
                     </div>
                   </div>
 
-                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                    <h3 className="text-sm font-bold text-white mb-4">ژن روانی</h3>
-                    <div className="space-y-4">
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">طمع</span><span className="text-white font-mono">{tDna.greedLevel}</span></div>
-                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className="h-full bg-amber-500" style={{width: `${tDna.greedLevel}%`}}></div></div>
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">ترس</span><span className="text-white font-mono">{tDna.fearLevel}</span></div>
-                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className="h-full bg-blue-500" style={{width: `${tDna.fearLevel}%`}}></div></div>
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">انضباط</span><span className="text-white font-mono">{tDna.disciplineScore}</span></div>
-                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className="h-full bg-emerald-500" style={{width: `${tDna.disciplineScore}%`}}></div></div>
-                      </div>
-                      <div className="pt-1 flex justify-between items-center text-xs">
+                  {/* رادار + تفسیر هر متریک */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
+                      <h3 className="text-sm font-bold text-white mb-1">پروفایل رفتاری</h3>
+                      <p className="text-[10px] text-gray-500 mb-4">هرچه شکل به بیرون نزدیک‌تر باشد، آن ویژگی در شما قوی‌تر است.</p>
+                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-56 flex items-center justify-center text-gray-500 text-xs">در حال محاسبه...</div>}
+                      <div className="mt-4 pt-4 border-t border-[#2a2e39] flex justify-between items-center text-xs">
                         <span className="text-gray-400">گرایش غالب</span>
                         <span className="text-purple-300 font-bold bg-purple-500/10 border border-purple-500/20 rounded-full px-2.5 py-1">{tDna.dominantTrait}</span>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="md:col-span-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                    <h3 className="text-sm font-bold text-white mb-4">ژن رفتاری</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
-                        <div>
-                          <p className="text-xs font-bold text-white">معاملات احساسی (FOMO)</p>
-                          <p className="text-[10px] text-gray-500">خرید در سقف قیمت</p>
+                    <div className="space-y-3">
+                      {!dnaInsights?.ready && (
+                        <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-4 text-[11px] text-amber-200/90 leading-relaxed">
+                          {dnaInsights
+                            ? `برای تحلیل معنادار رفتار، حداقل ${dnaInsights.tradesNeeded} معامله‌ی دیگر باز و بسته کن. تا آن موقع این اعداد فقط مقدار خنثی‌اند، نه واقعیت رفتار تو.`
+                            : 'در حال خواندن داده‌ها...'}
                         </div>
-                        <span className="text-amber-400 font-bold font-mono">{tDna.fomoTrades || 0}</span>
-                      </div>
-                      <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
-                        <div>
-                          <p className="text-xs font-bold text-white">معاملات انتقام‌جویانه</p>
-                          <p className="text-[10px] text-gray-500">معامله سریع پس از ضرر</p>
-                        </div>
-                        <span className="text-red-400 font-bold font-mono">{tDna.revengeTrades || 0}</span>
-                      </div>
+                      )}
+                      {(dnaInsights?.metrics || []).map((m) => {
+                        const tone = TONE_COLORS[m.tone] || TONE_COLORS.neutral;
+                        return (
+                          <div key={m.key} className={`bg-[#1e222d] border rounded-xl p-4 ${tone.ring} ${m.ready ? '' : 'opacity-60'}`}>
+                            <div className="flex justify-between items-center mb-2">
+                              <span className="text-xs font-bold text-white">{m.title}</span>
+                              <span className="flex items-center gap-2">
+                                <span className={`text-[10px] font-bold ${tone.text}`}>{m.label}</span>
+                                {/* عددِ متریکِ بدون حد نصاب یک مقدار جانشین است، نه اندازه‌گیری — نشانش نمی‌دهیم */}
+                                {m.ready && <span className="text-xs font-mono text-white">{m.display}</span>}
+                              </span>
+                            </div>
+                            <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
+                              <div className={`h-full ${tone.bar} rounded-full transition-all`} style={{ width: m.ready ? `${Math.min(Math.max(m.value, 0), 100)}%` : '0%' }} />
+                            </div>
+                            {m.advice && <p className="text-[10px] text-gray-400 leading-relaxed mt-2.5">{m.advice}</p>}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                </div>
+
+                  {/* آمار خام — پشت تفسیر، برای کسی که عدد می‌خواهد */}
+                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
+                    <h3 className="text-sm font-bold text-white mb-4">آمار معاملات</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { label: 'کل معاملات', value: tDna.totalTrades, tone: 'text-white' },
+                        { label: 'نرخ برد', value: `${tDna.winRate}٪`, tone: tDna.winRate > 50 ? 'text-emerald-400' : 'text-red-400' },
+                        { label: 'معاملات احساسی', value: tDna.fomoTrades || 0, tone: (tDna.fomoTrades || 0) > 0 ? 'text-amber-400' : 'text-emerald-400' },
+                        { label: 'معاملات انتقام‌جویانه', value: tDna.revengeTrades || 0, tone: (tDna.revengeTrades || 0) > 0 ? 'text-red-400' : 'text-emerald-400' },
+                      ].map((s) => (
+                        <div key={s.label} className="bg-[#131722] border border-[#2a2e39] rounded-lg p-3 text-center">
+                          <div className={`text-lg font-black font-mono ${s.tone}`}>{s.value}</div>
+                          <div className="text-[9px] text-gray-500 mt-1">{s.label}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
               ) : (
                 <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center text-gray-500 text-sm">
                   در حال استخراج اطلاعات ژنتیکی شما...
                 </div>
               )}
-
-              <div className="bg-gradient-to-r from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-6 flex gap-4">
-                <div className="bg-purple-500/20 p-3 rounded-full h-fit"><Bot className="h-6 w-6 text-purple-400" /></div>
-                <div>
-                  <h3 className="text-sm font-bold text-white mb-2">تحلیل مربی (حاج مرتضی)</h3>
-                  <p className="text-xs text-gray-300 leading-relaxed">
-                    {totalTrades < 5 ? "هنوز دیتای کافی برای تحلیل ندارم رفیق. برو تو ترمینال حداقل ۵ تا معامله باز کن و ببند تا ببینم چکاره‌ای!" : "در حال پردازش داده‌های معاملاتی شما. از طریق تبِ «مربی هوشمند» می‌توانید تحلیلم را بپرسید."}
-                  </p>
-                </div>
-              </div>
             </div>
           )}
 
@@ -1251,23 +1409,59 @@ function MainApp() {
                   <p className="text-[10px] text-gray-400">سوالات معاملاتی خود را بپرسید</p>
                 </div>
               </div>
-              <div className="flex-1 bg-[#131722] border-x border-[#2a2e39] p-4 overflow-y-auto space-y-4">
+              <div ref={aiScrollRef} className="flex-1 bg-[#131722] border-x border-[#2a2e39] p-4 overflow-y-auto space-y-4">
                 {aiMessages.length === 0 ? (
-                  <div className="text-center text-gray-500 text-xs py-10">یک پیام ارسال کنید تا گفتگو شروع شود...</div>
+                  <div className="py-8 space-y-5">
+                    <div className="text-center space-y-2">
+                      <div className="bg-purple-500/15 border border-purple-500/30 rounded-full w-14 h-14 flex items-center justify-center mx-auto">
+                        <Bot className="w-7 h-7 text-purple-400" />
+                      </div>
+                      <h4 className="text-sm font-bold text-white">سلام، من حاج مرتضی‌ام</h4>
+                      <p className="text-[11px] text-gray-400 max-w-sm mx-auto leading-relaxed">
+                        رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
+                      </p>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 max-w-lg mx-auto">
+                      {AI_STARTERS.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => handleAiSend(s)}
+                          className="text-right bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-3 text-[11px] text-gray-300 hover:text-white transition-colors cursor-pointer"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ) : (
                   aiMessages.map(msg => (
-                    <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[75%] p-3 rounded-xl text-xs leading-relaxed ${msg.role === 'user' ? 'bg-amber-500/20 text-amber-100 border border-amber-500/30' : 'bg-[#1e222d] text-gray-300 border border-[#2a2e39]'}`}>
-                        {msg.content}
+                    msg.role === 'user' ? (
+                      <div key={msg.id} className="flex justify-end">
+                        <div className="max-w-[75%] p-3 rounded-2xl rounded-tl-sm text-xs leading-relaxed bg-amber-500/20 text-amber-100 border border-amber-500/30">
+                          {msg.content}
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <MentorMessage key={msg.id} msg={msg} onFollowUp={handleAiSend} />
+                    )
                   ))
                 )}
-                {aiLoading && <div className="text-purple-400 text-xs px-2 animate-pulse">حاج مرتضی در حال تایپ...</div>}
+                {aiLoading && (
+                  <div className="flex gap-2.5 items-center">
+                    <div className="bg-purple-500/20 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0">
+                      <Bot className="w-4 h-4 text-purple-400" />
+                    </div>
+                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl rounded-tr-sm px-3.5 py-3 flex gap-1">
+                      {[0, 150, 300].map((delay) => (
+                        <span key={delay} className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="bg-[#1e222d] border border-[#2a2e39] p-3 rounded-b-2xl flex gap-2">
                 <input type="text" value={aiInput} onChange={(e) => setAiInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-[#131722] border border-[#2a2e39] rounded-xl px-4 text-xs text-white outline-none focus:border-purple-500/50" />
-                <button onClick={handleAiSend} disabled={aiLoading || !aiInput.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
+                <button onClick={() => handleAiSend()} disabled={aiLoading || !aiInput.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
               </div>
             </div>
           )}

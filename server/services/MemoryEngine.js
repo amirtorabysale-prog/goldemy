@@ -10,6 +10,7 @@ class MemoryEngine {
     return {
       level: dna.level, daysActive: dna.daysActive, totalTrades: dna.totalTrades,
       winRate: dna.winRate, totalPnl: dna.totalPnl, avgRiskReward: dna.avgRiskReward,
+      fomoTrades: dna.fomoTrades, revengeTrades: dna.revengeTrades,
       // 🧬 این‌ها دیگر حدس مدل زبانی نیستند — از server/services/dnaEngine.js و
       // تاریخچه‌ی واقعی معاملات محاسبه می‌شوند (رجوع کنید به CLOSE_POSITION در index.js).
       psychology: { greedLevel: dna.greedLevel, fearLevel: dna.fearLevel, disciplineScore: dna.disciplineScore, dominantTrait: dna.dominantTrait },
