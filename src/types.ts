@@ -68,6 +68,8 @@ export interface TradingDNA {
   greedLevel: number;
   fearLevel: number;
   disciplineScore: number;
+  /** نسبت میانگین ارزش هر معامله به سرمایه‌ی در دسترس در لحظه‌ی باز شدنش. */
+  avgRiskReward: number;
   dominantTrait: string;
   aiAnalysis: string;
   fomoTrades: number;

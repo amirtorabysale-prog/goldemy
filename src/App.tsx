@@ -944,7 +944,7 @@ function MainApp() {
             <div className="space-y-6 max-w-4xl mx-auto">
               <div>
                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><Brain className="h-6 w-6 text-purple-400" /> ترید دی‌ان‌ای (Trade DNA)</h2>
-                <p className="text-xs text-gray-400 mt-2">تحلیل رفتار معاملاتی شما توسط هوش مصنوعی بر اساس تاریخچه معاملاتتان.</p>
+                <p className="text-xs text-gray-400 mt-2">تحلیل رفتار معاملاتی شما، محاسبه‌شده از روی تاریخچه‌ی واقعی معاملاتتان.</p>
               </div>
 
               {tDna ? (
@@ -959,12 +959,38 @@ function MainApp() {
                       <div>
                         <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">تعداد کل معاملات</span><span className="text-white font-mono">{tDna.totalTrades}</span></div>
                       </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">میانگین ریسک هر معامله</span><span className="text-white font-mono">{Math.round((tDna.avgRiskReward || 0) * 100)}% سرمایه</span></div>
+                        <p className="text-[9px] text-gray-500 mt-1">به‌طور میانگین چه سهمی از سرمایه‌تان را در هر معامله وارد کرده‌اید.</p>
+                      </div>
                     </div>
                   </div>
 
                   <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                    <h3 className="text-sm font-bold text-white mb-4">ژن رفتاری</h3>
+                    <h3 className="text-sm font-bold text-white mb-4">ژن روانی</h3>
                     <div className="space-y-4">
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">طمع</span><span className="text-white font-mono">{tDna.greedLevel}</span></div>
+                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className="h-full bg-amber-500" style={{width: `${tDna.greedLevel}%`}}></div></div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">ترس</span><span className="text-white font-mono">{tDna.fearLevel}</span></div>
+                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className="h-full bg-blue-500" style={{width: `${tDna.fearLevel}%`}}></div></div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">انضباط</span><span className="text-white font-mono">{tDna.disciplineScore}</span></div>
+                        <div className="h-2 bg-[#131722] rounded-full overflow-hidden"><div className="h-full bg-emerald-500" style={{width: `${tDna.disciplineScore}%`}}></div></div>
+                      </div>
+                      <div className="pt-1 flex justify-between items-center text-xs">
+                        <span className="text-gray-400">گرایش غالب</span>
+                        <span className="text-purple-300 font-bold bg-purple-500/10 border border-purple-500/20 rounded-full px-2.5 py-1">{tDna.dominantTrait}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
+                    <h3 className="text-sm font-bold text-white mb-4">ژن رفتاری</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="bg-[#131722] p-3 rounded-lg border border-[#2a2e39] flex justify-between items-center">
                         <div>
                           <p className="text-xs font-bold text-white">معاملات احساسی (FOMO)</p>

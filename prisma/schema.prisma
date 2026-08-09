@@ -87,6 +87,11 @@ model Trade {
   createdAt  DateTime  @default(now())
   closedAt   DateTime?
 
+  // 🧬 در لحظه‌ی تسویه محاسبه و روی خود معامله ذخیره می‌شوند (نه فقط یک شمارنده‌ی
+  // جداگانه) تا Trading DNA همیشه قابل بازمحاسبه از تاریخچه‌ی واقعی باشد.
+  isFomo     Boolean   @default(false)
+  isRevenge  Boolean   @default(false)
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // 🚀 قفل سرعتی (Tier 2 Fix)

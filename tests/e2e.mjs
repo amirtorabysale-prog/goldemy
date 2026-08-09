@@ -141,6 +141,14 @@ check(
   `اونس ${(goldDrift * 100).toFixed(2)}% | دلار ${(usdDrift * 100).toFixed(2)}%`
 );
 
+// ── Trading DNA واقعاً از تاریخچه‌ی معاملات محاسبه می‌شود ──
+const dnaAfter = await fetch(BASE + '/api/user/dna', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+check(
+  'مسیر DNA بعد از معامله، totalTrades واقعی برمی‌گرداند',
+  dnaAfter.totalTrades >= 1 && typeof dnaAfter.psychology?.greedLevel === 'number' && typeof dnaAfter.avgRiskReward === 'number',
+  JSON.stringify(dnaAfter)
+);
+
 // ── مسیر حذف‌شده‌ی جعل موجودی ──
 const forged = await fetch(BASE + '/api/user/trades', {
   method: 'POST',

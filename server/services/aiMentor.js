@@ -26,9 +26,13 @@ const responseSchema = {
       },
       required: ['mentorName', 'greeting', 'shortAnswer', 'visualBlocks', 'followUpQuestion'],
     },
+    // ⚠️ فقط lastChatSummary. پیش‌تر اینجا greedLevel/fearLevel/dominantTrait هم
+    // خواسته می‌شد و مستقیم در دیتابیس می‌نشست — یعنی حدس مدل، جای محاسبه‌ی واقعی
+    // از روی معاملات را می‌گرفت. حالا آن اعداد را dnaEngine.js از تاریخچه‌ی واقعی
+    // می‌سازد؛ این مدل فقط تاریخچه‌ی گفتگو را خلاصه می‌کند.
     dnaUpdate: {
       type: SchemaType.OBJECT,
-      properties: { greedLevel: { type: SchemaType.NUMBER }, fearLevel: { type: SchemaType.NUMBER }, dominantTrait: { type: SchemaType.STRING }, lastChatSummary: { type: SchemaType.STRING } },
+      properties: { lastChatSummary: { type: SchemaType.STRING } },
     },
   },
   required: ['uiResponse', 'dnaUpdate'],
@@ -81,7 +85,7 @@ class AiMentorService {
       : 'این اولین پیام است.';
 
     const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید.
-    اطلاعات کاربر: ${JSON.stringify(userDNA)}
+    اطلاعات کاربر (این اعداد از تاریخچه‌ی واقعی معاملات او محاسبه شده‌اند، نه حدس؛ آن‌ها را در پاسخت تفسیر کن، عدد جدیدی برایشان نساز): ${JSON.stringify(userDNA)}
     تاریخچه گفتگو: ${recentHistory}
     پیام کاربر: "${userMessage}"
     پاسخ را دقیقاً مطابق با ساختار JSON بازگردان.`;

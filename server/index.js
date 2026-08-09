@@ -21,6 +21,7 @@ import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
 } from './services/portfolio.js';
+import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -407,16 +408,13 @@ wss.on('connection', (ws) => {
 
         // ⚠️ pnl در دیتابیس Int است — بدون گرد کردن، تسویه‌ی حجم‌های اعشاری خطا می‌داد
         const pnl = Math.round(unrealizedPnl(position, currentPrice));
-        const isFomo = position.type === 'BUY' && position.entryPrice >= marketEngine.currentTick.high24h * 0.995;
+        const isFomo = detectFomo({ type: position.type, entryPrice: position.entryPrice, high24h: marketEngine.currentTick.high24h });
 
         const lastTrade = await prisma.trade.findFirst({
           where: { userId, status: 'closed' },
           orderBy: { closedAt: 'desc' },
         });
-        const isRevenge = Boolean(
-          lastTrade && lastTrade.pnl < 0 && lastTrade.closedAt &&
-          Date.now() - new Date(lastTrade.closedAt).getTime() < 5 * 60000
-        );
+        const isRevenge = detectRevenge({ previousClosedTrade: lastTrade, openedAt: position.createdAt });
 
         try {
           await prisma.$transaction(async (tx) => {
@@ -425,30 +423,19 @@ wss.on('connection', (ws) => {
             // ✅ شرط status:'open' داخل خودِ update — تسویه‌ی دوباره غیرممکن می‌شود
             const updated = await tx.trade.updateMany({
               where: { id, userId, status: 'open' },
-              data: { status: 'closed', exitPrice: currentPrice, pnl, closedAt: new Date() },
+              data: { status: 'closed', exitPrice: currentPrice, pnl, closedAt: new Date(), isFomo, isRevenge },
             });
             if (updated.count !== 1) throw new OrderError('این معامله پیش‌تر تسویه شده است.');
 
-            const [totalClosedCount, winningTradesCount, totalPnlAgg] = await Promise.all([
-              tx.trade.count({ where: { userId, status: 'closed' } }),
-              tx.trade.count({ where: { userId, status: 'closed', pnl: { gt: 0 } } }),
-              tx.trade.aggregate({ where: { userId, status: 'closed' }, _sum: { pnl: true } }),
-            ]);
-
-            const dnaData = {
-              totalTrades: totalClosedCount,
-              winRate: totalClosedCount > 0 ? Math.round((winningTradesCount / totalClosedCount) * 100) : 0,
-              totalPnl: totalPnlAgg._sum.pnl || 0,
-            };
+            // 🧬 Trading DNA همیشه از صفر، از کل تاریخچه‌ی واقعی بازسازی می‌شود — نه با
+            // افزایش تدریجی. این‌طوری هیچ‌وقت با داده‌ی واقعی دچار انحراف نمی‌شود.
+            const closedTrades = await tx.trade.findMany({ where: { userId, status: 'closed' } });
+            const dnaSnapshot = computeDnaSnapshot(closedTrades, INITIAL_RIAL_BALANCE);
 
             await tx.userTradingDNA.upsert({
               where: { userId },
-              create: { userId, ...dnaData, fomoTrades: isFomo ? 1 : 0, revengeTrades: isRevenge ? 1 : 0 },
-              update: {
-                ...dnaData,
-                fomoTrades: { increment: isFomo ? 1 : 0 },
-                revengeTrades: { increment: isRevenge ? 1 : 0 },
-              },
+              create: { userId, ...dnaSnapshot },
+              update: dnaSnapshot,
             });
           });
         } catch (err) {
@@ -466,10 +453,13 @@ wss.on('connection', (ws) => {
         await prisma.$transaction(async (tx) => {
           await lockUserRow(tx, userId);
           await tx.trade.deleteMany({ where: { userId } });
+          // بدون معامله، snapshot دقیقاً همان مقادیر خنثی پیش‌فرض را می‌دهد —
+          // یک منبع واحد برای «حالت اولیه»، به‌جای فهرست کردن دستیِ فیلدها.
+          const dnaSnapshot = computeDnaSnapshot([], INITIAL_RIAL_BALANCE);
           await tx.userTradingDNA.upsert({
             where: { userId },
-            create: { userId },
-            update: { totalTrades: 0, winRate: 0, fomoTrades: 0, revengeTrades: 0, totalPnl: 0 },
+            create: { userId, ...dnaSnapshot },
+            update: dnaSnapshot,
           });
         });
 
