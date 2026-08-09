@@ -99,9 +99,11 @@ app.use(helmet({
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", 'https://www.googletagmanager.com', 'https://www.clarity.ms', 'https://*.clarity.ms'],
-      styleSrc: ["'self'", "'unsafe-inline'"],
+      // 🐛 پیش‌تر fonts.googleapis.com اینجا نبود، پس فونت فارسی سایت (Vazirmatn)
+      // در production بی‌صدا مسدود می‌شد و مرورگر به فونت پیش‌فرض سیستم می‌افتاد.
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       imgSrc: ["'self'", 'data:', 'https:'],
-      fontSrc: ["'self'", 'data:'],
+      fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
       workerSrc: ["'self'", 'blob:'],
       connectSrc: [
         "'self'", 'ws:', 'wss:',
@@ -121,7 +123,11 @@ app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use(generalLimiter);
 
-const marketEngine = new MarketEngine();
+// 🐛 قبلاً MarketEngine همیشه با INITIAL_GRAM_PRICE (مقیاس «قیمت گرم»، ~۴٫۲۵ میلیون)
+// ساخته می‌شد، در حالی که PriceService از همان لحظه‌ی اول یک قیمت مظنه‌ی واقعی‌تر
+// (~۸۰ میلیون) دارد. نتیجه‌اش کندل‌های تاریخیِ ساخته‌شده در _init() با مقیاسی حدود
+// ۱۹ برابر کوچک‌تر از قیمت زنده بود — در چارت کاملاً صاف به نظر می‌رسیدند.
+const marketEngine = new MarketEngine(PriceService.getLiveTick().maznePrice);
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
 server.on('upgrade', (request, socket, head) => {

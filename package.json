@@ -25,6 +25,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "lightweight-charts": "^5.2.0",
     "lucide-react": "^0.469.0",
     "motion": "^12.4.7",
     "node-fetch": "^3.3.2",
