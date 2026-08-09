@@ -26,18 +26,18 @@ const check = (name, pass, detail = '') => {
   console.log(`${pass ? '✅' : '❌'} ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-async function login() {
-  const sendResult = await post('/api/auth/send-otp', { phone: PHONE });
+async function login(phone = PHONE, { skipDevOtpCheck = false } = {}) {
+  const sendResult = await post('/api/auth/send-otp', { phone });
 
   // در production کد نباید در پاسخ باشد
-  check('کد تایید در پاسخ API برنمی‌گردد', sendResult.devOtp === undefined);
+  if (!skipDevOtpCheck) check('کد تایید در پاسخ API برنمی‌گردد', sendResult.devOtp === undefined);
 
   await sleep(300);
-  const lines = fs.readFileSync(LOG, 'utf8').split('\n').filter((l) => l.includes(`OTP for ${PHONE}`));
+  const lines = fs.readFileSync(LOG, 'utf8').split('\n').filter((l) => l.includes(`OTP for ${phone}`));
   if (lines.length === 0) throw new Error('کد تایید در لاگ سرور پیدا نشد — محدودکننده‌ی نرخ فعال شده؟ سرور را ری‌استارت کنید.');
 
   const code = lines.at(-1).trim().split(' ').at(-1);
-  const res = await post('/api/auth/verify-otp', { phone: PHONE, code });
+  const res = await post('/api/auth/verify-otp', { phone, code });
   if (!res.accessToken) throw new Error('ورود ناموفق: ' + JSON.stringify(res));
   return res.accessToken;
 }
@@ -179,6 +179,40 @@ check(
   dnaAfter.totalTrades >= 1 && typeof dnaAfter.psychology?.greedLevel === 'number' && typeof dnaAfter.avgRiskReward === 'number',
   JSON.stringify(dnaAfter)
 );
+
+// ── ژورنال معاملاتی: یادداشت/احساس روی معامله‌ی خودِ کاربر ──
+const journalTargetId = a.state.completedTrades?.[0]?.id;
+if (!journalTargetId) {
+  check('معامله‌ی بسته‌شده برای تست ژورنال', false, 'معامله‌ی بسته‌شده‌ای پیدا نشد');
+} else {
+  const patchRes = await fetch(`${BASE}/api/user/trades/${journalTargetId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ notes: 'زود وارد شدم، طبق پلن نبود.', emotion: 'fomo' }),
+  });
+  const patchBody = await patchRes.json();
+  check(
+    'یادداشت و احساس روی معامله ذخیره می‌شود',
+    patchRes.status === 200 && patchBody.trade?.notes === 'زود وارد شدم، طبق پلن نبود.' && patchBody.trade?.emotion === 'fomo',
+    JSON.stringify(patchBody)
+  );
+
+  const badEmotion = await fetch(`${BASE}/api/user/trades/${journalTargetId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ emotion: 'not-a-real-emotion' }),
+  });
+  check('احساس نامعتبر رد می‌شود', badEmotion.status === 400);
+
+  const otherPhone = '0913' + Math.floor(1000000 + Math.random() * 8999999);
+  const otherToken = await login(otherPhone, { skipDevOtpCheck: true });
+  const foreignPatch = await fetch(`${BASE}/api/user/trades/${journalTargetId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${otherToken}` },
+    body: JSON.stringify({ notes: 'نباید این کار ممکن باشد' }),
+  });
+  check('کاربر دیگر نمی‌تواند ژورنال معامله‌ی این کاربر را ویرایش کند', foreignPatch.status === 404);
+}
 
 // ── مسیر حذف‌شده‌ی جعل موجودی ──
 const forged = await fetch(BASE + '/api/user/trades', {

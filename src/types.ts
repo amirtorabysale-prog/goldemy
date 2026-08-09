@@ -50,6 +50,8 @@ export interface Position {
   stopLoss?: number | null;
 }
 
+export type JournalEmotion = 'calm' | 'confident' | 'fomo' | 'fear' | 'greed' | 'revenge' | 'regret' | 'excited';
+
 export interface CompletedTrade {
   id: string;
   type: OrderType;
@@ -58,6 +60,8 @@ export interface CompletedTrade {
   exitPrice: number | null;
   pnl: number;
   timestamp: number;
+  notes?: string | null;
+  emotion?: JournalEmotion | string | null;
 }
 
 /** پروفایل رفتاری کاربر — از جدول UserTradingDNA می‌آید. */
