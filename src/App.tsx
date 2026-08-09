@@ -262,14 +262,18 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
 
 function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
-  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number) => void; selectedPrice: number | null;
+  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number) => void;
+  selectedPrice: number | null;
 }) {
   const safeCurrentPrice = Number(currentPrice || 1);
   const [orderSide, setOrderSide] = useState<OrderType>('BUY');
   const [orderMode, setOrderMode] = useState<'MARKET' | 'LIMIT'>('MARKET');
   const [amount, setAmount] = useState('');
   const [limitPrice, setLimitPrice] = useState(safeCurrentPrice.toString());
-  
+  const [showTpSl, setShowTpSl] = useState(false);
+  const [takeProfit, setTakeProfit] = useState('');
+  const [stopLoss, setStopLoss] = useState('');
+
   useEffect(() => { if (orderMode === 'MARKET') setLimitPrice(safeCurrentPrice.toString()); }, [safeCurrentPrice, orderMode]);
   useEffect(() => { if (selectedPrice) { setLimitPrice(selectedPrice.toString()); setOrderMode('LIMIT'); } }, [selectedPrice]);
 
@@ -283,8 +287,10 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
     // در حالت شرطی، عدد کاربر فقط «بدترین قیمت قابل قبول» است، نه قیمت اجرا.
     const guard = orderMode === 'LIMIT' ? parseInt(limitPrice) : undefined;
     if (orderMode === 'LIMIT' && (!guard || guard <= 0)) return;
-    onPlaceOrder(orderSide, amt, guard);
-    setAmount('');
+    const tp = showTpSl && takeProfit ? parseInt(takeProfit) : undefined;
+    const sl = showTpSl && stopLoss ? parseInt(stopLoss) : undefined;
+    onPlaceOrder(orderSide, amt, guard, tp, sl);
+    setAmount(''); setTakeProfit(''); setStopLoss('');
   };
 
   return (
@@ -332,6 +338,25 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
             <button key={p} onClick={() => setAmount(orderSide === 'BUY' ? ((maxBuy * p) / 100).toFixed(1) : ((maxSell * p) / 100).toFixed(1))} className="flex-1 bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] rounded-lg py-1.5 text-[10px] text-gray-400 hover:text-white transition-colors cursor-pointer">{p}%</button>
           ))}
         </div>
+
+        <button onClick={() => setShowTpSl(v => !v)} className="w-full text-[10px] text-gray-500 hover:text-amber-400 transition-colors cursor-pointer text-right">
+          {showTpSl ? '− پنهان کردن حد سود/ضرر' : '+ افزودن حد سود / حد ضرر (اختیاری)'}
+        </button>
+        {showTpSl && (
+          <div className="space-y-2">
+            <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-emerald-500/50 transition-colors">
+              <span className="text-emerald-400 text-[10px] w-16">حد سود</span>
+              <input type="number" dir="ltr" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" />
+            </div>
+            <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-red-500/50 transition-colors">
+              <span className="text-red-400 text-[10px] w-16">حد ضرر</span>
+              <input type="number" dir="ltr" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" />
+            </div>
+            <p className="text-[9px] text-gray-500 leading-relaxed px-1">
+              وقتی قیمت به یکی از این سطوح برسد، پوزیشن به‌طور خودکار (حتی اگر آفلاین باشید) تسویه می‌شود.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="p-4 bg-[#131722]/80 border-t border-[#2a2e39]">
@@ -630,9 +655,9 @@ function MainApp() {
     }
   };
 
-  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number) => {
+  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number) => {
     // قیمت اجرا را سرور از اوراکل تعیین می‌کند؛ limitPrice فقط سقف/کف قابل قبول است.
-    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice } });
+    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice, takeProfit, stopLoss } });
     playSyntheticSound('order', isMuted);
   };
 
@@ -979,13 +1004,18 @@ function MainApp() {
                      userState?.positions.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (مثقال)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (مثقال)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
                            <tbody>
                              {userState.positions.map(p => (
                                <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
                                  <td className="py-3"><span className={`px-2 py-1 rounded text-[10px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span></td>
                                  <td className="py-3 font-mono text-white">{p.amount}</td>
                                  <td className="py-3 font-mono">{fmt(p.entryPrice)}</td>
+                                 <td className="py-3 font-mono text-[10px]">
+                                   {p.takeProfit ? <span className="text-emerald-400">{fmt(p.takeProfit)}</span> : <span className="text-gray-600">−</span>}
+                                   {' / '}
+                                   {p.stopLoss ? <span className="text-red-400">{fmt(p.stopLoss)}</span> : <span className="text-gray-600">−</span>}
+                                 </td>
                                  <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{fmt(p.pnl)}</td>
                                  <td><button onClick={()=>handleClosePosition(p.id)} className="bg-red-500/10 hover:bg-red-500 hover:text-white transition-colors text-red-400 px-3 py-1.5 rounded font-bold cursor-pointer text-[10px]">تسویه</button></td>
                                </tr>

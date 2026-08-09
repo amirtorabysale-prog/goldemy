@@ -5,6 +5,7 @@ import {
   INITIAL_RIAL_BALANCE, MIN_ORDER_AMOUNT, MAX_ORDER_AMOUNT,
   normalizeAmount, validateOrder, checkPriceLimit,
   unrealizedPnl, balancesFrom, positionsFrom, checkAffordability, computePortfolio,
+  validateTpSl, checkTpSlTrigger,
 } from '../server/services/portfolio.js';
 
 const MAZNE = 79_000_000;
@@ -62,6 +63,68 @@ test('سقف قیمت نامعتبر رد می‌شود و به صفر یا من
   assert.equal(checkPriceLimit({ type: 'BUY', executionPrice: MAZNE, limitPrice: 0 }).ok, false);
   assert.equal(checkPriceLimit({ type: 'BUY', executionPrice: MAZNE, limitPrice: -1 }).ok, false);
   assert.equal(checkPriceLimit({ type: 'BUY', executionPrice: MAZNE, limitPrice: 'abc' }).ok, false);
+});
+
+// ══════════════════════════════════════════════
+// حد سود / حد ضرر
+// ══════════════════════════════════════════════
+
+test('نبودِ TP/SL یعنی هر دو null و اعتبارسنجی موفق است', () => {
+  const result = validateTpSl({ type: 'BUY', executionPrice: MAZNE });
+  assert.equal(result.ok, true);
+  assert.equal(result.takeProfit, null);
+  assert.equal(result.stopLoss, null);
+});
+
+test('در خرید، حد سود باید بالاتر و حد ضرر باید پایین‌تر از قیمت ورود باشد', () => {
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, takeProfit: MAZNE + 1_000_000 }).ok, true);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, takeProfit: MAZNE - 1_000_000 }).ok, false);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, takeProfit: MAZNE }).ok, false);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, stopLoss: MAZNE - 1_000_000 }).ok, true);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, stopLoss: MAZNE + 1_000_000 }).ok, false);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, stopLoss: MAZNE }).ok, false);
+});
+
+test('در فروش، جهت TP/SL برعکس خرید است', () => {
+  assert.equal(validateTpSl({ type: 'SELL', executionPrice: MAZNE, takeProfit: MAZNE - 1_000_000 }).ok, true);
+  assert.equal(validateTpSl({ type: 'SELL', executionPrice: MAZNE, takeProfit: MAZNE + 1_000_000 }).ok, false);
+  assert.equal(validateTpSl({ type: 'SELL', executionPrice: MAZNE, stopLoss: MAZNE + 1_000_000 }).ok, true);
+  assert.equal(validateTpSl({ type: 'SELL', executionPrice: MAZNE, stopLoss: MAZNE - 1_000_000 }).ok, false);
+});
+
+test('مقادیر نامعتبر TP/SL رد می‌شوند', () => {
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, takeProfit: 'abc' }).ok, false);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, takeProfit: -1 }).ok, false);
+  assert.equal(validateTpSl({ type: 'BUY', executionPrice: MAZNE, stopLoss: 0 }).ok, false);
+});
+
+test('checkTpSlTrigger برای خرید: رسیدن به سقف یا کف را تشخیص می‌دهد', () => {
+  const args = { type: 'BUY', takeProfit: MAZNE + 1_000_000, stopLoss: MAZNE - 1_000_000 };
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE }), null);
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE + 1_000_000 }), 'takeProfit');
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE + 2_000_000 }), 'takeProfit');
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE - 1_000_000 }), 'stopLoss');
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE - 2_000_000 }), 'stopLoss');
+});
+
+test('checkTpSlTrigger برای فروش: جهت برعکس است', () => {
+  const args = { type: 'SELL', takeProfit: MAZNE - 1_000_000, stopLoss: MAZNE + 1_000_000 };
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE }), null);
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE - 1_000_000 }), 'takeProfit');
+  assert.equal(checkTpSlTrigger({ ...args, currentPrice: MAZNE + 1_000_000 }), 'stopLoss');
+});
+
+test('checkTpSlTrigger فقط سطح تنظیم‌شده را بررسی می‌کند', () => {
+  assert.equal(checkTpSlTrigger({ type: 'BUY', takeProfit: null, stopLoss: null, currentPrice: MAZNE + 10 }), null);
+  assert.equal(checkTpSlTrigger({ type: 'BUY', takeProfit: MAZNE, stopLoss: null, currentPrice: MAZNE }), 'takeProfit');
+});
+
+test('اگر هر دو هم‌زمان برخورد کنند، حد ضرر اولویت دارد (محافظه‌کارانه‌تر)', () => {
+  // جهش بزرگ قیمت که همزمان از هر دو سطح رد شده — سناریوی نادر ولی ممکن
+  const result = checkTpSlTrigger({
+    type: 'BUY', takeProfit: MAZNE + 1_000_000, stopLoss: MAZNE - 1_000_000, currentPrice: MAZNE - 5_000_000,
+  });
+  assert.equal(result, 'stopLoss');
 });
 
 // ══════════════════════════════════════════════
@@ -153,6 +216,17 @@ test('پوزیشن‌ها با قیمت اوراکل ارزش‌گذاری می�
   assert.equal(positions.length, 1);
   assert.equal(positions[0].pnl, 1_000_000);
   assert.equal(positions[0].amount, 1);
+  assert.equal(positions[0].takeProfit, null);
+  assert.equal(positions[0].stopLoss, null);
+});
+
+test('positionsFrom مقادیر TP/SL موجود در معامله را عبور می‌دهد', () => {
+  const positions = positionsFrom(
+    [{ id: 't1', type: 'BUY', goldAmount: 1, entryPrice: MAZNE, takeProfit: MAZNE + 1_000_000, stopLoss: MAZNE - 1_000_000 }],
+    MAZNE
+  );
+  assert.equal(positions[0].takeProfit, MAZNE + 1_000_000);
+  assert.equal(positions[0].stopLoss, MAZNE - 1_000_000);
 });
 
 // ══════════════════════════════════════════════

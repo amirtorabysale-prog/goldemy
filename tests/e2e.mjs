@@ -48,16 +48,20 @@ function connect(token, label) {
     const ws = new WebSocket(`${BASE.replace('http', 'ws')}/ws`);
     const notes = [];
     let state = null;
+    let tick = null;
     let authed = false;
 
     ws.on('open', () => ws.send(JSON.stringify({ type: 'AUTH', data: { token } })));
     ws.on('message', (raw) => {
       const msg = JSON.parse(raw);
+      if (msg.type === 'INIT' || msg.type === 'TICK') {
+        if (msg.data.tick) tick = msg.data.tick;
+      }
       if (msg.type === 'USER_UPDATE') {
         state = msg.data;
         if (!authed) {
           authed = true;
-          resolve({ ws, label, notes, get state() { return state; } });
+          resolve({ ws, label, notes, get state() { return state; }, get tick() { return tick; } });
         }
       }
       if (msg.type === 'NOTIFICATION') notes.push(msg.data.message);
@@ -140,6 +144,33 @@ check(
   goldDrift < 0.03 && usdDrift < 0.03,
   `اونس ${(goldDrift * 100).toFixed(2)}% | دلار ${(usdDrift * 100).toFixed(2)}%`
 );
+
+// ── حد سود: تسویه‌ی خودکار، مستقل از اتصال کاربر ──
+a.notes.length = 0;
+b.notes.length = 0;
+const tpEntry = a.tick?.price || 79_000_000;
+const tpLevel = Math.round(tpEntry * 1.002); // ۰٫۲٪ بالاتر از قیمت ورود
+a.ws.send(JSON.stringify({ type: 'PLACE_ORDER', data: { type: 'BUY', amount: 0.1, takeProfit: tpLevel } }));
+await sleep(1200);
+
+const tpPosition = a.state.positions.find((p) => p.takeProfit === tpLevel);
+check('سفارش با حد سود ثبت و روی پوزیشن ذخیره می‌شود', !!tpPosition, JSON.stringify(a.state.positions));
+
+// آپستریمِ واقعی در این محیطِ تست در دسترس نیست (شبکه‌ی sandbox)، پس تنها راه حرکت دادن
+// قیمت، اجماع گزارش‌های کلاینت است. هر دو اتصال هم‌رأی گزارش می‌دهند تا با حداقل دو
+// گزارش‌دهنده‌ی مستقل، گام کامل (نه گام محافظه‌کارانه‌ی تک‌گزارش‌دهنده) اعمال شود.
+const highGold = 19000 * 1.08;
+const highUsd = Math.round((a.tick?.usdIrtPrice || 185000) * 1.08);
+let autoSettled = false;
+for (let i = 0; i < 8 && !autoSettled; i++) {
+  a.ws.send(JSON.stringify({ type: 'REPORT_PRICES', data: { globalGoldSpot: highGold, usdIrtPrice: highUsd } }));
+  b.ws.send(JSON.stringify({ type: 'REPORT_PRICES', data: { globalGoldSpot: highGold, usdIrtPrice: highUsd } }));
+  await sleep(1100);
+  autoSettled = a.notes.some((n) => n.includes('حد سود') && n.includes('تسویه شد'));
+}
+
+check('حد سود به‌طور خودکار (بدون هیچ دستوری از کلاینت) پوزیشن را تسویه می‌کند', autoSettled, a.notes.join(' | '));
+check('پوزیشنِ تسویه‌شده دیگر در فهرست پوزیشن‌های باز نیست', !a.state.positions.some((p) => p.id === tpPosition?.id));
 
 // ── Trading DNA واقعاً از تاریخچه‌ی معاملات محاسبه می‌شود ──
 const dnaAfter = await fetch(BASE + '/api/user/dna', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());

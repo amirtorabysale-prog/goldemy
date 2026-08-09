@@ -92,6 +92,11 @@ model Trade {
   isFomo     Boolean   @default(false)
   isRevenge  Boolean   @default(false)
 
+  // 🎯 حد سود / حد ضرر — اختیاری، در لحظه‌ی ثبت سفارش تعیین می‌شوند و توسط
+  // حلقه‌ی تیک بازار (server/index.js) به‌صورت خودکار و مستقل از اتصال کاربر پایش می‌شوند.
+  takeProfit Int?
+  stopLoss   Int?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // 🚀 قفل سرعتی (Tier 2 Fix)
