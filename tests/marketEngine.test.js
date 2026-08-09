@@ -6,31 +6,44 @@ import { MarketEngine } from '../server/services/marketEngine.js';
 const GRAM_SCALE_PRICE = 4_250_000;   // INITIAL_GRAM_PRICE — مقیاس قدیمی
 const MAZNE_SCALE_PRICE = 79_600_000; // مقیاس واقعی فعلی، تقریباً ۱۹ برابر بزرگ‌تر
 
+/** یک کندل را مجبور به بسته‌شدن می‌کند، بدون نیاز به صبر واقعی برای CANDLE_INTERVAL_MS. */
+function forceCandleClose(engine) {
+  engine.activeCandleStartTime = 0;
+  return engine.tick();
+}
+
 // ══════════════════════════════════════════════
-// رگرسیون: کندل‌های تاریخی باید هم‌مقیاس با قیمت شروع باشند، نه مقیاس قدیمی
+// رگرسیون: دیگر هیچ تاریخچه‌ی ساختگی وجود ندارد
 // ══════════════════════════════════════════════
 
-test('کندل‌های تاریخی در همان مرتبه‌ی بزرگیِ initialPrice ساخته می‌شوند', () => {
+test('در لحظه‌ی ساخت، candles خالی است — دیگر ۱۰۰ کندل جعلی ساخته نمی‌شود', () => {
   const engine = new MarketEngine(MAZNE_SCALE_PRICE);
-  const closes = engine.candles.map((c) => c.close);
+  assert.deepEqual(engine.candles, []);
+});
 
-  assert.equal(engine.candles.length, 100);
-  for (const close of closes) {
-    const ratio = close / MAZNE_SCALE_PRICE;
-    assert.ok(
-      ratio > 0.9 && ratio < 1.1,
-      `کندل با قیمت ${close} خیلی از initialPrice=${MAZNE_SCALE_PRICE} دور است (نسبت ${ratio.toFixed(3)})`
-    );
-  }
+test('یک کندلِ در حال شکل‌گیری بلافاصله در همان قیمت initialPrice شروع می‌شود', () => {
+  const engine = new MarketEngine(MAZNE_SCALE_PRICE);
+  assert.ok(engine.activeCandle);
+  assert.equal(engine.activeCandle.open, MAZNE_SCALE_PRICE);
+  assert.equal(engine.activeCandle.close, MAZNE_SCALE_PRICE);
+});
+
+test('کندلی که واقعاً بسته می‌شود، در همان مرتبه‌ی بزرگیِ initialPrice است', () => {
+  const engine = new MarketEngine(MAZNE_SCALE_PRICE);
+  forceCandleClose(engine);
+
+  assert.equal(engine.candles.length, 1, 'یک کندل باید بسته و به تاریخچه اضافه شده باشد');
+  const ratio = engine.candles[0].close / MAZNE_SCALE_PRICE;
+  assert.ok(
+    ratio > 0.9 && ratio < 1.1,
+    `کندل با قیمت ${engine.candles[0].close} خیلی از initialPrice=${MAZNE_SCALE_PRICE} دور است (نسبت ${ratio.toFixed(3)})`
+  );
 });
 
 test('با initialPrice پیش‌فرض (مقیاس گرم)، مقیاس همان مقیاس قدیمی می‌ماند', () => {
   const engine = new MarketEngine();
   assert.equal(engine.scale, 1);
-  for (const c of engine.candles) {
-    const ratio = c.close / GRAM_SCALE_PRICE;
-    assert.ok(ratio > 0.9 && ratio < 1.1);
-  }
+  assert.equal(engine.activeCandle.open, GRAM_SCALE_PRICE);
 });
 
 test('ضریب scale متناسب با initialPrice محاسبه می‌شود', () => {
@@ -82,10 +95,19 @@ test('maznePrice همیشه دقیقاً برابر price است (نه ضرب‌
   assert.equal(tick.maznePrice, tick.price);
 });
 
+test('بعد از چند تیک بدون بسته‌شدن کندل، candles هنوز خالی است ولی activeCandle آپدیت شده', () => {
+  const engine = new MarketEngine(MAZNE_SCALE_PRICE);
+  engine.tick();
+  engine.tick();
+  engine.tick();
+  assert.deepEqual(engine.candles, [], 'کندل هنوز نباید بسته شده باشد (به CANDLE_INTERVAL_MS نرسیده)');
+  assert.ok(engine.activeCandle);
+});
+
 test('getSnapshot ساختار کامل را برمی‌گرداند', () => {
   const engine = new MarketEngine(MAZNE_SCALE_PRICE);
   const snapshot = engine.getSnapshot();
   assert.ok(snapshot.tick);
   assert.ok(snapshot.orderBook.bids.length > 0);
-  assert.equal(snapshot.candles.length, 100);
+  assert.deepEqual(snapshot.candles, []);
 });
