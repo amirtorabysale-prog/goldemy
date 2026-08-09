@@ -192,7 +192,7 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
 
 function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
-  onPlaceOrder: (type: OrderType, amount: number, price: number) => void; selectedPrice: number | null;
+  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number) => void; selectedPrice: number | null;
 }) {
   const safeCurrentPrice = Number(currentPrice || 1);
   const [orderSide, setOrderSide] = useState<OrderType>('BUY');
@@ -206,19 +206,22 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   const maxBuy = Math.floor(Number(rialBalance || 0) / safeCurrentPrice * 10) / 10;
   const maxSell = Number(goldBalance || 0);
 
-  const execute = () => { 
-    const amt = parseFloat(amount); 
-    const prc = orderMode === 'MARKET' ? safeCurrentPrice : parseInt(limitPrice); 
-    if (!amt || amt <= 0 || !prc) return; 
-    onPlaceOrder(orderSide, amt, prc); 
+  const execute = () => {
+    const amt = parseFloat(amount);
+    if (!amt || amt <= 0) return;
+    // در حالت بازار هیچ قیمتی فرستاده نمی‌شود — سرور با قیمت اوراکل اجرا می‌کند.
+    // در حالت شرطی، عدد کاربر فقط «بدترین قیمت قابل قبول» است، نه قیمت اجرا.
+    const guard = orderMode === 'LIMIT' ? parseInt(limitPrice) : undefined;
+    if (orderMode === 'LIMIT' && (!guard || guard <= 0)) return;
+    onPlaceOrder(orderSide, amt, guard);
     setAmount('');
   };
 
   return (
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl flex flex-col h-[500px] sm:h-[550px] overflow-hidden select-none">
       <div className="flex border-b border-[#2a2e39] bg-[#131722]/50">
-        <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>بازار (Market)</button>
-        <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>شرطی (Limit)</button>
+        <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>بازار</button>
+        <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>با سقف قیمت</button>
       </div>
 
       <div className="flex p-3 gap-2">
@@ -229,11 +232,11 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
       <div className="px-3 space-y-4 flex-1">
         <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
           <span>موجودی مجاز:</span>
-          <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR')} ت` : `${(goldBalance||0).toFixed(1)} گ`}</span>
+          <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR')} ت` : `${(goldBalance||0).toFixed(2)} مثقال`}</span>
         </div>
 
         <div className={`border rounded-xl flex items-center px-3 py-3 transition-colors ${orderMode === 'MARKET' ? 'bg-[#131722]/50 border-[#2a2e39]/50' : 'bg-[#131722] border-[#2a2e39] focus-within:border-amber-500/50'}`}>
-          <span className="text-gray-500 text-[10px] w-12">قیمت</span>
+          <span className="text-gray-500 text-[10px] w-16">{orderMode === 'MARKET' ? 'قیمت' : (orderSide === 'BUY' ? 'حداکثر' : 'حداقل')}</span>
           {orderMode === 'MARKET' ? (
             <div className="flex-1 text-gray-500 text-xs font-mono text-left">~ قیمت بازار</div>
           ) : (
@@ -241,10 +244,17 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
           )}
         </div>
 
+        {orderMode === 'LIMIT' && (
+          <p className="text-[9px] text-gray-500 leading-relaxed -mt-2 px-1">
+            سفارش همین حالا با قیمت بازار اجرا می‌شود، اما فقط اگر قیمت از عدد بالا
+            {orderSide === 'BUY' ? ' بیشتر نباشد' : ' کمتر نباشد'}. سفارش معلق (باقی‌ماندن در صف) هنوز اضافه نشده است.
+          </p>
+        )}
+
         <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-amber-500/50 transition-colors">
-          <span className="text-gray-500 text-[10px] w-12">مقدار</span>
+          <span className="text-gray-500 text-[10px] w-16">مقدار</span>
           <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" step="0.1" min="0.1" />
-          <span className="text-gray-500 text-[10px] ml-2">گرم</span>
+          <span className="text-gray-500 text-[10px] ml-2">مثقال</span>
         </div>
 
         <div className="flex gap-1.5">
@@ -526,8 +536,9 @@ function MainApp() {
     }
   };
 
-  const handlePlaceOrder = (type: OrderType, amount: number, price: number) => {
-    sendAction({ type: 'PLACE_ORDER', data: { type, amount, price } });
+  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number) => {
+    // قیمت اجرا را سرور از اوراکل تعیین می‌کند؛ limitPrice فقط سقف/کف قابل قبول است.
+    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice } });
     playSyntheticSound('order', isMuted);
   };
 
@@ -844,7 +855,7 @@ function MainApp() {
                      userState?.positions.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (مثقال)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
                            <tbody>
                              {userState.positions.map(p => (
                                <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
@@ -905,7 +916,7 @@ function MainApp() {
                 <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
                   <div className="flex justify-between items-center mb-2"><Coins className="text-amber-400 w-5 h-5"/></div>
                   <p className="text-[10px] text-gray-500 mb-1">موجودی طلا</p>
-                  <p className="text-lg font-bold text-amber-400 font-mono">{userState ? fmt(userState.goldBalance, 2) : '---'} <span className="text-xs">گرم</span></p>
+                  <p className="text-lg font-bold text-amber-400 font-mono">{userState ? fmt(userState.goldBalance, 2) : '---'} <span className="text-xs">مثقال</span></p>
                 </div>
                 <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
                   <div className="flex justify-between items-center mb-2"><BarChart3 className="text-blue-400 w-5 h-5"/></div>

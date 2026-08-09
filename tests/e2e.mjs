@@ -1,0 +1,163 @@
+/**
+ * Goldemy — تست سرتاسری سناریوهای امنیتی
+ *
+ * به یک سرور در حال اجرا و دیتابیس واقعی نیاز دارد. راهنمای اجرا در tests/README.md.
+ * بخشی از `npm test` نیست چون زیرساخت می‌خواهد.
+ */
+
+import fs from 'node:fs';
+import WebSocket from 'ws';
+
+const BASE = process.env.GOLDEMY_URL || 'http://127.0.0.1:3999';
+const LOG = process.env.GOLDEMY_LOG || '/tmp/goldemy-e2e.log';
+const PHONE = '0912' + Math.floor(1000000 + Math.random() * 8999999);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const post = (path, body) =>
+  fetch(BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then((r) => r.json());
+
+const results = [];
+const check = (name, pass, detail = '') => {
+  results.push({ name, pass });
+  console.log(`${pass ? '✅' : '❌'} ${name}${detail ? ' — ' + detail : ''}`);
+};
+
+async function login() {
+  const sendResult = await post('/api/auth/send-otp', { phone: PHONE });
+
+  // در production کد نباید در پاسخ باشد
+  check('کد تایید در پاسخ API برنمی‌گردد', sendResult.devOtp === undefined);
+
+  await sleep(300);
+  const lines = fs.readFileSync(LOG, 'utf8').split('\n').filter((l) => l.includes(`OTP for ${PHONE}`));
+  if (lines.length === 0) throw new Error('کد تایید در لاگ سرور پیدا نشد — محدودکننده‌ی نرخ فعال شده؟ سرور را ری‌استارت کنید.');
+
+  const code = lines.at(-1).trim().split(' ').at(-1);
+  const res = await post('/api/auth/verify-otp', { phone: PHONE, code });
+  if (!res.accessToken) throw new Error('ورود ناموفق: ' + JSON.stringify(res));
+  return res.accessToken;
+}
+
+/** یک اتصال احراز هویت‌شده باز می‌کند و پیام‌های دریافتی را جمع می‌کند. */
+function connect(token, label) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${BASE.replace('http', 'ws')}/ws`);
+    const notes = [];
+    let state = null;
+    let authed = false;
+
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'AUTH', data: { token } })));
+    ws.on('message', (raw) => {
+      const msg = JSON.parse(raw);
+      if (msg.type === 'USER_UPDATE') {
+        state = msg.data;
+        if (!authed) {
+          authed = true;
+          resolve({ ws, label, notes, get state() { return state; } });
+        }
+      }
+      if (msg.type === 'NOTIFICATION') notes.push(msg.data.message);
+    });
+    ws.on('error', reject);
+    setTimeout(() => reject(new Error(`${label}: مهلت احراز هویت تمام شد`)), 10000);
+  });
+}
+
+// ══════════════════════════════════════════════
+
+const token = await login();
+console.log(`ورود موفق با ${PHONE}\n`);
+
+const a = await connect(token, 'tab-A');
+const b = await connect(token, 'tab-B');
+await sleep(500);
+
+// ── قیمت ورودِ ساختگی از سمت کلاینت ──
+a.notes.length = 0;
+a.ws.send(JSON.stringify({ type: 'PLACE_ORDER', data: { type: 'BUY', amount: 1, limitPrice: 1 } }));
+await sleep(1500);
+check(
+  'قیمت ورود ساختگی پذیرفته نمی‌شود',
+  a.notes.some((n) => n.includes('سقف شما بالاتر')) && !a.notes.some((n) => n.includes('ثبت شد')),
+  a.notes[0] || '(بدون پاسخ)'
+);
+
+// ── خرج کردن هم‌زمان یک موجودی از دو اتصال ──
+a.notes.length = 0;
+b.notes.length = 0;
+const balance = a.state.rialBalance;
+const price = a.state.positions[0]?.entryPrice || 79_000_000;
+const amount = Math.floor((balance * 0.9) / price * 10) / 10;
+
+a.ws.send(JSON.stringify({ type: 'PLACE_ORDER', data: { type: 'BUY', amount } }));
+b.ws.send(JSON.stringify({ type: 'PLACE_ORDER', data: { type: 'BUY', amount } }));
+await sleep(2500);
+
+const orderNotes = [...a.notes, ...b.notes];
+check(
+  'فقط یکی از دو سفارش هم‌زمان پذیرفته می‌شود',
+  orderNotes.filter((n) => n.includes('ثبت شد')).length === 1 &&
+  orderNotes.filter((n) => n.includes('کافی نیست')).length === 1,
+  `پذیرفته=${orderNotes.filter((n) => n.includes('ثبت شد')).length} ردشده=${orderNotes.filter((n) => n.includes('کافی نیست')).length}`
+);
+check('موجودی ریالی منفی نمی‌شود', a.state.rialBalance >= 0, Math.round(a.state.rialBalance).toLocaleString('fa-IR'));
+
+// ── تسویه‌ی دوباره‌ی یک پوزیشن ──
+// فقط یکی از دو تب موفق شده؛ پوزیشن در همان تب است، پس هر دو را بررسی می‌کنیم.
+await sleep(1200);
+const position = a.state.positions[0] || b.state.positions[0];
+if (!position) {
+  check('پوزیشن باز برای تست تسویه', false, 'پوزیشنی ساخته نشد');
+} else {
+  a.notes.length = 0;
+  b.notes.length = 0;
+  a.ws.send(JSON.stringify({ type: 'CLOSE_POSITION', data: { id: position.id } }));
+  b.ws.send(JSON.stringify({ type: 'CLOSE_POSITION', data: { id: position.id } }));
+  await sleep(2500);
+
+  const closeNotes = [...a.notes, ...b.notes];
+  // دقت: «تسویه شده است» زیررشته‌ی «تسویه شد» را هم دارد — با نشانه‌ی یکتا تفکیک می‌شود
+  const settled = closeNotes.filter((n) => n.includes('سود/زیان')).length;
+  const blocked = closeNotes.filter((n) => n.includes('پیش‌تر تسویه شده') || n.includes('یافت نشد')).length;
+  check('پوزیشن فقط یک‌بار تسویه می‌شود', settled === 1 && blocked === 1, `تسویه=${settled} مسدود=${blocked}`);
+}
+
+// ── دستکاری اوراکل قیمت ──
+const before = (await fetch(BASE + '/api/health').then((r) => r.json())).oracle;
+for (let i = 0; i < 3; i++) {
+  a.ws.send(JSON.stringify({ type: 'REPORT_PRICES', data: { usdIrtPrice: 4_000_000, globalGoldSpot: 19_000 } }));
+  await sleep(1100);
+}
+const after = (await fetch(BASE + '/api/health').then((r) => r.json())).oracle;
+const goldDrift = Math.abs(after.gold.value - before.gold.value) / before.gold.value;
+const usdDrift = Math.abs(after.usd.value - before.usd.value) / before.usd.value;
+check(
+  'گزارش قیمت جعلی نمی‌تواند قیمت را یک‌باره جابه‌جا کند',
+  goldDrift < 0.03 && usdDrift < 0.03,
+  `اونس ${(goldDrift * 100).toFixed(2)}% | دلار ${(usdDrift * 100).toFixed(2)}%`
+);
+
+// ── مسیر حذف‌شده‌ی جعل موجودی ──
+const forged = await fetch(BASE + '/api/user/trades', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+  body: JSON.stringify({ type: 'BUY', amount: 1, entryPrice: 1, status: 'closed', pnl: 1e9 }),
+});
+check('مسیر جعل موجودی دیگر وجود ندارد', forged.status === 404, `status=${forged.status}`);
+
+// ── تاریخچه‌ی چت هوش مصنوعی ──
+const history = await fetch(BASE + '/api/ai-mentor/history', { headers: { Authorization: `Bearer ${token}` } });
+const historyBody = await history.json();
+check('مسیر تاریخچه‌ی چت JSON معتبر می‌دهد', history.status === 200 && Array.isArray(historyBody.history));
+
+a.ws.close();
+b.ws.close();
+await sleep(300);
+
+const failed = results.filter((r) => !r.pass).length;
+console.log(`\n${failed === 0 ? '🎉 همه‌ی تست‌ها موفق' : `⚠️ ${failed} تست ناموفق`} (${results.length - failed}/${results.length})`);
+process.exit(failed === 0 ? 0 : 1);

@@ -17,6 +17,10 @@ import prisma from './config/db.js';
 import { MarketEngine } from './services/marketEngine.js';
 import { PriceService } from './services/priceService.js';
 import { fetchUpstreamPrices } from './services/upstreamPrices.js';
+import {
+  INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
+  normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
+} from './services/portfolio.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -46,8 +50,6 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 // ══════════════════════════════════════════════
 // ⚙️ Constants
 // ══════════════════════════════════════════════
-const INITIAL_RIAL_BALANCE = 250_000_000;
-const MAX_ORDER_AMOUNT = 50_000;
 const WS_RATE_LIMIT = 5;                     // پیام بر ثانیه در هر اتصال
 const WS_MAX_PAYLOAD_BYTES = 16 * 1024;
 const WS_AUTH_TIMEOUT_MS = 15_000;
@@ -135,43 +137,7 @@ const safeSend = (ws, payload) => {
 
 const notify = (ws, message, type = 'info') => safeSend(ws, { type: 'NOTIFICATION', data: { message, type } });
 
-// ══════════════════════════════════════════════
-// 💰 محاسبه‌ی موجودی — تنها منبع حقیقت، مستقیماً از دیتابیس
-// این تابع هم با `prisma` و هم با یک تراکنش (`tx`) کار می‌کند.
-// ══════════════════════════════════════════════
-const unrealizedPnl = (trade, currentPrice) =>
-  trade.type === 'BUY'
-    ? (currentPrice - trade.entryPrice) * trade.goldAmount
-    : (trade.entryPrice - currentPrice) * trade.goldAmount;
-
-async function computePortfolio(client, userId, currentPrice) {
-  const [openTrades, closedAgg] = await Promise.all([
-    client.trade.findMany({ where: { userId, status: 'open' } }),
-    client.trade.aggregate({ where: { userId, status: 'closed' }, _sum: { pnl: true } }),
-  ]);
-
-  const totalClosedPnl = closedAgg._sum.pnl || 0;
-  let rialBalance = INITIAL_RIAL_BALANCE + totalClosedPnl;
-  let goldBalance = 0;
-  const positions = [];
-
-  for (const trade of openTrades) {
-    const notional = trade.goldAmount * trade.entryPrice;
-    if (trade.type === 'BUY') {
-      rialBalance -= notional;
-      goldBalance += trade.goldAmount;
-    } else {
-      rialBalance += notional;
-      goldBalance -= trade.goldAmount;
-    }
-    positions.push({
-      id: trade.id, type: trade.type, amount: trade.goldAmount,
-      entryPrice: trade.entryPrice, pnl: unrealizedPnl(trade, currentPrice),
-    });
-  }
-
-  return { rialBalance, goldBalance, positions, totalClosedPnl };
-}
+// 💰 محاسبات مالی در server/services/portfolio.js متمرکز شده‌اند (قابل تست، بدون دیتابیس).
 
 /** 🔒 قفل ردیف کاربر — جلوگیری از رقابت هم‌زمان (double-spend) بین چند اتصال */
 const lockUserRow = (tx, userId) => tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
@@ -389,40 +355,44 @@ wss.on('connection', (ws) => {
 
       // ── ثبت سفارش ──
       if (parsed.type === 'PLACE_ORDER') {
-        const orderAmount = Number(parsed.data?.amount);
-        const orderPrice = Math.round(Number(parsed.data?.price));
         const type = parsed.data?.type;
+        const orderAmount = normalizeAmount(parsed.data?.amount);
 
-        if (!['BUY', 'SELL'].includes(type) || !Number.isFinite(orderAmount) || orderAmount <= 0 || !Number.isFinite(orderPrice) || orderPrice <= 0) {
-          return notify(ws, 'دیتای سفارش نامعتبر است!', 'error');
-        }
-        if (orderAmount > MAX_ORDER_AMOUNT) {
-          return notify(ws, 'حجم سفارش بیش از سقف مجاز است!', 'error');
-        }
+        const validation = validateOrder({ type, amount: orderAmount });
+        if (!validation.ok) return notify(ws, validation.error, 'error');
+
+        // 🛡️ قیمت اجرا همیشه از اوراکل سرور می‌آید.
+        // پیش‌تر عددِ ارسالی کلاینت مستقیماً به‌عنوان entryPrice ثبت می‌شد؛ کاربر می‌توانست
+        // قیمت ورود ۱ تومان بدهد و بعد با بستن پوزیشن سود نجومی بسازد.
+        const executionPrice = currentPrice;
+
+        // عدد کاربر فقط به‌عنوان بدترین قیمت قابل قبول تفسیر می‌شود.
+        const priceGuard = checkPriceLimit({ type, executionPrice, limitPrice: parsed.data?.limitPrice });
+        if (!priceGuard.ok) return notify(ws, priceGuard.error, 'error');
 
         try {
           // ✅ چک موجودی داخل تراکنش و روی داده‌ی دیتابیس انجام می‌شود، نه روی کش اتصال
           await prisma.$transaction(async (tx) => {
             await lockUserRow(tx, userId);
-            const { rialBalance, goldBalance } = await computePortfolio(tx, userId, currentPrice);
+            const { rialBalance, goldBalance } = await computePortfolio(tx, userId, executionPrice);
 
-            if (type === 'BUY' && orderAmount * orderPrice > rialBalance) {
-              throw new OrderError('موجودی ریالی شما کافی نیست!');
-            }
-            if (type === 'SELL' && orderAmount > goldBalance) {
-              throw new OrderError('موجودی طلای شما کافی نیست!');
-            }
+            const affordability = checkAffordability({ type, amount: orderAmount, executionPrice, rialBalance, goldBalance });
+            if (!affordability.ok) throw new OrderError(affordability.error);
 
-            await tx.trade.create({ data: { userId, type, goldAmount: orderAmount, entryPrice: orderPrice } });
+            await tx.trade.create({ data: { userId, type, goldAmount: orderAmount, entryPrice: executionPrice } });
           });
         } catch (err) {
           if (err instanceof OrderError) return notify(ws, err.message, 'error');
           throw err;
         }
 
-        ws.userState = await hydrateUserState(userId, currentPrice);
+        ws.userState = await hydrateUserState(userId, executionPrice);
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
-        return notify(ws, `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} ثبت شد.`, 'success');
+        return notify(
+          ws,
+          `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} با قیمت ${executionPrice.toLocaleString('fa-IR')} ثبت شد.`,
+          'success'
+        );
       }
 
       // ── تسویه‌ی پوزیشن ──
