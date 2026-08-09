@@ -40,6 +40,15 @@ test('کندلی که واقعاً بسته می‌شود، در همان مرت
   );
 });
 
+test('بدون تغییر قیمت اوراکل، کندلِ بسته‌شده دقیقاً برابر initialPrice است (دیگر نویز تصادفی اضافه نمی‌شود)', () => {
+  const engine = new MarketEngine(MAZNE_SCALE_PRICE);
+  forceCandleClose(engine);
+  assert.equal(engine.candles[0].close, MAZNE_SCALE_PRICE);
+  assert.equal(engine.candles[0].open, MAZNE_SCALE_PRICE);
+  assert.equal(engine.candles[0].high, MAZNE_SCALE_PRICE);
+  assert.equal(engine.candles[0].low, MAZNE_SCALE_PRICE);
+});
+
 test('با initialPrice پیش‌فرض (مقیاس گرم)، مقیاس همان مقیاس قدیمی می‌ماند', () => {
   const engine = new MarketEngine();
   assert.equal(engine.scale, 1);
@@ -77,15 +86,20 @@ test('همه‌ی سفارش‌های خرید ارزان‌تر و همه‌ی 
 });
 
 // ══════════════════════════════════════════════
-// tick() — حرکت قیمت متناسب با مقیاس، نه یک جهش ناگهانی
+// رگرسیون: tick() دیگر نویز تصادفی روی قیمت واقعی اضافه نمی‌کند
 // ══════════════════════════════════════════════
 
-test('هر تیک، قیمت را فقط اندکی (متناسب با مقیاس) جابه‌جا می‌کند', () => {
+test('بدون تغییر قیمت اوراکل، تیک قیمت را دقیقاً دست‌نخورده نگه می‌دارد', () => {
   const engine = new MarketEngine(MAZNE_SCALE_PRICE);
   const before = engine.currentTick.price;
   const { tick } = engine.tick();
-  const movedRatio = Math.abs(tick.price - before) / before;
-  assert.ok(movedRatio < 0.01, `یک تیک نباید بیش از ۱٪ قیمت را جابه‌جا کند، جابه‌جایی واقعی: ${(movedRatio * 100).toFixed(3)}%`);
+  assert.equal(tick.price, before, 'قبلاً اینجا یک نویز تصادفی اضافه می‌شد که کندل‌ها را بدون حرکت واقعی قیمت جابه‌جا می‌کرد');
+});
+
+test('چند تیک پشت‌سرهم بدون تغییر اوراکل، قیمت را عوض نمی‌کند', () => {
+  const engine = new MarketEngine(MAZNE_SCALE_PRICE);
+  for (let i = 0; i < 10; i++) engine.tick();
+  assert.equal(engine.currentTick.price, MAZNE_SCALE_PRICE);
 });
 
 test('maznePrice همیشه دقیقاً برابر price است (نه ضرب‌شده در ضریب دیگر)', () => {
