@@ -9,22 +9,28 @@ class MemoryEngine {
     }
     return {
       level: dna.level, daysActive: dna.daysActive, totalTrades: dna.totalTrades,
-      winRate: dna.winRate, totalPnl: dna.totalPnl,
+      winRate: dna.winRate, totalPnl: dna.totalPnl, avgRiskReward: dna.avgRiskReward,
+      // 🧬 این‌ها دیگر حدس مدل زبانی نیستند — از server/services/dnaEngine.js و
+      // تاریخچه‌ی واقعی معاملات محاسبه می‌شوند (رجوع کنید به CLOSE_POSITION در index.js).
       psychology: { greedLevel: dna.greedLevel, fearLevel: dna.fearLevel, disciplineScore: dna.disciplineScore, dominantTrait: dna.dominantTrait },
       lastChatSummary: dna.lastChatSummary || null,
     };
   }
 
-  static async updateUserDNA(userId, updates) {
-    const data = {};
-    if (updates.psychology) {
-      if (updates.psychology.greedLevel !== undefined) data.greedLevel = Math.max(0, Math.min(100, Math.round(updates.psychology.greedLevel)));
-      if (updates.psychology.fearLevel !== undefined) data.fearLevel = Math.max(0, Math.min(100, Math.round(updates.psychology.fearLevel)));
-      if (updates.psychology.dominantTrait) data.dominantTrait = String(updates.psychology.dominantTrait).slice(0, 120);
-    }
-    if (updates.lastChatSummary) data.lastChatSummary = String(updates.lastChatSummary).slice(0, 1000);
-    if (Object.keys(data).length === 0) return;
-    await prisma.userTradingDNA.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+  /**
+   * ⚠️ عمداً فقط lastChatSummary را می‌پذیرد.
+   * شاخص‌های روانی (greedLevel/fearLevel/disciplineScore/dominantTrait) از این تابع
+   * قابل نوشتن نیستند — تنها منبعشان دیگر computeDnaSnapshot در دنای واقعی معاملات
+   * است. پیش‌تر هوش مصنوعی این اعداد را در هر گفتگو حدس می‌زد و بازنویسی می‌کرد.
+   */
+  static async updateChatSummary(userId, summary) {
+    if (!summary) return;
+    const lastChatSummary = String(summary).slice(0, 1000);
+    await prisma.userTradingDNA.upsert({
+      where: { userId },
+      create: { userId, lastChatSummary },
+      update: { lastChatSummary },
+    });
   }
 
   // ✅ مدل در schema.prisma نامش AiMessage است (نه ChatMessage)

@@ -58,17 +58,11 @@ router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
       });
     }
 
-    // ✅ dnaUpdate تا امروز هرگز ذخیره نمی‌شد — حالا روی پروفایل کاربر اعمال می‌شود.
-    const dnaUpdate = aiResult?.dnaUpdate;
-    if (dnaUpdate && Object.keys(dnaUpdate).length > 0) {
-      await MemoryEngine.updateUserDNA(userId, {
-        psychology: {
-          greedLevel: dnaUpdate.greedLevel,
-          fearLevel: dnaUpdate.fearLevel,
-          dominantTrait: dnaUpdate.dominantTrait,
-        },
-        lastChatSummary: dnaUpdate.lastChatSummary,
-      });
+    // 🧬 خلاصه‌ی گفتگو ذخیره می‌شود، اما greedLevel/fearLevel/dominantTrait دیگر از
+    // اینجا نوشته نمی‌شوند — این‌ها فقط از تاریخچه‌ی واقعی معاملات محاسبه می‌شوند
+    // (server/services/dnaEngine.js)، نه از حدس مدل زبانی.
+    if (aiResult?.dnaUpdate?.lastChatSummary) {
+      await MemoryEngine.updateChatSummary(userId, aiResult.dnaUpdate.lastChatSummary);
     }
 
     res.status(200).json(aiResult);
