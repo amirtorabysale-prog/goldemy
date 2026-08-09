@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
+import { buildDnaInsights } from './dnaInsights.js';
 
 const AI_TIMEOUT_MS = 30000;
 const MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // نتیجه‌ی کشف مدل ۶ ساعت کش می‌شود
@@ -84,11 +85,41 @@ class AiMentorService {
       ? chatHistory.slice(-4).map((m) => `${m.role === 'user' ? 'کاربر' : 'مربی'}: ${m.content}`).join('\n')
       : 'این اولین پیام است.';
 
+    const insights = buildDnaInsights({
+      totalTrades: userDNA.totalTrades,
+      greedLevel: userDNA.psychology?.greedLevel,
+      fearLevel: userDNA.psychology?.fearLevel,
+      disciplineScore: userDNA.psychology?.disciplineScore,
+      avgRiskReward: userDNA.avgRiskReward,
+      fomoTrades: userDNA.fomoTrades,
+      revengeTrades: userDNA.revengeTrades,
+    });
+
+    const dnaBrief = insights.ready
+      ? insights.metrics.map((m) => `${m.title}: ${m.display} (${m.label})`).join('، ')
+      : `هنوز فقط ${userDNA.totalTrades ?? 0} معامله‌ی بسته‌شده دارد — برای تحلیل رفتاری کافی نیست.`;
+
     const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید.
-    اطلاعات کاربر (این اعداد از تاریخچه‌ی واقعی معاملات او محاسبه شده‌اند، نه حدس؛ آن‌ها را در پاسخت تفسیر کن، عدد جدیدی برایشان نساز): ${JSON.stringify(userDNA)}
-    تاریخچه گفتگو: ${recentHistory}
-    پیام کاربر: "${userMessage}"
-    پاسخ را دقیقاً مطابق با ساختار JSON بازگردان.`;
+
+پروفایل رفتاری کاربر (از تاریخچه‌ی واقعی معاملاتش محاسبه شده، نه حدس):
+${dnaBrief}
+جمع‌بندی سیستم: ${insights.headline}
+آمار: ${userDNA.totalTrades ?? 0} معامله، نرخ برد ${userDNA.winRate ?? 0}٪، ${userDNA.fomoTrades ?? 0} معامله‌ی احساسی، ${userDNA.revengeTrades ?? 0} معامله‌ی انتقام‌جویانه.
+
+تاریخچه گفتگو:
+${recentHistory}
+
+پیام کاربر: "${userMessage}"
+
+قواعد پاسخ:
+- این اعداد قطعی‌اند؛ تفسیرشان کن ولی عدد جدیدی نساز و با آن‌ها مخالفت نکن.
+- اگر پروفایل کاربر به سؤالش ربط دارد، در پاسخت مشخصاً به آن اشاره کن (مثلاً «با توجه به اینکه ۴ معامله‌ی انتقام‌جویانه داشتی...»).
+- visualBlocks حداکثر ۳ کارت کوتاه و عملی باشد؛ هر کدام یک نکته، نه یک مقاله. icon یک ایموجی تنها باشد.
+- psychMetrics: emotion یک کلمه، score بین ۰ تا ۱۰۰، advice یک جمله‌ی عملی و قابل انجام.
+- followUpQuestion سؤالی باشد که خودِ کاربر ممکن است بعداً بپرسد، نه سؤال از او.
+- ساده و بازاری حرف بزن، بدون اصطلاح انگلیسی غیرضروری.
+
+پاسخ را دقیقاً مطابق با ساختار JSON بازگردان.`;
 
     let timeoutHandle;
     try {
