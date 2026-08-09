@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
+import { validateJournalEntry } from '../services/journal.js';
 import prisma from '../config/db.js';
 
 const router = Router();
@@ -71,6 +72,36 @@ router.get('/trades', async (req, res) => {
       prisma.trade.count({ where }),
     ]);
     res.json({ trades, total });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+/**
+ * ژورنال معاملاتی — یادداشت و برچسب احساس روی یک معامله‌ی متعلق به خودِ کاربر.
+ * برخلاف مسیر حذف‌شده‌ی POST /trades، اینجا هیچ فیلد مالی (status، pnl، entryPrice)
+ * قابل نوشتن نیست — فقط notes و emotion، که هیچ اثری روی موجودی یا محاسبات ندارند.
+ */
+router.patch('/trades/:id', async (req, res) => {
+  try {
+    const validation = validateJournalEntry(req.body || {});
+    if (!validation.ok) return res.status(400).json({ error: validation.error });
+
+    const data = {};
+    if ('notes' in validation) data.notes = validation.notes;
+    if ('emotion' in validation) data.emotion = validation.emotion;
+    if (Object.keys(data).length === 0) {
+      return res.status(400).json({ error: 'داده‌ای برای به‌روزرسانی ارسال نشده است.' });
+    }
+
+    const updated = await prisma.trade.updateMany({
+      where: { id: req.params.id, userId: req.user.userId },
+      data,
+    });
+    if (updated.count !== 1) return res.status(404).json({ error: 'معامله یافت نشد.' });
+
+    const trade = await prisma.trade.findFirst({ where: { id: req.params.id, userId: req.user.userId } });
+    res.json({ message: 'ژورنال معامله ذخیره شد.', trade });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }

@@ -20,10 +20,23 @@ import {
 // ══════════════════════════════════════════════
 import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
-  OrderType, Toast, AiChatMessage,
+  OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion,
 } from './types';
 
 const BACKEND_URL = '';
+
+/** برچسب‌های احساسیِ ژورنال معاملاتی — باید با ALLOWED_EMOTIONS در server/services/journal.js یکی بماند. */
+const EMOTIONS: { value: JournalEmotion; label: string; emoji: string }[] = [
+  { value: 'calm', label: 'آرام', emoji: '🧘' },
+  { value: 'confident', label: 'مطمئن', emoji: '💪' },
+  { value: 'fomo', label: 'ترس از جا ماندن', emoji: '😰' },
+  { value: 'fear', label: 'ترس', emoji: '😨' },
+  { value: 'greed', label: 'طمع', emoji: '🤑' },
+  { value: 'revenge', label: 'انتقام‌جویانه', emoji: '😤' },
+  { value: 'regret', label: 'پشیمانی', emoji: '😔' },
+  { value: 'excited', label: 'هیجان‌زده', emoji: '🤩' },
+];
+const emotionMeta = (value?: string | null) => EMOTIONS.find((e) => e.value === value) || null;
 // سرور خودش هر ۱۵ ثانیه قیمت را از منبع اصلی می‌گیرد؛ گزارش کلاینت فقط پشتیبان است،
 // پس نیازی به کوبیدن هر ۱٫۵ ثانیه به APIهای شخص ثالث نیست.
 const REPORT_INTERVAL_MS = 10000;
@@ -416,6 +429,10 @@ function MainApp() {
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
+  const [journalTrade, setJournalTrade] = useState<CompletedTrade | null>(null);
+  const [journalNotesDraft, setJournalNotesDraft] = useState('');
+  const [journalEmotionDraft, setJournalEmotionDraft] = useState<JournalEmotion | null>(null);
+  const [journalSaving, setJournalSaving] = useState(false);
   const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'book' | 'order'>('chart');
   const [chartView, setChartView] = useState<'mazne' | 'global'>('mazne');
   const [isMuted, setIsMuted] = useState(() => localStorage.getItem('goldemy_muted') === 'true');
@@ -663,6 +680,40 @@ function MainApp() {
 
   const handleClosePosition = (id: string) => {
     sendAction({ type: 'CLOSE_POSITION', data: { id } });
+  };
+
+  const openJournalEditor = (trade: CompletedTrade) => {
+    setJournalTrade(trade);
+    setJournalNotesDraft(trade.notes || '');
+    setJournalEmotionDraft((trade.emotion as JournalEmotion) || null);
+  };
+
+  const saveJournalEntry = async () => {
+    if (!journalTrade) return;
+    setJournalSaving(true);
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const res = await fetch(`${BACKEND_URL}/api/user/trades/${journalTrade.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ notes: journalNotesDraft, emotion: journalEmotionDraft }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'ذخیره‌ی ژورنال ناموفق بود.');
+
+      setUserState((prev) => prev ? {
+        ...prev,
+        completedTrades: prev.completedTrades.map((t) =>
+          t.id === journalTrade.id ? { ...t, notes: data.trade.notes, emotion: data.trade.emotion } : t
+        ),
+      } : prev);
+      addToast('ژورنال معامله ذخیره شد.', 'success');
+      setJournalTrade(null);
+    } catch (e: any) {
+      addToast(e.message || 'ذخیره‌ی ژورنال ناموفق بود.', 'error');
+    } finally {
+      setJournalSaving(false);
+    }
   };
 
   const addToast = (message: string, type: 'success' | 'info' | 'error') => {
@@ -1028,20 +1079,30 @@ function MainApp() {
                    {bottomTab === 'history' && (
                      userState?.completedTrades.length ? (
                        <div className="overflow-x-auto">
-                         <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th></tr></thead>
+                         <table className="w-full text-right text-xs text-gray-300 min-w-[560px]">
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">ژورنال</th></tr></thead>
                            <tbody>
-                             {userState.completedTrades.map(t => (
+                             {userState.completedTrades.map(t => {
+                               const em = emotionMeta(t.emotion);
+                               return (
                                <tr key={t.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
                                  <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-bold ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
                                  <td className="py-2.5 font-mono">{t.amount}</td>
                                  <td className="py-2.5 font-mono">{fmt(t.entryPrice)}</td>
                                  <td className="py-2.5 font-mono">{fmt(t.exitPrice)}</td>
                                  <td className={`py-2.5 font-mono font-bold ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{fmt(t.pnl)}</td>
+                                 <td className="py-2.5">
+                                   <button onClick={() => openJournalEditor(t)} className="flex items-center gap-1.5 text-gray-400 hover:text-amber-400 transition-colors cursor-pointer">
+                                     <BookOpen className="h-3.5 w-3.5" />
+                                     {em ? <span title={em.label}>{em.emoji}</span> : null}
+                                     {t.notes ? <span className="text-[10px] text-gray-500 max-w-[120px] truncate hidden sm:inline">{t.notes}</span> : <span className="text-[10px] text-gray-600">افزودن</span>}
+                                   </button>
+                                 </td>
                                </tr>
-                             ))}
+                               );
+                             })}
                            </tbody>
-                         </table> 
+                         </table>
                        </div>
                      ) : <div className="text-center text-gray-500 text-xs py-10">تاریخچه‌ای وجود ندارد</div>
                    )}
@@ -1224,6 +1285,65 @@ function MainApp() {
           </motion.div>
         ))}</AnimatePresence>
       </div>
+
+      {/* ── ژورنال معامله: یادداشت + احساس ── */}
+      <AnimatePresence>
+        {journalTrade && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4" dir="rtl">
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm cursor-pointer" onClick={() => !journalSaving && setJournalTrade(null)} />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5 z-10 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black text-white flex items-center gap-2"><BookOpen className="h-4 w-4 text-amber-400" /> ژورنال معامله</h3>
+                <button onClick={() => !journalSaving && setJournalTrade(null)} className="p-1 text-gray-500 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
+              </div>
+
+              <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50 font-mono">
+                <span>{journalTrade.type === 'BUY' ? 'خرید' : 'فروش'} · {journalTrade.amount} مثقال</span>
+                <span className={(journalTrade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}>{fmt(journalTrade.pnl)} ت</span>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-gray-500 block mb-1.5">در لحظه‌ی این معامله چه احساسی داشتید؟</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {EMOTIONS.map((e) => (
+                    <button
+                      key={e.value}
+                      onClick={() => setJournalEmotionDraft(journalEmotionDraft === e.value ? null : e.value)}
+                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${journalEmotionDraft === e.value ? 'bg-amber-500/15 border-amber-500 text-amber-400' : 'bg-[#131722] border-[#2a2e39] text-gray-400 hover:text-white'}`}
+                    >
+                      <span>{e.emoji}</span><span>{e.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-gray-500 block mb-1.5">چرا این معامله را انجام دادید؟ چه چیزی یاد گرفتید؟</span>
+                <textarea
+                  value={journalNotesDraft}
+                  onChange={(e) => setJournalNotesDraft(e.target.value)}
+                  maxLength={500}
+                  rows={4}
+                  placeholder="یادداشت اختیاری..."
+                  className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl p-3 text-xs text-white outline-none focus:border-amber-500/50 transition-colors resize-none placeholder:text-gray-600"
+                />
+                <span className="text-[9px] text-gray-600 block text-left mt-1 font-mono">{journalNotesDraft.length}/500</span>
+              </div>
+
+              <button
+                onClick={saveJournalEntry}
+                disabled={journalSaving}
+                className="w-full py-3 rounded-xl text-sm font-black bg-amber-500 hover:bg-amber-400 text-slate-900 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {journalSaving ? 'در حال ذخیره...' : 'ذخیره‌ی ژورنال'}
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

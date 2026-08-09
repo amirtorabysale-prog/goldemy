@@ -200,6 +200,7 @@ async function hydrateUserState(userId, currentPrice) {
     id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice,
     exitPrice: t.exitPrice, pnl: t.pnl ?? 0,
     timestamp: t.closedAt ? t.closedAt.getTime() : t.createdAt.getTime(),
+    notes: t.notes, emotion: t.emotion,
   }));
 
   let pnlAccumulated = 0;
