@@ -32,22 +32,24 @@ class MarketEngine {
     this._init();
   }
 
+  /**
+   * ⚠️ پیش‌تر اینجا ۱۰۰ کندلِ «تاریخی» با واک تصادفی جعلی ساخته می‌شد تا چارت خالی
+   * به نظر نرسد. مشکلش این بود که این کندل‌ها دور یک قیمت ثابتِ نوشته‌شده در کد
+   * می‌چرخیدند — نه قیمت واقعیِ روز — و هروقت قیمت واقعی از آن فاصله می‌گرفت (که
+   * طبیعتاً می‌گیرد، چون طلا و دلار هر روز حرکت می‌کنند)، چارت با یک جهش ناگهانی
+   * و گیج‌کننده از «تاریخچه‌ی ساختگی» به «قیمت واقعی» می‌پرید. آن تاریخچه اصلاً
+   * چیزی برای تحلیل هم نداشت — نویز تصادفی بود، نه داده‌ی واقعی بازار.
+   *
+   * الان با آرایه‌ی خالی شروع می‌شود و فقط با کندل‌های واقعیِ حاصل از قیمت اوراکل
+   * پر می‌شود (هر CANDLE_INTERVAL_MS یک کندل). بلافاصله بعد از ری‌استارت سرور چارت
+   * کم‌جمعیت است، ولی هرچه می‌گذرد، ۱۰۰٪ داده‌ی واقعی و قابل‌اعتماد نمایش می‌دهد.
+   */
   _init() {
     const now = Math.floor(Date.now() / 1000);
-    let prevClose = this.currentTick.price * 0.99;
-    for (let i = 100; i > 0; i--) {
-      const time = now - i * (CANDLE_INTERVAL_MS / 1000);
-      const volatility = 1500 * this.scale;
-      const open = prevClose;
-      const close = open + (Math.random() - 0.49) * volatility;
-      const high = Math.max(open, close) + Math.random() * 500 * this.scale;
-      const low = Math.min(open, close) - Math.random() * 500 * this.scale;
-      this.candles.push({ time, open: Math.round(open), high: Math.round(high), low: Math.round(low), close: Math.round(close) });
-      prevClose = close;
-    }
-    this.activeCandle = { time: Math.floor(Date.now() / 1000), open: Math.round(prevClose), high: Math.round(prevClose), low: Math.round(prevClose), close: Math.round(prevClose) };
+    const price = this.currentTick.price;
+    this.activeCandle = { time: now, open: price, high: price, low: price, close: price };
     this.activeCandleStartTime = Date.now();
-    this.orderBook = this._generateOrderBook(this.currentTick.price);
+    this.orderBook = this._generateOrderBook(price);
   }
 
   _generateOrderBook(currentPrice) {
