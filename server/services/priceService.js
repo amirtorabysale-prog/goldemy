@@ -10,7 +10,19 @@
  *        الف) کران مطلق  ب) حداکثر گام تغییر در هر به‌روزرسانی  ج) حداکثر انحراف از لنگر
  *      «لنگر» آخرین مقداری است که از منبع مورد اعتماد سرور گرفته شده.
  *
- * نتیجه: یک کاربر مخرب دیگر نمی‌تواند قیمت جهانی پلتفرم را جابه‌جا کند.
+ * ⚠️ واقعیت عملیاتی: صرافی‌های ایرانی (نوبیتکس و مشابه) معمولاً فقط از IPهای داخل
+ * ایران در دسترس‌اند. سروری که خارج از ایران میزبانی شده (مثلاً Railway) به آن‌ها
+ * نمی‌رسد — یعنی upstreamPrices.js برای فیلد usd معمولاً هرگز موفق نمی‌شود و
+ * «لنگر»ِ usd هیچ‌وقت تنظیم نمی‌شود. نتیجه‌اش این بود که لایه‌ی دوم دفاع (بند ج) برای
+ * usd در عمل همیشه خاموش می‌ماند و تنها سد باقی‌مانده، گام حداکثریِ هر تیک بود —
+ * که با یک گزارش‌دهنده‌ی تنها (یعنی وقتی فقط یک کاربر آنلاین است)، ظرف حدود ۵ دقیقه
+ * می‌توانست قیمت را چیزی حدود ۴٫۵ برابر کند.
+ *
+ * برای همین، گام مجاز به تعداد گزارش‌دهنده‌های مستقل وابسته شده: با حداقل دو
+ * گزارش‌دهنده‌ی مستقل، قیمت با سرعت عادی به سمت میانه حرکت می‌کند؛ با یک گزارش‌دهنده
+ * (یا هیچ)، گام به یک‌دهم کاهش می‌یابد — همان‌قدر که برای دنبال کردن نوسان طبیعی
+ * بازار در طول دقایق/ساعت کافی است، اما برای دستکاری سریع توسط یک کاربر تنها،
+ * غیرعملی است.
  */
 
 const BOUNDS = {
@@ -21,19 +33,54 @@ const BOUNDS = {
 const UPSTREAM_TRUST_MS = 90 * 1000;       // مقدار سمت سرور تا این مدت معتبر است
 const REPORT_TTL_MS = 20 * 1000;           // گزارش کلاینت پس از این مدت از اجماع خارج می‌شود
 const ANCHOR_TTL_MS = 30 * 60 * 1000;      // پس از این مدت، قید لنگر برداشته می‌شود
-const MAX_STEP_RATIO = 0.005;              // حداکثر ۰٫۵٪ جابه‌جایی در هر به‌روزرسانیِ اجماعی
 const MAX_ANCHOR_DRIFT_RATIO = 0.05;       // حداکثر ۵٪ انحراف از آخرین مقدار مورد اعتماد
 const MAZNE_DIVISOR = 9.5742;
 
-const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
+// گام مجاز در هر به‌روزرسانیِ اجماعی، وابسته به تعداد گزارش‌دهنده‌ی مستقل
+const MIN_REPORTERS_FOR_FULL_STEP = 2;
+const FULL_CONFIDENCE_STEP_RATIO = 0.005;   // ۰٫۵٪ — با حداقل دو گزارش‌دهنده‌ی هم‌رأی
+const LOW_CONFIDENCE_STEP_RATIO = 0.0005;   // ۰٫۰۵٪ — با یک گزارش‌دهنده یا هیچ
 
-const isInBounds = (value, bounds) =>
+export const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
+
+export const isInBounds = (value, bounds) =>
   Number.isFinite(value) && value >= bounds.min && value <= bounds.max;
 
-function median(values) {
+export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length >> 1;
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * یک مرحله از اجماع را محاسبه می‌کند — تابعی خالص و بدون وابستگی به زمان سیستم یا
+ * state کلاس، تا مستقل از بقیه‌ی PriceService قابل تست باشد.
+ *
+ * @param {number} current      مقدار جاری
+ * @param {number[]} samples    گزارش‌های کلاینت‌های مختلف برای همین فیلد
+ * @param {{min:number,max:number}} bounds  کران مطلق فیلد
+ * @param {number|null} anchor  آخرین مقدار مورد اعتماد سرور (یا null اگر هرگز تنظیم نشده)
+ * @param {boolean} anchorIsFresh  آیا لنگر هنوز منقضی نشده
+ * @returns {number} مقدار بعدی
+ */
+export function reconcileStep({ current, samples, bounds, anchor, anchorIsFresh }) {
+  let target = median(samples);
+
+  // قید ۱: انحراف از لنگر (تا وقتی لنگر منقضی نشده و اصلاً تنظیم شده باشد)
+  if (anchor !== null && anchorIsFresh) {
+    const drift = anchor * MAX_ANCHOR_DRIFT_RATIO;
+    target = clamp(target, anchor - drift, anchor + drift);
+  }
+
+  // قید ۲: حداکثر گام، وابسته به تعداد گزارش‌دهنده‌های مستقل
+  const stepRatio = samples.length >= MIN_REPORTERS_FOR_FULL_STEP
+    ? FULL_CONFIDENCE_STEP_RATIO
+    : LOW_CONFIDENCE_STEP_RATIO;
+  const step = Math.abs(current) * stepRatio;
+  let next = clamp(target, current - step, current + step);
+
+  // قید ۳: کران مطلق
+  return clamp(next, bounds.min, bounds.max);
 }
 
 const SEED_GOLD = 4121.0;
@@ -124,21 +171,10 @@ class PriceService {
       if (samples.length === 0) continue;
 
       const current = field === 'gold' ? this._gold.value : this._usd.value;
-      let target = median(samples);
-
-      // قید ۱: انحراف از لنگر (تا وقتی لنگر منقضی نشده)
       const anchor = this._anchor[field];
-      if (anchor !== null && Date.now() - this._anchor.at < ANCHOR_TTL_MS) {
-        const drift = anchor * MAX_ANCHOR_DRIFT_RATIO;
-        target = clamp(target, anchor - drift, anchor + drift);
-      }
+      const anchorIsFresh = Date.now() - this._anchor.at < ANCHOR_TTL_MS;
 
-      // قید ۲: حداکثر گام در هر به‌روزرسانی
-      const step = Math.abs(current) * MAX_STEP_RATIO;
-      let next = clamp(target, current - step, current + step);
-
-      // قید ۳: کران مطلق
-      next = clamp(next, BOUNDS[field].min, BOUNDS[field].max);
+      const next = reconcileStep({ current, samples, bounds: BOUNDS[field], anchor, anchorIsFresh });
 
       const state = { value: field === 'gold' ? Number(next.toFixed(2)) : Math.floor(next), source: 'consensus', at: Date.now() };
       if (field === 'gold') this._gold = state;
@@ -165,11 +201,18 @@ class PriceService {
     };
   }
 
-  /** برای پایش سلامت اوراکل */
+  /** برای پایش سلامت اوراکل — از جمله اینکه الان چند گزارش‌دهنده‌ی زنده وجود دارد. */
   static getDiagnostics() {
+    let goldReporters = 0;
+    let usdReporters = 0;
+    for (const report of this._reports.values()) {
+      if (report.gold !== null) goldReporters++;
+      if (report.usd !== null) usdReporters++;
+    }
+
     return {
-      gold: { ...this._gold },
-      usd: { ...this._usd },
+      gold: { ...this._gold, reporters: goldReporters },
+      usd: { ...this._usd, reporters: usdReporters },
       activeReporters: this._reports.size,
       anchorAgeMs: this._anchor.at ? Date.now() - this._anchor.at : null,
     };
