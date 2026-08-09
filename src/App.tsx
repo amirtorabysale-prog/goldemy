@@ -6,12 +6,13 @@
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { createChart, CandlestickSeries, ColorType, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
 import {
   Coins, CheckCircle2, Info, X, Wifi, WifiOff, Activity, Home, Grid, Award,
   Settings, LogOut, Menu, Lock, Clock, PlayCircle, Crown, TrendingUp,
   ChevronLeft, User, Zap, Bell, Shield, Eye, Target, BarChart3,
   BookOpen, Star, Trophy, ArrowUpRight, ArrowDownRight, RefreshCw, DollarSign, Gift,
-  MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX
+  MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX, Globe2
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -100,6 +101,75 @@ function InlineTradingView() {
       src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview&symbol=OANDA:XAUUSD&interval=15&theme=dark&style=1&locale=fa_IR&toolbar_bg=%23131722&enable_publishing=false&hide_top_toolbar=false&hide_side_toolbar=false&allow_symbol_change=false&details=true"
       allowFullScreen />
   );
+}
+
+// ══════════════════════════════════════════════
+// 📈 چارت شمعیِ مظنه — روی همان قیمتی که کاربر واقعاً معامله می‌کند رسم می‌شود
+// (برخلاف ویجت تریدینگ‌ویو بالا که اونس جهانی به دلار را نشان می‌دهد).
+// کندل‌ها را خودِ سرور می‌سازد (server/services/marketEngine.js) و از طریق
+// پیام‌های INIT و CANDLE_UPDATE می‌فرستد.
+// ══════════════════════════════════════════════
+function InlineMazneChart({ candles }: { candles: Candle[] }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+
+  // ساخت چارت فقط یک‌بار — با تغییر داده دوباره ساخته نمی‌شود، فقط آپدیت می‌شود
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const chart = createChart(container, {
+      layout: { background: { type: ColorType.Solid, color: '#171d2b' }, textColor: '#8e929e', fontFamily: 'inherit' },
+      grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
+      rightPriceScale: { borderColor: '#2a2e39' },
+      timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false },
+      crosshair: { mode: 0 },
+      autoSize: true,
+    });
+
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: '#10b981', downColor: '#ef4444',
+      borderUpColor: '#10b981', borderDownColor: '#ef4444',
+      wickUpColor: '#10b981', wickDownColor: '#ef4444',
+      priceFormat: { type: 'price', precision: 0, minMove: 1000 },
+    });
+
+    chartRef.current = chart;
+    seriesRef.current = series;
+
+    return () => {
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+    };
+  }, []);
+
+  // تعداد کندل‌های بارگذاری‌شده در چارت — برای تشخیص «کندل جدید تمام شد» از «همان کندل در حال شکل‌گیری آپدیت شد»
+  const loadedCountRef = useRef(0);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series || candles.length === 0) return;
+
+    // lightweight-charts نیاز دارد داده به‌ترتیب زمان و بدون تکرار باشد
+    const sorted = [...candles]
+      .sort((a, b) => a.time - b.time)
+      .map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close }));
+
+    if (sorted.length !== loadedCountRef.current) {
+      // تعداد عوض شده (بارگذاری اولیه یا یک کندل تازه تمام شده) → کل داده جایگزین می‌شود
+      series.setData(sorted);
+      loadedCountRef.current = sorted.length;
+    } else {
+      // فقط کندل در حال شکل‌گیری تغییر کرده → آپدیت سبک، نه بازسازی کامل چارت
+      series.update(sorted[sorted.length - 1]);
+    }
+
+    chartRef.current?.timeScale().scrollToRealTime();
+  }, [candles]);
+
+  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 }
 
 function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
@@ -308,6 +378,9 @@ function MainApp() {
   const [tick, setTick] = useState<MarketTick | null>(null);
   const [orderBook, setOrderBook] = useState<OrderBook | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
+  const [activeCandle, setActiveCandle] = useState<Candle | null>(null);
+  const activeCandleRef = useRef<Candle | null>(null); // مقایسه‌ی سریع و همگام با آخرین کندلِ در حال شکل‌گیری
+  const MAX_CANDLES_IN_MEMORY = 500; // با MAX_CANDLES سرور (server/types.js) هم‌راستا
   const [userState, setUserState] = useState<UserState | null>(null);
   const [connection, setConnection] = useState<'CONNECTING' | 'CONNECTED' | 'DISCONNECTED'>('CONNECTING');
   const [selectedPrice, setSelectedPrice] = useState<number | null>(null);
@@ -319,6 +392,7 @@ function MainApp() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
   const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'book' | 'order'>('chart');
+  const [chartView, setChartView] = useState<'mazne' | 'global'>('mazne');
   const [isMuted, setIsMuted] = useState(() => localStorage.getItem('goldemy_muted') === 'true');
   const wsRef = useRef<WebSocket | null>(null);
   const appReconnectAttempts = useRef(0);
@@ -406,11 +480,31 @@ function MainApp() {
 
           if (msg.data.orderBook) setOrderBook(msg.data.orderBook);
           if (msg.type === 'INIT') {
-            if (msg.data.candles) setCandles(msg.data.candles); 
+            if (msg.data.candles) setCandles(msg.data.candles);
+            // کندلِ در حال شکل‌گیری در INIT نیست (فقط کندل‌های تمام‌شده) —
+            // با اتصال جدید ریست می‌شود تا با کندلِ اتصال قبلی قاطی نشود.
+            activeCandleRef.current = null;
+            setActiveCandle(null);
             if (msg.data.user) setUserState(msg.data.user);
           }
         }
-        
+
+        // ✅ پیش‌تر این پیام اصلاً پردازش نمی‌شد — چارت هیچ‌وقت زنده آپدیت نمی‌شد.
+        if (msg.type === 'CANDLE_UPDATE') {
+          const incoming: Candle = msg.data;
+          const previous = activeCandleRef.current;
+          // اگر زمانِ کندلِ در حال شکل‌گیریِ قبلی با این یکی فرق دارد، یعنی آن
+          // کندل تمام شده و باید به تاریخچه اضافه شود.
+          if (previous && previous.time !== incoming.time) {
+            setCandles((prev) => {
+              const next = [...prev, previous];
+              return next.length > MAX_CANDLES_IN_MEMORY ? next.slice(next.length - MAX_CANDLES_IN_MEMORY) : next;
+            });
+          }
+          activeCandleRef.current = incoming;
+          setActiveCandle(incoming);
+        }
+
         if (msg.type === 'USER_UPDATE') setUserState(msg.data);
         if (msg.type === 'NOTIFICATION') {
           addToast(msg.data.message, msg.data.type);
@@ -557,6 +651,12 @@ function MainApp() {
   };
   
   const fmt = (n: number | undefined, d = 0) => new Intl.NumberFormat('fa-IR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
+
+  // کندل‌های تاریخچه + کندلِ در حال شکل‌گیری، برای رسم در چارت مظنه
+  const mazneCandles = useMemo(
+    () => (activeCandle ? [...candles, activeCandle] : candles),
+    [candles, activeCandle]
+  );
 
   const totalPnl = useMemo(() => userState?.pnl || 0, [userState]);
   const winRate = useMemo(() => { if (!userState || userState.completedTrades.length === 0) return 0; const wins = userState.completedTrades.filter(t => (t.pnl || 0) > 0).length; return Math.round((wins / userState.completedTrades.length) * 100); }, [userState]);
@@ -830,7 +930,31 @@ function MainApp() {
               <div className="flex flex-col xl:flex-row gap-4 items-stretch w-full">
                 {/* ۱. چارت */}
                 <div className={`w-full xl:w-[65%] h-[420px] sm:h-[550px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative ${mobileTerminalTab === 'chart' ? 'block' : 'hidden xl:block'}`}>
-                   <InlineTradingView />
+                  {/* سوئیتچر چارت مظنه (قیمت واقعیِ معامله) / نمای بازار جهانی */}
+                  <div className="absolute top-2 right-2 z-10 flex bg-[#131722]/90 backdrop-blur border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
+                    <button
+                      onClick={() => setChartView('mazne')}
+                      className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                      title="قیمتی که معامله می‌کنید"
+                    >
+                      چارت مظنه
+                    </button>
+                    <button
+                      onClick={() => setChartView('global')}
+                      className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer flex items-center gap-1 ${chartView === 'global' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                      title="اونس جهانی طلا (XAUUSD)"
+                    >
+                      <Globe2 className="h-3 w-3" /> نمای جهانی
+                    </button>
+                  </div>
+
+                  {chartView === 'mazne' ? (
+                    mazneCandles.length > 0
+                      ? <InlineMazneChart candles={mazneCandles} />
+                      : <div className="h-full flex items-center justify-center text-gray-500 text-xs">در حال دریافت داده‌ی چارت...</div>
+                  ) : (
+                    <InlineTradingView />
+                  )}
                 </div>
 
                 {/* ۲. دفتر سفارشات */}
