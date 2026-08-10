@@ -12,7 +12,10 @@ model User {
   phone       String   @unique
   email       String?
   displayName String?
+  // تصویر اختصاصیِ آپلودشده — هنوز استفاده نمی‌شود، برای وقتی که آپلود اضافه شود.
   avatarUrl   String?
+  // یکی از آواتارهای آماده (server/services/avatars.js). بعضی‌شان با سطح باز می‌شوند.
+  avatarId    String?
   role        String   @default("user")
   isVerified  Boolean  @default(false)
   createdAt   DateTime @default(now())

@@ -240,6 +240,45 @@ if (!journalTargetId) {
   check('کاربر دیگر نمی‌تواند معامله‌ی این کاربر را تحلیل کند', foreignAnalyze.status === 404, `status=${foreignAnalyze.status}`);
 }
 
+// ── سطح و آواتار ──
+{
+  const profile = await fetch(BASE + '/api/user/profile', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+  check(
+    'پروفایل سطح و مأموریت‌ها را برمی‌گرداند',
+    profile.progress?.level >= 1 && Array.isArray(profile.progress?.missions) && profile.progress.missions.length > 0,
+    JSON.stringify(profile.progress?.level)
+  );
+  check(
+    'امتیاز از معامله‌های واقعی حساب شده، نه صفر',
+    profile.progress?.xp > 0,
+    `xp=${profile.progress?.xp}`
+  );
+  check(
+    'هیچ مأموریتی بدون هدفِ بعدی نمانده (بن‌بست نمی‌شود)',
+    profile.progress.missions.every((m) => m.done || m.target !== null)
+  );
+  check('فهرست آواتارها با وضعیت قفل می‌آید', Array.isArray(profile.avatars) && profile.avatars.some((a) => a.unlocked));
+
+  const setAvatar = (avatarId) => fetch(`${BASE}/api/user/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ avatarId }),
+  });
+
+  const okAvatar = await setAvatar('coin');
+  check('آواتارِ باز قابل انتخاب است', okAvatar.status === 200, `status=${okAvatar.status}`);
+
+  const badAvatar = await setAvatar('یک-چیز-جعلی');
+  check('آواتار نامعتبر رد می‌شود', badAvatar.status === 400, `status=${badAvatar.status}`);
+
+  // 🛡️ مهم‌ترین بررسی این بخش: قفلِ سطح فقط ظاهری نباشد
+  const lockedAvatar = await setAvatar('crown');
+  check('آواتار قفل‌شده با درخواست مستقیم هم باز نمی‌شود', lockedAvatar.status === 403, `status=${lockedAvatar.status}`);
+
+  const after = await fetch(BASE + '/api/user/profile', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+  check('آواتار انتخاب‌شده ذخیره شده و آواتار قفل‌شده جایگزینش نشده', after.avatarId === 'coin', after.avatarId);
+}
+
 // ── مسیر حذف‌شده‌ی جعل موجودی ──
 const forged = await fetch(BASE + '/api/user/trades', {
   method: 'POST',

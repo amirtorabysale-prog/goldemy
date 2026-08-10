@@ -3,6 +3,8 @@ import { authMiddleware } from '../middleware/auth.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
 import { validateJournalEntry } from '../services/journal.js';
 import { buildDnaInsights } from '../services/dnaInsights.js';
+import { buildProgress } from '../services/levels.js';
+import { isValidAvatar, isAvatarUnlocked, avatarsForLevel, DEFAULT_AVATAR } from '../services/avatars.js';
 import prisma from '../config/db.js';
 
 const router = Router();
@@ -12,6 +14,30 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.use(authMiddleware);
 
+/**
+ * آمار خامی که سطح از رویش حساب می‌شود.
+ *
+ * ⚠️ از دیتابیس خوانده می‌شود نه از بدنه‌ی درخواست: سطح، سهمیه‌ی تحلیل و آواتارهای
+ * باز‌شده را تعیین می‌کند، پس اگر کلاینت بتواند عددش را بگوید، همه‌شان بی‌معنا می‌شوند.
+ */
+export async function levelStatsFor(userId) {
+  const [trades, withStop, journaled, profileAnswers, dna] = await Promise.all([
+    prisma.trade.count({ where: { userId, status: 'closed' } }),
+    prisma.trade.count({ where: { userId, status: 'closed', OR: [{ stopLoss: { not: null } }, { takeProfit: { not: null } }] } }),
+    prisma.trade.count({ where: { userId, status: 'closed', OR: [{ notes: { not: null } }, { emotion: { not: null } }] } }),
+    prisma.profileAnswer.count({ where: { userId } }),
+    prisma.userTradingDNA.findUnique({ where: { userId }, select: { daysActive: true } }),
+  ]);
+
+  return {
+    trades,
+    tradesWithStop: withStop,
+    tradesJournaled: journaled,
+    profileAnswers,
+    activeDays: dna?.daysActive ?? 1,
+  };
+}
+
 router.get('/profile', async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
@@ -19,10 +45,16 @@ router.get('/profile', async (req, res) => {
       include: { tradingDNA: true },
     });
     if (!user) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+
+    const progress = buildProgress(await levelStatsFor(user.id));
+
     res.json({
       id: user.id, phone: user.phone, email: user.email, displayName: user.displayName,
+      avatarId: user.avatarId || DEFAULT_AVATAR,
       // صفحه‌ی پروفایل «عضو از» و شماره‌ی روزهای همراهی را از این می‌سازد.
       createdAt: user.createdAt, tradingDNA: user.tradingDNA,
+      progress,
+      avatars: avatarsForLevel(progress.level),
     });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
@@ -31,7 +63,7 @@ router.get('/profile', async (req, res) => {
 
 router.put('/profile', async (req, res) => {
   try {
-    const { displayName, email } = req.body;
+    const { displayName, email, avatarId } = req.body;
     const data = {};
 
     if (displayName !== undefined) {
@@ -48,13 +80,26 @@ router.put('/profile', async (req, res) => {
       data.email = email.trim();
     }
 
+    if (avatarId !== undefined) {
+      if (!isValidAvatar(avatarId)) {
+        return res.status(400).json({ error: 'آواتار انتخاب‌شده معتبر نیست.' });
+      }
+      // 🛡️ قفلِ سطح سمت سرور بررسی می‌شود. بدون این، یک درخواست دستی می‌توانست
+      // آواتارِ سطح هشت را بردارد و پاداشِ سطح را بی‌اثر کند.
+      const { level } = buildProgress(await levelStatsFor(req.user.userId));
+      if (!isAvatarUnlocked(avatarId, level)) {
+        return res.status(403).json({ error: 'این آواتار هنوز برای سطح شما باز نشده است.' });
+      }
+      data.avatarId = avatarId;
+    }
+
     if (Object.keys(data).length === 0) {
       return res.status(400).json({ error: 'داده‌ای برای به‌روزرسانی ارسال نشده است.' });
     }
 
     const user = await prisma.user.update({
       where: { id: req.user.userId }, data,
-      select: { id: true, phone: true, email: true, displayName: true },
+      select: { id: true, phone: true, email: true, displayName: true, avatarId: true },
     });
     res.json({ message: 'پروفایل آپدیت شد.', user });
   } catch (err) {
