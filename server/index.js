@@ -31,6 +31,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.js';
 import aiRoutes from './routes/ai.js';
 import userRoutes from './routes/user.js';
+import profileQuizRoutes from './routes/profile.js';
 import { createMarketRoutes } from './routes/market.js';
 
 // ══════════════════════════════════════════════
@@ -622,6 +623,7 @@ app.use('/api', createMarketRoutes({ marketEngine }));
 app.use('/api/auth', authRoutes);
 app.use('/api', aiRoutes);
 app.use('/api/user', userRoutes);
+app.use('/api', profileQuizRoutes);
 
 // ✅ بدون این، مسیرهای ناشناخته‌ی /api به catch-all پایین می‌رسیدند و
 // به‌جای ۴۰۴ صفحه‌ی HTML برمی‌گرداندند (که در فرانت‌اند خطای parse می‌داد).

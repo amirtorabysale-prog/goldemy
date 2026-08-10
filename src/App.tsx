@@ -21,7 +21,7 @@ import {
 import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
   OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion, DnaInsights, DnaMetricInsight,
-  UserProfile, JourneyStep,
+  UserProfile, JourneyStep, ProfileQuestion, ProfileQuizState,
 } from './types';
 import { useRoute, type RouteId } from './router';
 import { aggregateCandles, TIMEFRAMES, type Timeframe } from './candles';
@@ -360,26 +360,113 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
     } catch { setError('خطا در ارتباط با سرور'); } finally { setLoading(false); }
   };
 
+  const loginCard = (
+    <div id="login" className="w-full max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 shadow-2xl text-center scroll-mt-8">
+      <h2 className="text-lg font-black text-white mb-1">{step === 'phone' ? 'رایگان شروع کن' : 'کد را وارد کن'}</h2>
+      <p className="text-[11px] text-gray-500 mb-5">
+        {step === 'phone' ? 'فقط شماره‌ی موبایل — بدون کارت بانکی، بدون هزینه' : `کد پنج‌رقمی به ${phone} فرستاده شد`}
+      </p>
+      {step === 'phone' ? (
+        <div className="space-y-4">
+          <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono outline-none focus:border-amber-500/50" maxLength={11} />
+          <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'ارسال کد'}</button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest outline-none focus:border-amber-500/50" maxLength={5} />
+          <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'تایید و ورود'}</button>
+          <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-500 hover:text-white cursor-pointer">تغییر شماره</button>
+        </div>
+      )}
+      {error && <p className="text-xs text-red-400 text-center mt-4">{error}</p>}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#0d0f14] p-4">
-      <div className="w-full max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 shadow-2xl text-center">
-        <img src="/logo-mark.png" alt="گلدِمی" width={72} height={72} className="h-16 w-16 object-contain mx-auto mb-3" />
-        <h1 className="text-2xl font-black text-white mb-1">ورود به گلدِمی</h1>
-        <p className="text-[11px] text-gray-500 mb-6">آکادمی معامله‌گران طلای آبشده</p>
-        {step === 'phone' ? (
-          <div className="space-y-4">
-            <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono outline-none focus:border-amber-500/50" maxLength={11} />
-            <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'ارسال کد'}</button>
+    <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc]" dir="rtl">
+      <header className="border-b border-[#2a2e39] bg-[#1e222d]/60 backdrop-blur sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 object-contain" />
+            <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest outline-none focus:border-amber-500/50" maxLength={5} />
-            <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'تایید و ورود'}</button>
-            <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-500 hover:text-white cursor-pointer">تغییر شماره</button>
+          <a href="#login" className="text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 px-4 py-2 rounded-lg transition-colors">ورود</a>
+        </div>
+      </header>
+
+      {/* ── معرفی ──
+          پیش‌تر کسی که از گوگل می‌آمد فقط یک فیلد شماره موبایل می‌دید: نه می‌فهمید
+          اینجا چیست، نه چرا باید شماره‌اش را بدهد. این بخش قبل از فرم، به همان
+          سه سؤال جواب می‌دهد: اینجا چیست، برای کیست، چقدر هزینه دارد. */}
+      <section className="max-w-6xl mx-auto px-5 py-12 sm:py-20 grid lg:grid-cols-2 gap-10 lg:gap-14 items-center">
+        <div>
+          <span className="inline-block text-[10px] font-bold tracking-widest text-amber-400 border border-amber-500/40 rounded-full px-3 py-1 mb-5">
+            شبیه‌ساز معاملات طلای آبشده
+          </span>
+          <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white leading-[1.25] mb-5" style={{ textWrap: 'balance' } as React.CSSProperties}>
+            با <span className="text-amber-400">250 میلیون</span> سرمایه‌ی تمرینی،
+            معامله‌گری طلا را بدون ریسک واقعی یاد بگیر
+          </h1>
+          <p className="text-sm text-gray-400 leading-relaxed mb-7 max-w-lg">
+            قیمت‌ها همان قیمت واقعی بازار تهران است — مظنه‌ی آبشده، اونس جهانی و دلار، زنده.
+            تفاوتش این است که اینجا اشتباه کردن هزینه‌ای ندارد، و بعد از هر معامله یک مربی
+            به تو می‌گوید چه اشتباهی کردی.
+          </p>
+
+          <div className="grid sm:grid-cols-3 gap-3 mb-8">
+            {[
+              { icon: Activity, title: 'قیمت زنده', body: 'مظنه‌ی واقعی بازار، نه عدد ساختگی' },
+              { icon: Brain, title: 'تحلیل رفتار', body: 'طمع و ترس و انضباطت اندازه‌گیری می‌شود' },
+              { icon: Bot, title: 'مربی هوشمند', body: 'بر اساس معاملات خودت راهنمایی می‌کند' },
+            ].map((f) => (
+              <div key={f.title} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-3.5">
+                <f.icon className="w-4 h-4 text-amber-400 mb-2" />
+                <p className="text-xs font-bold text-white mb-1">{f.title}</p>
+                <p className="text-[10px] text-gray-500 leading-relaxed">{f.body}</p>
+              </div>
+            ))}
           </div>
-        )}
-        {error && <p className="text-xs text-red-400 text-center mt-4">{error}</p>}
-      </div>
+
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-gray-500">
+            {['بدون کارت بانکی', 'بدون پول واقعی', 'مخصوص بازار ایران'].map((t) => (
+              <span key={t} className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> {t}</span>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex justify-center lg:justify-end">{loginCard}</div>
+      </section>
+
+      {/* ── این‌جا چه اتفاقی می‌افتد ── */}
+      <section className="border-t border-[#2a2e39] bg-[#131722]/40">
+        <div className="max-w-6xl mx-auto px-5 py-12">
+          <h2 className="text-lg font-black text-white mb-1.5">این‌جا چه اتفاقی می‌افتد؟</h2>
+          <p className="text-xs text-gray-500 mb-8">چهار قدم، از اولین معامله تا شناختن الگوی رفتاری خودت.</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { t: 'معامله می‌کنی', b: 'با قیمت واقعی بازار، در ترمینالی که مثل ترمینال‌های حرفه‌ای کار می‌کند.' },
+              { t: 'می‌نویسی چرا', b: 'برای هر معامله دلیل و احساست را ثبت می‌کنی. یادگیری واقعی همین‌جاست.' },
+              { t: 'الگویت پیدا می‌شود', b: 'از روی معاملات واقعی‌ات، طمع و ترس و انضباطت اندازه‌گیری می‌شود.' },
+              { t: 'مربی راهنمایی می‌کند', b: 'با تکیه بر همان اعداد، نه توصیه‌های کلی اینترنتی.' },
+            ].map((s, i) => (
+              <div key={s.t} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4">
+                <span className="text-[10px] font-mono font-bold text-amber-400/70">{i + 1}</span>
+                <p className="text-sm font-bold text-white mt-1.5 mb-1.5">{s.t}</p>
+                <p className="text-[11px] text-gray-500 leading-relaxed">{s.b}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-[#2a2e39]">
+        <div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="text-[11px] text-gray-600">
+            گلدِمی یک محیط تمرینی است. هیچ پول واقعی‌ای جابه‌جا نمی‌شود و هیچ توصیه‌ی سرمایه‌گذاری داده نمی‌شود.
+          </p>
+          <a href="#login" className="text-xs font-bold text-amber-400 hover:text-amber-300">شروع رایگان ←</a>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -740,6 +827,13 @@ function MainApp() {
   const [profileEmailDraft, setProfileEmailDraft] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  // ── مسیر شناخت کاربر ──
+  const [quiz, setQuiz] = useState<ProfileQuizState | null>(null);
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [quizSaving, setQuizSaving] = useState(false);
+  /** کاربر می‌تواند سؤال‌های روزانه را فعلاً کنار بگذارد — اجبار، آزاردهنده است. */
+  const [quizDismissed, setQuizDismissed] = useState(false);
   const positionsSectionRef = useRef<HTMLDivElement>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
@@ -1184,6 +1278,50 @@ function MainApp() {
     })();
     return () => { cancelled = true; };
   }, [isLoggedIn, authToken]);
+
+  // سؤال‌های شناخت کاربر. یک‌بار بعد از ورود خوانده می‌شود؛ سرور تصمیم می‌گیرد
+  // امروز چه چیزی (و چند تا) پرسیده شود.
+  const loadQuiz = useCallback(async () => {
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const res = await fetch(`${BACKEND_URL}/api/profile-quiz/next`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data: ProfileQuizState = await res.json();
+      setQuiz(data);
+      setQuizIndex(0);
+    } catch { /* اختیاری است — نبودش نباید صفحه را بشکند */ }
+  }, [authToken]);
+
+  useEffect(() => { if (isLoggedIn) loadQuiz(); }, [isLoggedIn, loadQuiz]);
+
+  const answerQuiz = async (question: ProfileQuestion, value: string) => {
+    setQuizSaving(true);
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const res = await fetch(`${BACKEND_URL}/api/profile-quiz/answer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ questionId: question.id, value }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'ثبت پاسخ ناموفق بود.');
+
+      setQuiz((q) => (q ? { ...q, progress: data.progress } : q));
+
+      const isLast = !quiz || quizIndex >= quiz.questions.length - 1;
+      if (isLast) {
+        // آخرین سؤالِ این دسته — دوباره از سرور بپرس چه چیزی مانده
+        await loadQuiz();
+        if (quiz?.stage === 'onboarding') addToast('ممنون! حالا مربی بهتر می‌شناسدت.', 'success');
+      } else {
+        setQuizIndex((i) => i + 1);
+      }
+    } catch (e: any) {
+      addToast(e.message || 'ثبت پاسخ ناموفق بود.', 'error');
+    } finally {
+      setQuizSaving(false);
+    }
+  };
 
   const saveProfile = async () => {
     setProfileSaving(true);
@@ -1769,6 +1907,48 @@ function MainApp() {
                 </div>
               )}
 
+              {/* ── سؤال امروزِ مربی ──
+                  به‌جای پرسیدن پانزده سؤال در ثبت‌نام، روزی یکی دو تا. قابل رد کردن
+                  است چون اجبار در یادگیری، نتیجه‌ی معکوس می‌دهد. */}
+              {quiz?.stage === 'daily' && quiz.questions[quizIndex] && !quizDismissed && (
+                <div className="bg-gradient-to-l from-purple-500/10 via-[#1e222d] to-[#1e222d] border border-purple-500/25 rounded-2xl p-5">
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0">
+                        <Bot className="w-4 h-4 text-purple-400" />
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
+                        <p className="text-[10px] text-gray-500">
+                          شناخت تو: {fmt(quiz.progress.done)} از {fmt(quiz.progress.total)} سؤال
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setQuizDismissed(true)}
+                      className="text-[10px] text-gray-600 hover:text-gray-400 transition-colors cursor-pointer shrink-0"
+                    >
+                      بعداً
+                    </button>
+                  </div>
+
+                  <h3 className="text-sm font-bold text-white leading-snug mb-3">{quiz.questions[quizIndex].question}</h3>
+
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {quiz.questions[quizIndex].options.map((o) => (
+                      <button
+                        key={o.value}
+                        disabled={quizSaving}
+                        onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
+                        className="text-right bg-[#131722] border border-[#2a2e39] hover:border-purple-500/60 hover:bg-purple-500/5 rounded-xl px-3.5 py-2.5 text-[11px] text-gray-200 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* ── مسیر پیشرفت ── */}
               <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
                 <div className="flex items-center justify-between mb-4">
@@ -2163,6 +2343,55 @@ function MainApp() {
           </motion.div>
         ))}</AnimatePresence>
       </div>
+
+      {/* ── مسیر شناخت کاربر: سؤال‌های شروع ──
+          فقط سه سؤال، و همان لحظه‌ی اول. بیشتر از این در ثبت‌نام، کاربر را فراری
+          می‌دهد؛ بقیه‌ی سؤال‌ها روزهای بعد و در دل استفاده‌ی عادی پرسیده می‌شوند. */}
+      <AnimatePresence>
+        {quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" dir="rtl">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
+            <motion.div
+              key={quiz.questions[quizIndex].id}
+              initial={{ scale: 0.96, opacity: 0, y: 10 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 z-10 space-y-5"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-[10px] font-bold tracking-widest text-amber-400">آشنایی اولیه</span>
+                  <span className="text-[10px] text-gray-500 font-mono">{quizIndex + 1} / {quiz.questions.length}</span>
+                </div>
+                <div className="h-1 bg-[#131722] rounded-full overflow-hidden mb-5">
+                  <div className="h-full bg-amber-500 rounded-full transition-all duration-300" style={{ width: `${((quizIndex) / quiz.questions.length) * 100}%` }} />
+                </div>
+                <h3 className="text-base font-black text-white leading-snug">{quiz.questions[quizIndex].question}</h3>
+                {quiz.questions[quizIndex].hint && (
+                  <p className="text-[11px] text-gray-500 mt-2 leading-relaxed">{quiz.questions[quizIndex].hint}</p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {quiz.questions[quizIndex].options.map((o) => (
+                  <button
+                    key={o.value}
+                    disabled={quizSaving}
+                    onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
+                    className="w-full text-right bg-[#131722] border border-[#2a2e39] hover:border-amber-500/60 hover:bg-amber-500/5 rounded-xl px-4 py-3 text-xs text-gray-200 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+
+              <p className="text-[10px] text-gray-600 text-center">
+                این‌ها فقط برای این است که مربی بداند با چه کسی حرف می‌زند.
+              </p>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* ── ژورنال معامله: یادداشت + احساس ── */}
       <AnimatePresence>

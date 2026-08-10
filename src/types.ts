@@ -154,6 +154,24 @@ export interface DnaInsights {
   headline: string;
 }
 
+/** یک سؤال از مسیر شناخت کاربر — از server/services/profileQuestions.js می‌آید. */
+export interface ProfileQuestion {
+  id: string;
+  stage: 'onboarding' | 'daily';
+  question: string;
+  hint?: string;
+  trait: string;
+  options: { value: string; label: string }[];
+}
+
+export interface ProfileQuizState {
+  stage: 'onboarding' | 'daily' | 'done';
+  questions: ProfileQuestion[];
+  progress: { done: number; total: number; percent: number };
+  askedToday?: number;
+  dailyLimit?: number;
+}
+
 /** حساب کاربری — از GET /api/user/profile می‌آید. */
 export interface UserProfile {
   id: string;

@@ -27,6 +27,9 @@ model User {
   // 🚀 فاز ۳ و ۴: تاریخچه هوش مصنوعی و مدال‌ها
   aiMessages    AiMessage[]
   achievements  UserAchievement[]
+
+  // مسیر چندروزه‌ی شناخت کاربر
+  profileAnswers ProfileAnswer[]
 }
 
 model UserTradingDNA {
@@ -118,6 +121,26 @@ model MarketCandle {
   high  Int
   low   Int
   close Int
+}
+
+/**
+ * پاسخ‌های مسیر شناخت کاربر.
+ *
+ * سؤال‌ها در server/services/profileQuestions.js تعریف شده‌اند (نه در دیتابیس)
+ * چون متن و گزینه‌ها بخشی از محصول‌اند نه داده‌ی کاربر؛ اینجا فقط انتخاب کاربر
+ * ذخیره می‌شود. کلید مرکب یعنی هر سؤال برای هر کاربر یک پاسخ دارد.
+ */
+model ProfileAnswer {
+  id         String   @id @default(cuid())
+  userId     String
+  questionId String
+  value      String
+  answeredAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId, answeredAt])
 }
 
 model OtpRecord {

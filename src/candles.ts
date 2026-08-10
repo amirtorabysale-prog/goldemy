@@ -20,9 +20,9 @@ import type { Candle } from './types';
 export type Timeframe = 1 | 15 | 30;
 
 export const TIMEFRAMES: { value: Timeframe; label: string }[] = [
-  { value: 1, label: '۱ دقیقه' },
-  { value: 15, label: '۱۵ دقیقه' },
-  { value: 30, label: '۳۰ دقیقه' },
+  { value: 1, label: '1 دقیقه' },
+  { value: 15, label: '15 دقیقه' },
+  { value: 30, label: '30 دقیقه' },
 ];
 
 /**
