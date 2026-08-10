@@ -23,11 +23,13 @@ import {
 import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
   OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion, DnaInsights, DnaMetricInsight,
-  UserProfile, JourneyStep, ProfileQuestion, ProfileQuizState,
+  UserProfile, Mission, ProfileQuestion, ProfileQuizState,
 } from './types';
 import { useRoute, type RouteId } from './router';
 import { aggregateCandles, TIMEFRAMES, type Timeframe } from './candles';
 import { DrawingsPrimitive, POINTS_NEEDED, type Drawing, type DrawingKind, type ChartPoint } from './chartDrawing';
+import { Avatar } from './Avatar';
+import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './Loading';
 
 const BACKEND_URL = '';
 
@@ -1126,6 +1128,7 @@ function MainApp() {
   const [profileNameDraft, setProfileNameDraft] = useState('');
   const [profileEmailDraft, setProfileEmailDraft] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
   // ── مسیر شناخت کاربر ──
@@ -1539,34 +1542,16 @@ function MainApp() {
     [userState]
   );
   const journaledCount = totalTrades - unjournaledTrades.length;
-  const tradesWithStop = useMemo(
-    () => (userState?.completedTrades || []).filter((t) => t.stopLoss || t.takeProfit).length,
-    [userState]
-  );
 
-  /** مسیر پیشرفت — به رفتار درست پاداش می‌دهد، نه صرفاً به سود. */
-  const journey: JourneyStep[] = useMemo(() => [
-    {
-      id: 'first-trade', title: 'اولین معامله',
-      hint: 'یک معامله باز کن و ببند تا کار با ترمینال دستت بیاید.',
-      done: totalTrades >= 1, current: Math.min(totalTrades, 1), target: 1,
-    },
-    {
-      id: 'unlock-dna', title: 'باز کردن تحلیل رفتاری',
-      hint: 'با ۳ معامله‌ی بسته‌شده، الگوی رفتاری‌ات قابل اندازه‌گیری می‌شود.',
-      done: totalTrades >= 3, current: Math.min(totalTrades, 3), target: 3,
-    },
-    {
-      id: 'use-stop', title: 'استفاده از حد ضرر',
-      hint: 'حد ضرر تصمیم را از دست هیجانِ لحظه می‌گیرد — مهم‌ترین عادت یک معامله‌گر.',
-      done: tradesWithStop >= 1, current: Math.min(tradesWithStop, 1), target: 1,
-    },
-    {
-      id: 'journal', title: 'ژورنال‌نویسی',
-      hint: 'برای ۳ معامله بنویس چرا واردش شدی. اینجاست که یادگیری واقعی اتفاق می‌افتد.',
-      done: journaledCount >= 3, current: Math.min(journaledCount, 3), target: 3,
-    },
-  ], [totalTrades, tradesWithStop, journaledCount]);
+  /**
+   * مسیر پیشرفت و سطح — از سرور می‌آید، نه از شمارش سمت کلاینت.
+   *
+   * دلیلش این نیست که کلاینت نمی‌تواند بشمارد؛ این است که سطح، سهمیه‌ی تحلیل و
+   * آواتارهای باز‌شده را تعیین می‌کند. هر عددی که پاداش می‌دهد باید سمت سرور
+   * محاسبه شود، وگرنه پاداش بی‌معنا می‌شود.
+   */
+  const progress = profile?.progress ?? null;
+  const missions: Mission[] = progress?.missions ?? [];
 
   /**
    * یک کار مشخص برای همین حالا. ترتیب اهمیت دارد: چیزی که باز و ناتمام است،
@@ -1622,24 +1607,34 @@ function MainApp() {
     };
   }, [userState, totalTrades, openPositions, unjournaledTrades, dnaInsights]);
 
-  // پروفایل یک‌بار پس از ورود خوانده می‌شود؛ برخلاف DNA به تغییرات معاملات وابسته نیست.
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = authToken || localStorage.getItem('goldemy_auth_token');
-        const res = await fetch(`${BACKEND_URL}/api/user/profile`, { headers: { Authorization: `Bearer ${token}` } });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (cancelled) return;
-        setProfile(data);
+  /** فرم‌های نام و ایمیل فقط بار اول از سرور پر می‌شوند. */
+  const draftsInitialized = useRef(false);
+
+  const loadProfile = useCallback(async () => {
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const res = await fetch(`${BACKEND_URL}/api/user/profile`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data = await res.json();
+      setProfile(data);
+
+      // ⚠️ نوشته‌ی نیمه‌کاره‌ی کاربر بازنویسی نمی‌شود: این تابع حالا با هر معامله
+      // دوباره صدا زده می‌شود، و اگر درست وسط تایپ کردنِ نام اجرا شود، حرف‌هایش
+      // را پاک می‌کند.
+      if (!draftsInitialized.current) {
+        draftsInitialized.current = true;
         setProfileNameDraft(data.displayName || '');
         setProfileEmailDraft(data.email || '');
-      } catch { /* پروفایل اختیاری است — نبودش نباید صفحه را بشکند */ }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken]);
+      }
+    } catch { /* پروفایل اختیاری است — نبودش نباید صفحه را بشکند */ }
+  }, [authToken]);
+
+  // پروفایل حالا سطح و مأموریت‌ها را هم می‌آورد، و آن‌ها با هر معامله و هر ژورنال
+  // عوض می‌شوند — پس دیگر «یک‌بار پس از ورود» کافی نیست.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    loadProfile();
+  }, [isLoggedIn, loadProfile, totalTrades, journaledCount]);
 
   // سؤال‌های شناخت کاربر. یک‌بار بعد از ورود خوانده می‌شود؛ سرور تصمیم می‌گیرد
   // امروز چه چیزی (و چند تا) پرسیده شود.
@@ -1669,6 +1664,8 @@ function MainApp() {
       if (!res.ok) throw new Error(data.error || 'ثبت پاسخ ناموفق بود.');
 
       setQuiz((q) => (q ? { ...q, progress: data.progress } : q));
+      // هر پاسخ امتیاز دارد، پس سطح ممکن است همین‌جا عوض شده باشد
+      loadProfile();
 
       const isLast = !quiz || quizIndex >= quiz.questions.length - 1;
       if (isLast) {
@@ -1708,6 +1705,33 @@ function MainApp() {
       addToast(e.message || 'ذخیره‌ی پروفایل ناموفق بود.', 'error');
     } finally {
       setProfileSaving(false);
+    }
+  };
+
+  /**
+   * انتخاب آواتار جدا از دکمه‌ی «ذخیره‌ی تغییرات» ذخیره می‌شود.
+   * انتخاب آواتار یک تصمیم لحظه‌ای و بازگشت‌پذیر است؛ اگر کاربر مجبور باشد بعدش
+   * دکمه‌ی ذخیره را هم پیدا کند، نیمی از مردم انتخابشان را از دست می‌دهند.
+   */
+  const saveAvatar = async (avatarId: string) => {
+    if (avatarSaving || profile?.avatarId === avatarId) return;
+    setAvatarSaving(true);
+    // خوش‌بینانه عوض می‌شود تا انتخاب آنی حس شود؛ با خطا برمی‌گردد.
+    const previous = profile?.avatarId ?? null;
+    setProfile((p) => (p ? { ...p, avatarId } : p));
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/user/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ avatarId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'تغییر آواتار انجام نشد.');
+    } catch (e: any) {
+      setProfile((p) => (p ? { ...p, avatarId: previous } : p));
+      addToast(e.message || 'تغییر آواتار انجام نشد.', 'error');
+    } finally {
+      setAvatarSaving(false);
     }
   };
 
@@ -1795,7 +1819,6 @@ function MainApp() {
 
   // نام کوتاه و حرف اول، برای آواتار هدر
   const displayName = profile?.displayName?.trim() || '';
-  const avatarLetter = displayName.charAt(0) || null;
 
   if (!isLoggedIn) return <InlineLandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />;
 
@@ -1938,10 +1961,16 @@ function MainApp() {
           <div className="relative">
             <button
               onClick={() => setAccountMenuOpen((v) => !v)}
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-slate-900 text-xs font-black transition-all cursor-pointer ${accountMenuOpen ? 'ring-2 ring-amber-400/60' : ''} bg-gradient-to-br from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500`}
+              className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${accountMenuOpen ? 'ring-2 ring-amber-400/60' : 'hover:ring-2 hover:ring-amber-400/30'}`}
               title="حساب کاربری"
             >
-              {avatarLetter || <User className="w-4 h-4" />}
+              <Avatar id={profile?.avatarId} size={32} />
+              {/* نشانِ سطح روی آواتار: کاربر بدون رفتن به هیچ صفحه‌ای می‌بیند کجاست */}
+              {progress && (
+                <span className="absolute -bottom-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#0d0f14] border border-amber-500/50 text-amber-400 text-[8px] font-black font-mono flex items-center justify-center">
+                  {fmt(progress.level)}
+                </span>
+              )}
             </button>
 
             <AnimatePresence>
@@ -1956,8 +1985,18 @@ function MainApp() {
                     className="absolute left-0 mt-2 w-60 bg-[#1e222d] border border-[#2a2e39] rounded-2xl shadow-2xl overflow-hidden z-50"
                   >
                     <div className="p-4 bg-gradient-to-l from-amber-500/10 to-transparent border-b border-[#2a2e39]">
-                      <p className="text-sm font-black text-white truncate">{displayName || 'معامله‌گر بی‌نام'}</p>
-                      <p className="text-[10px] text-gray-400 font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar id={profile?.avatarId} size={36} className="shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-black text-white truncate">{displayName || 'معامله‌گر بی‌نام'}</p>
+                          {progress && (
+                            <p className="text-[10px] text-amber-400/90 font-bold">
+                              سطح {fmt(progress.level)} · {progress.title}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-gray-400 font-mono mt-2" dir="ltr">{profile?.phone || userPhone}</p>
                       <div className="flex gap-3 mt-2.5 text-[10px]">
                         <span className="text-gray-500">معاملات: <span className="text-white font-mono font-bold">{fmt(totalTrades)}</span></span>
                         <span className="text-gray-500">برد: <span className={`font-mono font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(winRate)}٪</span></span>
@@ -2120,14 +2159,11 @@ function MainApp() {
                               resetSignal={chartReset}
                               onVisibleCountChange={setVisibleCandles}
                             />
-                          : <div className="h-full flex flex-col items-center justify-center gap-2 text-center px-6">
-                              <BarChart3 className="w-7 h-7 text-gray-700" />
-                              <p className="text-gray-500 text-xs">
-                                {candles.length === 0
-                                  ? 'در حال دریافت داده‌ی چارت...'
-                                  : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
-                              </p>
-                            </div>
+                          : <ChartSkeleton
+                              message={candles.length === 0
+                                ? 'در حال گرفتن کندل‌های بازار...'
+                                : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
+                            />
                       ) : (
                         <InlineTradingView />
                       )}
@@ -2137,12 +2173,12 @@ function MainApp() {
 
                 {/* ۲. دفتر سفارشات — فقط دسکتاپ (نسخه‌ی موبایل زیر فرم سفارش است) */}
                 <div className="hidden xl:block xl:w-[15%] h-[550px]">
-                  {orderBook && tick ? <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
+                  {orderBook && tick ? <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <OrderBookSkeleton />}
                 </div>
 
                 {/* ۳. فرم ثبت سفارش */}
                 <div className={`w-full xl:w-[20%] xl:h-[550px] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
-                  {userState && tick ? <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-[400px] flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
+                  {userState && tick ? <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} /> : <OrderEntrySkeleton />}
 
                   {/* دفتر سفارشات فشرده — فقط موبایل، جمع‌شونده و پیش‌فرض بسته */}
                   <div className="xl:hidden mt-3">
@@ -2314,38 +2350,105 @@ function MainApp() {
                 </div>
               )}
 
-              {/* ── مسیر پیشرفت ── */}
+              {/* ── سطح و مسیر پیشرفت ── */}
               <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-amber-400" /> مسیر معامله‌گر شدن
-                  </h3>
-                  <span className="text-[11px] text-gray-500 font-mono">
-                    {fmt(journey.filter((s) => s.done).length)} از {fmt(journey.length)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {journey.map((step) => (
-                    <div
-                      key={step.id}
-                      className={`relative rounded-xl border p-3.5 transition-colors ${step.done ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-[#131722] border-[#2a2e39]'}`}
-                    >
-                      <div className="flex items-start gap-2 mb-2">
-                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${step.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-500'}`}>
-                          {step.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[9px] font-black font-mono">{fmt(step.current)}</span>}
+                {progress ? (
+                  <>
+                    {/* نوارِ سطح: عدد سطح، عنوانش، و آنچه سطح بعد باز می‌کند */}
+                    <div className="flex items-center gap-4 mb-5">
+                      <div className="relative shrink-0">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-500/20">
+                          <span className="text-slate-900 text-xl font-black font-mono">{fmt(progress.level)}</span>
                         </div>
-                        <p className={`text-xs font-bold leading-snug ${step.done ? 'text-emerald-300' : 'text-white'}`}>{step.title}</p>
+                        <Trophy className="absolute -bottom-1 -right-1 w-5 h-5 text-amber-400 bg-[#1e222d] rounded-full p-0.5" />
                       </div>
-                      <p className="text-[10px] text-gray-500 leading-relaxed mb-2.5">{step.hint}</p>
-                      <div className="h-1 bg-[#0d0f14] rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${step.done ? 'bg-emerald-500' : 'bg-amber-500/70'}`}
-                          style={{ width: `${Math.round((step.current / step.target) * 100)}%` }}
-                        />
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                          <h3 className="text-sm font-black text-white truncate">{progress.title}</h3>
+                          {/* dir=ltr لازم است: در متن راست‌چین، «۵۰ / ۱۰۰ XP» جابه‌جا
+                              رندر می‌شود و خوانده می‌شود «۱۰۰ از ۵۰» — یعنی برعکسِ واقعیت. */}
+                          <span className="text-[10px] text-gray-500 font-mono shrink-0" dir="ltr">
+                            {progress.nextLevel
+                              ? `${fmt(progress.xpIntoLevel)} / ${fmt(progress.xpForNextLevel)} XP`
+                              : `${fmt(progress.xp)} XP`}
+                          </span>
+                        </div>
+
+                        <div className="h-2 bg-[#0d0f14] rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-l from-amber-400 to-amber-600 transition-all duration-700"
+                            style={{ width: `${progress.percent}%` }}
+                          />
+                        </div>
+
+                        <p className="text-[10px] text-gray-500 mt-1.5 leading-relaxed">
+                          {progress.nextLevel
+                            ? <>سطح بعد: <span className="text-amber-400/90 font-bold">{progress.nextLevel.title}</span> — {fmt(progress.nextLevel.analyses)} تحلیل مربی در روز به‌جای {fmt(progress.analysesPerDay)}</>
+                            : <>بالاترین سطح. {fmt(progress.analysesPerDay)} تحلیل مربی در روز.</>}
+                        </p>
                       </div>
                     </div>
-                  ))}
-                </div>
+
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="text-xs font-bold text-gray-300">مأموریت‌های تو</h4>
+                      <span className="text-[10px] text-gray-600">با هر مأموریت، امتیاز و سطح می‌گیری</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {missions.map((m) => {
+                        const percent = m.target ? Math.min(100, Math.round((m.current / m.target) * 100)) : 100;
+                        return (
+                          <div
+                            key={m.id}
+                            className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-[#131722] border-[#2a2e39]'}`}
+                          >
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="flex items-start gap-2 min-w-0">
+                                <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
+                                  {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[9px] font-black font-mono">{fmt(m.tier)}</span>}
+                                </div>
+                                <p className={`text-xs font-bold leading-snug ${m.done ? 'text-emerald-300' : 'text-white'}`}>{m.title}</p>
+                              </div>
+                              {/* «پله‌ی ۲ از ۵» یعنی هنوز راه هست — همان چیزی که نبودش
+                                  مسیر قبلی را بعد از چهار قدم به بن‌بست می‌رساند. */}
+                              <span className="text-[9px] text-gray-600 font-mono shrink-0 mt-0.5">
+                                {fmt(m.tier)}/{fmt(m.totalTiers)}
+                              </span>
+                            </div>
+
+                            <p className="text-[10px] text-gray-500 leading-relaxed mb-2.5">{m.hint}</p>
+
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-1 bg-[#0d0f14] rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-500 ${m.done ? 'bg-emerald-500' : 'bg-amber-500/70'}`}
+                                  style={{ width: `${percent}%` }}
+                                />
+                              </div>
+                              <span className="text-[9px] font-mono text-gray-500 shrink-0">
+                                {m.target ? `${fmt(m.current)}/${fmt(m.target)}` : 'کامل'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-4">
+                      <Shimmer className="w-14 h-14 rounded-2xl" />
+                      <div className="flex-1 space-y-2">
+                        <Shimmer className="h-3 w-32" />
+                        <Shimmer className="h-2 w-full" />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {Array.from({ length: 3 }).map((_, i) => <Shimmer key={i} className="h-24 rounded-xl" />)}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* ── آمار ── */}
@@ -2563,13 +2666,21 @@ function MainApp() {
               <div className="relative overflow-hidden bg-gradient-to-l from-amber-500/10 via-[#1e222d] to-[#1e222d] border border-amber-500/20 rounded-2xl p-6">
                 <div className="absolute -top-20 -left-10 w-56 h-56 bg-amber-500 rounded-full blur-3xl opacity-10" />
                 <div className="relative flex items-center gap-4">
-                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center text-slate-900 text-2xl font-black shadow-lg shadow-amber-500/20">
-                    {(profile?.displayName || '').trim().charAt(0) || <User className="w-7 h-7" />}
+                  <div className="relative shrink-0">
+                    <Avatar id={profile?.avatarId} size={64} className="rounded-2xl shadow-lg shadow-amber-500/20" />
+                    {progress && (
+                      <span className="absolute -bottom-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-[#0d0f14] border-2 border-amber-500/60 text-amber-400 text-[10px] font-black font-mono flex items-center justify-center">
+                        {fmt(progress.level)}
+                      </span>
+                    )}
                   </div>
                   <div className="min-w-0">
                     <h2 className="text-lg font-black text-white truncate">
                       {profile?.displayName?.trim() || 'معامله‌گر بی‌نام'}
                     </h2>
+                    {progress && (
+                      <p className="text-xs text-amber-400 font-bold mt-0.5">{progress.title}</p>
+                    )}
                     <p className="text-xs text-gray-400 font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
                     {profile?.createdAt && (
                       <p className="text-[10px] text-gray-500 mt-1.5">
@@ -2578,6 +2689,62 @@ function MainApp() {
                       </p>
                     )}
                   </div>
+                </div>
+              </div>
+
+              {/* ── انتخاب آواتار ── */}
+              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-400" /> آواتار
+                  </h3>
+                  {progress && (
+                    <span className="text-[10px] text-gray-500">
+                      {fmt((profile?.avatars || []).filter((a) => a.unlocked).length)} از {fmt((profile?.avatars || []).length)} باز شده
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-gray-500 mb-4 leading-relaxed">
+                  با بالا رفتن سطح، آواتارهای تازه باز می‌شوند.
+                </p>
+
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5">
+                  {(profile?.avatars || []).map((a) => {
+                    const selected = (profile?.avatarId || 'ingot') === a.id;
+                    return (
+                      <button
+                        key={a.id}
+                        disabled={!a.unlocked || avatarSaving}
+                        onClick={() => saveAvatar(a.id)}
+                        title={a.unlocked ? a.label : `با رسیدن به سطح ${a.minLevel} باز می‌شود`}
+                        className={`relative aspect-square rounded-2xl flex items-center justify-center transition-all ${
+                          selected
+                            ? 'ring-2 ring-amber-400 bg-amber-500/10 scale-105'
+                            : a.unlocked
+                              ? 'ring-1 ring-[#2a2e39] hover:ring-amber-500/50 hover:scale-105 cursor-pointer'
+                              : 'ring-1 ring-[#2a2e39] cursor-not-allowed'
+                        }`}
+                      >
+                        {/* آواتار قفل‌شده کم‌رنگ می‌شود ولی محو نه: کاربر باید ببیند
+                            دارد برای چه چیزی تلاش می‌کند، وگرنه قفل انگیزه نمی‌سازد. */}
+                        <Avatar id={a.id} size={44} className={a.unlocked ? '' : 'opacity-70'} />
+                        {!a.unlocked && (
+                          <span className="absolute inset-0 flex flex-col items-center justify-center bg-[#0d0f14]/60 rounded-2xl gap-0.5">
+                            <Lock className="w-3.5 h-3.5 text-gray-300" />
+                            <span className="text-[8px] font-mono font-bold text-gray-300">سطح {fmt(a.minLevel)}</span>
+                          </span>
+                        )}
+                        {selected && (
+                          <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-amber-400 flex items-center justify-center">
+                            <CheckCircle2 className="w-3 h-3 text-slate-900" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  {!profile?.avatars && Array.from({ length: 12 }).map((_, i) => (
+                    <Shimmer key={i} className="aspect-square rounded-2xl" />
+                  ))}
                 </div>
               </div>
 
@@ -2632,7 +2799,9 @@ function MainApp() {
                   onClick={saveProfile} disabled={profileSaving}
                   className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl text-sm transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {profileSaving ? 'در حال ذخیره...' : 'ذخیره‌ی تغییرات'}
+                  {profileSaving
+                    ? <span className="flex items-center justify-center gap-2"><ButtonSpinner /> در حال ذخیره...</span>
+                    : 'ذخیره‌ی تغییرات'}
                 </button>
               </div>
 
@@ -2810,7 +2979,9 @@ function MainApp() {
                 disabled={journalSaving}
                 className="w-full py-3 rounded-xl text-sm font-black bg-amber-500 hover:bg-amber-400 text-slate-900 transition-all cursor-pointer disabled:opacity-50"
               >
-                {journalSaving ? 'در حال ذخیره...' : 'ذخیره‌ی ژورنال'}
+                {journalSaving
+                  ? <span className="flex items-center justify-center gap-2"><ButtonSpinner /> در حال ذخیره...</span>
+                  : 'ذخیره‌ی ژورنال'}
               </button>
 
               {/* پل به نقد مربی — ترتیب طبیعی است: اول خودت بنویس چه فکری می‌کردی،
@@ -2882,12 +3053,7 @@ function MainApp() {
                   </div>
                 ))}
 
-                {analysis.loading && (
-                  <div className="flex items-center gap-2 text-[11px] text-purple-300/80 py-2">
-                    <div className="w-3.5 h-3.5 border-2 border-purple-400/30 border-t-purple-400 rounded-full animate-spin" />
-                    مربی دارد معامله‌ات را می‌خواند...
-                  </div>
-                )}
+                {analysis.loading && <MentorThinking />}
 
                 {analysis.error && (
                   <div className="bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2.5 space-y-2">

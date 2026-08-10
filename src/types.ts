@@ -178,18 +178,46 @@ export interface UserProfile {
   phone: string;
   email: string | null;
   displayName: string | null;
+  avatarId?: string | null;
   createdAt: string;
+  progress?: LevelProgress;
+  avatars?: AvatarOption[];
+}
+
+export interface AvatarOption {
+  id: string;
+  label: string;
+  minLevel: number;
+  unlocked: boolean;
 }
 
 /**
- * یک قدم از مسیر پیشرفت کاربر. عمداً از داده‌ی واقعی ساخته می‌شود
- * (تعداد معاملات، ژورنال‌های نوشته‌شده) نه یک شمارنده‌ی ساختگی.
+ * یک مأموریت از مسیر پیشرفت.
+ *
+ * پلکانی است نه یک‌بارمصرف: با رد شدن از هر پله، هدف بعدی خودش باز می‌شود.
+ * پیش‌تر چهار قدم ثابت بود و کاربر بعد از تمام کردنشان به بن‌بست می‌خورد.
  */
-export interface JourneyStep {
+export interface Mission {
   id: string;
   title: string;
   hint: string;
-  done: boolean;
   current: number;
-  target: number;
+  /** null یعنی همه‌ی پله‌ها رد شده. */
+  target: number | null;
+  done: boolean;
+  tier: number;
+  totalTiers: number;
+}
+
+/** سطح کاربر و آنچه با آن باز می‌شود. سمت سرور محاسبه می‌شود. */
+export interface LevelProgress {
+  xp: number;
+  level: number;
+  title: string;
+  analysesPerDay: number;
+  nextLevel: { level: number; title: string; minXp: number; analyses: number } | null;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
+  percent: number;
+  missions: Mission[];
 }

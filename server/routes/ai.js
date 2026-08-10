@@ -5,6 +5,8 @@ import { authMiddleware } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { buildProfileSummary } from '../services/profileQuestions.js';
 import { describeTrade, describeChartContext, checkQuota } from '../services/tradeAnalysis.js';
+import { buildProgress } from '../services/levels.js';
+import { levelStatsFor } from './user.js';
 import prisma from '../config/db.js';
 
 /** برچسب فارسی احساس‌ها — باید با EMOTIONS در فرانت‌اند یکی بماند. */
@@ -67,7 +69,7 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
     const quota = await quotaFor(userId);
     if (!quota.allowed) {
       return res.status(429).json({
-        error: `سهمیه‌ی امروزِ تحلیل شما تمام شد (${quota.limit} تحلیل در روز). فردا دوباره امتحان کنید.`,
+        error: `سهمیه‌ی امروزِ تحلیل شما تمام شد (${quota.limit} تحلیل در روز در سطح ${quota.level}). فردا دوباره امتحان کنید — یا با بالا بردن سطحت سهمیه‌ی بیشتری بگیر.`,
         quota,
       });
     }
@@ -109,12 +111,21 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
   }
 });
 
-/** سهمیه‌ی امروزِ کاربر برای تحلیل معامله. */
+/**
+ * سهمیه‌ی امروزِ کاربر برای تحلیل معامله.
+ *
+ * سقف از سطح کاربر می‌آید، نه یک عدد ثابت — این همان چیزی است که بالا رفتن سطح
+ * را به یک پاداش واقعی تبدیل می‌کند، نه یک نشانِ تزئینی. وقتی اشتراک اضافه شود،
+ * فقط یک شرط دیگر به همین‌جا اضافه می‌شود.
+ */
 async function quotaFor(userId) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const usedToday = await prisma.tradeAnalysis.count({ where: { userId, createdAt: { gte: start } } });
-  return checkQuota(usedToday);
+  const [usedToday, progress] = await Promise.all([
+    prisma.tradeAnalysis.count({ where: { userId, createdAt: { gte: start } } }),
+    levelStatsFor(userId).then(buildProgress),
+  ]);
+  return { ...checkQuota(usedToday, progress.analysesPerDay), level: progress.level };
 }
 
 router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
