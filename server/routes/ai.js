@@ -4,7 +4,14 @@ import { MemoryEngine } from '../services/MemoryEngine.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { buildProfileSummary } from '../services/profileQuestions.js';
+import { describeTrade, describeChartContext, checkQuota } from '../services/tradeAnalysis.js';
 import prisma from '../config/db.js';
+
+/** برچسب فارسی احساس‌ها — باید با EMOTIONS در فرانت‌اند یکی بماند. */
+const EMOTION_LABELS = {
+  calm: 'آرام', confident: 'مطمئن', fomo: 'ترس از جا ماندن', fear: 'ترس',
+  greed: 'طمع', revenge: 'انتقام‌جویانه', regret: 'پشیمانی', excited: 'هیجان‌زده',
+};
 
 const router = Router();
 
@@ -31,6 +38,76 @@ router.get('/ai-mentor/history', authMiddleware, async (req, res, next) => {
     next(err);
   }
 });
+
+/**
+ * تحلیل یک معامله‌ی مشخص توسط مربی.
+ *
+ * سهمیه‌ی روزانه دارد چون هر فراخوانی هزینه‌ی مدل زبانی دارد. وقتی اشتراک اضافه
+ * شد، فقط عدد سهمیه به پلن کاربر وصل می‌شود — بقیه‌ی مسیر همین می‌ماند.
+ */
+router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, res, next) => {
+  const userId = req.user.userId;
+  try {
+    const { tradeId, chartContext, question, refresh } = req.body || {};
+    if (typeof tradeId !== 'string' || !tradeId) {
+      return res.status(400).json({ error: 'شناسه‌ی معامله الزامی است.' });
+    }
+
+    const trade = await prisma.trade.findFirst({ where: { id: tradeId, userId, status: 'closed' } });
+    if (!trade) return res.status(404).json({ error: 'معامله‌ی بسته‌شده‌ای با این مشخصات یافت نشد.' });
+
+    // تحلیل قبلی بدون مصرف سهمیه برگردانده می‌شود
+    const existing = await prisma.tradeAnalysis.findFirst({
+      where: { userId, tradeId }, orderBy: { createdAt: 'desc' },
+    });
+    if (existing && !refresh && !question) {
+      return res.json({ content: existing.content, cached: true, quota: await quotaFor(userId) });
+    }
+
+    const quota = await quotaFor(userId);
+    if (!quota.allowed) {
+      return res.status(429).json({
+        error: `سهمیه‌ی امروزِ تحلیل شما تمام شد (${quota.limit} تحلیل در روز). فردا دوباره امتحان کنید.`,
+        quota,
+      });
+    }
+
+    const [dna, profileRows] = await Promise.all([
+      MemoryEngine.getUserDNA(userId),
+      prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
+    ]);
+
+    const emotionLabel = EMOTION_LABELS[trade.emotion] ?? null;
+    const profileSummary = buildProfileSummary(profileRows);
+
+    const result = await AiMentorService.analyzeTrade({
+      userId,
+      tradeBrief: describeTrade(trade, emotionLabel),
+      chartBrief: describeChartContext(chartContext),
+      profileBrief: profileSummary.length ? profileSummary.map((l) => `- ${l}`).join('\n') : '- چیزی نگفته است.',
+      dnaBrief: `${dna.totalTrades ?? 0} معامله، نرخ برد ${dna.winRate ?? 0}٪، ${dna.fomoTrades ?? 0} معامله‌ی احساسی، ${dna.revengeTrades ?? 0} معامله‌ی انتقام‌جویانه.`,
+      question: typeof question === 'string' ? question.trim().slice(0, 300) : null,
+    });
+
+    if (!result.ok) return res.status(502).json({ error: result.error });
+
+    await prisma.tradeAnalysis.create({
+      data: { userId, tradeId, content: result.content, metadata: { question: question || null } },
+    });
+
+    res.json({ content: result.content, cached: false, quota: await quotaFor(userId) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** سهمیه‌ی امروزِ کاربر برای تحلیل معامله. */
+async function quotaFor(userId) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const usedToday = await prisma.tradeAnalysis.count({ where: { userId, createdAt: { gte: start } } });
+  return checkQuota(usedToday);
+}
 
 router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
   const userId = req.user.userId;

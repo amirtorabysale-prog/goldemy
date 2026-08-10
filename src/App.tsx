@@ -12,7 +12,7 @@ import {
   Settings, LogOut, Menu, Lock, Clock, PlayCircle, Crown, TrendingUp,
   ChevronLeft, User, Zap, Bell, Shield, Eye, Target, BarChart3,
   BookOpen, Star, Trophy, ArrowUpRight, ArrowDownRight, RefreshCw, DollarSign, Gift,
-  MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX, Globe2, Move, Minus
+  MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX, Globe2, Move, Minus, Sparkles
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -25,7 +25,7 @@ import type {
 } from './types';
 import { useRoute, type RouteId } from './router';
 import { aggregateCandles, TIMEFRAMES, type Timeframe } from './candles';
-import { TrendLinePrimitive, type TrendLine } from './chartDrawing';
+import { TrendLinePrimitive, HIT_TOLERANCE, type TrendLine, type ChartPoint } from './chartDrawing';
 
 const BACKEND_URL = '';
 
@@ -41,6 +41,18 @@ const EMOTIONS: { value: JournalEmotion; label: string; emoji: string }[] = [
   { value: 'excited', label: 'هیجان‌زده', emoji: '🤩' },
 ];
 const emotionMeta = (value?: string | null) => EMOTIONS.find((e) => e.value === value) || null;
+
+/** یک دور گفتگو با مربی درباره‌ی یک معامله‌ی مشخص. */
+type AnalysisTurn = { question: string | null; content: string };
+
+/** وضعیت پنجره‌ی تحلیل معامله. سهمیه از سرور می‌آید، نه از شمارش سمت کلاینت. */
+type AnalysisState = {
+  trade: CompletedTrade;
+  turns: AnalysisTurn[];
+  loading: boolean;
+  error: string;
+  quota: { remaining: number; limit: number } | null;
+};
 
 /**
  * ظاهر کارت «قدم بعدی» بر اساس نوع کاری که پیش روی کاربر است.
@@ -165,13 +177,21 @@ function InlineTradingView() {
 /** ابزار فعال روی چارت. 'none' یعنی حالت عادیِ جابه‌جایی و زوم. */
 type ChartTool = 'none' | 'hline' | 'trend';
 
-function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAddTrend }: {
+/** چیزی که کاربر روی چارت انتخاب کرده تا حذفش کند. */
+type ChartSelection = { kind: 'trend'; id: string } | { kind: 'hline'; price: number };
+
+function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAddTrend, onRemove, resetSignal, onVisibleCountChange }: {
   candles: Candle[];
   timeframe: Timeframe;
   tool: ChartTool;
   drawings: { hlines: number[]; trends: TrendLine[] };
   onAddHLine: (price: number) => void;
   onAddTrend: (line: TrendLine) => void;
+  onRemove: (selection: ChartSelection) => void;
+  /** با هر بار افزایش، نمای چارت به حالت پیش‌فرض برمی‌گردد. */
+  resetSignal: number;
+  /** تعداد کندلی که همین حالا جلوی چشم کاربر است — مربی برای تحلیل لازمش دارد. */
+  onVisibleCountChange?: (count: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -179,11 +199,59 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
   const trendPrimitiveRef = useRef<TrendLinePrimitive | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   /** نقطه‌ی اول خط روند، بین دو کلیک. */
-  const pendingTrendRef = useRef<{ time: number; price: number } | null>(null);
+  const pendingTrendRef = useRef<ChartPoint | null>(null);
+  /** تعداد کندل‌های بارگذاری‌شده — هم برای تشخیص «کندل تازه» از «آپدیت همان کندل»، هم برای بریدن محدوده‌ی دید. */
+  const loadedCountRef = useRef(0);
 
   // ابزار در ref هم نگه داشته می‌شود چون هندلر کلیک فقط یک‌بار ثبت می‌شود
   const toolRef = useRef<ChartTool>(tool);
-  useEffect(() => { toolRef.current = tool; pendingTrendRef.current = null; }, [tool]);
+  // همین‌طور گزارشِ محدوده‌ی دید — تا تغییرش چارت را از نو نسازد
+  const visibleCbRef = useRef(onVisibleCountChange);
+  useEffect(() => { visibleCbRef.current = onVisibleCountChange; }, [onVisibleCountChange]);
+  // سطوح افقی هم برای تشخیص کلیک لازم‌اند و نباید چارت را بازسازی کنند
+  const hlinesRef = useRef<number[]>(drawings.hlines);
+  useEffect(() => { hlinesRef.current = drawings.hlines; }, [drawings.hlines]);
+
+  /** چیزی که کاربر انتخاب کرده تا حذفش کند. */
+  const [selection, setSelection] = useState<ChartSelection | null>(null);
+  const selectionRef = useRef<ChartSelection | null>(null);
+  useEffect(() => { selectionRef.current = selection; }, [selection]);
+  /** آیا نشانگر روی یک رسم است؟ فقط برای عوض کردن شکل نشانگر. */
+  const [hoveringDrawing, setHoveringDrawing] = useState(false);
+  const [drawingInProgress, setDrawingInProgress] = useState(false);
+
+  const cancelDrawing = useCallback(() => {
+    pendingTrendRef.current = null;
+    trendPrimitiveRef.current?.setPreview(null);
+    setDrawingInProgress(false);
+  }, []);
+
+  useEffect(() => { toolRef.current = tool; cancelDrawing(); setSelection(null); }, [tool, cancelDrawing]);
+
+  // انتخاب به primitive هم گفته می‌شود تا خط انتخاب‌شده پررنگ‌تر کشیده شود
+  useEffect(() => {
+    trendPrimitiveRef.current?.setSelected(selection?.kind === 'trend' ? selection.id : null);
+  }, [selection]);
+
+  const removeSelected = useCallback(() => {
+    const current = selectionRef.current;
+    if (!current) return;
+    onRemove(current);
+    setSelection(null);
+  }, [onRemove]);
+
+  // Escape رسمِ نیمه‌تمام را لغو می‌کند و Delete رسمِ انتخاب‌شده را پاک —
+  // میان‌برهای استانداردی که کاربرِ آمده از تریدینگ‌ویو ناخودآگاه امتحان می‌کند.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Escape') { cancelDrawing(); setSelection(null); }
+      if (e.key === 'Delete' || e.key === 'Backspace') removeSelected();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelDrawing, removeSelected]);
 
   const [hover, setHover] = useState<Candle | null>(null);
 
@@ -195,11 +263,20 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
     const chart = createChart(container, {
       layout: { background: { type: ColorType.Solid, color: '#171d2b' }, textColor: '#8e929e', fontFamily: 'inherit' },
       grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
-      rightPriceScale: { borderColor: '#2a2e39' },
-      timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false },
+      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.12, bottom: 0.12 } },
+      timeScale: {
+        borderColor: '#2a2e39', timeVisible: true, secondsVisible: false,
+        // فضای خالی سمت راست: هم چند کندل آخر به لبه نمی‌چسبند، هم جا برای
+        // امتداد دادن خط روند به آینده باز می‌شود.
+        rightOffset: 12,
+      },
       // حالت Magnet: نشانگر روی قیمت کندل می‌چسبد — همان رفتاری که در ابزارهای
       // حرفه‌ای رسمِ سطح حمایت/مقاومت را دقیق می‌کند.
-      crosshair: { mode: 1 },
+      crosshair: {
+        mode: 1,
+        vertLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
+        horzLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
+      },
       autoSize: true,
     });
 
@@ -213,36 +290,90 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
     const trendPrimitive = new TrendLinePrimitive();
     series.attachPrimitive(trendPrimitive);
 
-    // خواندن OHLC زیر نشانگر — بدون این، کاربر عددِ دقیق کندل را نمی‌بیند
+    /**
+     * مختصات نشانگر → نقطه‌ی چارت.
+     * ⚠️ عمداً از param.time استفاده نمی‌شود: آن فقط روی کندل‌های موجود مقدار دارد،
+     * پس با آن نمی‌شد در فضای خالیِ سمت راست چیزی کشید. coordinateToLogical از
+     * آخرین کندل هم جلوتر می‌رود.
+     */
+    const pointFrom = (px: { x: number; y: number }): ChartPoint | null => {
+      const logical = chart.timeScale().coordinateToLogical(px.x);
+      const price = series.coordinateToPrice(px.y);
+      if (logical === null || price === null) return null;
+      return { logical: logical as number, price: price as number };
+    };
+
+    /**
+     * رسمی که زیر این نقطه‌ی صفحه است.
+     * خط روند از خودِ primitive پرسیده می‌شود؛ سطح افقی چون با createPriceLine
+     * ساخته شده و کتابخانه برایش تشخیص کلیک ندارد، از فاصله‌ی عمودی حساب می‌شود.
+     */
+    const drawingAt = (px: { x: number; y: number }): ChartSelection | null => {
+      const trendId = trendPrimitive.lineAt(px.x, px.y);
+      if (trendId) return { kind: 'trend', id: trendId };
+
+      for (const price of hlinesRef.current) {
+        const y = series.priceToCoordinate(price);
+        if (y !== null && Math.abs(y - px.y) <= HIT_TOLERANCE) return { kind: 'hline', price };
+      }
+      return null;
+    };
+
     chart.subscribeCrosshairMove((param) => {
+      // خواندن OHLC زیر نشانگر — بدون این، کاربر عددِ دقیق کندل را نمی‌بیند
       const bar = param.seriesData.get(series) as any;
-      if (!bar || bar.open === undefined) { setHover(null); return; }
-      setHover({ time: Number(param.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close });
+      if (!bar || bar.open === undefined) setHover(null);
+      else setHover({ time: Number(param.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close });
+
+      // در حالت حرکت، نشانگر روی رسم‌ها عوض می‌شود تا کاربر بفهمد قابل انتخاب‌اند
+      if (toolRef.current === 'none') {
+        setHoveringDrawing(param.point ? drawingAt(param.point) !== null : false);
+      }
+
+      // پیش‌نمایش زنده‌ی خط روند: بعد از نقطه‌ی اول، خط با موس حرکت می‌کند
+      const start = pendingTrendRef.current;
+      if (!start || !param.point) return;
+      const cursor = pointFrom(param.point);
+      if (cursor) trendPrimitive.setPreview({ from: start, to: cursor });
+    });
+
+    // چند کندل واقعاً جلوی چشم کاربر است؟ محدوده‌ی منطقی می‌تواند از دو طرف بیرون
+    // بزند (فضای خالی سمت راست)، پس به بازه‌ی داده‌ی موجود بریده می‌شود.
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (!range || !visibleCbRef.current) return;
+      const from = Math.max(0, Math.ceil(range.from));
+      const to = Math.min(loadedCountRef.current - 1, Math.floor(range.to));
+      visibleCbRef.current(Math.max(0, to - from + 1));
     });
 
     chart.subscribeClick((param) => {
       const activeTool = toolRef.current;
-      if (activeTool === 'none' || !param.point || param.time === undefined) return;
+      if (!param.point) return;
 
-      const price = series.coordinateToPrice(param.point.y);
-      if (price === null) return;
-      const time = Number(param.time);
+      // حالت حرکت = حالت انتخاب. کلیک روی یک رسم انتخابش می‌کند و کلیک در جای
+      // خالی انتخاب را برمی‌دارد — همان رفتاری که در ابزارهای حرفه‌ای عادت است.
+      if (activeTool === 'none') {
+        setSelection(drawingAt(param.point));
+        return;
+      }
+
+      const point = pointFrom(param.point);
+      if (!point) return;
 
       if (activeTool === 'hline') {
-        onAddHLine(Math.round(price as number));
+        onAddHLine(Math.round(point.price));
         return;
       }
 
       // خط روند با دو کلیک ساخته می‌شود
       if (!pendingTrendRef.current) {
-        pendingTrendRef.current = { time, price: price as number };
+        pendingTrendRef.current = point;
+        setDrawingInProgress(true);
       } else {
-        onAddTrend({
-          id: `t_${Date.now()}`,
-          from: pendingTrendRef.current,
-          to: { time, price: price as number },
-        });
+        onAddTrend({ id: `t_${Date.now()}`, from: pendingTrendRef.current, to: point });
         pendingTrendRef.current = null;
+        trendPrimitive.setPreview(null);
+        setDrawingInProgress(false);
       }
     });
 
@@ -259,8 +390,13 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
     };
   }, [onAddHLine, onAddTrend]);
 
-  // تعداد کندل‌های بارگذاری‌شده در چارت — برای تشخیص «کندل جدید تمام شد» از «همان کندل در حال شکل‌گیری آپدیت شد»
-  const loadedCountRef = useRef(0);
+  // بازگشت به نمای پیش‌فرض بعد از زوم و جابه‌جایی
+  useEffect(() => {
+    if (!resetSignal) return;
+    chartRef.current?.timeScale().resetTimeScale();
+    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
+  }, [resetSignal]);
+
   // با عوض شدن تایم‌فریم، شکل کل داده عوض می‌شود و باید کامل جایگزین شود
   const lastTimeframeRef = useRef<Timeframe>(timeframe);
 
@@ -304,11 +440,22 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
     trendPrimitiveRef.current?.setLines(drawings.trends);
   }, [drawings.trends]);
 
+  // اگر رسمِ انتخاب‌شده دیگر وجود ندارد (حذف شد یا همه پاک شدند)، انتخاب هم برود
+  useEffect(() => {
+    setSelection((s) => {
+      if (!s) return s;
+      const exists = s.kind === 'trend'
+        ? drawings.trends.some((t) => t.id === s.id)
+        : drawings.hlines.includes(s.price);
+      return exists ? s : null;
+    });
+  }, [drawings]);
+
   const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
   const hoverUp = hover ? hover.close >= hover.open : true;
 
   return (
-    <div className="relative w-full h-full">
+    <div className={`relative w-full h-full ${tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-pointer' : ''}`}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
       {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با سوئیچر تایم‌فریم تداخل نکند */}
@@ -323,8 +470,30 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
       )}
 
       {tool !== 'none' && (
-        <div className="absolute bottom-2 left-2 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[10px] font-bold pointer-events-none">
-          {tool === 'hline' ? 'روی چارت بزن تا خط افقی رسم شود' : 'دو نقطه بزن تا خط روند کشیده شود'}
+        <div className="absolute bottom-2 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[10px] font-bold pointer-events-none">
+          {tool === 'hline'
+            ? 'روی چارت بزن تا خط افقی رسم شود'
+            : drawingInProgress
+              ? 'نقطه‌ی دوم را بزن — Esc برای لغو'
+              : 'نقطه‌ی اول خط روند را بزن'}
+        </div>
+      )}
+
+      {/* رسمِ انتخاب‌شده: دکمه‌ی حذف کنارِ میان‌بر صفحه‌کلید می‌آید، چون روی موبایل
+          کلید Delete وجود ندارد و بدون آن، رسم‌های موبایل غیرقابل حذف می‌شدند.
+          فاصله از لبه‌ی چپ (left-12) عمدی است: نشانِ کتابخانه‌ی چارت همان‌جاست. */}
+      {tool === 'none' && selection && (
+        <div className="absolute bottom-2 left-12 z-10 flex items-center gap-2 bg-[#131722]/95 backdrop-blur border border-amber-500/40 rounded-lg px-2 py-1.5">
+          <span className="text-[10px] text-amber-300 font-bold">
+            {selection.kind === 'trend' ? 'خط روند انتخاب شد' : `سطح ${Math.round(selection.price).toLocaleString('en-US')}`}
+          </span>
+          <button
+            onClick={removeSelected}
+            className="flex items-center gap-1 text-[10px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500/60 rounded px-1.5 py-0.5 transition-colors cursor-pointer"
+          >
+            <X className="h-3 w-3" /> حذف
+          </button>
+          <span className="text-[9px] text-gray-600 hidden sm:inline">یا کلید Delete</span>
         </div>
       )}
     </div>
@@ -697,6 +866,27 @@ function DnaRadar({ metrics }: { metrics: DnaMetricInsight[] }) {
  * پیام مربی — علاوه بر متن، کارت‌های بینش و وضعیت روانی و سؤال پیشنهادی را نشان می‌دهد.
  * ⚠️ این سه بخش از قبل توسط مدل تولید و در دیتابیس ذخیره می‌شدند، ولی هیچ‌وقت رسم نمی‌شدند.
  */
+/**
+ * متن تحلیل مربی — تیترهای بخش‌ها با **ستاره** می‌آیند.
+ * عمداً یک کتابخانه‌ی مارک‌داون اضافه نشده: تنها چیزی که مدل تولید می‌کند همین
+ * پررنگ‌کردنِ تیتر است، و یک وابستگی جدید برای این کار توجیهی ندارد.
+ */
+function AnalysisText({ text }: { text: string }) {
+  return (
+    <div className="text-xs leading-loose text-gray-200 space-y-2">
+      {text.split('\n').filter((l) => l.trim()).map((line, i) => (
+        <p key={i}>
+          {line.split(/(\*\*[^*]+\*\*)/g).map((part, j) =>
+            part.startsWith('**') && part.endsWith('**')
+              ? <span key={j} className="font-black text-purple-300">{part.slice(2, -2)}</span>
+              : <span key={j}>{part}</span>
+          )}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function MentorMessage({ msg, onFollowUp }: { msg: AiChatMessage; onFollowUp: (q: string) => void }) {
   const psych = msg.psychMetrics;
   const blocks = msg.visualBlocks || [];
@@ -809,6 +999,13 @@ function MainApp() {
   // رسم‌های کاربر روی چارت. عمداً در حافظه‌ی صفحه می‌مانند، نه دیتابیس —
   // خط روند یک یادداشت لحظه‌ای هنگام تحلیل است، نه دارایی حساب.
   const [drawings, setDrawings] = useState<{ hlines: number[]; trends: TrendLine[] }>({ hlines: [], trends: [] });
+  /** با هر افزایش، چارت به نمای پیش‌فرض برمی‌گردد. */
+  const [chartReset, setChartReset] = useState(0);
+  /** تعداد کندلِ جلوی چشم کاربر — بخشی از بافتاری که به مربی داده می‌شود. */
+  const [visibleCandles, setVisibleCandles] = useState(0);
+  /** پنجره‌ی تحلیل معامله توسط مربی. */
+  const [analysis, setAnalysis] = useState<AnalysisState | null>(null);
+  const [analysisQuestion, setAnalysisQuestion] = useState('');
   const [chartView, setChartView] = useState<'mazne' | 'global'>('mazne');
   const [isMuted, setIsMuted] = useState(() => localStorage.getItem('goldemy_muted') === 'true');
   const wsRef = useRef<WebSocket | null>(null);
@@ -1140,6 +1337,64 @@ function MainApp() {
     setDrawings((d) => ({ ...d, trends: [...d.trends, line] }));
     setChartTool('none');
   }, []);
+
+  const handleRemoveDrawing = useCallback((selection: ChartSelection) => {
+    setDrawings((d) => selection.kind === 'trend'
+      ? { ...d, trends: d.trends.filter((t) => t.id !== selection.id) }
+      : { ...d, hlines: d.hlines.filter((p) => p !== selection.price) });
+  }, []);
+
+  /**
+   * تحلیل یک معامله‌ی بسته‌شده توسط مربی.
+   *
+   * بافتار چارت — تایم‌فریم، تعداد کندلی که جلوی چشم کاربر بوده، و سطوح و خط‌های
+   * روندی که خودش کشیده — همراه درخواست می‌رود. همین چیزی است که تفاوت «نصیحت
+   * کلی» با «تحلیل همین معامله» را می‌سازد: مربی می‌بیند کاربر به چه نگاه می‌کرده.
+   */
+  const requestAnalysis = async (trade: CompletedTrade, question: string | null) => {
+    setAnalysis((a) => (a ? { ...a, loading: true, error: '' } : a));
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/ai-mentor/analyze-trade`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({
+          tradeId: trade.id,
+          question,
+          chartContext: {
+            timeframe,
+            visibleCandles,
+            hlines: drawings.hlines,
+            trendCount: drawings.trends.length,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setAnalysis((a) => (a ? {
+          ...a, loading: false,
+          error: data.error || 'تحلیل انجام نشد. کمی بعد دوباره امتحان کن.',
+          quota: data.quota ?? a.quota,
+        } : a));
+        return;
+      }
+
+      setAnalysisQuestion('');
+      setAnalysis((a) => (a ? {
+        ...a, loading: false, error: '',
+        quota: data.quota ?? a.quota,
+        turns: [...a.turns, { question, content: data.content }],
+      } : a));
+    } catch {
+      setAnalysis((a) => (a ? { ...a, loading: false, error: 'ارتباط با سرور برقرار نشد.' } : a));
+    }
+  };
+
+  const openAnalysis = (trade: CompletedTrade) => {
+    setAnalysisQuestion('');
+    setAnalysis({ trade, turns: [], loading: true, error: '', quota: null });
+    requestAnalysis(trade, null);
+  };
 
   const totalPnl = useMemo(() => userState?.pnl || 0, [userState]);
   const winRate = useMemo(() => { if (!userState || userState.completedTrades.length === 0) return 0; const wins = userState.completedTrades.filter(t => (t.pnl || 0) > 0).length; return Math.round((wins / userState.completedTrades.length) * 100); }, [userState]);
@@ -1708,14 +1963,14 @@ function MainApp() {
 
                         <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
                           {([
-                            ['none', 'حرکت', Move],
-                            ['hline', 'خط افقی', Minus],
-                            ['trend', 'خط روند', TrendingUp],
-                          ] as const).map(([id, label, Icon]) => (
+                            ['none', 'حرکت', Move, 'جابه‌جایی چارت — و انتخاب رسم‌ها برای حذف'],
+                            ['hline', 'خط افقی', Minus, 'یک بار روی چارت بزن'],
+                            ['trend', 'خط روند', TrendingUp, 'دو نقطه بزن — حتی جلوتر از آخرین کندل'],
+                          ] as const).map(([id, label, Icon, hint]) => (
                             <button
                               key={id}
                               onClick={() => setChartTool(id)}
-                              title={label}
+                              title={hint}
                               className={`px-2 py-1 rounded transition-all cursor-pointer flex items-center gap-1 text-[10px] font-bold ${chartTool === id ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
                             >
                               <Icon className="h-3 w-3" />
@@ -1723,6 +1978,15 @@ function MainApp() {
                             </button>
                           ))}
                         </div>
+
+                        <button
+                          onClick={() => setChartReset((n) => n + 1)}
+                          className="px-2 py-1 text-[10px] font-bold text-gray-400 hover:text-white border border-[#2a2e39] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                          title="بازگشت به نمای پیش‌فرض (زوم و جابه‌جایی)"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          <span className="hidden sm:inline">نمای اولیه</span>
+                        </button>
 
                         {(drawings.hlines.length > 0 || drawings.trends.length > 0) && (
                           <button
@@ -1764,6 +2028,9 @@ function MainApp() {
                             drawings={drawings}
                             onAddHLine={handleAddHLine}
                             onAddTrend={handleAddTrend}
+                            onRemove={handleRemoveDrawing}
+                            resetSignal={chartReset}
+                            onVisibleCountChange={setVisibleCandles}
                           />
                         : <div className="h-full flex flex-col items-center justify-center gap-2 text-center px-6">
                             <BarChart3 className="w-7 h-7 text-gray-700" />
@@ -1842,7 +2109,7 @@ function MainApp() {
                      userState?.completedTrades.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[560px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">ژورنال</th></tr></thead>
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">ژورنال</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
                            <tbody>
                              {userState.completedTrades.map(t => {
                                const em = emotionMeta(t.emotion);
@@ -1858,6 +2125,15 @@ function MainApp() {
                                      <BookOpen className="h-3.5 w-3.5" />
                                      {em ? <span title={em.label}>{em.emoji}</span> : null}
                                      {t.notes ? <span className="text-[10px] text-gray-500 max-w-[120px] truncate hidden sm:inline">{t.notes}</span> : <span className="text-[10px] text-gray-600">افزودن</span>}
+                                   </button>
+                                 </td>
+                                 <td className="py-2.5">
+                                   <button
+                                     onClick={() => openAnalysis(t)}
+                                     className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[10px] font-bold"
+                                     title="مربی همین معامله را جزئی تحلیل می‌کند"
+                                   >
+                                     <Sparkles className="h-3 w-3" /> تحلیل کن
                                    </button>
                                  </td>
                                </tr>
@@ -2447,6 +2723,133 @@ function MainApp() {
               >
                 {journalSaving ? 'در حال ذخیره...' : 'ذخیره‌ی ژورنال'}
               </button>
+
+              {/* پل به نقد مربی — ترتیب طبیعی است: اول خودت بنویس چه فکری می‌کردی،
+                  بعد ببین مربی چه می‌گوید. جدول تاریخچه زیر چارت پنهان است، پس بدون
+                  این دکمه، کاربرِ آمده از داشبورد اصلاً به تحلیل نمی‌رسید. */}
+              <button
+                onClick={() => { const t = journalTrade; setJournalTrade(null); openAnalysis(t); }}
+                disabled={journalSaving}
+                className="w-full py-2.5 rounded-xl text-[11px] font-bold border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> مربی این معامله را تحلیل کند
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── تحلیل معامله توسط مربی ──
+          مربی همین معامله را با بافتار چارت می‌بیند، نه به‌طور کلی. سهمیه‌ی روزانه
+          دارد چون هر تحلیل یک فراخوانی مدل زبانی است — و همین‌جاست که بعداً به
+          پلن اشتراک وصل می‌شود. */}
+      <AnimatePresence>
+        {analysis && (
+          <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-4" dir="rtl">
+            <div className="absolute inset-0 bg-black/75 backdrop-blur-sm cursor-pointer" onClick={() => !analysis.loading && setAnalysis(null)} />
+            <motion.div
+              initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
+              className="relative w-full sm:max-w-lg bg-[#1e222d] border border-[#2a2e39] rounded-t-2xl sm:rounded-2xl z-10 flex flex-col max-h-[88vh]"
+            >
+              {/* سرصفحه: هویت مربی + خودِ معامله، تا کاربر بداند درباره‌ی کدام معامله حرف می‌زنیم */}
+              <div className="shrink-0 p-5 pb-3.5 border-b border-[#2a2e39]">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center">
+                      <Bot className="h-4.5 w-4.5 text-purple-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-white leading-tight">نقدِ حاج مرتضی</h3>
+                      <p className="text-[10px] text-gray-500">روی همین معامله، نه نصیحت کلی</p>
+                    </div>
+                  </div>
+                  <button onClick={() => !analysis.loading && setAnalysis(null)} className="p-1 text-gray-500 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#131722] border border-[#2a2e39]/60 rounded-lg px-3 py-2 text-[10px] font-mono">
+                  <span className={analysis.trade.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}>
+                    {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {fmt(analysis.trade.amount, 2)}
+                  </span>
+                  <span className="text-gray-500">{fmt(analysis.trade.entryPrice)} ← {fmt(analysis.trade.exitPrice ?? 0)}</span>
+                  <span className={`font-bold mr-auto ${(analysis.trade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {fmt(analysis.trade.pnl)} ت
+                  </span>
+                </div>
+              </div>
+
+              {/* بدنه: تحلیل و دورهای پرسش‌وپاسخ */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {analysis.turns.map((turn, i) => (
+                  <div key={i} className="space-y-2.5">
+                    {turn.question && (
+                      <div className="flex justify-end">
+                        <div className="bg-amber-500/10 border border-amber-500/25 text-amber-200 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[11px] max-w-[85%] leading-relaxed">
+                          {turn.question}
+                        </div>
+                      </div>
+                    )}
+                    <AnalysisText text={turn.content} />
+                    {i < analysis.turns.length - 1 && <div className="h-px bg-[#2a2e39]" />}
+                  </div>
+                ))}
+
+                {analysis.loading && (
+                  <div className="flex items-center gap-2 text-[11px] text-purple-300/80 py-2">
+                    <div className="w-3.5 h-3.5 border-2 border-purple-400/30 border-t-purple-400 rounded-full animate-spin" />
+                    مربی دارد معامله‌ات را می‌خواند...
+                  </div>
+                )}
+
+                {analysis.error && (
+                  <div className="bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2.5 space-y-2">
+                    <p className="text-red-300 text-[11px] leading-relaxed">{analysis.error}</p>
+                    {/* بن‌بست نشود: اگر ایراد گذرا بوده، یک دکمه کافی است.
+                        وقتی سهمیه تمام شده تلاش دوباره بی‌فایده است، پس نشان داده نمی‌شود. */}
+                    {analysis.quota?.remaining !== 0 && (
+                      <button
+                        onClick={() => requestAnalysis(analysis.trade, null)}
+                        disabled={analysis.loading}
+                        className="text-[10px] font-bold text-red-200 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                      >
+                        دوباره تلاش کن
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* پاورقی: پرسش پیگیری + سهمیه */}
+              <div className="shrink-0 border-t border-[#2a2e39] p-4 space-y-2.5">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={analysisQuestion}
+                    onChange={(e) => setAnalysisQuestion(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && analysisQuestion.trim() && !analysis.loading) requestAnalysis(analysis.trade, analysisQuestion.trim());
+                    }}
+                    maxLength={300}
+                    disabled={analysis.loading}
+                    placeholder="سؤالی درباره‌ی این معامله داری؟"
+                    className="flex-1 min-w-0 bg-[#131722] border border-[#2a2e39] rounded-xl px-3.5 py-2.5 text-[11px] text-white outline-none focus:border-purple-500/50 transition-colors placeholder:text-gray-600 disabled:opacity-50"
+                  />
+                  <button
+                    onClick={() => requestAnalysis(analysis.trade, analysisQuestion.trim())}
+                    disabled={analysis.loading || !analysisQuestion.trim()}
+                    className="shrink-0 bg-purple-500 hover:bg-purple-600 disabled:opacity-40 disabled:hover:bg-purple-500 text-white w-10 h-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {analysis.quota && (
+                  <p className="text-[10px] text-gray-500 leading-relaxed">
+                    {analysis.quota.remaining > 0
+                      ? <>امروز {fmt(analysis.quota.remaining)} تحلیل از {fmt(analysis.quota.limit)} تحلیلِ رایگانت باقی مانده.</>
+                      : <>سهمیه‌ی امروزت تمام شد. فردا {fmt(analysis.quota.limit)} تحلیل تازه داری.</>}
+                  </p>
+                )}
+              </div>
             </motion.div>
           </div>
         )}

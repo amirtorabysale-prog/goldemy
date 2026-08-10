@@ -163,6 +163,75 @@ ${recentHistory}
       clearTimeout(timeoutHandle);
     }
   }
+
+  /**
+   * تحلیل یک معامله‌ی مشخص.
+   *
+   * برخلاف گفتگوی آزاد، اینجا مربی همه‌ی بافتار یک معامله را دارد: قیمت ورود و
+   * خروج، حد سود و ضرر، مدت نگه‌داری، احساس و یادداشت خودِ کاربر، و آنچه روی
+   * چارت کشیده بوده. پس می‌تواند درباره‌ی همان تصمیمِ مشخص حرف بزند، نه کلیات.
+   *
+   * خروجی متن ساده است، نه JSON — چون یک تحلیل روایی است و شکستنش به کارت‌های
+   * کوچک، پیوستگی استدلال را از بین می‌برد.
+   */
+  static async analyzeTrade({ userId, tradeBrief, chartBrief, profileBrief, dnaBrief, question }) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return { ok: false, error: 'سرویس هوش مصنوعی روی سرور پیکربندی نشده است.' };
+
+    const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید و می‌خواهید یک معامله‌ی مشخصِ کاربر را نقد کنید.
+
+معامله:
+${tradeBrief}
+
+کاری که کاربر روی چارت کرده بود:
+${chartBrief}
+
+آنچه کاربر درباره‌ی خودش گفته:
+${profileBrief}
+
+الگوی رفتاری کلی‌اش:
+${dnaBrief}
+${question ? `\nسؤال مشخص کاربر درباره‌ی این معامله: «${question}»` : ''}
+
+یک تحلیل بنویس با این ساختار و دقیقاً همین ترتیب، هر بخش با تیتر کوتاه:
+
+**ورود**: نقطه‌ی ورودش درست بود یا نه، و چرا. اگر سطحی روی چارت کشیده بود، به آن اشاره کن.
+**خروج**: زود بست، دیر بست، یا به‌موقع؟ اگر حد سود یا ضرر نداشت، تأثیرش را بگو.
+**مدیریت ریسک**: حجم و حد ضررش نسبت به این معامله منطقی بود؟
+**درس این معامله**: یک جمله‌ی مشخص و قابل اجرا برای دفعه‌ی بعد.
+
+قواعد:
+- صادق باش. اگر معامله‌ی خوبی بوده بگو خوب بوده؛ تعریف الکی به کاربر ضرر می‌زند.
+- سود یا زیانِ نتیجه را با درست یا غلط بودنِ تصمیم اشتباه نگیر: می‌شود تصمیم درست گرفت و ضرر کرد.
+- به اعداد واقعی همین معامله استناد کن، نه کلیات.
+- لحن را با آنچه کاربر درباره‌ی خودش گفته تنظیم کن.
+- ساده و بازاری بنویس. حداکثر ۲۵۰ کلمه. بدون مقدمه‌چینی.`;
+
+    let timeoutHandle;
+    try {
+      const targetModelName = await resolveModelName(apiKey);
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const model = genAI.getGenerativeModel({
+        model: targetModelName,
+        systemInstruction: 'شما مربی دلسوز و رک بازار طلای آبشده هستید که معاملات را بی‌تعارف نقد می‌کند.',
+      });
+
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutHandle = setTimeout(() => reject(new Error('TIMEOUT')), AI_TIMEOUT_MS);
+      });
+
+      const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
+      const text = result.response.text().trim();
+      if (!text) return { ok: false, error: 'پاسخی از مربی دریافت نشد.' };
+      return { ok: true, content: text };
+    } catch (error) {
+      console.error(`AI Trade Analysis Error [user=${userId}]:`, error.message);
+      const detail = IS_PRODUCTION ? '' : ` (جزئیات: ${String(error.message).slice(0, 60)})`;
+      return { ok: false, error: `ارتباط با سرویس هوش مصنوعی برقرار نشد.${detail}` };
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  }
 }
 
 export { AiMentorService };

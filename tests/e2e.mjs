@@ -212,6 +212,32 @@ if (!journalTargetId) {
     body: JSON.stringify({ notes: 'نباید این کار ممکن باشد' }),
   });
   check('کاربر دیگر نمی‌تواند ژورنال معامله‌ی این کاربر را ویرایش کند', foreignPatch.status === 404);
+
+  // ── تحلیل معامله توسط مربی ──
+  // خودِ تولید متن به سرویس مدل زبانی وابسته است و اینجا تست نمی‌شود؛ چیزی که
+  // اینجا اهمیت دارد مرز مالکیت و اعتبارسنجی است — یعنی همان چیزی که اگر بشکند،
+  // کاربر می‌تواند معامله‌ی دیگری را بخواند.
+  const analyze = (body, bearer = token) => fetch(`${BASE}/api/ai-mentor/analyze-trade`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
+    body: JSON.stringify(body),
+  });
+
+  const noAuth = await fetch(`${BASE}/api/ai-mentor/analyze-trade`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tradeId: journalTargetId }),
+  });
+  check('تحلیل معامله بدون توکن ممکن نیست', noAuth.status === 401, `status=${noAuth.status}`);
+
+  const noId = await analyze({});
+  check('تحلیل بدون شناسه‌ی معامله رد می‌شود', noId.status === 400, `status=${noId.status}`);
+
+  const ghost = await analyze({ tradeId: 'trade-that-does-not-exist' });
+  check('تحلیل معامله‌ی ناموجود ۴۰۴ می‌دهد', ghost.status === 404, `status=${ghost.status}`);
+
+  const foreignAnalyze = await analyze({ tradeId: journalTargetId }, otherToken);
+  check('کاربر دیگر نمی‌تواند معامله‌ی این کاربر را تحلیل کند', foreignAnalyze.status === 404, `status=${foreignAnalyze.status}`);
 }
 
 // ── مسیر حذف‌شده‌ی جعل موجودی ──

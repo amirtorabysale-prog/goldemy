@@ -30,6 +30,8 @@ model User {
 
   // مسیر چندروزه‌ی شناخت کاربر
   profileAnswers ProfileAnswer[]
+
+  tradeAnalyses  TradeAnalysis[]
 }
 
 model UserTradingDNA {
@@ -141,6 +143,27 @@ model ProfileAnswer {
 
   @@unique([userId, questionId])
   @@index([userId, answeredAt])
+}
+
+/**
+ * تحلیل‌های تک‌معامله‌ای که مربی انجام داده.
+ *
+ * دو کار می‌کند: تحلیل قبلی را نگه می‌دارد تا کاربر بتواند دوباره ببیندش بدون
+ * هزینه‌ی یک فراخوانی جدید، و مبنای شمارش سهمیه‌ی روزانه است — همان چیزی که
+ * بعداً به پلن اشتراک وصل می‌شود.
+ */
+model TradeAnalysis {
+  id        String   @id @default(cuid())
+  userId    String
+  tradeId   String
+  content   String   @db.Text
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([tradeId])
 }
 
 model OtpRecord {
