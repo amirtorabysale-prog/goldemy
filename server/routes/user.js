@@ -19,7 +19,11 @@ router.get('/profile', async (req, res) => {
       include: { tradingDNA: true },
     });
     if (!user) return res.status(404).json({ error: 'کاربر یافت نشد.' });
-    res.json({ id: user.id, phone: user.phone, email: user.email, displayName: user.displayName, tradingDNA: user.tradingDNA });
+    res.json({
+      id: user.id, phone: user.phone, email: user.email, displayName: user.displayName,
+      // صفحه‌ی پروفایل «عضو از» و شماره‌ی روزهای همراهی را از این می‌سازد.
+      createdAt: user.createdAt, tradingDNA: user.tradingDNA,
+    });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }
