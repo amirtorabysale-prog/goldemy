@@ -67,7 +67,7 @@ export function median(values) {
  * @param {boolean} anchorIsFresh  آیا لنگر هنوز منقضی نشده
  * @returns {number} مقدار بعدی
  */
-export function reconcileStep({ current, samples, bounds, anchor, anchorIsFresh }) {
+export function reconcileStep({ current, samples, bounds, anchor, anchorIsFresh, isSeed = false }) {
   let target = median(samples);
 
   // قید ۱: انحراف از لنگر (تا وقتی لنگر منقضی نشده و اصلاً تنظیم شده باشد)
@@ -76,10 +76,23 @@ export function reconcileStep({ current, samples, bounds, anchor, anchorIsFresh 
     target = clamp(target, anchor - drift, anchor + drift);
   }
 
+  const enoughReporters = samples.length >= MIN_REPORTERS_FOR_FULL_STEP;
+
+  // 🐛 وقتی مقدار جاری هنوز همان عددِ موقتِ نوشته‌شده در کد است (seed)، گام‌به‌گام
+  // رفتن به سمت قیمت واقعی معنا ندارد: محدودیت گام برای این ساخته شده که کسی نتواند
+  // قیمتِ *درست* را به‌تدریج منحرف کند، نه اینکه از یک عددِ بی‌معنی آهسته دور شویم.
+  // نتیجه‌ی آن رفتار این بود که فاصله‌ی seed تا قیمت واقعی (گاهی ۶٪) به‌شکل یک
+  // صعودِ تدریجیِ کاملاً ساختگی روی چارت ثبت می‌شد.
+  //
+  // پس یک‌باره به اجماع می‌پریم — اما فقط وقتی حداقل دو گزارش‌دهنده‌ی مستقل هم‌رأی
+  // باشند؛ وگرنه یک کاربر تنها می‌توانست در لحظه‌ی بالا آمدن سرور قیمت را هرجا
+  // که کران مطلق اجازه می‌دهد بنشاند.
+  if (isSeed && enoughReporters) {
+    return clamp(target, bounds.min, bounds.max);
+  }
+
   // قید ۲: حداکثر گام، وابسته به تعداد گزارش‌دهنده‌های مستقل
-  const stepRatio = samples.length >= MIN_REPORTERS_FOR_FULL_STEP
-    ? FULL_CONFIDENCE_STEP_RATIO
-    : LOW_CONFIDENCE_STEP_RATIO;
+  const stepRatio = enoughReporters ? FULL_CONFIDENCE_STEP_RATIO : LOW_CONFIDENCE_STEP_RATIO;
   const step = Math.abs(current) * stepRatio;
   let next = clamp(target, current - step, current + step);
 
@@ -178,7 +191,8 @@ class PriceService {
       const anchor = this._anchor[field];
       const anchorIsFresh = Date.now() - this._anchor.at < ANCHOR_TTL_MS;
 
-      const next = reconcileStep({ current, samples, bounds: BOUNDS[field], anchor, anchorIsFresh });
+      const isSeed = (field === 'gold' ? this._gold.source : this._usd.source) === 'seed';
+      const next = reconcileStep({ current, samples, bounds: BOUNDS[field], anchor, anchorIsFresh, isSeed });
 
       const state = { value: field === 'gold' ? Number(next.toFixed(2)) : Math.floor(next), source: 'consensus', at: Date.now() };
       if (field === 'gold') this._gold = state;
