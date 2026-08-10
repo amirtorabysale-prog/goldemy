@@ -29,27 +29,47 @@ class MarketEngine {
     this.activeCandle = null;
     this.activeCandleStartTime = 0;
     this.orderBook = { bids: [], asks: [] };
-    this._init();
+    // 🐛 تا وقتی اوراکل قیمت واقعی نداده، موتور هیچ کندلی نمی‌سازد. پیش‌تر بلافاصله
+    // یک کندل روی قیمتِ seed (مقدار موقتِ نوشته‌شده در priceService) باز می‌شد و
+    // چند ثانیه بعد که قیمت واقعی می‌رسید، همان کندل تا قیمت واقعی کشیده می‌شد —
+    // یک شمعِ غول‌پیکر که یک حرکت ۵–۶ درصدیِ کاملاً ساختگی نشان می‌داد. آن حرکت
+    // هرگز در بازار رخ نداده بود؛ فقط فاصله‌ی بین مقدار موقت و مقدار واقعی بود.
+    this.isActive = false;
+    this.orderBook = this._generateOrderBook(initialPrice);
   }
 
   /**
-   * ⚠️ پیش‌تر اینجا ۱۰۰ کندلِ «تاریخی» با واک تصادفی جعلی ساخته می‌شد تا چارت خالی
-   * به نظر نرسد. مشکلش این بود که این کندل‌ها دور یک قیمت ثابتِ نوشته‌شده در کد
-   * می‌چرخیدند — نه قیمت واقعیِ روز — و هروقت قیمت واقعی از آن فاصله می‌گرفت (که
-   * طبیعتاً می‌گیرد، چون طلا و دلار هر روز حرکت می‌کنند)، چارت با یک جهش ناگهانی
-   * و گیج‌کننده از «تاریخچه‌ی ساختگی» به «قیمت واقعی» می‌پرید. آن تاریخچه اصلاً
-   * چیزی برای تحلیل هم نداشت — نویز تصادفی بود، نه داده‌ی واقعی بازار.
-   *
-   * الان با آرایه‌ی خالی شروع می‌شود و فقط با کندل‌های واقعیِ حاصل از قیمت اوراکل
-   * پر می‌شود (هر CANDLE_INTERVAL_MS یک کندل). بلافاصله بعد از ری‌استارت سرور چارت
-   * کم‌جمعیت است، ولی هرچه می‌گذرد، ۱۰۰٪ داده‌ی واقعی و قابل‌اعتماد نمایش می‌دهد.
+   * با رسیدن اولین قیمتِ واقعیِ اوراکل صدا زده می‌شود. از این لحظه به بعد کندل ساخته
+   * می‌شود و مرجع درصد تغییر و کف/سقف روی همان قیمت واقعی تنظیم می‌شود — نه روی seed.
+   * فراخوانی دوباره بی‌اثر است.
    */
-  _init() {
-    const now = Math.floor(Date.now() / 1000);
-    const price = this.currentTick.price;
-    this.activeCandle = { time: now, open: price, high: price, low: price, close: price };
+  activate(realPrice) {
+    if (this.isActive) return;
+    this.isActive = true;
+    this.scale = realPrice / INITIAL_GRAM_PRICE;
+    this.sessionOpenPrice = realPrice;
+    this.currentTick = {
+      ...this.currentTick,
+      price: realPrice, maznePrice: realPrice,
+      high24h: realPrice, low24h: realPrice, change24h: 0,
+      lastTickTime: Date.now(),
+    };
+    // اگر تاریخچه‌ای از دیتابیس بارگذاری شده باشد، کندلِ جاری بعد از آن شروع می‌شود.
+    this.activeCandle = {
+      time: Math.floor(Date.now() / 1000),
+      open: realPrice, high: realPrice, low: realPrice, close: realPrice,
+    };
     this.activeCandleStartTime = Date.now();
-    this.orderBook = this._generateOrderBook(price);
+    this.orderBook = this._generateOrderBook(realPrice);
+  }
+
+  /**
+   * تاریخچه‌ی کندل‌ها را از منبع پایدار (دیتابیس) بارگذاری می‌کند تا با هر ری‌استارت
+   * سرور — که در Railway با هر استقرار جدید اتفاق می‌افتد — چارت از صفر شروع نشود.
+   */
+  loadHistory(candles) {
+    if (!Array.isArray(candles) || candles.length === 0) return;
+    this.candles = candles.slice(-MAX_CANDLES);
   }
 
   _generateOrderBook(currentPrice) {
@@ -73,6 +93,11 @@ class MarketEngine {
   }
 
   tick() {
+    // پیش از رسیدن قیمت واقعی هیچ کندلی ساخته نمی‌شود (رجوع کنید به activate).
+    if (!this.isActive) {
+      return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate: null, newCandle: false };
+    }
+
     const previous = this.currentTick;
     // ⚠️ پیش‌تر اینجا (Math.random()-0.5)*200*scale به قیمت واقعی اضافه می‌شد — یک
     // نویز ساختگی از دورانی که این موتور کاملاً شبیه‌سازی‌شده بود. چون applyOraclePrices
