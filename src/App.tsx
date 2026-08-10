@@ -12,7 +12,9 @@ import {
   Settings, LogOut, Menu, Lock, Clock, PlayCircle, Crown, TrendingUp,
   ChevronLeft, User, Zap, Bell, Shield, Eye, Target, BarChart3,
   BookOpen, Star, Trophy, ArrowUpRight, ArrowDownRight, RefreshCw, DollarSign, Gift,
-  MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX, Globe2, Move, Minus, Sparkles
+  MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX, Globe2, Minus, Sparkles,
+  MousePointer2, GitCommitVertical, Spline, Square, AlignJustify, Ruler, Type, Magnet, Trash2,
+  type LucideIcon
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -25,7 +27,7 @@ import type {
 } from './types';
 import { useRoute, type RouteId } from './router';
 import { aggregateCandles, TIMEFRAMES, type Timeframe } from './candles';
-import { TrendLinePrimitive, HIT_TOLERANCE, type TrendLine, type ChartPoint } from './chartDrawing';
+import { DrawingsPrimitive, POINTS_NEEDED, type Drawing, type DrawingKind, type ChartPoint } from './chartDrawing';
 
 const BACKEND_URL = '';
 
@@ -190,20 +192,43 @@ function InlineTradingView() {
 // کندل‌ها را خودِ سرور می‌سازد (server/services/marketEngine.js) و از طریق
 // پیام‌های INIT و CANDLE_UPDATE می‌فرستد.
 // ══════════════════════════════════════════════
-/** ابزار فعال روی چارت. 'none' یعنی حالت عادیِ جابه‌جایی و زوم. */
-type ChartTool = 'none' | 'hline' | 'trend';
+/**
+ * ابزارهای رسم روی چارت.
+ * 'none' حالت عادی است: جابه‌جایی، زوم، و انتخابِ رسم‌های موجود.
+ */
+type ChartTool = 'none' | DrawingKind;
 
-/** چیزی که کاربر روی چارت انتخاب کرده تا حذفش کند. */
-type ChartSelection = { kind: 'trend'; id: string } | { kind: 'hline'; price: number };
+/** فهرست ابزارها برای نوار کناری — ترتیبش ترتیبِ کاربردشان در تحلیل است. */
+const CHART_TOOLS: { id: ChartTool; label: string; hint: string; Icon: LucideIcon }[] = [
+  { id: 'none', label: 'انتخاب', hint: 'جابه‌جایی و زوم چارت — و انتخاب رسم‌ها برای حذف', Icon: MousePointer2 },
+  { id: 'trend', label: 'خط روند', hint: 'دو نقطه بزن — حتی جلوتر از آخرین کندل', Icon: TrendingUp },
+  { id: 'hline', label: 'خط افقی', hint: 'سطح حمایت یا مقاومت — یک بار بزن', Icon: Minus },
+  { id: 'vline', label: 'خط عمودی', hint: 'نشانه‌گذاری یک زمان مشخص', Icon: GitCommitVertical },
+  { id: 'channel', label: 'کانال', hint: 'سه نقطه: دو نقطه‌ی خط پایه، بعد پهنای کانال', Icon: Spline },
+  { id: 'rect', label: 'ناحیه', hint: 'ناحیه‌ی عرضه یا تقاضا — دو گوشه را بزن', Icon: Square },
+  { id: 'fib', label: 'فیبوناچی', hint: 'از کف تا سقف موج را بزن', Icon: AlignJustify },
+  { id: 'measure', label: 'خط‌کش', hint: 'چقدر حرکت، چند درصد، چند کندل', Icon: Ruler },
+  { id: 'text', label: 'یادداشت', hint: 'یادداشت روی چارت', Icon: Type },
+];
 
-function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAddTrend, onRemove, resetSignal, onVisibleCountChange }: {
+const TOOL_LABEL: Record<ChartTool, string> = CHART_TOOLS.reduce(
+  (acc, t) => ({ ...acc, [t.id]: t.label }),
+  {} as Record<ChartTool, string>
+);
+
+function InlineMazneChart({
+  candles, timeframe, tool, drawings, magnet, onAddDrawing, onRemove, onToolDone, resetSignal, onVisibleCountChange,
+}: {
   candles: Candle[];
   timeframe: Timeframe;
   tool: ChartTool;
-  drawings: { hlines: number[]; trends: TrendLine[] };
-  onAddHLine: (price: number) => void;
-  onAddTrend: (line: TrendLine) => void;
-  onRemove: (selection: ChartSelection) => void;
+  drawings: Drawing[];
+  /** آهنربا: نشانگر روی قیمت کندل می‌چسبد. */
+  magnet: boolean;
+  onAddDrawing: (drawing: Drawing) => void;
+  onRemove: (id: string) => void;
+  /** بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد. */
+  onToolDone: () => void;
   /** با هر بار افزایش، نمای چارت به حالت پیش‌فرض برمی‌گردد. */
   resetSignal: number;
   /** تعداد کندلی که همین حالا جلوی چشم کاربر است — مربی برای تحلیل لازمش دارد. */
@@ -212,10 +237,9 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
-  const trendPrimitiveRef = useRef<TrendLinePrimitive | null>(null);
-  const priceLinesRef = useRef<IPriceLine[]>([]);
-  /** نقطه‌ی اول خط روند، بین دو کلیک. */
-  const pendingTrendRef = useRef<ChartPoint | null>(null);
+  const primitiveRef = useRef<DrawingsPrimitive | null>(null);
+  /** نقاطی که تا حالا برای رسمِ در جریان زده شده‌اند. */
+  const pendingRef = useRef<ChartPoint[]>([]);
   /** تعداد کندل‌های بارگذاری‌شده — هم برای تشخیص «کندل تازه» از «آپدیت همان کندل»، هم برای بریدن محدوده‌ی دید. */
   const loadedCountRef = useRef(0);
 
@@ -224,36 +248,40 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
   // همین‌طور گزارشِ محدوده‌ی دید — تا تغییرش چارت را از نو نسازد
   const visibleCbRef = useRef(onVisibleCountChange);
   useEffect(() => { visibleCbRef.current = onVisibleCountChange; }, [onVisibleCountChange]);
-  // سطوح افقی هم برای تشخیص کلیک لازم‌اند و نباید چارت را بازسازی کنند
-  const hlinesRef = useRef<number[]>(drawings.hlines);
-  useEffect(() => { hlinesRef.current = drawings.hlines; }, [drawings.hlines]);
 
-  /** چیزی که کاربر انتخاب کرده تا حذفش کند. */
-  const [selection, setSelection] = useState<ChartSelection | null>(null);
-  const selectionRef = useRef<ChartSelection | null>(null);
-  useEffect(() => { selectionRef.current = selection; }, [selection]);
+  /** رسمی که کاربر انتخاب کرده تا حذفش کند. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
   /** آیا نشانگر روی یک رسم است؟ فقط برای عوض کردن شکل نشانگر. */
   const [hoveringDrawing, setHoveringDrawing] = useState(false);
-  const [drawingInProgress, setDrawingInProgress] = useState(false);
+  /** چند نقطه از رسمِ در جریان زده شده — برای راهنمای پایین چارت. */
+  const [pendingCount, setPendingCount] = useState(0);
+  /** ابزار متن بعد از کلیک منتظر نوشتنِ کاربر می‌ماند. */
+  const [textDraft, setTextDraft] = useState<{ point: ChartPoint; value: string } | null>(null);
 
   const cancelDrawing = useCallback(() => {
-    pendingTrendRef.current = null;
-    trendPrimitiveRef.current?.setPreview(null);
-    setDrawingInProgress(false);
+    pendingRef.current = [];
+    primitiveRef.current?.setPreview(null);
+    setPendingCount(0);
+    setTextDraft(null);
   }, []);
 
-  useEffect(() => { toolRef.current = tool; cancelDrawing(); setSelection(null); }, [tool, cancelDrawing]);
+  useEffect(() => { toolRef.current = tool; cancelDrawing(); setSelectedId(null); }, [tool, cancelDrawing]);
 
-  // انتخاب به primitive هم گفته می‌شود تا خط انتخاب‌شده پررنگ‌تر کشیده شود
+  // آهنربا بدون بازسازی چارت روشن و خاموش می‌شود
   useEffect(() => {
-    trendPrimitiveRef.current?.setSelected(selection?.kind === 'trend' ? selection.id : null);
-  }, [selection]);
+    chartRef.current?.applyOptions({ crosshair: { mode: magnet ? 1 : 0 } });
+  }, [magnet]);
+
+  // انتخاب به primitive هم گفته می‌شود تا رسمِ انتخاب‌شده پررنگ‌تر کشیده شود
+  useEffect(() => { primitiveRef.current?.setSelected(selectedId); }, [selectedId]);
 
   const removeSelected = useCallback(() => {
-    const current = selectionRef.current;
-    if (!current) return;
-    onRemove(current);
-    setSelection(null);
+    const id = selectedIdRef.current;
+    if (!id) return;
+    onRemove(id);
+    setSelectedId(null);
   }, [onRemove]);
 
   // Escape رسمِ نیمه‌تمام را لغو می‌کند و Delete رسمِ انتخاب‌شده را پاک —
@@ -262,7 +290,7 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement;
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
-      if (e.key === 'Escape') { cancelDrawing(); setSelection(null); }
+      if (e.key === 'Escape') { cancelDrawing(); setSelectedId(null); }
       if (e.key === 'Delete' || e.key === 'Backspace') removeSelected();
     };
     window.addEventListener('keydown', onKey);
@@ -283,11 +311,9 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
       timeScale: {
         borderColor: '#2a2e39', timeVisible: true, secondsVisible: false,
         // فضای خالی سمت راست: هم چند کندل آخر به لبه نمی‌چسبند، هم جا برای
-        // امتداد دادن خط روند به آینده باز می‌شود.
+        // امتداد دادن تحلیل به آینده باز می‌شود.
         rightOffset: 12,
       },
-      // حالت Magnet: نشانگر روی قیمت کندل می‌چسبد — همان رفتاری که در ابزارهای
-      // حرفه‌ای رسمِ سطح حمایت/مقاومت را دقیق می‌کند.
       crosshair: {
         mode: 1,
         vertLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
@@ -303,8 +329,8 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
       priceFormat: { type: 'price', precision: 0, minMove: 1000 },
     });
 
-    const trendPrimitive = new TrendLinePrimitive();
-    series.attachPrimitive(trendPrimitive);
+    const primitive = new DrawingsPrimitive();
+    series.attachPrimitive(primitive);
 
     /**
      * مختصات نشانگر → نقطه‌ی چارت.
@@ -319,38 +345,27 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
       return { logical: logical as number, price: price as number };
     };
 
-    /**
-     * رسمی که زیر این نقطه‌ی صفحه است.
-     * خط روند از خودِ primitive پرسیده می‌شود؛ سطح افقی چون با createPriceLine
-     * ساخته شده و کتابخانه برایش تشخیص کلیک ندارد، از فاصله‌ی عمودی حساب می‌شود.
-     */
-    const drawingAt = (px: { x: number; y: number }): ChartSelection | null => {
-      const trendId = trendPrimitive.lineAt(px.x, px.y);
-      if (trendId) return { kind: 'trend', id: trendId };
-
-      for (const price of hlinesRef.current) {
-        const y = series.priceToCoordinate(price);
-        if (y !== null && Math.abs(y - px.y) <= HIT_TOLERANCE) return { kind: 'hline', price };
-      }
-      return null;
-    };
-
     chart.subscribeCrosshairMove((param) => {
       // خواندن OHLC زیر نشانگر — بدون این، کاربر عددِ دقیق کندل را نمی‌بیند
       const bar = param.seriesData.get(series) as any;
       if (!bar || bar.open === undefined) setHover(null);
       else setHover({ time: Number(param.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close });
 
-      // در حالت حرکت، نشانگر روی رسم‌ها عوض می‌شود تا کاربر بفهمد قابل انتخاب‌اند
-      if (toolRef.current === 'none') {
-        setHoveringDrawing(param.point ? drawingAt(param.point) !== null : false);
+      const activeTool = toolRef.current;
+
+      // در حالت انتخاب، نشانگر روی رسم‌ها عوض می‌شود تا معلوم شود قابل گرفتن‌اند
+      if (activeTool === 'none') {
+        setHoveringDrawing(param.point ? primitive.drawingAt(param.point.x, param.point.y) !== null : false);
+        return;
       }
 
-      // پیش‌نمایش زنده‌ی خط روند: بعد از نقطه‌ی اول، خط با موس حرکت می‌کند
-      const start = pendingTrendRef.current;
-      if (!start || !param.point) return;
+      // پیش‌نمایش زنده: بعد از نقطه‌ی اول، شکل با موس حرکت می‌کند
+      const pending = pendingRef.current;
+      if (pending.length === 0 || !param.point) return;
       const cursor = pointFrom(param.point);
-      if (cursor) trendPrimitive.setPreview({ from: start, to: cursor });
+      if (cursor) {
+        primitive.setPreview({ id: 'preview', kind: activeTool, points: [...pending, cursor] });
+      }
     });
 
     // چند کندل واقعاً جلوی چشم کاربر است؟ محدوده‌ی منطقی می‌تواند از دو طرف بیرون
@@ -366,45 +381,47 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
       const activeTool = toolRef.current;
       if (!param.point) return;
 
-      // حالت حرکت = حالت انتخاب. کلیک روی یک رسم انتخابش می‌کند و کلیک در جای
-      // خالی انتخاب را برمی‌دارد — همان رفتاری که در ابزارهای حرفه‌ای عادت است.
+      // حالت انتخاب: کلیک روی یک رسم انتخابش می‌کند و کلیک در جای خالی انتخاب را
+      // برمی‌دارد — همان رفتاری که در ابزارهای حرفه‌ای عادت شده است.
       if (activeTool === 'none') {
-        setSelection(drawingAt(param.point));
+        setSelectedId(primitive.drawingAt(param.point.x, param.point.y));
         return;
       }
 
       const point = pointFrom(param.point);
       if (!point) return;
 
-      if (activeTool === 'hline') {
-        onAddHLine(Math.round(point.price));
+      // متن قبل از ثبت به نوشته‌ی کاربر نیاز دارد، پس مسیرش جداست
+      if (activeTool === 'text') {
+        setTextDraft({ point, value: '' });
         return;
       }
 
-      // خط روند با دو کلیک ساخته می‌شود
-      if (!pendingTrendRef.current) {
-        pendingTrendRef.current = point;
-        setDrawingInProgress(true);
-      } else {
-        onAddTrend({ id: `t_${Date.now()}`, from: pendingTrendRef.current, to: point });
-        pendingTrendRef.current = null;
-        trendPrimitive.setPreview(null);
-        setDrawingInProgress(false);
+      const points = [...pendingRef.current, point];
+      if (points.length < POINTS_NEEDED[activeTool]) {
+        pendingRef.current = points;
+        setPendingCount(points.length);
+        return;
       }
+
+      onAddDrawing({ id: `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`, kind: activeTool, points });
+      pendingRef.current = [];
+      primitive.setPreview(null);
+      setPendingCount(0);
+      onToolDone();
     });
 
     chartRef.current = chart;
     seriesRef.current = series;
-    trendPrimitiveRef.current = trendPrimitive;
+    primitiveRef.current = primitive;
 
     return () => {
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
-      trendPrimitiveRef.current = null;
-      priceLinesRef.current = [];
+      primitiveRef.current = null;
     };
-  }, [onAddHLine, onAddTrend]);
+  }, [onAddDrawing, onToolDone]);
 
   // بازگشت به نمای پیش‌فرض بعد از زوم و جابه‌جایی
   useEffect(() => {
@@ -438,43 +455,36 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
     }
   }, [candles, timeframe]);
 
-  // خط‌های افقی: هر بار از نو ساخته می‌شوند چون تعدادشان کم است و
-  // createPriceLine خودش شناسه‌ی پایدار ندارد.
-  useEffect(() => {
-    const series = seriesRef.current;
-    if (!series) return;
-    priceLinesRef.current.forEach((l) => series.removePriceLine(l));
-    priceLinesRef.current = drawings.hlines.map((price) =>
-      series.createPriceLine({
-        price, color: '#f59e0b', lineWidth: 1, lineStyle: 2,
-        axisLabelVisible: true, title: '',
-      })
-    );
-  }, [drawings.hlines]);
-
-  useEffect(() => {
-    trendPrimitiveRef.current?.setLines(drawings.trends);
-  }, [drawings.trends]);
+  useEffect(() => { primitiveRef.current?.setDrawings(drawings); }, [drawings]);
 
   // اگر رسمِ انتخاب‌شده دیگر وجود ندارد (حذف شد یا همه پاک شدند)، انتخاب هم برود
   useEffect(() => {
-    setSelection((s) => {
-      if (!s) return s;
-      const exists = s.kind === 'trend'
-        ? drawings.trends.some((t) => t.id === s.id)
-        : drawings.hlines.includes(s.price);
-      return exists ? s : null;
-    });
+    setSelectedId((id) => (id && drawings.some((d) => d.id === id) ? id : null));
   }, [drawings]);
+
+  const commitText = () => {
+    if (!textDraft) return;
+    const value = textDraft.value.trim();
+    if (value) {
+      onAddDrawing({
+        id: `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: 'text', points: [textDraft.point], text: value.slice(0, 60),
+      });
+    }
+    setTextDraft(null);
+    onToolDone();
+  };
 
   const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
   const hoverUp = hover ? hover.close >= hover.open : true;
+  const selected = drawings.find((d) => d.id === selectedId) || null;
+  const needed = tool !== 'none' ? POINTS_NEEDED[tool] : 0;
 
   return (
     <div className={`relative w-full h-full ${tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-pointer' : ''}`}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
-      {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با سوئیچر تایم‌فریم تداخل نکند */}
+      {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با نوار ابزار تداخل نکند */}
       {hover && (
         <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 gap-y-0.5 bg-[#131722]/90 backdrop-blur border border-[#2a2e39] rounded-lg px-2.5 py-1.5 text-[10px] font-mono pointer-events-none" dir="ltr">
           {([['O', hover.open], ['H', hover.high], ['L', hover.low], ['C', hover.close]] as const).map(([k, v]) => (
@@ -485,23 +495,43 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
         </div>
       )}
 
-      {tool !== 'none' && (
-        <div className="absolute bottom-2 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[10px] font-bold pointer-events-none">
-          {tool === 'hline'
-            ? 'روی چارت بزن تا خط افقی رسم شود'
-            : drawingInProgress
-              ? 'نقطه‌ی دوم را بزن — Esc برای لغو'
-              : 'نقطه‌ی اول خط روند را بزن'}
+      {/* راهنمای گام‌به‌گامِ ابزار فعال. هر دو فاصله عمدی‌اند: از چپ به‌خاطر نشانِ
+          کتابخانه‌ی چارت، و از پایین به‌خاطر محور زمان که زیرش می‌ماند. */}
+      {tool !== 'none' && !textDraft && (
+        <div className="absolute bottom-8 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[10px] font-bold pointer-events-none">
+          {needed === 1
+            ? `${TOOL_LABEL[tool]}: روی چارت بزن`
+            : `${TOOL_LABEL[tool]}: نقطه‌ی ${pendingCount + 1} از ${needed}${pendingCount > 0 ? ' — Esc برای لغو' : ''}`}
+        </div>
+      )}
+
+      {/* نوشتنِ یادداشت، همان‌جا که کلیک شد */}
+      {textDraft && (
+        <div className="absolute bottom-8 left-12 z-20 flex items-center gap-1.5 bg-[#131722] border border-amber-500/50 rounded-lg p-1.5">
+          <input
+            autoFocus
+            value={textDraft.value}
+            onChange={(e) => setTextDraft({ ...textDraft, value: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitText();
+              if (e.key === 'Escape') { setTextDraft(null); onToolDone(); }
+            }}
+            maxLength={60}
+            placeholder="یادداشتت را بنویس..."
+            className="bg-transparent text-[11px] text-white outline-none w-40 placeholder:text-gray-600"
+          />
+          <button onClick={commitText} className="text-[10px] font-bold text-amber-400 hover:text-amber-300 px-1.5 cursor-pointer">ثبت</button>
         </div>
       )}
 
       {/* رسمِ انتخاب‌شده: دکمه‌ی حذف کنارِ میان‌بر صفحه‌کلید می‌آید، چون روی موبایل
-          کلید Delete وجود ندارد و بدون آن، رسم‌های موبایل غیرقابل حذف می‌شدند.
-          فاصله از لبه‌ی چپ (left-12) عمدی است: نشانِ کتابخانه‌ی چارت همان‌جاست. */}
-      {tool === 'none' && selection && (
-        <div className="absolute bottom-2 left-12 z-10 flex items-center gap-2 bg-[#131722]/95 backdrop-blur border border-amber-500/40 rounded-lg px-2 py-1.5">
+          کلید Delete وجود ندارد و بدون آن، رسم‌های موبایل غیرقابل حذف می‌شدند. */}
+      {tool === 'none' && selected && (
+        <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 bg-[#131722]/95 backdrop-blur border border-amber-500/40 rounded-lg px-2 py-1.5">
           <span className="text-[10px] text-amber-300 font-bold">
-            {selection.kind === 'trend' ? 'خط روند انتخاب شد' : `سطح ${Math.round(selection.price).toLocaleString('en-US')}`}
+            {selected.kind === 'hline'
+              ? `سطح ${fmtPrice(selected.points[0].price)}`
+              : `${TOOL_LABEL[selected.kind]} انتخاب شد`}
           </span>
           <button
             onClick={removeSelected}
@@ -511,6 +541,61 @@ function InlineMazneChart({ candles, timeframe, tool, drawings, onAddHLine, onAd
           </button>
           <span className="text-[9px] text-gray-600 hidden sm:inline">یا کلید Delete</span>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * نوار ابزار عمودی، کنار چارت — همان جایی که ابزارهای حرفه‌ای می‌گذارندش.
+ * روی موبایل به یک نوار افقیِ قابل اسکرول تبدیل می‌شود تا جای چارت را نخورد.
+ */
+function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawings, onClearAll, onReset }: {
+  tool: ChartTool;
+  onPick: (tool: ChartTool) => void;
+  magnet: boolean;
+  onToggleMagnet: () => void;
+  hasDrawings: boolean;
+  onClearAll: () => void;
+  onReset: () => void;
+}) {
+  const btn = (active: boolean) =>
+    `shrink-0 w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+      active ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white hover:bg-white/5'
+    }`;
+
+  return (
+    <div className="flex lg:flex-col gap-1 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1 overflow-x-auto lg:overflow-visible">
+      {CHART_TOOLS.map(({ id, label, hint, Icon }) => (
+        <button key={id} onClick={() => onPick(id)} title={`${label} — ${hint}`} aria-label={label} className={btn(tool === id)}>
+          <Icon className="h-4 w-4" />
+        </button>
+      ))}
+
+      <div className="shrink-0 lg:w-full lg:h-px w-px h-9 bg-[#2a2e39] lg:my-1 mx-1 lg:mx-0" />
+
+      <button
+        onClick={onToggleMagnet}
+        title={magnet ? 'آهنربا روشن است: نقطه‌ها روی قیمت کندل می‌چسبند' : 'آهنربا خاموش است: نقطه‌ها دقیقاً همان‌جا که زدی می‌نشینند'}
+        aria-label="آهنربا"
+        className={btn(magnet)}
+      >
+        <Magnet className="h-4 w-4" />
+      </button>
+
+      <button onClick={onReset} title="بازگشت به نمای پیش‌فرض (زوم و جابه‌جایی)" aria-label="نمای اولیه" className={btn(false)}>
+        <RefreshCw className="h-4 w-4" />
+      </button>
+
+      {hasDrawings && (
+        <button
+          onClick={onClearAll}
+          title="پاک کردن همه‌ی رسم‌ها"
+          aria-label="پاک کردن"
+          className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
       )}
     </div>
   );
@@ -1014,7 +1099,9 @@ function MainApp() {
   const [chartTool, setChartTool] = useState<ChartTool>('none');
   // رسم‌های کاربر روی چارت. عمداً در حافظه‌ی صفحه می‌مانند، نه دیتابیس —
   // خط روند یک یادداشت لحظه‌ای هنگام تحلیل است، نه دارایی حساب.
-  const [drawings, setDrawings] = useState<{ hlines: number[]; trends: TrendLine[] }>({ hlines: [], trends: [] });
+  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  /** آهنربا پیش‌فرض روشن است: تازه‌کار با آن سطح را دقیق روی کندل می‌گذارد. */
+  const [magnet, setMagnet] = useState(true);
   /** با هر افزایش، چارت به نمای پیش‌فرض برمی‌گردد. */
   const [chartReset, setChartReset] = useState(0);
   /** تعداد کندلِ جلوی چشم کاربر — بخشی از بافتاری که به مربی داده می‌شود. */
@@ -1344,21 +1431,17 @@ function MainApp() {
   // تا تعویض تایم‌فریم بدون رفت‌وبرگشت به سرور و آنی باشد.
   const tfCandles = useMemo(() => aggregateCandles(mazneCandles, timeframe), [mazneCandles, timeframe]);
 
-  const handleAddHLine = useCallback((price: number) => {
-    setDrawings((d) => ({ ...d, hlines: [...d.hlines, price] }));
-    setChartTool('none');
+  const handleAddDrawing = useCallback((drawing: Drawing) => {
+    setDrawings((d) => [...d, drawing]);
   }, []);
 
-  const handleAddTrend = useCallback((line: TrendLine) => {
-    setDrawings((d) => ({ ...d, trends: [...d.trends, line] }));
-    setChartTool('none');
+  const handleRemoveDrawing = useCallback((id: string) => {
+    setDrawings((d) => d.filter((x) => x.id !== id));
   }, []);
 
-  const handleRemoveDrawing = useCallback((selection: ChartSelection) => {
-    setDrawings((d) => selection.kind === 'trend'
-      ? { ...d, trends: d.trends.filter((t) => t.id !== selection.id) }
-      : { ...d, hlines: d.hlines.filter((p) => p !== selection.price) });
-  }, []);
+  // بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد — وگرنه کلیک بعدیِ
+  // کاربر که معمولاً برای جابه‌جایی چارت است، ناخواسته یک رسم دیگر می‌سازد.
+  const handleToolDone = useCallback(() => setChartTool('none'), []);
 
   /**
    * تحلیل یک معامله‌ی بسته‌شده توسط مربی.
@@ -1379,8 +1462,10 @@ function MainApp() {
           chartContext: {
             timeframe,
             visibleCandles,
-            hlines: drawings.hlines,
-            trendCount: drawings.trends.length,
+            hlines: drawings.filter((d) => d.kind === 'hline').map((d) => d.points[0].price),
+            trendCount: drawings.filter((d) => d.kind === 'trend' || d.kind === 'channel').length,
+            tools: drawings.map((d) => d.kind),
+            notes: drawings.filter((d) => d.kind === 'text').map((d) => d.text || ''),
           },
         }),
       });
@@ -1967,59 +2052,21 @@ function MainApp() {
               <div className="flex flex-col xl:flex-row gap-4 items-stretch w-full">
                 {/* ۱. چارت */}
                 <div className={`w-full xl:w-[65%] flex flex-col gap-2 ${mobileTerminalTab === 'chart' ? 'block' : 'hidden xl:flex'}`}>
-                  {/* نوار ابزار چارت — تایم‌فریم، ابزار رسم، و سوئیچ نما */}
+                  {/* نوار بالا: تایم‌فریم و سوئیچ نما. ابزارهای رسم عمداً اینجا
+                      نیستند — جایشان نوار عمودیِ کنار چارت است، مثل ابزارهای حرفه‌ای. */}
                   <div className="flex flex-wrap items-center gap-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1.5">
                     {chartView === 'mazne' && (
-                      <>
-                        <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
-                          {TIMEFRAMES.map((tf) => (
-                            <button
-                              key={tf.value}
-                              onClick={() => setTimeframe(tf.value)}
-                              className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
-                            >
-                              {tf.label}
-                            </button>
-                          ))}
-                        </div>
-
-                        <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
-                          {([
-                            ['none', 'حرکت', Move, 'جابه‌جایی چارت — و انتخاب رسم‌ها برای حذف'],
-                            ['hline', 'خط افقی', Minus, 'یک بار روی چارت بزن'],
-                            ['trend', 'خط روند', TrendingUp, 'دو نقطه بزن — حتی جلوتر از آخرین کندل'],
-                          ] as const).map(([id, label, Icon, hint]) => (
-                            <button
-                              key={id}
-                              onClick={() => setChartTool(id)}
-                              title={hint}
-                              className={`px-2 py-1 rounded transition-all cursor-pointer flex items-center gap-1 text-[10px] font-bold ${chartTool === id ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
-                            >
-                              <Icon className="h-3 w-3" />
-                              <span className="hidden sm:inline">{label}</span>
-                            </button>
-                          ))}
-                        </div>
-
-                        <button
-                          onClick={() => setChartReset((n) => n + 1)}
-                          className="px-2 py-1 text-[10px] font-bold text-gray-400 hover:text-white border border-[#2a2e39] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
-                          title="بازگشت به نمای پیش‌فرض (زوم و جابه‌جایی)"
-                        >
-                          <RefreshCw className="h-3 w-3" />
-                          <span className="hidden sm:inline">نمای اولیه</span>
-                        </button>
-
-                        {(drawings.hlines.length > 0 || drawings.trends.length > 0) && (
+                      <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
+                        {TIMEFRAMES.map((tf) => (
                           <button
-                            onClick={() => setDrawings({ hlines: [], trends: [] })}
-                            className="px-2.5 py-1 text-[10px] font-bold text-gray-400 hover:text-red-400 border border-[#2a2e39] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
-                            title="پاک کردن همه‌ی رسم‌ها"
+                            key={tf.value}
+                            onClick={() => setTimeframe(tf.value)}
+                            className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
                           >
-                            <X className="h-3 w-3" /> پاک کردن
+                            {tf.label}
                           </button>
-                        )}
-                      </>
+                        ))}
+                      </div>
                     )}
 
                     <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5 mr-auto">
@@ -2040,31 +2087,51 @@ function MainApp() {
                     </div>
                   </div>
 
-                  <div className="h-[380px] sm:h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
-                    {chartView === 'mazne' ? (
-                      tfCandles.length > 0
-                        ? <InlineMazneChart
-                            candles={tfCandles}
-                            timeframe={timeframe}
-                            tool={chartTool}
-                            drawings={drawings}
-                            onAddHLine={handleAddHLine}
-                            onAddTrend={handleAddTrend}
-                            onRemove={handleRemoveDrawing}
-                            resetSignal={chartReset}
-                            onVisibleCountChange={setVisibleCandles}
-                          />
-                        : <div className="h-full flex flex-col items-center justify-center gap-2 text-center px-6">
-                            <BarChart3 className="w-7 h-7 text-gray-700" />
-                            <p className="text-gray-500 text-xs">
-                              {candles.length === 0
-                                ? 'در حال دریافت داده‌ی چارت...'
-                                : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
-                            </p>
-                          </div>
-                    ) : (
-                      <InlineTradingView />
+                  {/* نوار ابزار عمودی کنار چارت. در RTL فرزند اول سمت راست می‌نشیند،
+                      یعنی همان‌جایی که کاربر در تریدینگ‌ویو انتظارش را دارد. */}
+                  <div className="flex flex-col lg:flex-row gap-2">
+                    {chartView === 'mazne' && (
+                      <ChartToolRail
+                        tool={chartTool}
+                        onPick={setChartTool}
+                        magnet={magnet}
+                        onToggleMagnet={() => setMagnet((m) => !m)}
+                        hasDrawings={drawings.length > 0}
+                        onClearAll={() => setDrawings([])}
+                        onReset={() => setChartReset((n) => n + 1)}
+                      />
                     )}
+
+                    {/* ⚠️ عمداً flex-1 بدون قید نیست: در چیدمان ستونیِ موبایل،
+                        flex-1 یعنی flex-basis صفر روی محور عمودی و ارتفاع ثابت را
+                        بی‌اثر می‌کند — چارت تا ضخامت یک خط جمع می‌شود. */}
+                    <div className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
+                      {chartView === 'mazne' ? (
+                        tfCandles.length > 0
+                          ? <InlineMazneChart
+                              candles={tfCandles}
+                              timeframe={timeframe}
+                              tool={chartTool}
+                              drawings={drawings}
+                              magnet={magnet}
+                              onAddDrawing={handleAddDrawing}
+                              onRemove={handleRemoveDrawing}
+                              onToolDone={handleToolDone}
+                              resetSignal={chartReset}
+                              onVisibleCountChange={setVisibleCandles}
+                            />
+                          : <div className="h-full flex flex-col items-center justify-center gap-2 text-center px-6">
+                              <BarChart3 className="w-7 h-7 text-gray-700" />
+                              <p className="text-gray-500 text-xs">
+                                {candles.length === 0
+                                  ? 'در حال دریافت داده‌ی چارت...'
+                                  : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
+                              </p>
+                            </div>
+                      ) : (
+                        <InlineTradingView />
+                      )}
+                    </div>
                   </div>
                 </div>
 
