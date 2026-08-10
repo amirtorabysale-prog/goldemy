@@ -23,6 +23,7 @@ import {
   validateTpSl, checkTpSlTrigger,
 } from './services/portfolio.js';
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
+import { loadRecentCandles, saveCandle } from './services/candleStore.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -132,6 +133,16 @@ app.use(generalLimiter);
 // (~۸۰ میلیون) دارد. نتیجه‌اش کندل‌های تاریخیِ ساخته‌شده در _init() با مقیاسی حدود
 // ۱۹ برابر کوچک‌تر از قیمت زنده بود — در چارت کاملاً صاف به نظر می‌رسیدند.
 const marketEngine = new MarketEngine(PriceService.getLiveTick().maznePrice);
+
+// تاریخچه‌ی چارت از دیتابیس برمی‌گردد. بدون این، هر استقرار جدید روی Railway
+// چارت همه‌ی کاربران را به یک صفحه‌ی خالی برمی‌گرداند.
+loadRecentCandles(prisma)
+  .then((candles) => {
+    marketEngine.loadHistory(candles);
+    if (candles.length) Logger.info(`📈 ${candles.length} کندل از تاریخچه بارگذاری شد.`);
+  })
+  .catch((err) => Logger.warn('بارگذاری تاریخچه‌ی کندل ناموفق بود', err?.message));
+
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
 server.on('upgrade', (request, socket, head) => {
@@ -336,7 +347,11 @@ const usdInterval = setInterval(refreshUsdPrice, USD_REFRESH_MS);
 
 const marketInterval = setInterval(() => {
   PriceService.reconcile();
-  applyOraclePrices();
+  const prices = applyOraclePrices();
+
+  // موتور فقط پس از رسیدن قیمت *واقعی* شروع به ساختن کندل می‌کند. تا آن لحظه
+  // قیمت همان مقدار موقتِ seed است و ثبتش روی چارت یک شمع ساختگی می‌سازد.
+  if (PriceService.isReal()) marketEngine.activate(prices.maznePrice);
 
   const result = marketEngine.tick();
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
@@ -358,6 +373,13 @@ const marketInterval = setInterval(() => {
   if (result.candleUpdate) {
     const candlePayload = JSON.stringify({ type: 'CANDLE_UPDATE', data: result.candleUpdate });
     wss.clients.forEach((client) => safeSend(client, candlePayload));
+  }
+
+  // کندلِ تازه بسته‌شده ماندگار می‌شود تا ری‌استارت سرور تاریخچه را پاک نکند.
+  // fire-and-forget: اگر دیتابیس لحظه‌ای در دسترس نباشد، چارت زنده نباید بایستد.
+  if (result.newCandle) {
+    const closed = marketEngine.candles[marketEngine.candles.length - 1];
+    if (closed) saveCandle(prisma, closed).catch((err) => Logger.warn('ذخیره‌ی کندل ناموفق بود', err?.message));
   }
 
   // 🎯 fire-and-forget — نباید حلقه‌ی تیکِ هر-یک-ثانیه‌ی بازار را منتظر یک کوئری دیتابیس نگه دارد.

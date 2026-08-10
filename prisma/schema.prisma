@@ -105,6 +105,21 @@ model Trade {
   @@index([userId, createdAt])
 }
 
+/**
+ * تاریخچه‌ی کندل‌های مظنه.
+ *
+ * پیش‌تر فقط در حافظه‌ی پروسه نگه داشته می‌شد، پس هر ری‌استارت سرور — که در Railway
+ * با هر استقرار جدید رخ می‌دهد — کل چارت را پاک می‌کرد و کاربر از صفر شروع می‌کرد.
+ * زمان (ثانیه‌ی یونیکس) کلید طبیعی کندل است، پس همان کلید اصلی هم هست.
+ */
+model MarketCandle {
+  time  Int @id
+  open  Int
+  high  Int
+  low   Int
+  close Int
+}
+
 model OtpRecord {
   id        String   @id @default(cuid())
   userId    String

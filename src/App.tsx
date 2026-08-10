@@ -607,6 +607,8 @@ function MainApp() {
   const [profileEmailDraft, setProfileEmailDraft] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const positionsSectionRef = useRef<HTMLDivElement>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   // 🚀 گاوصندوق قیمت‌های لایو فرانت‌اند (برای بلاک کردن دیتای اشتباه سرور)
   const livePricesRef = useRef<{ usd: number | null, gold: number | null }>({ usd: null, gold: null });
@@ -987,7 +989,7 @@ function MainApp() {
         body: noProtection > 0
           ? `${fmt(noProtection)} پوزیشن بدون حد ضرر است. اگر بازار برخلافت حرکت کند، چیزی جلویش را نمی‌گیرد.`
           : `سود/زیان لحظه‌ای: ${fmt(Math.round(pnl))} تومان. همه‌ی پوزیشن‌هایت حد ضرر دارند.`,
-        cta: 'مدیریت پوزیشن‌ها', go: 'terminal' as const,
+        cta: 'مدیریت پوزیشن‌ها', go: 'terminal' as const, focus: 'positions' as const,
       };
     }
     if (unjournaledTrades.length > 0) {
@@ -995,8 +997,10 @@ function MainApp() {
         tone: 'learn' as const,
         title: `${fmt(unjournaledTrades.length)} معامله بدون ژورنال`,
         body: 'بنویس چرا وارد شدی و چه حسی داشتی. معامله‌گرها از تکرار سود یاد نمی‌گیرند، از مرور تصمیم‌هایشان یاد می‌گیرند.',
-        // مستقیم روی تب تاریخچه باز می‌شود؛ وگرنه کاربر باید خودش دنبال ژورنال بگردد.
-        cta: 'نوشتن ژورنال', go: 'terminal' as const, focus: 'history' as const,
+        // 🐛 پیش‌تر کاربر را به ترمینال می‌فرستاد، ولی جدول تاریخچه پایین‌تر از یک
+        // چارتِ ۵۰۰ پیکسلی است و اصلاً دیده نمی‌شد — کاربر فکر می‌کرد دکمه کار نمی‌کند.
+        // حالا پنجره‌ی ژورنال مستقیم همین‌جا باز می‌شود؛ اصلاً نیازی به جابه‌جایی نیست.
+        cta: 'نوشتن ژورنال', act: () => openJournalEditor(unjournaledTrades[0]),
       };
     }
     if (dnaInsights && !dnaInsights.ready) {
@@ -1140,8 +1144,11 @@ function MainApp() {
     { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
     { id: 'ai-mentor', label: 'مربی هوشمند', icon: MessageCircle },
     { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
-    { id: 'account', label: 'حساب کاربری', icon: User },
   ];
+
+  // نام کوتاه و حرف اول، برای آواتار هدر
+  const displayName = profile?.displayName?.trim() || '';
+  const avatarLetter = displayName.charAt(0) || null;
 
   if (!isLoggedIn) return <InlineLandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />;
 
@@ -1266,17 +1273,85 @@ function MainApp() {
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-3">
-          {/* دکمه قطع/وصل صدا */}
-          <button onClick={toggleMute} className="p-1.5 rounded-lg bg-[#131722] border border-[#2a2e39] text-gray-400 hover:text-white cursor-pointer" title={isMuted ? 'فعال‌سازی صدا' : 'قطع صدا'}>
-            {isMuted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4 text-emerald-400" />}
-          </button>
-
           <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold font-mono text-emerald-400">
             {userState ? fmt(userState.rialBalance) : '---'} <span className="text-[9px] text-emerald-500/70">ت</span>
           </div>
-          
-          <div className={`flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+
+          <div className={`hidden sm:flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
             {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+          </div>
+
+          {/* ── منوی کاربر ──
+              حساب کاربری از فهرست اصلی برداشته شد. آن فهرست باید بگوید «چه کاری
+              می‌توانی بکنی» (داشبورد، ترمینال، مربی، DNA)؛ هویت و تنظیمات جای
+              دیگری دارند — پشت آواتار خودِ کاربر، همان‌جایی که هرکسی اول دنبالش می‌گردد. */}
+          <div className="relative">
+            <button
+              onClick={() => setAccountMenuOpen((v) => !v)}
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-slate-900 text-xs font-black transition-all cursor-pointer ${accountMenuOpen ? 'ring-2 ring-amber-400/60' : ''} bg-gradient-to-br from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500`}
+              title="حساب کاربری"
+            >
+              {avatarLetter || <User className="w-4 h-4" />}
+            </button>
+
+            <AnimatePresence>
+              {accountMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setAccountMenuOpen(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute left-0 mt-2 w-60 bg-[#1e222d] border border-[#2a2e39] rounded-2xl shadow-2xl overflow-hidden z-50"
+                  >
+                    <div className="p-4 bg-gradient-to-l from-amber-500/10 to-transparent border-b border-[#2a2e39]">
+                      <p className="text-sm font-black text-white truncate">{displayName || 'معامله‌گر بی‌نام'}</p>
+                      <p className="text-[10px] text-gray-400 font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
+                      <div className="flex gap-3 mt-2.5 text-[10px]">
+                        <span className="text-gray-500">معاملات: <span className="text-white font-mono font-bold">{fmt(totalTrades)}</span></span>
+                        <span className="text-gray-500">برد: <span className={`font-mono font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(winRate)}٪</span></span>
+                      </div>
+                    </div>
+
+                    <div className="p-1.5">
+                      <button
+                        onClick={() => { setActiveTab('account'); setAccountMenuOpen(false); }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
+                      >
+                        <Settings className="w-4 h-4 text-gray-500" /> تنظیمات حساب
+                      </button>
+                      <button
+                        onClick={() => { setActiveTab('profile'); setAccountMenuOpen(false); }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
+                      >
+                        <Brain className="w-4 h-4 text-purple-400" /> ترید دی‌ان‌ای
+                      </button>
+                      <button
+                        onClick={toggleMute}
+                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          {isMuted ? <VolumeX className="w-4 h-4 text-gray-500" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} صدای اعلان‌ها
+                        </span>
+                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                          {isMuted ? 'خاموش' : 'روشن'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="p-1.5 border-t border-[#2a2e39]">
+                      <button
+                        onClick={doLogout}
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-right"
+                      >
+                        <LogOut className="w-4 h-4" /> خروج از حساب
+                      </button>
+                    </div>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </header>
@@ -1371,7 +1446,7 @@ function MainApp() {
               </div>
               
               {/* موقعیت‌های باز و تاریخچه */}
-              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4">
+              <div ref={positionsSectionRef} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4 scroll-mt-20">
                 <div className="border-b border-[#2a2e39] bg-[#131722]/50 px-4 flex gap-4">
                    <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-500 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
                    <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-amber-400 border-amber-400' : 'text-gray-500 border-transparent hover:text-gray-300'}`}>تاریخچه معاملات</button>
@@ -1455,8 +1530,13 @@ function MainApp() {
                     </div>
                     <button
                       onClick={() => {
-                        if ('focus' in nextAction && nextAction.focus) setBottomTab(nextAction.focus);
-                        setActiveTab(nextAction.go);
+                        if ('act' in nextAction && nextAction.act) return nextAction.act();
+                        if ('focus' in nextAction && nextAction.focus) {
+                          setBottomTab(nextAction.focus);
+                          // جدول پوزیشن‌ها زیر چارت است و بدون اسکرول دیده نمی‌شود.
+                          setTimeout(() => positionsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+                        }
+                        if ('go' in nextAction && nextAction.go) setActiveTab(nextAction.go);
                       }}
                       className={`shrink-0 font-black py-3 px-6 rounded-xl text-sm transition-all cursor-pointer ${NEXT_ACTION_TONE[nextAction.tone].cta}`}
                     >
