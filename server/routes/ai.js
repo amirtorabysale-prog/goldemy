@@ -80,6 +80,9 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
     const emotionLabel = EMOTION_LABELS[trade.emotion] ?? null;
     const profileSummary = buildProfileSummary(profileRows);
 
+    // ⏱️ زمان‌سنجی در لاگ می‌ماند: وقتی کاربر خطا می‌بیند، تنها راه تشخیصِ
+    // «مدل دیر جواب داد» از «درخواست اصلاً به اینجا نرسید» همین است.
+    const startedAt = Date.now();
     const result = await AiMentorService.analyzeTrade({
       userId,
       tradeBrief: describeTrade(trade, emotionLabel),
@@ -88,8 +91,13 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       dnaBrief: `${dna.totalTrades ?? 0} معامله، نرخ برد ${dna.winRate ?? 0}٪، ${dna.fomoTrades ?? 0} معامله‌ی احساسی، ${dna.revengeTrades ?? 0} معامله‌ی انتقام‌جویانه.`,
       question: typeof question === 'string' ? question.trim().slice(0, 300) : null,
     });
+    const elapsedMs = Date.now() - startedAt;
 
-    if (!result.ok) return res.status(502).json({ error: result.error });
+    if (!result.ok) {
+      console.error(`[TradeAnalysis] ❌ user=${userId} trade=${tradeId} ${elapsedMs}ms — ${result.error}`);
+      return res.status(502).json({ error: result.error });
+    }
+    console.log(`[TradeAnalysis] ✅ user=${userId} trade=${tradeId} ${elapsedMs}ms، ${result.content.length} کاراکتر`);
 
     await prisma.tradeAnalysis.create({
       data: { userId, tradeId, content: result.content, metadata: { question: question || null } },
