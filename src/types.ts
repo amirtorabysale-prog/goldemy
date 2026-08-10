@@ -62,6 +62,8 @@ export interface CompletedTrade {
   timestamp: number;
   notes?: string | null;
   emotion?: JournalEmotion | string | null;
+  takeProfit?: number | null;
+  stopLoss?: number | null;
 }
 
 /** پروفایل رفتاری کاربر — از جدول UserTradingDNA می‌آید. */
@@ -150,4 +152,26 @@ export interface DnaInsights {
   tradesNeeded: number;
   metrics: DnaMetricInsight[];
   headline: string;
+}
+
+/** حساب کاربری — از GET /api/user/profile می‌آید. */
+export interface UserProfile {
+  id: string;
+  phone: string;
+  email: string | null;
+  displayName: string | null;
+  createdAt: string;
+}
+
+/**
+ * یک قدم از مسیر پیشرفت کاربر. عمداً از داده‌ی واقعی ساخته می‌شود
+ * (تعداد معاملات، ژورنال‌های نوشته‌شده) نه یک شمارنده‌ی ساختگی.
+ */
+export interface JourneyStep {
+  id: string;
+  title: string;
+  hint: string;
+  done: boolean;
+  current: number;
+  target: number;
 }

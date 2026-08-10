@@ -35,12 +35,56 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://goldemy.org" />
     <meta property="og:site_name" content="Goldemy" />
-    <!-- تگ تصویر برای نمایش لوگو در تلگرام و سایر پلتفرم‌ها -->
-    <meta property="og:image" content="https://goldemy.org/logo.png" />
+    <!-- تصویر اشتراک‌گذاری با نسبت ۱٫۹۱:۱ که استاندارد Open Graph است.
+         پیش‌تر logo.png مربعی معرفی می‌شد و در پیش‌نمایش تلگرام و توییتر بد بریده می‌شد. -->
+    <meta property="og:image" content="https://goldemy.org/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="لوگوی گلدِمی — آکادمی هوشمند معامله‌گران طلای آبشده" />
+    <meta property="og:locale" content="fa_IR" />
 
-    <!-- تنظیمات موبایل و فاوآیکون (لوگوی تب مرورگر) -->
-    <meta name="theme-color" content="#FFD700" />
-    <link rel="icon" type="image/png" href="/favicon.ico" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="گلدِمی | آکادمی هوشمند معامله‌گران طلای آبشده ایران" />
+    <meta name="twitter:description" content="یادگیری تحلیل تکنیکال طلا، مدیریت سرمایه و تمرین در شبیه‌ساز معاملات با دیتای زنده بازار." />
+    <meta name="twitter:image" content="https://goldemy.org/og-image.png" />
+
+    <link rel="canonical" href="https://goldemy.org/" />
+
+    <!-- 🐛 پیش‌تر اینجا فقط یک لینک به /favicon.ico بود در حالی که چنین فایلی اصلاً
+         در پروژه وجود نداشت (و type هم به‌اشتباه image/png اعلام شده بود). نتیجه:
+         نه تب مرورگر لوگو داشت و نه گوگل می‌توانست آیکون سایت را کنار نتیجه نشان دهد. -->
+    <meta name="theme-color" content="#0A0A0A" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- داده‌ی ساختاریافته: گوگل لوگوی سایت را از همین‌جا برمی‌دارد.
+         بدون آن، حتی با وجود فاوآیکون، لوگوی برند در نتایج جست‌وجو نشان داده نمی‌شود. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "Goldemy",
+      "alternateName": "گلدِمی",
+      "url": "https://goldemy.org",
+      "logo": "https://goldemy.org/icon-512.png",
+      "image": "https://goldemy.org/og-image.png",
+      "description": "پلتفرم هوشمند آموزش ترید طلای آبشده در ایران — شبیه‌ساز معاملات با دیتای زنده بازار، مربی هوش مصنوعی و تحلیل رفتار معاملاتی.",
+      "areaServed": "IR",
+      "knowsLanguage": "fa-IR"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "گلدِمی",
+      "url": "https://goldemy.org",
+      "inLanguage": "fa-IR",
+      "publisher": { "@type": "Organization", "name": "Goldemy" }
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>

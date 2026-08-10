@@ -201,6 +201,9 @@ async function hydrateUserState(userId, currentPrice) {
     exitPrice: t.exitPrice, pnl: t.pnl ?? 0,
     timestamp: t.closedAt ? t.closedAt.getTime() : t.createdAt.getTime(),
     notes: t.notes, emotion: t.emotion,
+    // داشبورد از این‌ها می‌فهمد کاربر واقعاً از حد ضرر/سود استفاده کرده یا نه —
+    // یکی از قدم‌های مسیر پیشرفت، به رفتار درست پاداش می‌دهد نه به سود.
+    takeProfit: t.takeProfit, stopLoss: t.stopLoss,
   }));
 
   let pnlAccumulated = 0;

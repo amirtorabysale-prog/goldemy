@@ -21,6 +21,7 @@ import {
 import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
   OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion, DnaInsights, DnaMetricInsight,
+  UserProfile, JourneyStep,
 } from './types';
 
 const BACKEND_URL = '';
@@ -37,6 +38,34 @@ const EMOTIONS: { value: JournalEmotion; label: string; emoji: string }[] = [
   { value: 'excited', label: 'هیجان‌زده', emoji: '🤩' },
 ];
 const emotionMeta = (value?: string | null) => EMOTIONS.find((e) => e.value === value) || null;
+
+/**
+ * ظاهر کارت «قدم بعدی» بر اساس نوع کاری که پیش روی کاربر است.
+ * رنگ اینجا معنا دارد، نه تزئین: کهربایی = شروع کن، سبز = چیزی در جریان است،
+ * آبی = وقتِ یادگیری، بنفش = تحلیل رفتاری.
+ */
+const NEXT_ACTION_TONE = {
+  start: {
+    shell: 'bg-gradient-to-l from-amber-500/12 via-[#1e222d] to-[#1e222d] border-amber-500/30',
+    glow: 'bg-amber-500', badge: 'bg-amber-500/15 text-amber-400', kicker: 'text-amber-400/80',
+    cta: 'bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-lg shadow-amber-500/20', icon: Zap,
+  },
+  live: {
+    shell: 'bg-gradient-to-l from-emerald-500/12 via-[#1e222d] to-[#1e222d] border-emerald-500/30',
+    glow: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-400', kicker: 'text-emerald-400/80',
+    cta: 'bg-emerald-500 hover:bg-emerald-400 text-slate-900 shadow-lg shadow-emerald-500/20', icon: Activity,
+  },
+  learn: {
+    shell: 'bg-gradient-to-l from-blue-500/12 via-[#1e222d] to-[#1e222d] border-blue-500/30',
+    glow: 'bg-blue-500', badge: 'bg-blue-500/15 text-blue-400', kicker: 'text-blue-400/80',
+    cta: 'bg-blue-500 hover:bg-blue-400 text-white shadow-lg shadow-blue-500/20', icon: BookOpen,
+  },
+  insight: {
+    shell: 'bg-gradient-to-l from-purple-500/12 via-[#1e222d] to-[#1e222d] border-purple-500/30',
+    glow: 'bg-purple-500', badge: 'bg-purple-500/15 text-purple-400', kicker: 'text-purple-400/80',
+    cta: 'bg-purple-500 hover:bg-purple-400 text-white shadow-lg shadow-purple-500/20', icon: Brain,
+  },
+} as const;
 
 /** سؤال‌های شروع مکالمه — کاربر تازه‌کار با صفحه‌ی خالی روبه‌رو نشود. */
 const AI_STARTERS = [
@@ -225,8 +254,9 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#0d0f14] p-4">
       <div className="w-full max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 shadow-2xl text-center">
-        <Coins className="h-12 w-12 text-[#ffd700] mx-auto mb-4" />
-        <h1 className="text-2xl font-black text-white mb-6">ورود به گلدِمی</h1>
+        <img src="/logo-mark.png" alt="گلدِمی" width={72} height={72} className="h-16 w-16 object-contain mx-auto mb-3" />
+        <h1 className="text-2xl font-black text-white mb-1">ورود به گلدِمی</h1>
+        <p className="text-[11px] text-gray-500 mb-6">آکادمی معامله‌گران طلای آبشده</p>
         {step === 'phone' ? (
           <div className="space-y-4">
             <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono outline-none focus:border-amber-500/50" maxLength={11} />
@@ -571,6 +601,13 @@ function MainApp() {
   const aiScrollRef = useRef<HTMLDivElement>(null);
   const [dnaInsights, setDnaInsights] = useState<DnaInsights | null>(null);
 
+  // ── حساب کاربری ──
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileNameDraft, setProfileNameDraft] = useState('');
+  const [profileEmailDraft, setProfileEmailDraft] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
   // 🚀 گاوصندوق قیمت‌های لایو فرانت‌اند (برای بلاک کردن دیتای اشتباه سرور)
   const livePricesRef = useRef<{ usd: number | null, gold: number | null }>({ usd: null, gold: null });
 
@@ -884,7 +921,146 @@ function MainApp() {
     return () => { cancelled = true; };
   }, [isLoggedIn, dnaSignature, authToken]);
 
-  const doLogout = () => { 
+  // ══════════════════════════════════════════════
+  // 🎯 داشبورد: «الان چه کار کنم؟»
+  //
+  // فلسفه‌ی این بخش از پلتفرم‌های آموزشی خوب گرفته شده: صفحه‌ی خانه نباید فقط
+  // آمار نشان دهد، باید در هر لحظه یک کار مشخص جلوی کاربر بگذارد. همه‌ی این
+  // محاسبات از داده‌ی واقعی می‌آیند — هیچ شمارنده‌ی ساختگی‌ای در کار نیست.
+  // ══════════════════════════════════════════════
+  const openPositions = userState?.positions?.length || 0;
+  const unjournaledTrades = useMemo(
+    () => (userState?.completedTrades || []).filter((t) => !t.notes && !t.emotion),
+    [userState]
+  );
+  const journaledCount = totalTrades - unjournaledTrades.length;
+  const tradesWithStop = useMemo(
+    () => (userState?.completedTrades || []).filter((t) => t.stopLoss || t.takeProfit).length,
+    [userState]
+  );
+
+  /** مسیر پیشرفت — به رفتار درست پاداش می‌دهد، نه صرفاً به سود. */
+  const journey: JourneyStep[] = useMemo(() => [
+    {
+      id: 'first-trade', title: 'اولین معامله',
+      hint: 'یک معامله باز کن و ببند تا کار با ترمینال دستت بیاید.',
+      done: totalTrades >= 1, current: Math.min(totalTrades, 1), target: 1,
+    },
+    {
+      id: 'unlock-dna', title: 'باز کردن تحلیل رفتاری',
+      hint: 'با ۳ معامله‌ی بسته‌شده، الگوی رفتاری‌ات قابل اندازه‌گیری می‌شود.',
+      done: totalTrades >= 3, current: Math.min(totalTrades, 3), target: 3,
+    },
+    {
+      id: 'use-stop', title: 'استفاده از حد ضرر',
+      hint: 'حد ضرر تصمیم را از دست هیجانِ لحظه می‌گیرد — مهم‌ترین عادت یک معامله‌گر.',
+      done: tradesWithStop >= 1, current: Math.min(tradesWithStop, 1), target: 1,
+    },
+    {
+      id: 'journal', title: 'ژورنال‌نویسی',
+      hint: 'برای ۳ معامله بنویس چرا واردش شدی. اینجاست که یادگیری واقعی اتفاق می‌افتد.',
+      done: journaledCount >= 3, current: Math.min(journaledCount, 3), target: 3,
+    },
+  ], [totalTrades, tradesWithStop, journaledCount]);
+
+  /**
+   * یک کار مشخص برای همین حالا. ترتیب اهمیت دارد: چیزی که باز و ناتمام است،
+   * بر چیزی که فقط «خوب است انجام شود» اولویت دارد.
+   */
+  const nextAction = useMemo(() => {
+    if (!userState) return null;
+
+    if (totalTrades === 0 && openPositions === 0) {
+      return {
+        tone: 'start' as const,
+        title: 'اولین معامله‌ات را انجام بده',
+        body: `${fmt(userState.rialBalance)} تومان سرمایه‌ی تمرینی داری. بدون ریسک واقعی، همان بازار واقعی طلای آبشده.`,
+        cta: 'رفتن به ترمینال', go: 'terminal' as const,
+      };
+    }
+    if (openPositions > 0) {
+      const pnl = userState.positions.reduce((s, p) => s + (p.pnl || 0), 0);
+      const noProtection = userState.positions.filter((p) => !p.stopLoss).length;
+      return {
+        tone: 'live' as const,
+        title: `${fmt(openPositions)} پوزیشن باز داری`,
+        body: noProtection > 0
+          ? `${fmt(noProtection)} پوزیشن بدون حد ضرر است. اگر بازار برخلافت حرکت کند، چیزی جلویش را نمی‌گیرد.`
+          : `سود/زیان لحظه‌ای: ${fmt(Math.round(pnl))} تومان. همه‌ی پوزیشن‌هایت حد ضرر دارند.`,
+        cta: 'مدیریت پوزیشن‌ها', go: 'terminal' as const,
+      };
+    }
+    if (unjournaledTrades.length > 0) {
+      return {
+        tone: 'learn' as const,
+        title: `${fmt(unjournaledTrades.length)} معامله بدون ژورنال`,
+        body: 'بنویس چرا وارد شدی و چه حسی داشتی. معامله‌گرها از تکرار سود یاد نمی‌گیرند، از مرور تصمیم‌هایشان یاد می‌گیرند.',
+        // مستقیم روی تب تاریخچه باز می‌شود؛ وگرنه کاربر باید خودش دنبال ژورنال بگردد.
+        cta: 'نوشتن ژورنال', go: 'terminal' as const, focus: 'history' as const,
+      };
+    }
+    if (dnaInsights && !dnaInsights.ready) {
+      return {
+        tone: 'start' as const,
+        title: `${fmt(dnaInsights.tradesNeeded)} معامله تا تحلیل رفتاری`,
+        body: 'با چند معامله‌ی دیگر، الگوی طمع و ترس و انضباطت از روی رفتار واقعی‌ات محاسبه می‌شود.',
+        cta: 'ادامه بده', go: 'terminal' as const,
+      };
+    }
+    return {
+      tone: 'insight' as const,
+      title: 'تحلیل رفتاری‌ات آماده است',
+      body: dnaInsights?.headline || 'الگوی معاملاتی‌ات را در صفحه‌ی ترید دی‌ان‌ای ببین.',
+      cta: 'دیدن تحلیل', go: 'profile' as const,
+    };
+  }, [userState, totalTrades, openPositions, unjournaledTrades, dnaInsights]);
+
+  // پروفایل یک‌بار پس از ورود خوانده می‌شود؛ برخلاف DNA به تغییرات معاملات وابسته نیست.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = authToken || localStorage.getItem('goldemy_auth_token');
+        const res = await fetch(`${BACKEND_URL}/api/user/profile`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setProfile(data);
+        setProfileNameDraft(data.displayName || '');
+        setProfileEmailDraft(data.email || '');
+      } catch { /* پروفایل اختیاری است — نبودش نباید صفحه را بشکند */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn, authToken]);
+
+  const saveProfile = async () => {
+    setProfileSaving(true);
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const body: Record<string, string> = { displayName: profileNameDraft.trim() };
+      // ایمیل اختیاری است؛ فقط وقتی فرستاده می‌شود که کاربر چیزی نوشته باشد،
+      // چون سرور رشته‌ی خالی را ایمیل نامعتبر می‌شمارد.
+      if (profileEmailDraft.trim()) body.email = profileEmailDraft.trim();
+
+      const res = await fetch(`${BACKEND_URL}/api/user/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'ذخیره‌ی پروفایل ناموفق بود.');
+
+      setProfile((p) => (p ? { ...p, displayName: data.user.displayName, email: data.user.email } : p));
+      addToast('پروفایل ذخیره شد.', 'success');
+    } catch (e: any) {
+      addToast(e.message || 'ذخیره‌ی پروفایل ناموفق بود.', 'error');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const doLogout = () => {
     localStorage.removeItem('goldemy_auth_token');
     localStorage.removeItem('goldemy_user_phone');
     localStorage.removeItem('goldemy_is_logged_in');
@@ -964,6 +1140,7 @@ function MainApp() {
     { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
     { id: 'ai-mentor', label: 'مربی هوشمند', icon: MessageCircle },
     { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
+    { id: 'account', label: 'حساب کاربری', icon: User },
   ];
 
   if (!isLoggedIn) return <InlineLandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />;
@@ -992,9 +1169,7 @@ function MainApp() {
             >
               <div className="p-4 border-b border-[#2a2e39] flex items-center justify-between bg-[#131722]">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-[0_0_15px_rgba(255,215,0,0.2)]">
-                    <Coins className="h-4 w-4 text-slate-900" />
-                  </div>
+                  <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-8 h-8 object-contain" />
                   <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
                 </div>
                 <button 
@@ -1056,9 +1231,7 @@ function MainApp() {
             <Menu className="h-5 w-5 text-amber-400" />
           </button>
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-[0_0_15px_rgba(255,215,0,0.2)]">
-              <Coins className="h-4 w-4 text-slate-900" />
-            </div>
+            <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
             <span className="text-base sm:text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
           </div>
         </div>
@@ -1266,42 +1439,111 @@ function MainApp() {
 
           {/* ════ DASHBOARD PAGE ════ */}
           {activeTab === 'dashboard' && (
-            <div className="space-y-6 max-w-5xl mx-auto">
-              <div className="bg-gradient-to-l from-amber-500/10 via-[#1e222d] to-[#1e222d] border border-amber-500/20 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold text-white">سلام، وقت ترید است! 🚀</h2>
-                  <p className="text-xs text-gray-400 mt-2">به پلتفرم شبیه‌ساز معاملات طلا خوش آمدید.</p>
+            <div className="space-y-5 max-w-5xl mx-auto">
+              {/* ── کارت «الان چه کار کنم؟» — قلب داشبورد ── */}
+              {nextAction && (
+                <div className={`relative overflow-hidden rounded-2xl border p-6 sm:p-7 ${NEXT_ACTION_TONE[nextAction.tone].shell}`}>
+                  <div className={`absolute -top-16 -left-16 w-56 h-56 rounded-full blur-3xl opacity-20 ${NEXT_ACTION_TONE[nextAction.tone].glow}`} />
+                  <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
+                    <div className={`shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center ${NEXT_ACTION_TONE[nextAction.tone].badge}`}>
+                      {(() => { const I = NEXT_ACTION_TONE[nextAction.tone].icon; return <I className="w-6 h-6" />; })()}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-[10px] font-bold tracking-widest mb-1.5 ${NEXT_ACTION_TONE[nextAction.tone].kicker}`}>قدم بعدی تو</p>
+                      <h2 className="text-lg sm:text-xl font-black text-white leading-tight">{nextAction.title}</h2>
+                      <p className="text-xs text-gray-300 mt-2 leading-relaxed max-w-xl">{nextAction.body}</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        if ('focus' in nextAction && nextAction.focus) setBottomTab(nextAction.focus);
+                        setActiveTab(nextAction.go);
+                      }}
+                      className={`shrink-0 font-black py-3 px-6 rounded-xl text-sm transition-all cursor-pointer ${NEXT_ACTION_TONE[nextAction.tone].cta}`}
+                    >
+                      {nextAction.cta}
+                    </button>
+                  </div>
                 </div>
-                <button onClick={() => setActiveTab('terminal')} className="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-3 px-6 rounded-xl text-sm transition-all cursor-pointer shadow-lg shadow-amber-500/20">ورود به ترمینال</button>
+              )}
+
+              {/* ── مسیر پیشرفت ── */}
+              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-400" /> مسیر معامله‌گر شدن
+                  </h3>
+                  <span className="text-[11px] text-gray-500 font-mono">
+                    {fmt(journey.filter((s) => s.done).length)} از {fmt(journey.length)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {journey.map((step) => (
+                    <div
+                      key={step.id}
+                      className={`relative rounded-xl border p-3.5 transition-colors ${step.done ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-[#131722] border-[#2a2e39]'}`}
+                    >
+                      <div className="flex items-start gap-2 mb-2">
+                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${step.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-500'}`}>
+                          {step.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[9px] font-black font-mono">{fmt(step.current)}</span>}
+                        </div>
+                        <p className={`text-xs font-bold leading-snug ${step.done ? 'text-emerald-300' : 'text-white'}`}>{step.title}</p>
+                      </div>
+                      <p className="text-[10px] text-gray-500 leading-relaxed mb-2.5">{step.hint}</p>
+                      <div className="h-1 bg-[#0d0f14] rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${step.done ? 'bg-emerald-500' : 'bg-amber-500/70'}`}
+                          style={{ width: `${Math.round((step.current / step.target) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
-                  <div className="flex justify-between items-center mb-2"><DollarSign className="text-emerald-400 w-5 h-5"/></div>
-                  <p className="text-[10px] text-gray-500 mb-1">موجودی ریالی</p>
-                  <p className="text-lg font-bold text-white font-mono">{userState ? fmt(userState.rialBalance) : '---'}</p>
-                </div>
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
-                  <div className="flex justify-between items-center mb-2"><Coins className="text-amber-400 w-5 h-5"/></div>
-                  <p className="text-[10px] text-gray-500 mb-1">موجودی طلا</p>
-                  <p className="text-lg font-bold text-amber-400 font-mono">{userState ? fmt(userState.goldBalance, 2) : '---'} <span className="text-xs">مثقال</span></p>
-                </div>
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
-                  <div className="flex justify-between items-center mb-2"><BarChart3 className="text-blue-400 w-5 h-5"/></div>
-                  <p className="text-[10px] text-gray-500 mb-1">تعداد معاملات</p>
-                  <p className="text-lg font-bold text-white font-mono">{totalTrades}</p>
-                </div>
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5">
-                  <div className="flex justify-between items-center mb-2"><Target className="text-purple-400 w-5 h-5"/></div>
-                  <p className="text-[10px] text-gray-500 mb-1">نرخ برد (Win Rate)</p>
-                  <p className="text-lg font-bold text-white font-mono">{winRate}%</p>
-                </div>
+              {/* ── آمار ── */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+                {[
+                  { icon: DollarSign, color: 'text-emerald-400', label: 'موجودی ریالی', value: userState ? fmt(userState.rialBalance) : '---', unit: 'تومان' },
+                  { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? fmt(userState.goldBalance, 2) : '---', unit: 'مثقال' },
+                  { icon: BarChart3, color: 'text-blue-400', label: 'معاملات بسته‌شده', value: fmt(totalTrades), unit: '' },
+                  { icon: Target, color: 'text-purple-400', label: 'نرخ برد', value: `${fmt(winRate)}٪`, unit: '' },
+                ].map((s) => (
+                  <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 sm:p-5 hover:border-[#3a3f4d] transition-colors">
+                    <s.icon className={`${s.color} w-5 h-5 mb-2.5`} />
+                    <p className="text-[10px] text-gray-500 mb-1">{s.label}</p>
+                    <p className="text-base sm:text-lg font-bold text-white font-mono truncate">
+                      {s.value}{s.unit && <span className="text-[10px] text-gray-500 mr-1">{s.unit}</span>}
+                    </p>
+                  </div>
+                ))}
               </div>
 
-              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5 h-64">
-                <h3 className="text-sm font-bold text-gray-300 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-amber-400"/> نمودار سود و زیان (PnL)</h3>
-                <div className="h-44">
-                  {userState && userState.pnlHistory.length > 1 ? <MiniPnlChart data={userState.pnlHistory} /> : <div className="h-full flex items-center justify-center text-gray-500 text-xs">برای رسم نمودار، چند معامله انجام دهید.</div>}
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+                {/* ── نمودار سود و زیان ── */}
+                <div className="lg:col-span-3 bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
+                  <h3 className="text-sm font-bold text-gray-300 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-amber-400" /> سود و زیان تجمعی</h3>
+                  <div className="h-44">
+                    {userState && userState.pnlHistory.length > 1
+                      ? <MiniPnlChart data={userState.pnlHistory} />
+                      : <div className="h-full flex flex-col items-center justify-center text-center gap-2">
+                          <BarChart3 className="w-7 h-7 text-gray-700" />
+                          <p className="text-gray-500 text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
+                        </div>}
+                  </div>
+                </div>
+
+                {/* ── مهم‌ترین نکته‌ی رفتاری ── */}
+                <div className="lg:col-span-2 bg-gradient-to-br from-purple-500/10 to-[#1e222d] border border-purple-500/25 rounded-2xl p-5 flex flex-col">
+                  <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2"><Brain className="w-4 h-4 text-purple-400" /> نکته‌ی رفتاری</h3>
+                  <p className="text-xs text-gray-300 leading-relaxed flex-1">
+                    {dnaInsights?.headline || 'در حال خواندن الگوی رفتاری‌ات...'}
+                  </p>
+                  <button
+                    onClick={() => setActiveTab('profile')}
+                    className="mt-4 w-full text-center bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-200 text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    دیدن تحلیل کامل
+                  </button>
                 </div>
               </div>
             </div>
@@ -1462,6 +1704,145 @@ function MainApp() {
               <div className="bg-[#1e222d] border border-[#2a2e39] p-3 rounded-b-2xl flex gap-2">
                 <input type="text" value={aiInput} onChange={(e) => setAiInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-[#131722] border border-[#2a2e39] rounded-xl px-4 text-xs text-white outline-none focus:border-purple-500/50" />
                 <button onClick={() => handleAiSend()} disabled={aiLoading || !aiInput.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
+              </div>
+            </div>
+          )}
+
+          {/* ════ ACCOUNT PAGE ════ */}
+          {activeTab === 'account' && (
+            <div className="space-y-5 max-w-3xl mx-auto">
+              {/* ── سربرگ هویت ── */}
+              <div className="relative overflow-hidden bg-gradient-to-l from-amber-500/10 via-[#1e222d] to-[#1e222d] border border-amber-500/20 rounded-2xl p-6">
+                <div className="absolute -top-20 -left-10 w-56 h-56 bg-amber-500 rounded-full blur-3xl opacity-10" />
+                <div className="relative flex items-center gap-4">
+                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center text-slate-900 text-2xl font-black shadow-lg shadow-amber-500/20">
+                    {(profile?.displayName || '').trim().charAt(0) || <User className="w-7 h-7" />}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-black text-white truncate">
+                      {profile?.displayName?.trim() || 'معامله‌گر بی‌نام'}
+                    </h2>
+                    <p className="text-xs text-gray-400 font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
+                    {profile?.createdAt && (
+                      <p className="text-[10px] text-gray-500 mt-1.5">
+                        عضو گلدِمی از {new Date(profile.createdAt).toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' })}
+                        {' · '}{fmt(Math.max(1, Math.ceil((Date.now() - new Date(profile.createdAt).getTime()) / 86400000)))} روز
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* ── خلاصه‌ی عملکرد ── */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { label: 'معاملات', value: fmt(totalTrades), color: 'text-white' },
+                  { label: 'نرخ برد', value: `${fmt(winRate)}٪`, color: winRate >= 50 ? 'text-emerald-400' : 'text-red-400' },
+                  { label: 'سود/زیان کل', value: fmt(userState?.pnl || 0), color: (userState?.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400' },
+                  { label: 'ژورنال‌شده', value: `${fmt(journaledCount)}/${fmt(totalTrades)}`, color: 'text-amber-400' },
+                ].map((s) => (
+                  <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
+                    <p className={`text-base font-black font-mono ${s.color}`}>{s.value}</p>
+                    <p className="text-[10px] text-gray-500 mt-1">{s.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* ── ویرایش اطلاعات ── */}
+              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5 space-y-4">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2"><User className="w-4 h-4 text-amber-400" /> اطلاعات شخصی</h3>
+
+                <div>
+                  <label className="text-[10px] text-gray-500 block mb-1.5">نام نمایشی</label>
+                  <input
+                    type="text" value={profileNameDraft} maxLength={60}
+                    onChange={(e) => setProfileNameDraft(e.target.value)}
+                    placeholder="مثلاً: امیر"
+                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-gray-500 block mb-1.5">ایمیل (اختیاری)</label>
+                  <input
+                    type="email" dir="ltr" value={profileEmailDraft} maxLength={200}
+                    onChange={(e) => setProfileEmailDraft(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white text-left outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-600 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-gray-500 block mb-1.5">شماره موبایل</label>
+                  <div className="w-full bg-[#131722]/60 border border-[#2a2e39]/60 rounded-xl px-4 py-3 flex items-center justify-between">
+                    <span className="text-sm text-gray-400 font-mono" dir="ltr">{profile?.phone || userPhone}</span>
+                    <span className="text-[10px] text-gray-600 flex items-center gap-1"><Lock className="w-3 h-3" /> قابل تغییر نیست</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={saveProfile} disabled={profileSaving}
+                  className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl text-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {profileSaving ? 'در حال ذخیره...' : 'ذخیره‌ی تغییرات'}
+                </button>
+              </div>
+
+              {/* ── تنظیمات ── */}
+              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2"><Settings className="w-4 h-4 text-gray-400" /> تنظیمات</h3>
+
+                <button
+                  onClick={toggleMute}
+                  className="w-full flex items-center justify-between bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 hover:border-[#3a3f4d] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5 text-xs text-gray-300">
+                    {isMuted ? <VolumeX className="w-4 h-4 text-gray-500" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+                    صدای اعلان‌ها
+                  </span>
+                  <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                    {isMuted ? 'خاموش' : 'روشن'}
+                  </span>
+                </button>
+              </div>
+
+              {/* ── ناحیه‌ی خطر ── */}
+              <div className="bg-red-500/[0.04] border border-red-500/25 rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-red-400 flex items-center gap-2"><Shield className="w-4 h-4" /> ناحیه‌ی حساس</h3>
+                <p className="text-[11px] text-gray-400 leading-relaxed">
+                  ریست حساب، همه‌ی معاملات، ژورنال‌ها و تحلیل رفتاری‌ات را برای همیشه پاک می‌کند و موجودی را به حالت اول برمی‌گرداند. این کار برگشت‌پذیر نیست.
+                </p>
+
+                {!confirmReset ? (
+                  <button
+                    onClick={() => setConfirmReset(true)}
+                    className="w-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    ریست کردن حساب
+                  </button>
+                ) : (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => { sendAction({ type: 'RESET_ACCOUNT' }); setConfirmReset(false); }}
+                      className="flex-1 bg-red-500 hover:bg-red-400 text-white text-xs font-black py-2.5 rounded-xl transition-colors cursor-pointer"
+                    >
+                      بله، همه‌چیز پاک شود
+                    </button>
+                    <button
+                      onClick={() => setConfirmReset(false)}
+                      className="flex-1 bg-[#131722] border border-[#2a2e39] text-gray-300 text-xs font-bold py-2.5 rounded-xl hover:text-white transition-colors cursor-pointer"
+                    >
+                      انصراف
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  onClick={doLogout}
+                  className="w-full flex items-center justify-center gap-2 text-xs text-gray-500 hover:text-red-400 py-2.5 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" /> خروج از حساب
+                </button>
               </div>
             </div>
           )}
