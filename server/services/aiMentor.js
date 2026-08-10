@@ -75,7 +75,7 @@ async function resolveModelName(apiKey) {
 }
 
 class AiMentorService {
-  static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [] }) {
+  static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [], userProfile = [] }) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return fallbackResponse('سرویس هوش مصنوعی روی سرور پیکربندی نشده است.');
@@ -99,7 +99,16 @@ class AiMentorService {
       ? insights.metrics.map((m) => `${m.title}: ${m.display} (${m.label})`).join('، ')
       : `هنوز فقط ${userDNA.totalTrades ?? 0} معامله‌ی بسته‌شده دارد — برای تحلیل رفتاری کافی نیست.`;
 
+    // آنچه کاربر خودش درباره‌ی خودش گفته — سطح، سن، ترس، سبک یادگیری. این‌ها از
+    // معاملات قابل استخراج نیستند و تعیین می‌کنند مربی با چه لحنی حرف بزند.
+    const profileBrief = userProfile.length > 0
+      ? userProfile.map((l) => `- ${l}`).join('\n')
+      : '- هنوز چیزی از خودش نگفته است.';
+
     const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید.
+
+آنچه کاربر درباره‌ی خودش گفته (پاسخ به سؤال‌های شناخت):
+${profileBrief}
 
 پروفایل رفتاری کاربر (از تاریخچه‌ی واقعی معاملاتش محاسبه شده، نه حدس):
 ${dnaBrief}
@@ -118,6 +127,9 @@ ${recentHistory}
 - psychMetrics: emotion یک کلمه، score بین ۰ تا ۱۰۰، advice یک جمله‌ی عملی و قابل انجام.
 - followUpQuestion سؤالی باشد که خودِ کاربر ممکن است بعداً بپرسد، نه سؤال از او.
 - ساده و بازاری حرف بزن، بدون اصطلاح انگلیسی غیرضروری.
+- لحن و عمق پاسخ را با آنچه کاربر درباره‌ی خودش گفته تنظیم کن: برای تازه‌کار
+  اصطلاح را توضیح بده، برای باتجربه سر اصل مطلب برو. اگر گفته رک حرف بزن رک باش،
+  اگر گفته با ملایمت، ملایم. اگر ترس غالبش را می‌دانی، در توصیه‌ات لحاظش کن.
 
 پاسخ را دقیقاً مطابق با ساختار JSON بازگردان.`;
 

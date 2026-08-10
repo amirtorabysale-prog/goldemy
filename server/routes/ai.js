@@ -3,6 +3,8 @@ import { AiMentorService } from '../services/aiMentor.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
+import { buildProfileSummary } from '../services/profileQuestions.js';
+import prisma from '../config/db.js';
 
 const router = Router();
 
@@ -41,15 +43,20 @@ router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
     const userMessage = rawMessage.trim().slice(0, MAX_MESSAGE_LENGTH);
 
     // 🛡️ تاریخچه و پروفایل از دیتابیس خوانده می‌شوند، نه از بدنه‌ی درخواست کلاینت.
-    const [userDNA, historyRows] = await Promise.all([
+    const [userDNA, historyRows, profileRows] = await Promise.all([
       MemoryEngine.getUserDNA(userId),
       MemoryEngine.getRecentMessages(userId, HISTORY_TURNS_FOR_PROMPT),
+      prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
     ]);
     const chatHistory = historyRows.reverse().map((row) => ({ role: row.role, content: row.content }));
 
+    // پاسخ‌های مسیر شناخت — چیزهایی که از روی معاملات قابل اندازه‌گیری نیستند
+    // (سطح، سن، ترس غالب، سبک یادگیری) و لحن و توصیه‌ی مربی را تعیین می‌کنند.
+    const userProfile = buildProfileSummary(profileRows);
+
     await MemoryEngine.saveMessage(userId, 'user', userMessage);
 
-    const aiResult = await AiMentorService.getResponse({ userId, userMessage, userDNA, chatHistory });
+    const aiResult = await AiMentorService.getResponse({ userId, userMessage, userDNA, chatHistory, userProfile });
 
     const ui = aiResult?.uiResponse;
     if (ui?.shortAnswer) {

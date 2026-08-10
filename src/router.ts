@@ -1,0 +1,85 @@
+/**
+ * Goldemy — مسیریاب سبک
+ *
+ * پیش‌تر جابه‌جایی بین صفحه‌ها با یک متغیر state انجام می‌شد، پس آدرس همیشه روی
+ * دامنه‌ی اصلی می‌ماند. سه پیامد داشت: نمی‌شد لینک یک بخش را برای کسی فرستاد،
+ * دکمه‌ی بازگشت مرورگر کاربر را کلاً از سایت بیرون می‌انداخت (روی موبایل یک
+ * عادت است، نه یک قابلیت)، و رفرش همیشه به داشبورد برمی‌گشت.
+ *
+ * چرا کتابخانه نیاورد‌یم: این‌جا پنج مسیر ثابت و بدون پارامتر داریم. کل چیزی که
+ * لازم است History API و رویداد popstate است — حدود پنجاه خط، بدون افزودن
+ * وابستگی به باندلی که همین حالا بزرگ است.
+ *
+ * سرور از قبل catch-all دارد (هر مسیر ناشناخته index.html را می‌دهد)، پس رفرش
+ * روی یک مسیر عمیق مثل /terminal درست کار می‌کند.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+
+export const ROUTES = {
+  dashboard: '/',
+  terminal: '/terminal',
+  'ai-mentor': '/mentor',
+  profile: '/dna',
+  account: '/account',
+} as const;
+
+export type RouteId = keyof typeof ROUTES;
+
+/** عنوان تب مرورگر برای هر بخش — بخشی از حس «سایت درست‌وحسابی». */
+const TITLES: Record<RouteId, string> = {
+  dashboard: 'داشبورد',
+  terminal: 'ترمینال معاملاتی',
+  'ai-mentor': 'مربی هوشمند',
+  profile: 'ترید دی‌ان‌ای',
+  account: 'حساب کاربری',
+};
+
+const SITE = 'گلدِمی';
+
+const PATH_TO_ID = Object.entries(ROUTES).reduce<Record<string, RouteId>>(
+  (acc, [id, path]) => { acc[path] = id as RouteId; return acc; },
+  {}
+);
+
+/** مسیر فعلی مرورگر را به شناسه‌ی بخش تبدیل می‌کند؛ مسیر ناشناخته → داشبورد. */
+export function routeFromPath(pathname: string): RouteId {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return PATH_TO_ID[clean] ?? 'dashboard';
+}
+
+export function titleFor(route: RouteId): string {
+  return route === 'dashboard' ? `${SITE} | آکادمی معامله‌گران طلای آبشده` : `${TITLES[route]} | ${SITE}`;
+}
+
+/**
+ * وضعیت مسیر + تابع جابه‌جایی.
+ * navigate آدرس مرورگر را عوض می‌کند تا بازگشت/جلو و اشتراک‌گذاری لینک کار کند.
+ */
+export function useRoute(): [RouteId, (next: RouteId) => void] {
+  const [route, setRoute] = useState<RouteId>(() =>
+    typeof window === 'undefined' ? 'dashboard' : routeFromPath(window.location.pathname)
+  );
+
+  // دکمه‌ی بازگشت/جلوی مرورگر
+  useEffect(() => {
+    const onPop = () => setRoute(routeFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => { document.title = titleFor(route); }, [route]);
+
+  const navigate = useCallback((next: RouteId) => {
+    const path = ROUTES[next];
+    // pushState فقط وقتی مسیر واقعاً عوض می‌شود، وگرنه تاریخچه پر از ورودی تکراری
+    // می‌شود و کاربر باید چند بار back بزند تا از سایت خارج شود.
+    if (window.location.pathname !== path) {
+      window.history.pushState({ route: next }, '', path);
+    }
+    setRoute(next);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  return [route, navigate];
+}

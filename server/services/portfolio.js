@@ -58,10 +58,10 @@ export function checkPriceLimit({ type, executionPrice, limitPrice }) {
     return { ok: false, error: 'قیمت تعیین‌شده نامعتبر است.' };
   }
   if (type === 'BUY' && executionPrice > limit) {
-    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR')}) از سقف شما بالاتر است. سفارش ثبت نشد.` };
+    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR-u-nu-latn')}) از سقف شما بالاتر است. سفارش ثبت نشد.` };
   }
   if (type === 'SELL' && executionPrice < limit) {
-    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR')}) از کف شما پایین‌تر است. سفارش ثبت نشد.` };
+    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR-u-nu-latn')}) از کف شما پایین‌تر است. سفارش ثبت نشد.` };
   }
   return { ok: true };
 }
