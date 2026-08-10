@@ -2,6 +2,8 @@ import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { buildDnaInsights } from './dnaInsights.js';
 
 const AI_TIMEOUT_MS = 30000;
+/** بودجه‌ی کلِ تحلیل یک معامله — شاملِ کشف نام مدل، نه فقط تولید متن. */
+const ANALYSIS_BUDGET_MS = 28000;
 const MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // نتیجه‌ی کشف مدل ۶ ساعت کش می‌شود
 const PREFERRED_MODELS = ['gemini-1.5-flash', 'gemini-1.5-pro'];
 
@@ -207,6 +209,12 @@ ${question ? `\nسؤال مشخص کاربر درباره‌ی این معامل
 - لحن را با آنچه کاربر درباره‌ی خودش گفته تنظیم کن.
 - ساده و بازاری بنویس. حداکثر ۲۵۰ کلمه. بدون مقدمه‌چینی.`;
 
+    // ⏱️ یک بودجه‌ی زمانی برای کلِ کار، نه فقط برای تولید متن.
+    // کشف نام مدل خودش تا ۱۰ ثانیه طول می‌کشد و پیش‌تر بیرون از مهلت بود، یعنی
+    // بدترین حالت ۴۰ ثانیه می‌شد. اگر پاسخ دیرتر از مهلتِ پراکسیِ جلویی برسد،
+    // کاربر به‌جای پیام فارسیِ ما، صفحه‌ی خطای پراکسی را می‌گیرد — بی‌معنا و
+    // غیرقابل عیب‌یابی. پس عمداً زودتر از آن، خودمان با خطای روشن برمی‌گردیم.
+    const deadline = Date.now() + ANALYSIS_BUDGET_MS;
     let timeoutHandle;
     try {
       const targetModelName = await resolveModelName(apiKey);
@@ -217,7 +225,8 @@ ${question ? `\nسؤال مشخص کاربر درباره‌ی این معامل
       });
 
       const timeoutPromise = new Promise((_, reject) => {
-        timeoutHandle = setTimeout(() => reject(new Error('TIMEOUT')), AI_TIMEOUT_MS);
+        const remaining = Math.max(2000, deadline - Date.now());
+        timeoutHandle = setTimeout(() => reject(new Error('TIMEOUT')), remaining);
       });
 
       const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
@@ -226,6 +235,11 @@ ${question ? `\nسؤال مشخص کاربر درباره‌ی این معامل
       return { ok: true, content: text };
     } catch (error) {
       console.error(`AI Trade Analysis Error [user=${userId}]:`, error.message);
+      // «دیر شد» و «وصل نشد» دو مشکل متفاوت‌اند و دو کار متفاوت از کاربر می‌خواهند
+      const isTimeout = error.message === 'TIMEOUT' || error.name === 'TimeoutError';
+      if (isTimeout) {
+        return { ok: false, error: 'مربی به‌موقع جواب نداد. یک بار دیگر بزن — معمولاً بار دوم می‌گیرد.' };
+      }
       const detail = IS_PRODUCTION ? '' : ` (جزئیات: ${String(error.message).slice(0, 60)})`;
       return { ok: false, error: `ارتباط با سرویس هوش مصنوعی برقرار نشد.${detail}` };
     } finally {

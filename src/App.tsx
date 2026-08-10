@@ -42,6 +42,22 @@ const EMOTIONS: { value: JournalEmotion; label: string; emoji: string }[] = [
 ];
 const emotionMeta = (value?: string | null) => EMOTIONS.find((e) => e.value === value) || null;
 
+/**
+ * پیام خطا وقتی پاسخ، بدنه‌ی قابل‌فهمی ندارد.
+ *
+ * همه‌ی مسیرهای خودِ سرور با فیلد error جواب می‌دهند؛ پس رسیدن به اینجا یعنی
+ * پاسخ از خودِ برنامه نیامده. کد وضعیت تنها سرنخِ باقی‌مانده است و پنهان کردنش
+ * پشت یک «خطایی رخ داد»، عیب‌یابی را غیرممکن می‌کند.
+ */
+function gatewayErrorMessage(status: number): string {
+  if (status === 502 || status === 504) {
+    return `سرور به‌موقع جواب نداد (کد ${status}). معمولاً یعنی تحلیل بیش از حد طول کشیده یا سرویس تازه ری‌استارت شده — چند لحظه صبر کن و دوباره بزن.`;
+  }
+  if (status === 503) return 'سرویس موقتاً در دسترس نیست (کد 503). چند لحظه بعد دوباره بزن.';
+  if (status === 0) return 'پاسخی از سرور نرسید. اتصال اینترنت را بررسی کن.';
+  return `پاسخ نامنتظره از سرور (کد ${status}). اگر تکرار شد، همین کد را به پشتیبانی بگو.`;
+}
+
 /** یک دور گفتگو با مربی درباره‌ی یک معامله‌ی مشخص. */
 type AnalysisTurn = { question: string | null; content: string };
 
@@ -1368,12 +1384,18 @@ function MainApp() {
           },
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      // 🐛 پیش‌تر اینجا فقط res.json() صدا زده می‌شد و هر پاسخِ غیرJSON به یک پیام
+      // مبهم تبدیل می‌شد. هر مسیرِ خودِ سرور با فیلد error جواب می‌دهد، پس نبودنِ
+      // آن یعنی خطا اصلاً به اپ نرسیده و از لایه‌ی جلوترِ آن (پراکسی) آمده —
+      // دقیقاً همان چیزی که بدون دیدن کد وضعیت قابل تشخیص نیست.
+      const raw = await res.text();
+      let data: any = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch { /* پاسخ JSON نبود */ }
 
-      if (!res.ok) {
+      if (!res.ok || typeof data.content !== 'string') {
         setAnalysis((a) => (a ? {
           ...a, loading: false,
-          error: data.error || 'تحلیل انجام نشد. کمی بعد دوباره امتحان کن.',
+          error: data.error || gatewayErrorMessage(res.status),
           quota: data.quota ?? a.quota,
         } : a));
         return;
