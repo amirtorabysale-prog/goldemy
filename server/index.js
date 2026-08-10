@@ -221,7 +221,7 @@ async function hydrateUserState(userId, currentPrice) {
   const chartData = [...completedTrades].reverse().map((t) => {
     pnlAccumulated += t.pnl;
     return {
-      time: new Date(t.timestamp).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date(t.timestamp).toLocaleTimeString('fa-IR-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       pnl: pnlAccumulated,
     };
   });
@@ -232,7 +232,7 @@ async function hydrateUserState(userId, currentPrice) {
     positions: portfolio.positions,
     completedTrades,
     pnl: portfolio.totalClosedPnl,
-    pnlHistory: chartData.length > 0 ? chartData : [{ time: new Date().toLocaleTimeString('fa-IR'), pnl: 0 }],
+    pnlHistory: chartData.length > 0 ? chartData : [{ time: new Date().toLocaleTimeString('fa-IR-u-nu-latn'), pnl: 0 }],
     tradingDNA: dna,
   };
 }
@@ -304,7 +304,7 @@ async function checkTakeProfitStopLoss(currentPrice) {
       try {
         client.userState = await hydrateUserState(position.userId, currentPrice);
         safeSend(client, { type: 'USER_UPDATE', data: client.userState });
-        notify(client, `پوزیشن با ${label} در قیمت ${exitPrice.toLocaleString('fa-IR')} به‌طور خودکار تسویه شد.`, pnl >= 0 ? 'success' : 'error');
+        notify(client, `پوزیشن با ${label} در قیمت ${exitPrice.toLocaleString('fa-IR-u-nu-latn')} به‌طور خودکار تسویه شد.`, pnl >= 0 ? 'success' : 'error');
       } catch (err) {
         Logger.error('TP/SL notify failed', err);
       }
@@ -543,7 +543,7 @@ wss.on('connection', (ws) => {
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
         return notify(
           ws,
-          `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} با قیمت ${executionPrice.toLocaleString('fa-IR')} ثبت شد.`,
+          `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} با قیمت ${executionPrice.toLocaleString('fa-IR-u-nu-latn')} ثبت شد.`,
           'success'
         );
       }
@@ -582,7 +582,7 @@ wss.on('connection', (ws) => {
 
         ws.userState = await hydrateUserState(userId, currentPrice);
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
-        return notify(ws, `تسویه شد. سود/زیان: ${pnl.toLocaleString('fa-IR')} ت`, pnl >= 0 ? 'success' : 'error');
+        return notify(ws, `تسویه شد. سود/زیان: ${pnl.toLocaleString('fa-IR-u-nu-latn')} ت`, pnl >= 0 ? 'success' : 'error');
       }
 
       // ── ریست حساب ──
