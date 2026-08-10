@@ -114,3 +114,47 @@ test('نتیجه هرگز از کران مطلق فراتر نمی‌رود، ح
   });
   assert.ok(next <= USD_BOUNDS.max);
 });
+
+// ══════════════════════════════════════════════
+// رگرسیون: صعودِ ساختگی از قیمت seed تا قیمت واقعی
+//
+// وقتی سرور بالا می‌آید و به منبع اصلی نمی‌رسد، به اجماع کلاینت‌ها می‌افتد. اگر از
+// عددِ موقتِ seed گام‌به‌گام به سمت قیمت واقعی برود، آن مسیر روی چارت به‌شکل یک
+// حرکت واقعیِ چند درصدی ثبت می‌شود — در حالی که هرگز در بازار رخ نداده.
+// ══════════════════════════════════════════════
+
+test('از مقدار seed با دو گزارش‌دهنده، یک‌باره به قیمت واقعی می‌پرد (نه گام‌به‌گام)', () => {
+  const seed = 4121;
+  const real = 4345.32;
+  const next = reconcileStep({
+    current: seed, samples: [real, real], bounds: { min: 500, max: 20000 },
+    anchor: null, anchorIsFresh: false, isSeed: true,
+  });
+  assert.equal(next, real, 'باید مستقیم به اجماع برسد تا صعود ساختگی روی چارت ثبت نشود');
+});
+
+test('با یک گزارش‌دهنده‌ی تنها، حتی از seed هم گام محدود می‌ماند', () => {
+  const seed = 4121;
+  const next = reconcileStep({
+    current: seed, samples: [19000], bounds: { min: 500, max: 20000 },
+    anchor: null, anchorIsFresh: false, isSeed: true,
+  });
+  assert.ok(next < seed * 1.01, `یک گزارش‌دهنده نباید بتواند قیمت را یک‌باره جابه‌جا کند (شد ${next})`);
+});
+
+test('پرش اولیه هم از کران مطلق عبور نمی‌کند', () => {
+  const next = reconcileStep({
+    current: 4121, samples: [999999, 999999], bounds: { min: 500, max: 20000 },
+    anchor: null, anchorIsFresh: false, isSeed: true,
+  });
+  assert.equal(next, 20000);
+});
+
+test('وقتی مقدار جاری دیگر seed نیست، گام محدود دوباره اعمال می‌شود', () => {
+  const current = 4300;
+  const next = reconcileStep({
+    current, samples: [8000, 8000], bounds: { min: 500, max: 20000 },
+    anchor: null, anchorIsFresh: false, isSeed: false,
+  });
+  assert.ok(next < current * 1.01, `بعد از خروج از seed باید گام محدود بماند (شد ${next})`);
+});

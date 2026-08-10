@@ -275,15 +275,28 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   );
 }
 
-function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderBook; tick: MarketTick; onPriceSelect: (p: number) => void }) {
+function InlineOrderBook({ orderBook, tick, onPriceSelect, compact = false }: {
+  orderBook: OrderBook; tick: MarketTick; onPriceSelect: (p: number) => void;
+  /** نسخه‌ی فشرده برای موبایل: چند سطح اول، بدون ارتفاع ثابت. */
+  compact?: boolean;
+}) {
+  const depth = compact ? 5 : Infinity;
+  const asks = [...(orderBook?.asks || [])].slice(0, depth).reverse();
+  const bids = (orderBook?.bids || []).slice(0, depth);
+
   return (
-    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden h-[500px] sm:h-[550px] flex flex-col">
-      <div className="border-b border-[#2a2e39] px-3 py-2.5 flex justify-between bg-[#131722]/50">
-        <span className="text-[10px] font-bold text-gray-400">دفتر سفارشات</span>
+    <div className={`bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden flex flex-col ${compact ? '' : 'h-[500px] sm:h-[550px]'}`}>
+      <div className="border-b border-[#2a2e39] px-3 py-2.5 flex justify-between items-center bg-[#131722]/50">
+        <span className="text-[10px] font-bold text-gray-400 flex items-center gap-1.5">
+          دفتر سفارشات
+          {/* ⚠️ این ارقام با Math.random ساخته می‌شوند و عمق واقعی بازار نیستند.
+              تا وقتی از سفارش‌های واقعی کاربران ساخته نشده، کاربر باید بداند. */}
+          <span className="text-[8px] text-gray-600 border border-[#2a2e39] rounded px-1 py-0.5">شبیه‌سازی</span>
+        </span>
         <span className={`text-[10px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR')}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[10px] font-mono">
-        {[...(orderBook?.asks || [])].reverse().map((a, i) => {
+        {asks.map((a, i) => {
           const amt = Number(a.volume ?? 0); const prc = Number(a.price ?? 0);
           return (
             <div key={`a-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
@@ -296,7 +309,7 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect }: { orderBook: OrderB
         <div className="text-center py-2 border-y border-[#2a2e39] my-1 bg-[#131722]">
           <span className={`font-bold text-sm ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.price.toLocaleString('fa-IR')}</span>
         </div>
-        {(orderBook?.bids || []).map((b, i) => {
+        {bids.map((b, i) => {
           const amt = Number(b.volume ?? 0); const prc = Number(b.price ?? 0);
           return (
             <div key={`b-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
@@ -345,7 +358,10 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   };
 
   return (
-    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl flex flex-col h-[500px] sm:h-[550px] overflow-hidden select-none">
+    // ⚠️ ارتفاع ثابت فقط روی دسکتاپ لازم است تا سه ستون هم‌تراز بمانند. روی موبایل
+    // ثابت بودنش یعنی وقتی پنل حد سود/ضرر باز می‌شود، محتوا از کادر بیرون می‌زند و
+    // بریده می‌شود — پس آنجا ارتفاع به اندازه‌ی محتوا رشد می‌کند.
+    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl flex flex-col xl:h-[550px] overflow-hidden select-none">
       <div className="flex border-b border-[#2a2e39] bg-[#131722]/50">
         <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>بازار</button>
         <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>با سقف قیمت</button>
@@ -588,7 +604,8 @@ function MainApp() {
   const [journalNotesDraft, setJournalNotesDraft] = useState('');
   const [journalEmotionDraft, setJournalEmotionDraft] = useState<JournalEmotion | null>(null);
   const [journalSaving, setJournalSaving] = useState(false);
-  const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'book' | 'order'>('chart');
+  const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'order'>('chart');
+  const [showMobileBook, setShowMobileBook] = useState(false);
   const [chartView, setChartView] = useState<'mazne' | 'global'>('mazne');
   const [isMuted, setIsMuted] = useState(() => localStorage.getItem('goldemy_muted') === 'true');
   const wsRef = useRef<WebSocket | null>(null);
@@ -1239,7 +1256,10 @@ function MainApp() {
           </button>
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
             <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
-            <span className="text-base sm:text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
+            {/* 🐛 روی موبایل، نوشته‌ی برند کنار همبرگر و قیمت و موجودی و آواتار جا نمی‌شد
+                و آواتار از لبه‌ی چپ صفحه بیرون می‌زد. نشانِ G به‌تنهایی کاملاً شناخته
+                می‌شود، پس نوشته فقط از sm به بالا نمایش داده می‌شود. */}
+            <span className="hidden sm:inline text-base sm:text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
           </div>
         </div>
         
@@ -1265,7 +1285,7 @@ function MainApp() {
             priceFlash === 'up' ? 'border-emerald-500/60 bg-emerald-950/30' : 
             priceFlash === 'down' ? 'border-red-500/60 bg-red-950/30' : 'border-[#2a2e39]'
           }`}>
-            <span className="text-gray-400 text-[9px]">مظنه:</span>
+            <span className="hidden min-[430px]:inline text-gray-400 text-[9px]">مظنه:</span>
             <span className={`font-bold ${priceFlash === 'up' ? 'text-emerald-300' : priceFlash === 'down' ? 'text-red-300' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
               {fmt(tick?.price)}
             </span>
@@ -1381,26 +1401,21 @@ function MainApp() {
                 <h2 className="text-sm font-bold text-white flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> ترمینال معاملاتی</h2>
               </div>
 
-              {/* سوئیتچر تب در موبایل */}
+              {/* سوئیچر تب در موبایل
+                  ⚠️ پیش‌تر سه تب بود و «دفتر سفارشات» یک‌سوم کل ناوبری اصلیِ ترمینال را
+                  می‌گرفت — در حالی که ارقامش با Math.random ساخته می‌شوند و عمق واقعی
+                  بازار نیستند. حالا دو تب مانده (آنچه واقعاً کار می‌کنی) و دفتر سفارشات
+                  به‌صورت یک بخش جمع‌شونده زیر فرم سفارش رفته است. */}
               <div className="flex xl:hidden bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1 gap-1">
-                <button 
-                  onClick={() => setMobileTerminalTab('chart')} 
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === 'chart' ? 'bg-amber-500 text-slate-900 shadow-md' : 'text-gray-400 hover:text-white'}`}
-                >
-                  نمودار
-                </button>
-                <button 
-                  onClick={() => setMobileTerminalTab('order')} 
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === 'order' ? 'bg-amber-500 text-slate-900 shadow-md' : 'text-gray-400 hover:text-white'}`}
-                >
-                  ثبت معامله
-                </button>
-                <button 
-                  onClick={() => setMobileTerminalTab('book')} 
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === 'book' ? 'bg-amber-500 text-slate-900 shadow-md' : 'text-gray-400 hover:text-white'}`}
-                >
-                  دفتر سفارشات
-                </button>
+                {([['chart', 'نمودار'], ['order', 'معامله']] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setMobileTerminalTab(id)}
+                    className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === id ? 'bg-amber-500 text-slate-900 shadow-md' : 'text-gray-400 hover:text-white'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {/* چیدمان تطبیق‌پذیر */}
@@ -1434,14 +1449,30 @@ function MainApp() {
                   )}
                 </div>
 
-                {/* ۲. دفتر سفارشات */}
-                <div className={`w-full xl:w-[15%] h-[500px] sm:h-[550px] ${mobileTerminalTab === 'book' ? 'block' : 'hidden xl:block'}`}>
-                  {orderBook && tick ? <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={(p) => { setSelectedPrice(p); setMobileTerminalTab('order'); }} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
+                {/* ۲. دفتر سفارشات — فقط دسکتاپ (نسخه‌ی موبایل زیر فرم سفارش است) */}
+                <div className="hidden xl:block xl:w-[15%] h-[550px]">
+                  {orderBook && tick ? <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
                 </div>
 
                 {/* ۳. فرم ثبت سفارش */}
-                <div className={`w-full xl:w-[20%] h-[500px] sm:h-[550px] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
-                  {userState && tick ? <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
+                <div className={`w-full xl:w-[20%] xl:h-[550px] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
+                  {userState && tick ? <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} /> : <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-[400px] flex items-center justify-center text-gray-500 text-xs">صبر کنید...</div>}
+
+                  {/* دفتر سفارشات فشرده — فقط موبایل، جمع‌شونده و پیش‌فرض بسته */}
+                  <div className="xl:hidden mt-3">
+                    <button
+                      onClick={() => setShowMobileBook((v) => !v)}
+                      className="w-full flex items-center justify-between bg-[#1e222d] border border-[#2a2e39] rounded-xl px-4 py-3 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <span className="font-bold">دفتر سفارشات</span>
+                      <span className="text-[10px] text-gray-600">{showMobileBook ? 'بستن −' : 'نمایش +'}</span>
+                    </button>
+                    {showMobileBook && orderBook && tick && (
+                      <div className="mt-2">
+                        <InlineOrderBook orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} compact />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
               
