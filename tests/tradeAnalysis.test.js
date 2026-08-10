@@ -76,8 +76,36 @@ test('ورودی غول‌پیکر از کلاینت محدود می‌شود (�
 });
 
 test('مقادیر نامعتبر نادیده گرفته می‌شوند، نه اینکه خطا بدهند', () => {
-  const text = describeChartContext({ timeframe: 'abc', visibleCandles: NaN, hlines: 'not-array', trendCount: null });
+  const text = describeChartContext({
+    timeframe: 'abc', visibleCandles: NaN, hlines: 'not-array', trendCount: null,
+    tools: 'not-array', notes: 42,
+  });
   assert.match(text, /چیزی رسم نکرده/);
+});
+
+test('ابزارهای به‌کاررفته با نام فارسی و تعداد گزارش می‌شوند', () => {
+  const text = describeChartContext({ tools: ['fib', 'trend', 'trend', 'rect'] });
+  assert.match(text, /فیبوناچی \(1\)/);
+  assert.match(text, /خط روند \(2\)/);
+  assert.match(text, /ناحیه \(1\)/);
+});
+
+test('ابزار ناشناخته از سمت کلاینت نادیده گرفته می‌شود', () => {
+  const text = describeChartContext({ tools: ['fib', 'یک‌چیز‌جعلی', 123, null] });
+  assert.match(text, /فیبوناچی \(1\)/);
+  assert.ok(!text.includes('جعلی'));
+});
+
+test('یادداشت‌های روی چارت منتقل می‌شوند ولی محدود می‌مانند', () => {
+  const many = Array.from({ length: 20 }, (_, i) => `یادداشت ${i}`);
+  const text = describeChartContext({ notes: many });
+  assert.match(text, /یادداشت 0/);
+  // فقط پنج تای اول
+  assert.ok(!text.includes('یادداشت 9'), 'تعداد یادداشت‌ها باید سقف بخورد');
+});
+
+test('یادداشت خالی، سطرِ بی‌معنا نمی‌سازد', () => {
+  assert.match(describeChartContext({ notes: ['  ', ''] }), /چیزی رسم نکرده/);
 });
 
 // ══════════════════════════════════════════════

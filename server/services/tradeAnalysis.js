@@ -13,6 +13,12 @@
 /** سهمیه‌ی روزانه‌ی تحلیل برای کاربر رایگان. */
 export const FREE_DAILY_ANALYSES = 3;
 
+/** نام فارسی ابزارهای رسم — باید با CHART_TOOLS در فرانت‌اند یکی بماند. */
+const TOOL_LABELS = {
+  trend: 'خط روند', hline: 'خط افقی', vline: 'خط عمودی', channel: 'کانال',
+  rect: 'ناحیه', fib: 'فیبوناچی', measure: 'خط‌کش', text: 'یادداشت',
+};
+
 /** مدت نگه‌داری معامله به زبان آدمیزاد. */
 export function formatHoldingTime(openedAt, closedAt) {
   if (!openedAt || !closedAt) return 'نامشخص';
@@ -52,6 +58,26 @@ export function describeChartContext(ctx = {}) {
   const trends = Number(ctx.trendCount);
   if (Number.isFinite(trends) && trends > 0) {
     lines.push(`${Math.min(Math.round(trends), 50)} خط روند رسم کرده است`);
+  }
+
+  // کدام ابزارها را به‌کار برده — خودش نشانه‌ی سبک تحلیل کاربر است: کسی که
+  // فیبوناچی و کانال می‌کشد با کسی که فقط یک خط افقی زده، دو جور معامله‌گرند.
+  const tools = Array.isArray(ctx.tools) ? ctx.tools.slice(0, 60) : [];
+  const counts = new Map();
+  for (const t of tools) {
+    if (typeof t !== 'string') continue;
+    const label = TOOL_LABELS[t];
+    if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  if (counts.size > 0) {
+    lines.push(`ابزارهایی که استفاده کرده: ${[...counts].map(([k, v]) => `${k} (${v})`).join('، ')}`);
+  }
+
+  const notes = Array.isArray(ctx.notes)
+    ? ctx.notes.filter((n) => typeof n === 'string' && n.trim()).slice(0, 5).map((n) => n.trim().slice(0, 60))
+    : [];
+  if (notes.length > 0) {
+    lines.push(`یادداشت‌هایی که روی چارت نوشته: ${notes.map((n) => `«${n}»`).join('، ')}`);
   }
 
   if (lines.length === 0) return 'کاربر روی چارت چیزی رسم نکرده و ابزاری استفاده نکرده است.';
