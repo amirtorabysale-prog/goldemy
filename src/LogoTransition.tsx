@@ -150,37 +150,30 @@ export function RouteTransition({ routeKey }: { routeKey: string }) {
         <motion.div
           key="route-veil"
           // pointer-events-none: پرده نباید کلیک کاربر را در نیمِ ثانیه بخورد
-          className="fixed inset-0 z-[200] pointer-events-none flex items-center justify-center overflow-hidden"
+          className="fixed inset-0 z-[200] pointer-events-none flex items-center justify-center"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.1 }}
+          transition={{ duration: 0.14 }}
         >
-          {/* پرده از سمت راست می‌آید و از چپ می‌رود — هم‌جهت با خوانشِ راست‌چین */}
+          {/* ⚠️ اینجا عمداً هیچ پرده‌ی تیره‌ای رد نمی‌شود.
+              نسخه‌ی اول یک صفحه‌ی مشکی از راست به چپ می‌کشید؛ کار می‌کرد ولی
+              مصنوعی به نظر می‌رسید — چون حرکتی بود که به خودِ محتوا ربطی نداشت.
+              حالا فقط یک تیرگیِ ملایمِ ثابت روی صفحه می‌آید (نه یک چیزِ متحرک)
+              تا نشان خوانا بماند، و همه‌ی حرکت را خودِ نشان به دوش می‌کشد. */}
           <motion.div
-            className="absolute inset-0 bg-[#0d0f14]"
-            initial={{ x: '100%' }}
-            animate={{ x: ['100%', '0%', '0%', '-100%'] }}
-            transition={{
-              duration: TRANSITION_MS / 1000,
-              times: [0, 0.3, 0.6, 1],
-              ease: [0.76, 0, 0.24, 1],
-            }}
-          />
-
-          <motion.div
-            className="absolute w-72 h-72 rounded-full bg-amber-500/20 blur-3xl"
-            initial={{ scale: 0.4, opacity: 0 }}
-            animate={{ scale: [0.4, 1.1, 1.1, 0.7], opacity: [0, 0.9, 0.9, 0] }}
-            transition={{ duration: TRANSITION_MS / 1000, times: [0, 0.4, 0.6, 1], ease: 'easeOut' }}
+            className="absolute inset-0 bg-[#0d0f14] backdrop-blur-[2px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.72, 0.72, 0] }}
+            transition={{ duration: TRANSITION_MS / 1000, times: [0, 0.22, 0.66, 1], ease: 'easeOut' }}
           />
 
           <motion.div
             className="relative"
             initial={{ opacity: 0, scale: 0.94 }}
-            animate={{ opacity: [0, 1, 1, 0], scale: [0.94, 1, 1, 1.14] }}
-            transition={{ duration: TRANSITION_MS / 1000, times: [0, 0.3, 0.64, 1], ease: 'easeOut' }}
+            animate={{ opacity: [0, 1, 1, 0], scale: [0.94, 1, 1, 1.1] }}
+            transition={{ duration: TRANSITION_MS / 1000, times: [0, 0.26, 0.66, 1], ease: 'easeOut' }}
           >
-            <AnimatedLogoMark size={108} />
+            <AnimatedLogoMark size={104} />
           </motion.div>
         </motion.div>
       )}
