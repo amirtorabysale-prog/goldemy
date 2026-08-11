@@ -5,6 +5,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { buildProfileSummary } from '../services/profileQuestions.js';
 import { describeTrade, describeChartContext, checkQuota } from '../services/tradeAnalysis.js';
+import { detectPatterns, describePatterns } from '../services/patterns.js';
 import { buildProgress } from '../services/levels.js';
 import { levelStatsFor } from './user.js';
 import prisma from '../config/db.js';
@@ -69,9 +70,11 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       });
     }
 
-    const [dna, profileRows] = await Promise.all([
+    const [dna, profileRows, closedTrades] = await Promise.all([
       MemoryEngine.getUserDNA(userId),
       prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
+      // حافظه‌ی معاملاتی: الگوهای واقعی کاربر، نه حدس مدل.
+      prisma.trade.findMany({ where: { userId, status: 'closed' }, orderBy: { closedAt: 'desc' }, take: 100 }),
     ]);
 
     const profileSummary = buildProfileSummary(profileRows);
@@ -85,6 +88,7 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       chartBrief: describeChartContext(chartContext),
       profileBrief: profileSummary.length ? profileSummary.map((l) => `- ${l}`).join('\n') : '- چیزی نگفته است.',
       dnaBrief: `${dna.totalTrades ?? 0} معامله، نرخ برد ${dna.winRate ?? 0}٪، ${dna.fomoTrades ?? 0} معامله‌ی احساسی، ${dna.revengeTrades ?? 0} معامله‌ی انتقام‌جویانه.`,
+      patternsBrief: describePatterns(detectPatterns(closedTrades)),
       question: typeof question === 'string' ? question.trim().slice(0, 300) : null,
     });
     const elapsedMs = Date.now() - startedAt;
