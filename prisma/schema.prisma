@@ -39,6 +39,7 @@ model User {
   profileAnswers ProfileAnswer[]
 
   tradeAnalyses  TradeAnalysis[]
+  dailyPlans     DailyPlan[]
 }
 
 model UserTradingDNA {
@@ -131,6 +132,32 @@ model Trade {
  * با هر استقرار جدید رخ می‌دهد — کل چارت را پاک می‌کرد و کاربر از صفر شروع می‌کرد.
  * زمان (ثانیه‌ی یونیکس) کلید طبیعی کندل است، پس همان کلید اصلی هم هست.
  */
+/**
+ * پیمان روزانه — چیزی که کاربر *پیش از* اولین معامله‌ی روز تعیین می‌کند.
+ *
+ * گزارش پایان روز ذخیره نمی‌شود؛ هر بار از روی همین پیمان و معاملات واقعی همان
+ * روز ساخته می‌شود، پس هیچ‌وقت با داده ناسازگار نمی‌شود.
+ *
+ * date کلید روزِ *تهران* است (YYYY-MM-DD)، نه UTC — وگرنه مرز روز برای کاربر
+ * ایرانی نیمه‌شبِ اشتباهی می‌افتاد و معاملات شب به فردا نسبت داده می‌شدند.
+ */
+model DailyPlan {
+  id         String   @id @default(cuid())
+  userId     String
+  date       String
+  bias       String
+  maxLoss    Int
+  maxTrades  Int
+  note       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
 model MarketCandle {
   time  Int @id
   open  Int
