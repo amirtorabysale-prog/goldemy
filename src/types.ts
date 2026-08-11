@@ -108,6 +108,62 @@ export interface WeeklyReportTrade {
   tone: 'great' | 'good' | 'ok' | 'poor';
 }
 
+export type DayBias = 'up' | 'down' | 'neutral' | 'stay-out';
+
+/** پیمانی که کاربر صبح می‌بندد. */
+export interface DailyPlan {
+  id: string;
+  date: string;
+  bias: DayBias;
+  maxLoss: number;
+  maxTrades: number;
+  note: string | null;
+}
+
+/** وضعیت زنده‌ی امروز نسبت به پیمان — حین معامله نشان داده می‌شود. */
+export interface PlanStatus {
+  tradesUsed: number;
+  tradesLeft: number;
+  tradesBreached: boolean;
+  lossUsed: number;
+  lossLeft: number;
+  lossBreached: boolean;
+  offBias: number;
+  realized: number;
+}
+
+export interface PlanCheck {
+  key: string;
+  label: string;
+  state: 'pass' | 'fail';
+  detail: string;
+}
+
+/** گزارش پایان روز: پیمان صبح در برابر آنچه رخ داد. */
+export interface DayReview {
+  date: string;
+  bias: DayBias;
+  biasLabel: string;
+  note: string | null;
+  checks: PlanCheck[];
+  verdict: 'kept' | 'slipped' | 'broken';
+  kept: boolean;
+  trades: number;
+  closed: number;
+  realized: number;
+  accuracy: number | null;
+  biggestMistake: { label: string; misses: number; hint: string | null } | null;
+  headline: string;
+}
+
+export interface DailyPlanState {
+  plan: DailyPlan | null;
+  status: PlanStatus | null;
+  review: DayReview | null;
+  streak: number;
+  today: string;
+}
+
 export interface CompletedTrade {
   id: string;
   type: OrderType;

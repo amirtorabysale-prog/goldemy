@@ -3,6 +3,8 @@ import { authMiddleware } from '../middleware/auth.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
 import { scoreTrade } from '../services/accuracy.js';
 import { reportableWeek, buildWeeklyReport } from '../services/weeklyReport.js';
+import { computePortfolio } from '../services/portfolio.js';
+import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, BIASES } from '../services/dailyPlan.js';
 
 /** آستانه‌ی «معامله‌ی دقیق» — همان مرز درجه‌ی «عالی» در accuracy.js. */
 const ACCURATE_THRESHOLD = 85;
@@ -207,6 +209,84 @@ router.post('/weekly-report/seen', async (req, res) => {
       data: { lastReportSeen: reportableWeek().key },
     });
     res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+// ══════════════════════════════════════════════
+// پیمان روزانه و گزارش پایان روز
+//
+// حلقه‌ی دوسر: صبح کاربر پیمان می‌بندد، شب سایت پیمان را با واقعیت مقایسه
+// می‌کند. قضاوت با معیارِ خودِ کاربر انجام می‌شود، نه معیار ما.
+// ══════════════════════════════════════════════
+
+/** معاملات باز‌شده و بسته‌شده‌ی یک روزِ تهران. */
+async function tradesOfDay(userId, key) {
+  const { start, end } = dayRange(key);
+  const [openedToday, closedToday] = await Promise.all([
+    prisma.trade.findMany({ where: { userId, createdAt: { gte: start, lt: end } } }),
+    prisma.trade.findMany({ where: { userId, status: 'closed', closedAt: { gte: start, lt: end } } }),
+  ]);
+  return { openedToday, closedToday };
+}
+
+router.get('/daily-plan', async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const today = dayKey();
+
+    const [plan, day] = await Promise.all([
+      prisma.dailyPlan.findUnique({ where: { userId_date: { userId, date: today } } }),
+      tradesOfDay(userId, today),
+    ]);
+
+    if (!plan) {
+      return res.json({ plan: null, status: null, review: null, streak: 0, today, biases: BIASES });
+    }
+
+    // آخرین پیمان‌ها برای شمردن زنجیره. ۶۰ روز کافی است و مرزی برای رشد دارد.
+    const recent = await prisma.dailyPlan.findMany({
+      where: { userId }, orderBy: { date: 'desc' }, take: 60,
+    });
+    const reviews = await Promise.all(recent.map(async (p) => {
+      const t = p.date === today ? day : await tradesOfDay(userId, p.date);
+      return reviewDay({ plan: p, ...t });
+    }));
+
+    res.json({
+      plan,
+      status: liveStatus(plan, day),
+      review: reviewDay({ plan, ...day }),
+      streak: keptStreak(reviews, today),
+      today,
+      biases: BIASES,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+router.post('/daily-plan', async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const today = dayKey();
+
+    // موجودی از دیتابیس خوانده می‌شود، نه از بدنه‌ی درخواست — سقف زیان باید
+    // در برابر پول واقعی کاربر سنجیده شود نه عددی که خودش فرستاده.
+    const { rialBalance } = await computePortfolio(prisma, userId, 0);
+
+    const validation = validatePlan(req.body || {}, { rialBalance });
+    if (!validation.ok) return res.status(400).json({ error: validation.error });
+
+    const plan = await prisma.dailyPlan.upsert({
+      where: { userId_date: { userId, date: today } },
+      create: { userId, date: today, ...validation.plan },
+      update: validation.plan,
+    });
+
+    const day = await tradesOfDay(userId, today);
+    res.json({ plan, status: liveStatus(plan, day), today });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }
