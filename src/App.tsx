@@ -516,9 +516,9 @@ function InlineMazneChart({
 
       {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با نوار ابزار تداخل نکند */}
       {hover && (
-        <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 gap-y-0.5 bg-[#131722]/90 backdrop-blur border border-[#2a2e39] rounded-lg px-2.5 py-1.5 text-[10px] font-mono pointer-events-none" dir="ltr">
+        <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 gap-y-0.5 bg-[#131722]/90 backdrop-blur border border-[#2a2e39] rounded-lg px-2.5 py-1.5 text-[11px] font-mono pointer-events-none" dir="ltr">
           {([['O', hover.open], ['H', hover.high], ['L', hover.low], ['C', hover.close]] as const).map(([k, v]) => (
-            <span key={k} className="text-gray-500">
+            <span key={k} className="text-gray-400">
               {k} <span className={hoverUp ? 'text-emerald-400' : 'text-red-400'}>{fmtPrice(v)}</span>
             </span>
           ))}
@@ -528,7 +528,7 @@ function InlineMazneChart({
       {/* راهنمای گام‌به‌گامِ ابزار فعال. هر دو فاصله عمدی‌اند: از چپ به‌خاطر نشانِ
           کتابخانه‌ی چارت، و از پایین به‌خاطر محور زمان که زیرش می‌ماند. */}
       {tool !== 'none' && !textDraft && (
-        <div className="absolute bottom-8 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[10px] font-bold pointer-events-none">
+        <div className="absolute bottom-8 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[11px] font-bold pointer-events-none">
           {needed === 1
             ? `${TOOL_LABEL[tool]}: روی چارت بزن`
             : `${TOOL_LABEL[tool]}: نقطه‌ی ${pendingCount + 1} از ${needed}${pendingCount > 0 ? ' — Esc برای لغو' : ''}`}
@@ -548,9 +548,9 @@ function InlineMazneChart({
             }}
             maxLength={60}
             placeholder="یادداشتت را بنویس..."
-            className="bg-transparent text-[11px] text-white outline-none w-40 placeholder:text-gray-600"
+            className="bg-transparent text-[11px] text-white outline-none w-40 placeholder:text-gray-500"
           />
-          <button onClick={commitText} className="text-[10px] font-bold text-amber-400 hover:text-amber-300 px-1.5 cursor-pointer">ثبت</button>
+          <button onClick={commitText} className="text-[11px] font-bold text-amber-400 hover:text-amber-300 px-1.5 cursor-pointer">ثبت</button>
         </div>
       )}
 
@@ -558,18 +558,18 @@ function InlineMazneChart({
           کلید Delete وجود ندارد و بدون آن، رسم‌های موبایل غیرقابل حذف می‌شدند. */}
       {tool === 'none' && selected && (
         <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 bg-[#131722]/95 backdrop-blur border border-amber-500/40 rounded-lg px-2 py-1.5">
-          <span className="text-[10px] text-amber-300 font-bold">
+          <span className="text-[11px] text-amber-300 font-bold">
             {selected.kind === 'hline'
               ? `سطح ${fmtPrice(selected.points[0].price)}`
               : `${TOOL_LABEL[selected.kind]} انتخاب شد`}
           </span>
           <button
             onClick={removeSelected}
-            className="flex items-center gap-1 text-[10px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500/60 rounded px-1.5 py-0.5 transition-colors cursor-pointer"
+            className="flex items-center gap-1 text-[11px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500/60 rounded px-1.5 py-0.5 transition-colors cursor-pointer"
           >
             <X className="h-3 w-3" /> حذف
           </button>
-          <span className="text-[9px] text-gray-600 hidden sm:inline">یا کلید Delete</span>
+          <span className="text-[11px] text-gray-400 hidden sm:inline">یا کلید Delete</span>
         </div>
       )}
     </div>
@@ -639,7 +639,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   const [error, setError] = useState('');
 
   const handleSendOtp = async () => {
-    if (!/^09\d{9}$/.test(phone)) { setError('شماره باید ۱۱ رقم و با ۰۹ شروع شود'); return; }
+    if (!/^09\d{9}$/.test(phone)) { setError('شماره باید 11 رقم و با 09 شروع شود'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${backendUrl}/api/auth/send-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) });
@@ -649,7 +649,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   };
 
   const handleVerifyOtp = async () => {
-    if (otp.length !== 5) { setError('کد ۵ رقمی وارد کنید'); return; }
+    if (otp.length !== 5) { setError('کد 5 رقمی وارد کنید'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${backendUrl}/api/auth/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, code: otp }) });
@@ -663,7 +663,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
   const loginCard = (
     <div id="login" className="w-full max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 shadow-2xl text-center scroll-mt-8">
       <h2 className="text-lg font-black text-white mb-1">{step === 'phone' ? 'رایگان شروع کن' : 'کد را وارد کن'}</h2>
-      <p className="text-[11px] text-gray-500 mb-5">
+      <p className="text-[11px] text-gray-400 mb-5">
         {step === 'phone' ? 'فقط شماره‌ی موبایل — بدون کارت بانکی، بدون هزینه' : `کد پنج‌رقمی به ${phone} فرستاده شد`}
       </p>
       {step === 'phone' ? (
@@ -675,7 +675,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
         <div className="space-y-4">
           <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest outline-none focus:border-amber-500/50" maxLength={5} />
           <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'تایید و ورود'}</button>
-          <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-500 hover:text-white cursor-pointer">تغییر شماره</button>
+          <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-400 hover:text-white cursor-pointer">تغییر شماره</button>
         </div>
       )}
       {error && <p className="text-xs text-red-400 text-center mt-4">{error}</p>}
@@ -703,7 +703,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
           {/* اولین چیزی که تازه‌وارد می‌بیند، نشان است که خودش را می‌کشد — همان
               انیمیشنی که بعداً موقع جابه‌جایی بین صفحه‌ها هم می‌بیند. */}
           <div className="mb-5"><AnimatedLogoMark size={64} /></div>
-          <span className="inline-block text-[10px] font-bold tracking-widest text-amber-400 border border-amber-500/40 rounded-full px-3 py-1 mb-5">
+          <span className="inline-block text-[11px] font-bold tracking-widest text-amber-400 border border-amber-500/40 rounded-full px-3 py-1 mb-5">
             شبیه‌ساز معاملات طلای آبشده
           </span>
           <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white leading-[1.25] mb-5" style={{ textWrap: 'balance' } as React.CSSProperties}>
@@ -725,12 +725,12 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
               <div key={f.title} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-3.5">
                 <f.icon className="w-4 h-4 text-amber-400 mb-2" />
                 <p className="text-xs font-bold text-white mb-1">{f.title}</p>
-                <p className="text-[10px] text-gray-500 leading-relaxed">{f.body}</p>
+                <p className="text-[11px] text-gray-400 leading-relaxed">{f.body}</p>
               </div>
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-gray-500">
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-gray-400">
             {['بدون کارت بانکی', 'بدون پول واقعی', 'مخصوص بازار ایران'].map((t) => (
               <span key={t} className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> {t}</span>
             ))}
@@ -744,7 +744,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
       <section className="border-t border-[#2a2e39] bg-[#131722]/40">
         <div className="max-w-6xl mx-auto px-5 py-12">
           <h2 className="text-lg font-black text-white mb-1.5">این‌جا چه اتفاقی می‌افتد؟</h2>
-          <p className="text-xs text-gray-500 mb-8">چهار قدم، از اولین معامله تا شناختن الگوی رفتاری خودت.</p>
+          <p className="text-xs text-gray-400 mb-8">چهار قدم، از اولین معامله تا شناختن الگوی رفتاری خودت.</p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { t: 'معامله می‌کنی', b: 'با قیمت واقعی بازار، در ترمینالی که مثل ترمینال‌های حرفه‌ای کار می‌کند.' },
@@ -753,9 +753,9 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
               { t: 'مربی راهنمایی می‌کند', b: 'با تکیه بر همان اعداد، نه توصیه‌های کلی اینترنتی.' },
             ].map((s, i) => (
               <div key={s.t} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4">
-                <span className="text-[10px] font-mono font-bold text-amber-400/70">{i + 1}</span>
+                <span className="text-[11px] font-mono font-bold text-amber-400/70">{i + 1}</span>
                 <p className="text-sm font-bold text-white mt-1.5 mb-1.5">{s.t}</p>
-                <p className="text-[11px] text-gray-500 leading-relaxed">{s.b}</p>
+                <p className="text-[11px] text-gray-400 leading-relaxed">{s.b}</p>
               </div>
             ))}
           </div>
@@ -764,7 +764,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
 
       <footer className="border-t border-[#2a2e39]">
         <div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-[11px] text-gray-600">
+          <p className="text-[11px] text-gray-400">
             گلدِمی یک محیط تمرینی است. هیچ پول واقعی‌ای جابه‌جا نمی‌شود و هیچ توصیه‌ی سرمایه‌گذاری داده نمی‌شود.
           </p>
           <a href="#login" className="text-xs font-bold text-amber-400 hover:text-amber-300">شروع رایگان ←</a>
@@ -786,15 +786,15 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect, compact = false }: {
   return (
     <div className={`bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden flex flex-col ${compact ? '' : 'h-[500px] sm:h-[550px]'}`}>
       <div className="border-b border-[#2a2e39] px-3 py-2.5 flex justify-between items-center bg-[#131722]/50">
-        <span className="text-[10px] font-bold text-gray-400 flex items-center gap-1.5">
+        <span className="text-[11px] font-bold text-gray-400 flex items-center gap-1.5">
           دفتر سفارشات
           {/* ⚠️ این ارقام با Math.random ساخته می‌شوند و عمق واقعی بازار نیستند.
               تا وقتی از سفارش‌های واقعی کاربران ساخته نشده، کاربر باید بداند. */}
-          <span className="text-[8px] text-gray-600 border border-[#2a2e39] rounded px-1 py-0.5">شبیه‌سازی</span>
+          <span className="text-[11px] text-gray-400 border border-[#2a2e39] rounded px-1 py-0.5">شبیه‌سازی</span>
         </span>
-        <span className={`text-[10px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR-u-nu-latn')}</span>
+        <span className={`text-[11px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR-u-nu-latn')}</span>
       </div>
-      <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[10px] font-mono">
+      <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[11px] font-mono">
         {asks.map((a, i) => {
           const amt = Number(a.volume ?? 0); const prc = Number(a.price ?? 0);
           return (
@@ -902,13 +902,13 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
     // بریده می‌شود — پس آنجا ارتفاع به اندازه‌ی محتوا رشد می‌کند.
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl flex flex-col xl:h-[550px] overflow-hidden select-none">
       <div className="flex border-b border-[#2a2e39] bg-[#131722]/50">
-        <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>بازار</button>
-        <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-500 border-transparent hover:text-white'}`}>با سقف قیمت</button>
+        <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-400 border-transparent hover:text-white'}`}>بازار</button>
+        <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[11px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-400 border-transparent hover:text-white'}`}>با سقف قیمت</button>
       </div>
 
       <div className="flex p-3 gap-2">
-        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white border border-[#2a2e39]'}`}>خرید</button>
-        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white border border-[#2a2e39]'}`}>فروش</button>
+        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-[#131722] text-gray-400 hover:text-white border border-[#2a2e39]'}`}>خرید</button>
+        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-[#131722] text-gray-400 hover:text-white border border-[#2a2e39]'}`}>فروش</button>
       </div>
 
       {/* 🐛 این بخش باید خودش اسکرول بخورد، نه اینکه بقیه را بیرون بیندازد.
@@ -923,62 +923,62 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
         {/* نقدی یا تعهدی — تفاوتشان اینجا با یک جمله توضیح داده می‌شود، نه در یک
             صفحه‌ی راهنمای جدا که کسی نمی‌خواندش. */}
         <div className="grid grid-cols-2 gap-1.5">
-          <button onClick={() => setLeverage(1)} className={`py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${leverage === 1 ? 'bg-amber-500/10 border-amber-500/50 text-amber-400' : 'bg-[#131722] border-[#2a2e39] text-gray-500 hover:text-white'}`}>نقدی</button>
-          <button onClick={() => setLeverage(5)} className={`py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${leverage === 5 ? 'bg-violet-500/10 border-violet-500/50 text-violet-300' : 'bg-[#131722] border-[#2a2e39] text-gray-500 hover:text-white'}`}>تعهدی · اهرم 5</button>
+          <button onClick={() => setLeverage(1)} className={`py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${leverage === 1 ? 'bg-amber-500/10 border-amber-500/50 text-amber-400' : 'bg-[#131722] border-[#2a2e39] text-gray-400 hover:text-white'}`}>نقدی</button>
+          <button onClick={() => setLeverage(5)} className={`py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${leverage === 5 ? 'bg-violet-500/10 border-violet-500/50 text-violet-300' : 'bg-[#131722] border-[#2a2e39] text-gray-400 hover:text-white'}`}>تعهدی · اهرم 5</button>
         </div>
-        <p className="text-[9px] text-gray-500 leading-relaxed px-1 -mt-2">
+        <p className="text-[11px] text-gray-400 leading-relaxed px-1 -mt-2">
           {leverage === 1
             ? 'طلا واقعاً خریده می‌شود و کل مبلغ از موجودی کم می‌شود. بیشتر از چیزی که گذاشته‌اید ضرر نمی‌کنید.'
-            : 'طلایی جابه‌جا نمی‌شود؛ فقط وجه تضمین قفل می‌شود و تفاوت قیمت تسویه می‌گردد. سود و ضرر هر دو ۵ برابر می‌شوند.'}
+            : 'طلایی جابه‌جا نمی‌شود؛ فقط وجه تضمین قفل می‌شود و تفاوت قیمت تسویه می‌گردد. سود و ضرر هر دو 5 برابر می‌شوند.'}
         </p>
 
-        <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
+        <div className="flex justify-between text-[11px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
           <span>موجودی مجاز:</span>
           <span className="font-mono text-white">{orderSide === 'BUY' || leverage > 1 ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} گرم`}</span>
         </div>
 
         <div className={`border rounded-xl flex items-center px-3 py-3 transition-colors ${orderMode === 'MARKET' ? 'bg-[#131722]/50 border-[#2a2e39]/50' : 'bg-[#131722] border-[#2a2e39] focus-within:border-amber-500/50'}`}>
-          <span className="text-gray-500 text-[10px] w-16">{orderMode === 'MARKET' ? 'قیمت' : (orderSide === 'BUY' ? 'حداکثر' : 'حداقل')}</span>
+          <span className="text-gray-400 text-[11px] w-16">{orderMode === 'MARKET' ? 'قیمت' : (orderSide === 'BUY' ? 'حداکثر' : 'حداقل')}</span>
           {orderMode === 'MARKET' ? (
-            <div className="flex-1 text-gray-500 text-xs font-mono text-left">~ قیمت بازار</div>
+            <div className="flex-1 text-gray-400 text-xs font-mono text-left">~ قیمت بازار</div>
           ) : (
-            <input type="number" dir="ltr" value={limitPrice} onChange={(e) => setLimitPrice(e.target.value)} className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" />
+            <input type="number" dir="ltr" value={limitPrice} onChange={(e) => setLimitPrice(e.target.value)} className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
           )}
         </div>
 
         {orderMode === 'LIMIT' && (
-          <p className="text-[9px] text-gray-500 leading-relaxed -mt-2 px-1">
+          <p className="text-[11px] text-gray-400 leading-relaxed -mt-2 px-1">
             سفارش همین حالا با قیمت بازار اجرا می‌شود، اما فقط اگر قیمت از عدد بالا
             {orderSide === 'BUY' ? ' بیشتر نباشد' : ' کمتر نباشد'}. سفارش معلق (باقی‌ماندن در صف) هنوز اضافه نشده است.
           </p>
         )}
 
         <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-amber-500/50 transition-colors">
-          <span className="text-gray-500 text-[10px] w-16">مقدار</span>
-          <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" step="0.1" min="0.1" />
-          <span className="text-gray-500 text-[10px] mr-2">گرم</span>
+          <span className="text-gray-400 text-[11px] w-16">مقدار</span>
+          <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" step="0.1" min="0.1" />
+          <span className="text-gray-400 text-[11px] mr-2">گرم</span>
         </div>
 
         <div className="flex gap-1.5">
           {[25, 50, 75, 100].map(p => (
-            <button key={p} onClick={() => setAmount(orderSide === 'BUY' ? ((maxBuy * p) / 100).toFixed(1) : ((maxSell * p) / 100).toFixed(1))} className="flex-1 bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] rounded-lg py-1.5 text-[10px] text-gray-400 hover:text-white transition-colors cursor-pointer">{p}%</button>
+            <button key={p} onClick={() => setAmount(orderSide === 'BUY' ? ((maxBuy * p) / 100).toFixed(1) : ((maxSell * p) / 100).toFixed(1))} className="flex-1 bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] rounded-lg py-1.5 text-[11px] text-gray-400 hover:text-white transition-colors cursor-pointer">{p}%</button>
           ))}
         </div>
 
-        <button onClick={() => setShowTpSl(v => !v)} className="w-full text-[10px] text-gray-500 hover:text-amber-400 transition-colors cursor-pointer text-right">
+        <button onClick={() => setShowTpSl(v => !v)} className="w-full text-[11px] text-gray-400 hover:text-amber-400 transition-colors cursor-pointer text-right">
           {showTpSl ? '− پنهان کردن حد سود/ضرر' : '+ افزودن حد سود / حد ضرر (اختیاری)'}
         </button>
         {showTpSl && (
           <div className="space-y-2">
             <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-emerald-500/50 transition-colors">
-              <span className="text-emerald-400 text-[10px] w-16">حد سود</span>
-              <input type="number" dir="ltr" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" />
+              <span className="text-emerald-400 text-[11px] w-16">حد سود</span>
+              <input type="number" dir="ltr" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
             </div>
             <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-red-500/50 transition-colors">
-              <span className="text-red-400 text-[10px] w-16">حد ضرر</span>
-              <input type="number" dir="ltr" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" />
+              <span className="text-red-400 text-[11px] w-16">حد ضرر</span>
+              <input type="number" dir="ltr" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
             </div>
-            <p className="text-[9px] text-gray-500 leading-relaxed px-1">
+            <p className="text-[11px] text-gray-400 leading-relaxed px-1">
               وقتی قیمت به یکی از این سطوح برسد، پوزیشن به‌طور خودکار (حتی اگر آفلاین باشید) تسویه می‌شود.
             </p>
           </div>
@@ -988,7 +988,7 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
       {/* shrink-0: پاورقی هیچ‌وقت نباید برای جا باز کردن به بقیه، خودش جمع شود */}
       <div className="shrink-0 p-4 bg-[#131722]/80 border-t border-[#2a2e39]">
         <div className="flex justify-between items-center gap-2 mb-1">
-          <span className="text-[10px] text-gray-500 whitespace-nowrap shrink-0">ارزش معامله</span>
+          <span className="text-[11px] text-gray-400 whitespace-nowrap shrink-0">ارزش معامله</span>
           <span className="text-white font-mono font-bold text-sm truncate">{notional.toLocaleString('fa-IR-u-nu-latn')}</span>
         </div>
 
@@ -997,11 +997,11 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
         {leverage > 1 && (
           <div className="space-y-1 mb-3 pt-1">
             <div className="flex justify-between items-center gap-2">
-              <span className="text-[10px] text-violet-300 whitespace-nowrap shrink-0" title="این مبلغ قفل می‌شود و با بستن پوزیشن آزاد می‌گردد">وجه تضمین</span>
+              <span className="text-[11px] text-violet-300 whitespace-nowrap shrink-0" title="این مبلغ قفل می‌شود و با بستن پوزیشن آزاد می‌گردد">وجه تضمین</span>
               <span className="text-violet-300 font-mono font-bold text-sm truncate">{margin.toLocaleString('fa-IR-u-nu-latn')}</span>
             </div>
             <div className="flex justify-between items-center gap-2">
-              <span className="text-[10px] text-gray-500 whitespace-nowrap shrink-0">قیمت انحلال</span>
+              <span className="text-[11px] text-gray-400 whitespace-nowrap shrink-0">قیمت انحلال</span>
               <span className="text-red-400/90 font-mono text-xs truncate">{liqPrice?.toLocaleString('fa-IR-u-nu-latn')}</span>
             </div>
           </div>
@@ -1018,12 +1018,12 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
             </div>
             <ul className="space-y-1.5">
               {activeBreaches.map((reason, i) => (
-                <li key={i} className="text-[10px] text-gray-300 leading-relaxed flex gap-1.5">
+                <li key={i} className="text-[11px] text-gray-300 leading-relaxed flex gap-1.5">
                   <span className="text-red-400 shrink-0">•</span>{reason}
                 </li>
               ))}
             </ul>
-            <p className="text-[10px] text-gray-400 leading-relaxed border-r-2 border-red-500/30 pr-2">
+            <p className="text-[11px] text-gray-400 leading-relaxed border-r-2 border-red-500/30 pr-2">
               این حرف ما نیست — چیزی است که خودت امروز صبح نوشتی.
             </p>
             <div className="flex gap-2">
@@ -1033,19 +1033,19 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
               >سر پیمانم می‌مانم</button>
               <button
                 onClick={submit}
-                className="flex-1 py-2.5 rounded-lg bg-transparent border border-[#2a2e39] text-gray-500 hover:text-gray-300 text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 py-2.5 rounded-lg bg-transparent border border-[#2a2e39] text-gray-400 hover:text-gray-300 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
               >با این حال ثبت کن</button>
             </div>
           </div>
         ) : confirmLeverage ? (
           <div className="space-y-2.5 rounded-xl border border-violet-500/40 bg-violet-500/5 p-3">
             <p className="text-[11px] text-violet-200 font-bold">این معامله اهرمی است</p>
-            <p className="text-[10px] text-gray-300 leading-relaxed">
-              با اهرم 5، هر یک درصد حرکت قیمت روی وجه تضمین شما ۵ درصد است — در هر دو جهت.
+            <p className="text-[11px] text-gray-300 leading-relaxed">
+              با اهرم 5، هر یک درصد حرکت قیمت روی وجه تضمین شما 5 درصد است — در هر دو جهت.
               اگر قیمت به {liqPrice?.toLocaleString('fa-IR-u-nu-latn')} برسد، پوزیشن به‌اجبار بسته می‌شود و
               بخش عمده‌ی {margin.toLocaleString('fa-IR-u-nu-latn')} تومان وجه تضمین از بین می‌رود.
             </p>
-            <p className="text-[10px] text-gray-400 leading-relaxed">
+            <p className="text-[11px] text-gray-400 leading-relaxed">
               پیشنهاد: حد ضرر بگذارید تا خودتان جای خروج را تعیین کنید، نه کال مارجین.
             </p>
             <div className="flex gap-2">
@@ -1135,7 +1135,7 @@ function AccuracyBadge({ accuracy, onClick }: { accuracy: TradeAccuracy; onClick
       className="flex items-center gap-2 group cursor-pointer"
     >
       <AccuracyRing score={accuracy.score} tone={accuracy.tone} size={30} />
-      <span className={`text-[10px] font-bold ${palette.text} opacity-70 group-hover:opacity-100 transition-opacity hidden sm:inline`}>
+      <span className={`text-[11px] font-bold ${palette.text} opacity-70 group-hover:opacity-100 transition-opacity hidden sm:inline`}>
         {accuracy.grade}
       </span>
     </button>
@@ -1152,8 +1152,8 @@ function FactorBar({ factor }: { factor: AccuracyFactor }) {
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold text-gray-200">{factor.label}</span>
-        <span className="text-[10px] font-mono shrink-0" style={{ color }}>
-          {factor.earned}<span className="text-gray-600">/{factor.max}</span>
+        <span className="text-[11px] font-mono shrink-0" style={{ color }}>
+          {factor.earned}<span className="text-gray-400">/{factor.max}</span>
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-[#2a2e39] overflow-hidden">
@@ -1165,8 +1165,8 @@ function FactorBar({ factor }: { factor: AccuracyFactor }) {
           transition={{ duration: 0.7, ease: 'easeOut' }}
         />
       </div>
-      <p className="text-[10px] text-gray-400 leading-relaxed">{factor.verdict}</p>
-      {factor.hint && <p className="text-[10px] text-gray-500 leading-relaxed border-r-2 border-[#2a2e39] pr-2">{factor.hint}</p>}
+      <p className="text-[11px] text-gray-400 leading-relaxed">{factor.verdict}</p>
+      {factor.hint && <p className="text-[11px] text-gray-400 leading-relaxed border-r-2 border-[#2a2e39] pr-2">{factor.hint}</p>}
     </div>
   );
 }
@@ -1190,14 +1190,14 @@ function AccuracyDetail({ trade, onClose, onAnalyze }: {
           className={`relative p-5 border-b border-[#2a2e39] ${palette.bg}`}
           style={{ boxShadow: `inset 0 -40px 60px -50px ${palette.glow}` }}
         >
-          <button onClick={onClose} className="absolute top-4 left-4 text-gray-500 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="absolute top-4 left-4 text-gray-400 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className="flex items-center gap-4">
             <AccuracyRing score={accuracy.score} tone={accuracy.tone} size={72} stroke={5} />
             <div className="min-w-0">
               <p className={`text-lg font-black ${palette.text}`}>{accuracy.grade}</p>
               <p className="text-[11px] text-gray-400 mt-0.5">امتیاز دقتِ این معامله</p>
               {/* ⚠️ این جمله عمداً همیشه هست: بدون آن، کاربر عدد را با سود اشتباه می‌گیرد. */}
-              <p className="text-[10px] text-gray-500 mt-1.5 leading-relaxed">
+              <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
                 این عدد به سود کاری ندارد — می‌گوید چقدر <span className="text-gray-300">درست</span> معامله کردی.
               </p>
             </div>
@@ -1205,8 +1205,8 @@ function AccuracyDetail({ trade, onClose, onAnalyze }: {
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto">
-          <div className="flex items-center justify-between text-[10px] bg-[#131722] rounded-lg px-3 py-2 border border-[#2a2e39]/50">
-            <span className="text-gray-500">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
+          <div className="flex items-center justify-between text-[11px] bg-[#131722] rounded-lg px-3 py-2 border border-[#2a2e39]/50">
+            <span className="text-gray-400">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
             <span className="font-mono text-gray-400">{num(trade.entryPrice)} ← {num(trade.exitPrice)}</span>
             <span className={`font-mono font-bold ${profitable ? 'text-emerald-400' : 'text-red-400'}`}>{num(trade.pnl)}</span>
           </div>
@@ -1272,10 +1272,10 @@ function ReportTradeCard({ trade, label }: { trade: WeeklyReportTrade; label: st
   return (
     <div className={`rounded-xl border ${palette.border} ${palette.bg} p-3 space-y-2`}>
       <div className="flex items-center justify-between">
-        <span className="text-[10px] text-gray-400">{label}</span>
+        <span className="text-[11px] text-gray-400">{label}</span>
         <AccuracyRing score={trade.score} tone={trade.tone} size={28} />
       </div>
-      <div className="flex items-center justify-between text-[10px]">
+      <div className="flex items-center justify-between text-[11px]">
         <span className="text-gray-300">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
         <span className={`font-mono font-bold ${trade.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{num(trade.pnl)}</span>
       </div>
@@ -1301,12 +1301,12 @@ function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; onClose:
       >
         {/* سرصفحه: تنها جایی از سایت که یک بازه‌ی زمانیِ بسته را گزارش می‌کند */}
         <div className="relative px-5 pt-5 pb-4 border-b border-[#2a2e39] bg-gradient-to-l from-amber-500/10 via-transparent to-transparent">
-          <button onClick={onClose} className="absolute top-4 left-4 text-gray-500 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="absolute top-4 left-4 text-gray-400 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className="flex items-center gap-2 text-amber-400">
             <Award className="h-4 w-4" />
             <span className="text-[11px] font-black">گزارش هفتگی</span>
           </div>
-          <p className="text-[10px] text-gray-500 mt-1 font-mono">
+          <p className="text-[11px] text-gray-400 mt-1 font-mono">
             {REPORT_DATE(report.start)} تا {REPORT_DATE(report.end)}
           </p>
           <p className="text-sm text-gray-100 leading-relaxed mt-3 font-bold">{report.headline}</p>
@@ -1315,7 +1315,7 @@ function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; onClose:
         <div className="p-5 space-y-5 overflow-y-auto">
           {report.isEmpty ? (
             <div className="text-center py-6 space-y-2">
-              <Activity className="h-8 w-8 text-gray-600 mx-auto" />
+              <Activity className="h-8 w-8 text-gray-400 mx-auto" />
               <p className="text-[11px] text-gray-400 leading-relaxed">
                 هفته‌ی بعد حتی یک معامله هم کافی است تا اولین گزارشت ساخته شود.
               </p>
@@ -1326,21 +1326,21 @@ function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; onClose:
               <div className="flex items-center gap-5">
                 <AccuracyRing score={report.accuracy ?? 0} tone={tone} size={88} stroke={6} />
                 <div className="space-y-1.5 min-w-0">
-                  <p className="text-[11px] text-gray-500">میانگین دقتِ هفته</p>
+                  <p className="text-[11px] text-gray-400">میانگین دقتِ هفته</p>
                   {delta !== null && (
-                    <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${delta >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                    <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold ${delta >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
                       {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
                       {num(Math.abs(delta))} واحد نسبت به هفته‌ی قبل
                     </div>
                   )}
-                  {delta === null && <p className="text-[10px] text-gray-600">اولین هفته‌ای است که گزارش داری.</p>}
-                  <p className={`text-[10px] ${palette.text}`}>{num(report.trades)} معامله‌ی بسته‌شده</p>
+                  {delta === null && <p className="text-[11px] text-gray-400">اولین هفته‌ای است که گزارش داری.</p>}
+                  <p className={`text-[11px] ${palette.text}`}>{num(report.trades)} معامله‌ی بسته‌شده</p>
                 </div>
               </div>
 
               {report.trend.length > 1 && (
                 <div className="space-y-1">
-                  <p className="text-[10px] text-gray-500">روند دقت در طول هفته</p>
+                  <p className="text-[11px] text-gray-400">روند دقت در طول هفته</p>
                   <AccuracySparkline points={report.trend} />
                 </div>
               )}
@@ -1352,11 +1352,11 @@ function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; onClose:
                     <Target className="h-3.5 w-3.5" />
                     <span className="text-[11px] font-black">تمرکز هفته‌ی بعد: {report.biggestMistake.label}</span>
                   </div>
-                  <p className="text-[10px] text-gray-300 leading-relaxed">
+                  <p className="text-[11px] text-gray-300 leading-relaxed">
                     در {num(report.biggestMistake.misses)} معامله از {num(report.biggestMistake.total)} معامله امتیازش را کامل نگرفتی.
                   </p>
                   {report.biggestMistake.hint && (
-                    <p className="text-[10px] text-gray-400 leading-relaxed border-r-2 border-amber-500/30 pr-2 mt-2">
+                    <p className="text-[11px] text-gray-400 leading-relaxed border-r-2 border-amber-500/30 pr-2 mt-2">
                       {report.biggestMistake.hint}
                     </p>
                   )}
@@ -1371,7 +1371,7 @@ function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; onClose:
                 ].map((stat) => (
                   <div key={stat.label} className="bg-[#131722] border border-[#2a2e39]/60 rounded-xl p-3 text-center">
                     <p className={`font-mono font-black text-sm ${stat.tone} truncate`}>{stat.value}</p>
-                    <p className="text-[9px] text-gray-500 mt-1">{stat.label}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">{stat.label}</p>
                   </div>
                 ))}
               </div>
@@ -1424,9 +1424,9 @@ function BudgetMeter({ label, used, total, breached, format = (n: number) => num
   return (
     <div className="flex-1 min-w-0 space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[9px] text-gray-500 whitespace-nowrap">{label}</span>
-        <span className="text-[10px] font-mono truncate" style={{ color }}>
-          {format(used)}<span className="text-gray-600">/{format(total)}</span>
+        <span className="text-[11px] text-gray-400 whitespace-nowrap">{label}</span>
+        <span className="text-[11px] font-mono truncate" style={{ color }}>
+          {format(used)}<span className="text-gray-400">/{format(total)}</span>
         </span>
       </div>
       <div className="h-1 rounded-full bg-[#2a2e39] overflow-hidden">
@@ -1456,15 +1456,15 @@ function PlanStrip({ plan, status, streak, onOpenReview, onEdit }: {
           <meta.Icon className={`h-3.5 w-3.5 shrink-0 ${meta.accent}`} />
           <span className={`text-[11px] font-bold truncate ${meta.accent}`}>{meta.label}</span>
           {streak > 0 && (
-            <span className="flex items-center gap-0.5 text-[9px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-full shrink-0" title="روزهای پیاپی که به پیمانت پایبند بودی">
+            <span className="flex items-center gap-0.5 text-[11px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-full shrink-0" title="روزهای پیاپی که به پیمانت پایبند بودی">
               <Flame className="h-2.5 w-2.5" />{num(streak)}
             </span>
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <button onClick={onOpenReview} className="text-[9px] text-gray-500 hover:text-amber-400 transition-colors cursor-pointer">گزارش روز</button>
-          <span className="text-gray-700 text-[9px]">·</span>
-          <button onClick={onEdit} className="text-[9px] text-gray-500 hover:text-amber-400 transition-colors cursor-pointer">ویرایش</button>
+          <button onClick={onOpenReview} className="text-[11px] text-gray-400 hover:text-amber-400 transition-colors cursor-pointer">گزارش روز</button>
+          <span className="text-gray-700 text-[11px]">·</span>
+          <button onClick={onEdit} className="text-[11px] text-gray-400 hover:text-amber-400 transition-colors cursor-pointer">ویرایش</button>
         </div>
       </div>
 
@@ -1475,7 +1475,7 @@ function PlanStrip({ plan, status, streak, onOpenReview, onEdit }: {
         <BudgetMeter label="سقف زیان" used={status.lossUsed} total={plan.maxLoss} breached={status.lossBreached} />
       </div>
 
-      {plan.note && <p className="text-[9px] text-gray-500 leading-relaxed border-r-2 border-[#2a2e39] pr-2">{plan.note}</p>}
+      {plan.note && <p className="text-[11px] text-gray-400 leading-relaxed border-r-2 border-[#2a2e39] pr-2">{plan.note}</p>}
     </div>
   );
 }
@@ -1511,14 +1511,14 @@ function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
           <p className="text-sm text-gray-100 font-bold mt-2 leading-relaxed">
             امروز با چه برنامه‌ای وارد می‌شوی؟
           </p>
-          <p className="text-[10px] text-gray-500 mt-1 leading-relaxed">
+          <p className="text-[11px] text-gray-400 mt-1 leading-relaxed">
             شب، همین حرف‌ها را با کاری که واقعاً کردی مقایسه می‌کنیم — با معیار خودت، نه معیار ما.
           </p>
         </div>
 
         <div className="p-5 space-y-5 overflow-y-auto">
           <div className="space-y-2">
-            <p className="text-[10px] text-gray-400 font-bold">سناریوی امروز</p>
+            <p className="text-[11px] text-gray-400 font-bold">سناریوی امروز</p>
             <div className="grid grid-cols-2 gap-2">
               {(Object.keys(BIAS_META) as DayBias[]).map((key) => {
                 const meta = BIAS_META[key];
@@ -1527,10 +1527,10 @@ function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
                   <button key={key} onClick={() => setBias(key)}
                     className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${active ? meta.ring : 'border-[#2a2e39] bg-[#131722] hover:border-[#3a3f4d]'}`}>
                     <div className="flex items-center gap-1.5">
-                      <meta.Icon className={`h-3.5 w-3.5 ${active ? meta.accent : 'text-gray-500'}`} />
+                      <meta.Icon className={`h-3.5 w-3.5 ${active ? meta.accent : 'text-gray-400'}`} />
                       <span className={`text-[11px] font-bold ${active ? meta.accent : 'text-gray-300'}`}>{meta.label}</span>
                     </div>
-                    <p className="text-[9px] text-gray-500 mt-1 leading-relaxed">{meta.hint}</p>
+                    <p className="text-[11px] text-gray-400 mt-1 leading-relaxed">{meta.hint}</p>
                   </button>
                 );
               })}
@@ -1542,18 +1542,18 @@ function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
           <div className={`space-y-4 transition-opacity ${stayOut ? 'opacity-40' : ''}`}>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <p className="text-[10px] text-gray-400 font-bold">سقف زیان امروز</p>
-                <span className="text-[9px] text-gray-600">وقتی به آن رسیدی، دست نگه دار</span>
+                <p className="text-[11px] text-gray-400 font-bold">سقف زیان امروز</p>
+                <span className="text-[11px] text-gray-400">وقتی به آن رسیدی، دست نگه دار</span>
               </div>
               <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-2.5 focus-within:border-amber-500/50 transition-colors">
                 <input type="number" dir="ltr" value={maxLoss} onChange={(e) => setMaxLoss(e.target.value)}
                   className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none" />
-                <span className="text-gray-500 text-[10px] mr-2">تومان</span>
+                <span className="text-gray-400 text-[11px] mr-2">تومان</span>
               </div>
               <div className="flex gap-1.5">
                 {LOSS_PRESETS.map((v) => (
                   <button key={v} onClick={() => setMaxLoss(String(v))}
-                    className={`flex-1 rounded-lg py-1.5 text-[10px] border transition-colors cursor-pointer ${String(v) === maxLoss ? 'border-amber-500/50 bg-amber-500/10 text-amber-400' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
+                    className={`flex-1 rounded-lg py-1.5 text-[11px] border transition-colors cursor-pointer ${String(v) === maxLoss ? 'border-amber-500/50 bg-amber-500/10 text-amber-400' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
                     {num(v)}
                   </button>
                 ))}
@@ -1561,7 +1561,7 @@ function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
             </div>
 
             <div className="space-y-2">
-              <p className="text-[10px] text-gray-400 font-bold">حداکثر تعداد ورود</p>
+              <p className="text-[11px] text-gray-400 font-bold">حداکثر تعداد ورود</p>
               <div className="flex gap-1.5">
                 {TRADE_PRESETS.map((v) => (
                   <button key={v} onClick={() => setMaxTrades(String(v))}
@@ -1574,13 +1574,13 @@ function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
           </div>
 
           <div className="space-y-2">
-            <p className="text-[10px] text-gray-400 font-bold">چه چیزی باعث می‌شود امروز اصلاً معامله نکنی؟</p>
+            <p className="text-[11px] text-gray-400 font-bold">چه چیزی باعث می‌شود امروز اصلاً معامله نکنی؟</p>
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160}
-              placeholder="مثلاً: اگر تا ساعت ۱۱ جهت مشخص نشد، بی‌خیال"
-              className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-3 py-2.5 text-[11px] text-white outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-600" />
+              placeholder="مثلاً: اگر تا ساعت 11 جهت مشخص نشد، بی‌خیال"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-3 py-2.5 text-[11px] text-white outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-500" />
           </div>
 
-          {error && <p className="text-[10px] text-red-400 leading-relaxed">{error}</p>}
+          {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
 
           <div className="flex gap-2">
             <button
@@ -1618,19 +1618,19 @@ function DayReviewModal({ review, streak, onClose }: { review: DayReview; streak
         className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl z-10 overflow-hidden max-h-[90vh] flex flex-col"
       >
         <div className={`relative px-5 pt-5 pb-4 border-b border-[#2a2e39] bg-gradient-to-l ${meta.bg} via-transparent to-transparent`}>
-          <button onClick={onClose} className="absolute top-4 left-4 text-gray-500 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="absolute top-4 left-4 text-gray-400 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className={`flex items-center gap-2 ${meta.tone}`}>
             <meta.Icon className="h-4 w-4" />
             <span className="text-[11px] font-black">{meta.label}</span>
             {streak > 0 && (
-              <span className="flex items-center gap-0.5 text-[9px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-full">
+              <span className="flex items-center gap-0.5 text-[11px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-full">
                 <Flame className="h-2.5 w-2.5" />{num(streak)} روز
               </span>
             )}
           </div>
           {/* ⚠️ کلید تاریخ (2026-08-11) در متن راست‌به‌چپ برعکس دیده می‌شود.
               همان قالبی که گزارش هفتگی دارد، هم خواناتر است هم این مشکل را ندارد. */}
-          <p className="text-[10px] text-gray-500 mt-1">گزارش پایان روز · {REPORT_DATE(`${review.date}T00:00:00`)}</p>
+          <p className="text-[11px] text-gray-400 mt-1">گزارش پایان روز · {REPORT_DATE(`${review.date}T00:00:00`)}</p>
           <p className="text-sm text-gray-100 leading-relaxed mt-3 font-bold">{review.headline}</p>
         </div>
 
@@ -1646,14 +1646,14 @@ function DayReviewModal({ review, streak, onClose }: { review: DayReview; streak
                     : <X className="h-3.5 w-3.5 text-red-400 shrink-0" />}
                   <span className="text-[11px] font-bold text-gray-200 whitespace-nowrap">{check.label}</span>
                 </div>
-                <span className={`text-[10px] font-mono truncate ${check.state === 'pass' ? 'text-gray-400' : 'text-red-400'}`}>{check.detail}</span>
+                <span className={`text-[11px] font-mono truncate ${check.state === 'pass' ? 'text-gray-400' : 'text-red-400'}`}>{check.detail}</span>
               </div>
             ))}
           </div>
 
           {review.note && (
             <div className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3">
-              <p className="text-[9px] text-gray-500 mb-1">شرطی که صبح گذاشته بودی</p>
+              <p className="text-[11px] text-gray-400 mb-1">شرطی که صبح گذاشته بودی</p>
               <p className="text-[11px] text-gray-300 leading-relaxed">{review.note}</p>
             </div>
           )}
@@ -1664,9 +1664,9 @@ function DayReviewModal({ review, streak, onClose }: { review: DayReview; streak
                 <Target className="h-3.5 w-3.5" />
                 <span className="text-[11px] font-black">بزرگ‌ترین خطای امروز: {review.biggestMistake.label}</span>
               </div>
-              <p className="text-[10px] text-gray-300">در {num(review.biggestMistake.misses)} معامله امتیازش را کامل نگرفتی.</p>
+              <p className="text-[11px] text-gray-300">در {num(review.biggestMistake.misses)} معامله امتیازش را کامل نگرفتی.</p>
               {review.biggestMistake.hint && (
-                <p className="text-[10px] text-gray-400 leading-relaxed border-r-2 border-amber-500/30 pr-2">{review.biggestMistake.hint}</p>
+                <p className="text-[11px] text-gray-400 leading-relaxed border-r-2 border-amber-500/30 pr-2">{review.biggestMistake.hint}</p>
               )}
             </div>
           )}
@@ -1674,12 +1674,12 @@ function DayReviewModal({ review, streak, onClose }: { review: DayReview; streak
           <div className="grid grid-cols-3 gap-2">
             {[
               { label: 'ورود', value: num(review.trades), tone: 'text-gray-200' },
-              { label: 'دقت', value: review.accuracy === null ? '—' : num(review.accuracy), tone: review.accuracy === null ? 'text-gray-600' : 'text-amber-400' },
+              { label: 'دقت', value: review.accuracy === null ? '—' : num(review.accuracy), tone: review.accuracy === null ? 'text-gray-400' : 'text-amber-400' },
               { label: 'سود/زیان', value: num(review.realized), tone: review.realized >= 0 ? 'text-emerald-400' : 'text-red-400' },
             ].map((stat) => (
               <div key={stat.label} className="bg-[#131722] border border-[#2a2e39]/60 rounded-xl p-3 text-center">
                 <p className={`font-mono font-black text-sm ${stat.tone} truncate`}>{stat.value}</p>
-                <p className="text-[9px] text-gray-500 mt-1">{stat.label}</p>
+                <p className="text-[11px] text-gray-400 mt-1">{stat.label}</p>
               </div>
             ))}
           </div>
@@ -1718,7 +1718,7 @@ function PatternCard({ pattern }: { pattern: TradePattern }) {
         <span className="text-[11px] font-black" style={{ color: accent }}>{pattern.title}</span>
       </div>
       <p className="text-[11px] text-gray-200 leading-relaxed mt-2">{pattern.detail}</p>
-      <p className="text-[10px] text-gray-400 leading-relaxed mt-2 border-r-2 border-[#2a2e39] pr-2">{pattern.rule}</p>
+      <p className="text-[11px] text-gray-400 leading-relaxed mt-2 border-r-2 border-[#2a2e39] pr-2">{pattern.rule}</p>
     </motion.div>
   );
 }
@@ -1727,11 +1727,11 @@ function PatternsPanel({ state }: { state: PatternsState }) {
   if (!state.ready) {
     return (
       <div className="rounded-xl border border-[#2a2e39] bg-[#1e222d] p-4 text-center space-y-2">
-        <Brain className="h-6 w-6 text-gray-600 mx-auto" />
+        <Brain className="h-6 w-6 text-gray-400 mx-auto" />
         <p className="text-[11px] text-gray-300 font-bold">حافظه‌ی معاملاتی هنوز خالی است</p>
         {/* ⚠️ صادقانه گفته می‌شود چند معامله لازم است. مربی‌ای که از سه معامله
             نتیجه‌گیری کند بدتر از مربی ساکت است، چون کاربر رویش تصمیم می‌گیرد. */}
-        <p className="text-[10px] text-gray-500 leading-relaxed">
+        <p className="text-[11px] text-gray-400 leading-relaxed">
           {num(state.needed)} معامله‌ی بسته‌شده‌ی دیگر لازم است تا الگوهای واقعی‌ات پیدا شوند.
           تا آن‌وقت هیچ ادعایی درباره‌ی رفتارت نمی‌کنیم.
         </p>
@@ -1744,7 +1744,7 @@ function PatternsPanel({ state }: { state: PatternsState }) {
       <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-center space-y-2">
         <CheckCircle2 className="h-6 w-6 text-emerald-400 mx-auto" />
         <p className="text-[11px] text-emerald-400 font-bold">الگوی مشکل‌سازی پیدا نشد</p>
-        <p className="text-[10px] text-gray-400 leading-relaxed">در معاملات اخیرت هیچ عادت زیان‌بارِ تکرارشونده‌ای نبود.</p>
+        <p className="text-[11px] text-gray-400 leading-relaxed">در معاملات اخیرت هیچ عادت زیان‌بارِ تکرارشونده‌ای نبود.</p>
       </div>
     );
   }
@@ -1758,7 +1758,7 @@ function PatternsPanel({ state }: { state: PatternsState }) {
             <span className="text-[11px] font-black">قانون این هفته‌ات</span>
           </div>
           <p className="text-sm text-gray-100 font-bold leading-relaxed">{state.weeklyRule.rule}</p>
-          <p className="text-[10px] text-gray-500">از روی الگوی «{state.weeklyRule.title}» در تاریخچه‌ی خودت</p>
+          <p className="text-[11px] text-gray-400">از روی الگوی «{state.weeklyRule.title}» در تاریخچه‌ی خودت</p>
         </div>
       )}
       <div className="space-y-2">
@@ -1873,7 +1873,7 @@ function MentorMessage({ msg, onFollowUp }: { msg: AiChatMessage; onFollowUp: (q
                   <span className="text-sm">{b.icon}</span>
                   <span className="text-[11px] font-bold text-white">{b.title}</span>
                 </div>
-                <p className="text-[10px] text-gray-400 leading-relaxed">{b.content}</p>
+                <p className="text-[11px] text-gray-400 leading-relaxed">{b.content}</p>
               </div>
             ))}
           </div>
@@ -1882,20 +1882,20 @@ function MentorMessage({ msg, onFollowUp }: { msg: AiChatMessage; onFollowUp: (q
         {psych?.advice && (
           <div className="bg-purple-500/5 border border-purple-500/25 rounded-xl p-3 space-y-2">
             <div className="flex justify-between items-center">
-              <span className="text-[10px] font-bold text-purple-300 flex items-center gap-1.5"><Brain className="h-3.5 w-3.5" /> وضعیت روانی: {psych.emotion}</span>
-              <span className="text-[10px] font-mono text-purple-300">{psych.score}</span>
+              <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5"><Brain className="h-3.5 w-3.5" /> وضعیت روانی: {psych.emotion}</span>
+              <span className="text-[11px] font-mono text-purple-300">{psych.score}</span>
             </div>
             <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
               <div className="h-full bg-purple-400 rounded-full transition-all" style={{ width: `${Math.min(Math.max(psych.score, 0), 100)}%` }} />
             </div>
-            <p className="text-[10px] text-gray-300 leading-relaxed">{psych.advice}</p>
+            <p className="text-[11px] text-gray-300 leading-relaxed">{psych.advice}</p>
           </div>
         )}
 
         {msg.followUpQuestion && (
           <button
             onClick={() => onFollowUp(msg.followUpQuestion!)}
-            className="text-right w-full bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-2.5 text-[10px] text-gray-400 hover:text-purple-300 transition-colors cursor-pointer flex items-center gap-1.5"
+            className="text-right w-full bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-2.5 text-[11px] text-gray-400 hover:text-purple-300 transition-colors cursor-pointer flex items-center gap-1.5"
           >
             <MessageCircle className="h-3 w-3 shrink-0" />
             <span>{msg.followUpQuestion}</span>
@@ -2884,7 +2884,7 @@ function MainApp() {
           {tick && (<>
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '---'}</span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR-u-nu-latn') || '---'} <span className="text-[9px]">تومان</span></span></div>
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR-u-nu-latn') || '---'} <span className="text-[11px]">تومان</span></span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />
             {/* مظنه فقط مرجع بازار است — معامله با قیمت گرم انجام می‌شود */}
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className="font-mono text-gray-300">{fmt(tick?.maznePrice)}</span></div>
@@ -2901,7 +2901,7 @@ function MainApp() {
             priceFlash === 'up' ? 'border-emerald-500/60 bg-emerald-950/30' : 
             priceFlash === 'down' ? 'border-red-500/60 bg-red-950/30' : 'border-[#2a2e39]'
           }`}>
-            <span className="hidden min-[430px]:inline text-gray-400 text-[9px]">هر گرم:</span>
+            <span className="hidden min-[430px]:inline text-gray-400 text-[11px]">هر گرم:</span>
             <span className={`font-bold ${priceFlash === 'up' ? 'text-emerald-300' : priceFlash === 'down' ? 'text-red-300' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
               {fmt(tick?.price)}
             </span>
@@ -2909,8 +2909,8 @@ function MainApp() {
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-3">
-          <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold font-mono text-emerald-400">
-            {userState ? fmt(userState.rialBalance) : '---'} <span className="text-[9px] text-emerald-500/70">ت</span>
+          <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold font-mono text-emerald-400">
+            {userState ? fmt(userState.rialBalance) : '---'} <span className="text-[11px] text-emerald-500/70">ت</span>
           </div>
 
           {/* گزارش هفتگی همیشه یک در ورودی دارد، حتی بعد از اینکه خودش باز شد و
@@ -2920,7 +2920,7 @@ function MainApp() {
             <button
               onClick={() => setShowReport(true)}
               title="گزارش هفتگی"
-              className="relative flex items-center gap-1 bg-amber-500/10 border border-amber-500/25 hover:border-amber-500/60 px-2 py-1 rounded-full text-[10px] font-bold text-amber-400 transition-colors cursor-pointer"
+              className="relative flex items-center gap-1 bg-amber-500/10 border border-amber-500/25 hover:border-amber-500/60 px-2 py-1 rounded-full text-[11px] font-bold text-amber-400 transition-colors cursor-pointer"
             >
               <Award className="h-3 w-3" />
               <span className="hidden sm:inline">گزارش هفته</span>
@@ -2938,14 +2938,14 @@ function MainApp() {
           {!!userState?.blockedMargin && (
             <div
               title="وجه تضمین پوزیشن‌های تعهدی — با بستن پوزیشن آزاد می‌شود"
-              className="hidden sm:flex items-center gap-1 bg-violet-500/10 border border-violet-500/20 px-2 py-1 rounded-full text-[10px] font-bold font-mono text-violet-300"
+              className="hidden sm:flex items-center gap-1 bg-violet-500/10 border border-violet-500/20 px-2 py-1 rounded-full text-[11px] font-bold font-mono text-violet-300"
             >
               <Lock className="h-2.5 w-2.5" />
               {fmt(userState.blockedMargin)}
             </div>
           )}
 
-          <div className={`hidden sm:flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+          <div className={`hidden sm:flex items-center gap-1 text-[11px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
             {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
           </div>
 
@@ -2962,7 +2962,7 @@ function MainApp() {
               <Avatar id={profile?.avatarId} size={32} />
               {/* نشانِ سطح روی آواتار: کاربر بدون رفتن به هیچ صفحه‌ای می‌بیند کجاست */}
               {progress && (
-                <span className="absolute -bottom-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#0d0f14] border border-amber-500/50 text-amber-400 text-[8px] font-black font-mono flex items-center justify-center">
+                <span className="absolute -bottom-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#0d0f14] border border-amber-500/50 text-amber-400 text-[11px] font-black font-mono flex items-center justify-center">
                   {fmt(progress.level)}
                 </span>
               )}
@@ -2985,16 +2985,16 @@ function MainApp() {
                         <div className="min-w-0">
                           <p className="text-sm font-black text-white truncate">{displayName || 'معامله‌گر بی‌نام'}</p>
                           {progress && (
-                            <p className="text-[10px] text-amber-400/90 font-bold">
+                            <p className="text-[11px] text-amber-400/90 font-bold">
                               سطح {fmt(progress.level)} · {progress.title}
                             </p>
                           )}
                         </div>
                       </div>
-                      <p className="text-[10px] text-gray-400 font-mono mt-2" dir="ltr">{profile?.phone || userPhone}</p>
-                      <div className="flex gap-3 mt-2.5 text-[10px]">
-                        <span className="text-gray-500">معاملات: <span className="text-white font-mono font-bold">{fmt(totalTrades)}</span></span>
-                        <span className="text-gray-500">برد: <span className={`font-mono font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(winRate)}٪</span></span>
+                      <p className="text-[11px] text-gray-400 font-mono mt-2" dir="ltr">{profile?.phone || userPhone}</p>
+                      <div className="flex gap-3 mt-2.5 text-[11px]">
+                        <span className="text-gray-400">معاملات: <span className="text-white font-mono font-bold">{fmt(totalTrades)}</span></span>
+                        <span className="text-gray-400">برد: <span className={`font-mono font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(winRate)}٪</span></span>
                       </div>
                     </div>
 
@@ -3003,7 +3003,7 @@ function MainApp() {
                         onClick={() => { navigate('account'); setAccountMenuOpen(false); }}
                         className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
                       >
-                        <Settings className="w-4 h-4 text-gray-500" /> تنظیمات حساب
+                        <Settings className="w-4 h-4 text-gray-400" /> تنظیمات حساب
                       </button>
                       <button
                         onClick={() => { navigate('profile'); setAccountMenuOpen(false); }}
@@ -3016,9 +3016,9 @@ function MainApp() {
                         className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2.5">
-                          {isMuted ? <VolumeX className="w-4 h-4 text-gray-500" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} صدای اعلان‌ها
+                          {isMuted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} صدای اعلان‌ها
                         </span>
-                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
                           {isMuted ? 'خاموش' : 'روشن'}
                         </span>
                       </button>
@@ -3027,7 +3027,7 @@ function MainApp() {
                     <div className="p-1.5 border-t border-[#2a2e39]">
                       <button
                         onClick={doLogout}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-right"
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-right"
                       >
                         <LogOut className="w-4 h-4" /> خروج از حساب
                       </button>
@@ -3051,7 +3051,7 @@ function MainApp() {
             ); })}
           </div>
           <div className="p-3 border-t border-[#2a2e39]">
-            <button onClick={doLogout} className="w-full flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer"><LogOut className="h-4 w-4" /><span>خروج</span></button>
+            <button onClick={doLogout} className="w-full flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer"><LogOut className="h-4 w-4" /><span>خروج</span></button>
           </div>
         </aside>
 
@@ -3096,7 +3096,7 @@ function MainApp() {
                           <button
                             key={tf.value}
                             onClick={() => setTimeframe(tf.value)}
-                            className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                            className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
                           >
                             {tf.label}
                           </button>
@@ -3107,14 +3107,14 @@ function MainApp() {
                     <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5 mr-auto">
                       <button
                         onClick={() => setChartView('mazne')}
-                        className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
                         title="قیمت هر گرم — همان قیمتی که معامله می‌کنید"
                       >
                         هر گرم
                       </button>
                       <button
                         onClick={() => setChartView('global')}
-                        className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer flex items-center gap-1 ${chartView === 'global' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer flex items-center gap-1 ${chartView === 'global' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
                         title="اونس جهانی طلا (XAUUSD)"
                       >
                         <Globe2 className="h-3 w-3" /> جهانی
@@ -3207,7 +3207,7 @@ function MainApp() {
                       className="w-full flex items-center justify-between bg-[#1e222d] border border-[#2a2e39] rounded-xl px-4 py-3 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
                     >
                       <span className="font-bold">دفتر سفارشات</span>
-                      <span className="text-[10px] text-gray-600">{showMobileBook ? 'بستن −' : 'نمایش +'}</span>
+                      <span className="text-[11px] text-gray-400">{showMobileBook ? 'بستن −' : 'نمایش +'}</span>
                     </button>
                     {showMobileBook && orderBook && tick && (
                       <div className="mt-2">
@@ -3221,63 +3221,100 @@ function MainApp() {
               {/* موقعیت‌های باز و تاریخچه */}
               <div ref={positionsSectionRef} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4 scroll-mt-20">
                 <div className="border-b border-[#2a2e39] bg-[#131722]/50 px-4 flex gap-4">
-                   <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-500 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
-                   <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-amber-400 border-amber-400' : 'text-gray-500 border-transparent hover:text-gray-300'}`}>تاریخچه معاملات</button>
+                   <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
+                   <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>تاریخچه معاملات</button>
                 </div>
                 <div className="p-4 bg-[#131722]/20 max-h-[300px] overflow-y-auto">
                    {bottomTab === 'positions' && (
                      userState?.positions.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">انحلال</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
+                           <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">انحلال</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
                            <tbody>
                              {userState.positions.map(p => (
                                <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
                                  <td className="py-3">
                                    <div className="flex items-center gap-1.5">
-                                     <span className={`px-2 py-1 rounded text-[10px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span>
+                                     <span className={`px-2 py-1 rounded text-[11px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span>
                                      {/* پوزیشن تعهدی باید در یک نگاه از نقدی جدا باشد — ریسکشان یکی نیست */}
-                                     {(p.leverage||1) > 1 && <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-violet-500/15 text-violet-300 border border-violet-500/30">×{p.leverage}</span>}
+                                     {(p.leverage||1) > 1 && <span className="px-1.5 py-0.5 rounded text-[11px] font-black bg-violet-500/15 text-violet-300 border border-violet-500/30">×{p.leverage}</span>}
                                    </div>
                                  </td>
                                  <td className="py-3 font-mono text-white">{p.amount}</td>
                                  <td className="py-3 font-mono">{fmt(p.entryPrice)}</td>
-                                 <td className="py-3 font-mono text-[10px]">
-                                   {p.takeProfit ? <span className="text-emerald-400">{fmt(p.takeProfit)}</span> : <span className="text-gray-600">−</span>}
+                                 <td className="py-3 font-mono text-[11px]">
+                                   {p.takeProfit ? <span className="text-emerald-400">{fmt(p.takeProfit)}</span> : <span className="text-gray-400">−</span>}
                                    {' / '}
-                                   {p.stopLoss ? <span className="text-red-400">{fmt(p.stopLoss)}</span> : <span className="text-gray-600">−</span>}
+                                   {p.stopLoss ? <span className="text-red-400">{fmt(p.stopLoss)}</span> : <span className="text-gray-400">−</span>}
                                  </td>
-                                 <td className="py-3 font-mono text-[10px]">
-                                   {p.liquidationPrice ? <span className="text-red-400/80">{fmt(p.liquidationPrice)}</span> : <span className="text-gray-600">−</span>}
+                                 <td className="py-3 font-mono text-[11px]">
+                                   {p.liquidationPrice ? <span className="text-red-400/80">{fmt(p.liquidationPrice)}</span> : <span className="text-gray-400">−</span>}
                                  </td>
                                  <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>
                                    {fmt(p.pnl)}
                                    {/* برای پوزیشن اهرمی، عدد خام گمراه‌کننده است: مهم این است که
                                        چند درصدِ وجه تضمین است، چون همان است که می‌سوزد یا چند برابر می‌شود. */}
                                    {(p.margin||0) > 0 && (
-                                     <span className="block text-[9px] font-normal opacity-70">
+                                     <span className="block text-[11px] font-normal opacity-70">
                                        {Math.round(((p.pnl||0) / (p.margin||1)) * 100)}% وجه تضمین
                                      </span>
                                    )}
                                  </td>
-                                 <td><button onClick={()=>handleClosePosition(p.id)} className="bg-red-500/10 hover:bg-red-500 hover:text-white transition-colors text-red-400 px-3 py-1.5 rounded font-bold cursor-pointer text-[10px]">تسویه</button></td>
+                                 <td><button onClick={()=>handleClosePosition(p.id)} className="bg-red-500/10 hover:bg-red-500 hover:text-white transition-colors text-red-400 px-3 py-1.5 rounded font-bold cursor-pointer text-[11px]">تسویه</button></td>
                                </tr>
                              ))}
                            </tbody>
                          </table> 
                        </div>
-                     ) : <div className="text-center text-gray-500 text-xs py-10">موقعیت بازی وجود ندارد</div>
+                     ) : <div className="text-center text-gray-400 text-xs py-10">موقعیت بازی وجود ندارد</div>
                    )}
                    {bottomTab === 'history' && (
                      userState?.completedTrades.length ? (
-                       <div className="overflow-x-auto">
+                       <>
+                       {/* ⚠️ موبایل کارت می‌گیرد، نه جدول.
+                           جدول min-w-[560px] دارد و داخل overflow-x-auto است، یعنی روی
+                           موبایل ستون آخر — دکمه‌ی «تحلیل کن» — بیرون از کادر می‌افتد و
+                           کاربر باید افقی اسکرول کند تا پیدایش کند. مهم‌ترین دکمه‌ی این
+                           بخش نباید پشت یک اسکرول پنهان باشد. */}
+                       <div className="sm:hidden space-y-2.5">
+                         {userState.completedTrades.map(t => (
+                           <div key={t.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3 space-y-3">
+                             <div className="flex items-center justify-between gap-2">
+                               <div className="flex items-center gap-2 min-w-0">
+                                 <span className={`px-2 py-1 rounded text-[11px] font-bold shrink-0 ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span>
+                                 <span className="text-[11px] text-gray-300 font-mono truncate">{t.amount} گرم</span>
+                               </div>
+                               <span className={`font-mono font-bold text-sm shrink-0 ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{fmt(t.pnl)}</span>
+                             </div>
+
+                             <div className="flex items-center justify-between gap-2 text-[11px]">
+                               <span className="text-gray-400">ورود ← خروج</span>
+                               <span className="font-mono text-gray-300 truncate">{fmt(t.entryPrice)} ← {fmt(t.exitPrice)}</span>
+                             </div>
+
+                             <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2a2e39]/60">
+                               {t.accuracy
+                                 ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
+                                 : <span className="text-[11px] text-gray-400">بدون امتیاز</span>}
+                               <button
+                                 onClick={() => openAnalysis(t)}
+                                 className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-500/40 bg-purple-500/15 text-purple-200 active:bg-purple-500/30 transition-colors cursor-pointer text-[11px] font-bold shrink-0"
+                               >
+                                 <Sparkles className="h-3.5 w-3.5" /> تحلیل کن
+                               </button>
+                             </div>
+                           </div>
+                         ))}
+                       </div>
+
+                       <div className="hidden sm:block overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[560px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">دقت</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
+                           <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">دقت</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
                            <tbody>
                              {userState.completedTrades.map(t => {
                                return (
                                <tr key={t.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
-                                 <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-bold ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
+                                 <td className="py-2.5"><span className={`px-2 py-1 rounded text-[11px] font-bold ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
                                  <td className="py-2.5 font-mono">{t.amount}</td>
                                  <td className="py-2.5 font-mono">{fmt(t.entryPrice)}</td>
                                  <td className="py-2.5 font-mono">{fmt(t.exitPrice)}</td>
@@ -3285,12 +3322,12 @@ function MainApp() {
                                  <td className="py-2.5">
                                    {t.accuracy
                                      ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
-                                     : <span className="text-[10px] text-gray-600">—</span>}
+                                     : <span className="text-[11px] text-gray-400">—</span>}
                                  </td>
                                  <td className="py-2.5">
                                    <button
                                      onClick={() => openAnalysis(t)}
-                                     className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[10px] font-bold"
+                                     className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
                                      title="مربی همین معامله را جزئی تحلیل می‌کند"
                                    >
                                      <Sparkles className="h-3 w-3" /> تحلیل کن
@@ -3302,7 +3339,8 @@ function MainApp() {
                            </tbody>
                          </table>
                        </div>
-                     ) : <div className="text-center text-gray-500 text-xs py-10">تاریخچه‌ای وجود ندارد</div>
+                       </>
+                     ) : <div className="text-center text-gray-400 text-xs py-10">تاریخچه‌ای وجود ندارد</div>
                    )}
                 </div>
               </div>
@@ -3321,7 +3359,7 @@ function MainApp() {
                       {(() => { const I = NEXT_ACTION_TONE[nextAction.tone].icon; return <I className="w-6 h-6" />; })()}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className={`text-[10px] font-bold tracking-widest mb-1.5 ${NEXT_ACTION_TONE[nextAction.tone].kicker}`}>قدم بعدی تو</p>
+                      <p className={`text-[11px] font-bold tracking-widest mb-1.5 ${NEXT_ACTION_TONE[nextAction.tone].kicker}`}>قدم بعدی تو</p>
                       <h2 className="text-lg sm:text-xl font-black text-white leading-tight">{nextAction.title}</h2>
                       <p className="text-xs text-gray-300 mt-2 leading-relaxed max-w-xl">{nextAction.body}</p>
                     </div>
@@ -3354,15 +3392,15 @@ function MainApp() {
                         <Bot className="w-4 h-4 text-purple-400" />
                       </div>
                       <div>
-                        <p className="text-[10px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
-                        <p className="text-[10px] text-gray-500">
+                        <p className="text-[11px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
+                        <p className="text-[11px] text-gray-400">
                           شناخت تو: {fmt(quiz.progress.done)} از {fmt(quiz.progress.total)} سؤال
                         </p>
                       </div>
                     </div>
                     <button
                       onClick={() => setQuizDismissed(true)}
-                      className="text-[10px] text-gray-600 hover:text-gray-400 transition-colors cursor-pointer shrink-0"
+                      className="text-[11px] text-gray-400 hover:text-gray-300 transition-colors cursor-pointer shrink-0"
                     >
                       بعداً
                     </button>
@@ -3403,7 +3441,7 @@ function MainApp() {
                           <h3 className="text-sm font-black text-white truncate">{progress.title}</h3>
                           {/* dir=ltr لازم است: در متن راست‌چین، «۵۰ / ۱۰۰ XP» جابه‌جا
                               رندر می‌شود و خوانده می‌شود «۱۰۰ از ۵۰» — یعنی برعکسِ واقعیت. */}
-                          <span className="text-[10px] text-gray-500 font-mono shrink-0" dir="ltr">
+                          <span className="text-[11px] text-gray-400 font-mono shrink-0" dir="ltr">
                             {progress.nextLevel
                               ? `${fmt(progress.xpIntoLevel)} / ${fmt(progress.xpForNextLevel)} XP`
                               : `${fmt(progress.xp)} XP`}
@@ -3417,7 +3455,7 @@ function MainApp() {
                           />
                         </div>
 
-                        <p className="text-[10px] text-gray-500 mt-1.5 leading-relaxed">
+                        <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
                           {progress.nextLevel
                             ? <>سطح بعد: <span className="text-amber-400/90 font-bold">{progress.nextLevel.title}</span> — {fmt(progress.nextLevel.analyses)} تحلیل مربی در روز به‌جای {fmt(progress.analysesPerDay)}</>
                             : <>بالاترین سطح. {fmt(progress.analysesPerDay)} تحلیل مربی در روز.</>}
@@ -3427,7 +3465,7 @@ function MainApp() {
 
                     <div className="flex items-center justify-between mb-3">
                       <h4 className="text-xs font-bold text-gray-300">مأموریت‌های تو</h4>
-                      <span className="text-[10px] text-gray-600">با هر مأموریت، امتیاز و سطح می‌گیری</span>
+                      <span className="text-[11px] text-gray-400">با هر مأموریت، امتیاز و سطح می‌گیری</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -3441,18 +3479,18 @@ function MainApp() {
                             <div className="flex items-start justify-between gap-2 mb-2">
                               <div className="flex items-start gap-2 min-w-0">
                                 <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
-                                  {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[9px] font-black font-mono">{fmt(m.tier)}</span>}
+                                  {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[11px] font-black font-mono">{fmt(m.tier)}</span>}
                                 </div>
                                 <p className={`text-xs font-bold leading-snug ${m.done ? 'text-emerald-300' : 'text-white'}`}>{m.title}</p>
                               </div>
                               {/* «پله‌ی ۲ از ۵» یعنی هنوز راه هست — همان چیزی که نبودش
                                   مسیر قبلی را بعد از چهار قدم به بن‌بست می‌رساند. */}
-                              <span className="text-[9px] text-gray-600 font-mono shrink-0 mt-0.5">
+                              <span className="text-[11px] text-gray-400 font-mono shrink-0 mt-0.5">
                                 {fmt(m.tier)}/{fmt(m.totalTiers)}
                               </span>
                             </div>
 
-                            <p className="text-[10px] text-gray-500 leading-relaxed mb-2.5">{m.hint}</p>
+                            <p className="text-[11px] text-gray-400 leading-relaxed mb-2.5">{m.hint}</p>
 
                             <div className="flex items-center gap-2">
                               <div className="flex-1 h-1 bg-[#0d0f14] rounded-full overflow-hidden">
@@ -3461,7 +3499,7 @@ function MainApp() {
                                   style={{ width: `${percent}%` }}
                                 />
                               </div>
-                              <span className="text-[9px] font-mono text-gray-500 shrink-0">
+                              <span className="text-[11px] font-mono text-gray-400 shrink-0">
                                 {m.target ? `${fmt(m.current)}/${fmt(m.target)}` : 'کامل'}
                               </span>
                             </div>
@@ -3496,9 +3534,9 @@ function MainApp() {
                 ].map((s) => (
                   <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 sm:p-5 hover:border-[#3a3f4d] transition-colors">
                     <s.icon className={`${s.color} w-5 h-5 mb-2.5`} />
-                    <p className="text-[10px] text-gray-500 mb-1">{s.label}</p>
+                    <p className="text-[11px] text-gray-400 mb-1">{s.label}</p>
                     <p className="text-base sm:text-lg font-bold text-white font-mono truncate">
-                      {s.value}{s.unit && <span className="text-[10px] text-gray-500 mr-1">{s.unit}</span>}
+                      {s.value}{s.unit && <span className="text-[11px] text-gray-400 mr-1">{s.unit}</span>}
                     </p>
                   </div>
                 ))}
@@ -3513,7 +3551,7 @@ function MainApp() {
                       ? <MiniPnlChart data={userState.pnlHistory} />
                       : <div className="h-full flex flex-col items-center justify-center text-center gap-2">
                           <BarChart3 className="w-7 h-7 text-gray-700" />
-                          <p className="text-gray-500 text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
+                          <p className="text-gray-400 text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
                         </div>}
                   </div>
                 </div>
@@ -3549,7 +3587,7 @@ function MainApp() {
                   <div className="bg-gradient-to-l from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-5 flex gap-4">
                     <div className="bg-purple-500/20 p-3 rounded-full h-fit shrink-0"><Bot className="h-5 w-5 text-purple-400" /></div>
                     <div className="space-y-2">
-                      <h3 className="text-sm font-bold text-white">تحلیل حاج مرتضی</h3>
+                      <h3 className="text-sm font-bold text-white">تحلیل حاج مهدی</h3>
                       <p className="text-xs text-gray-300 leading-relaxed">
                         {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری شما...'}
                       </p>
@@ -3563,8 +3601,8 @@ function MainApp() {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
                       <h3 className="text-sm font-bold text-white mb-1">پروفایل رفتاری</h3>
-                      <p className="text-[10px] text-gray-500 mb-4">هرچه شکل به بیرون نزدیک‌تر باشد، آن ویژگی در شما قوی‌تر است.</p>
-                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-56 flex items-center justify-center text-gray-500 text-xs">در حال محاسبه...</div>}
+                      <p className="text-[11px] text-gray-400 mb-4">هرچه شکل به بیرون نزدیک‌تر باشد، آن ویژگی در شما قوی‌تر است.</p>
+                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-56 flex items-center justify-center text-gray-400 text-xs">در حال محاسبه...</div>}
                       <div className="mt-4 pt-4 border-t border-[#2a2e39] flex justify-between items-center text-xs">
                         <span className="text-gray-400">گرایش غالب</span>
                         <span className="text-purple-300 font-bold bg-purple-500/10 border border-purple-500/20 rounded-full px-2.5 py-1">{tDna.dominantTrait}</span>
@@ -3586,7 +3624,7 @@ function MainApp() {
                             <div className="flex justify-between items-center mb-2">
                               <span className="text-xs font-bold text-white">{m.title}</span>
                               <span className="flex items-center gap-2">
-                                <span className={`text-[10px] font-bold ${tone.text}`}>{m.label}</span>
+                                <span className={`text-[11px] font-bold ${tone.text}`}>{m.label}</span>
                                 {/* عددِ متریکِ بدون حد نصاب یک مقدار جانشین است، نه اندازه‌گیری — نشانش نمی‌دهیم */}
                                 {m.ready && <span className="text-xs font-mono text-white">{m.display}</span>}
                               </span>
@@ -3594,7 +3632,7 @@ function MainApp() {
                             <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
                               <div className={`h-full ${tone.bar} rounded-full transition-all`} style={{ width: m.ready ? `${Math.min(Math.max(m.value, 0), 100)}%` : '0%' }} />
                             </div>
-                            {m.advice && <p className="text-[10px] text-gray-400 leading-relaxed mt-2.5">{m.advice}</p>}
+                            {m.advice && <p className="text-[11px] text-gray-400 leading-relaxed mt-2.5">{m.advice}</p>}
                           </div>
                         );
                       })}
@@ -3613,14 +3651,14 @@ function MainApp() {
                       ].map((s) => (
                         <div key={s.label} className="bg-[#131722] border border-[#2a2e39] rounded-lg p-3 text-center">
                           <div className={`text-lg font-black font-mono ${s.tone}`}>{s.value}</div>
-                          <div className="text-[9px] text-gray-500 mt-1">{s.label}</div>
+                          <div className="text-[11px] text-gray-400 mt-1">{s.label}</div>
                         </div>
                       ))}
                     </div>
                   </div>
                 </>
               ) : (
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center text-gray-500 text-sm">
+                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center text-gray-400 text-sm">
                   در حال استخراج اطلاعات ژنتیکی شما...
                 </div>
               )}
@@ -3646,7 +3684,7 @@ function MainApp() {
                 <div className="bg-purple-500/20 p-2 rounded-lg"><MessageCircle className="text-purple-400 w-5 h-5"/></div>
                 <div>
                   <h3 className="text-sm font-bold text-white">گفتگو با مربی هوشمند</h3>
-                  <p className="text-[10px] text-gray-400">سوالات معاملاتی خود را بپرسید</p>
+                  <p className="text-[11px] text-gray-400">سوالات معاملاتی خود را بپرسید</p>
                 </div>
               </div>
               <div ref={aiScrollRef} className="flex-1 bg-[#131722] border-x border-[#2a2e39] p-4 overflow-y-auto space-y-4">
@@ -3656,7 +3694,7 @@ function MainApp() {
                       <div className="bg-purple-500/15 border border-purple-500/30 rounded-full w-14 h-14 flex items-center justify-center mx-auto">
                         <Bot className="w-7 h-7 text-purple-400" />
                       </div>
-                      <h4 className="text-sm font-bold text-white">سلام، من حاج مرتضی‌ام</h4>
+                      <h4 className="text-sm font-bold text-white">سلام، من حاج مهدی‌ام</h4>
                       <p className="text-[11px] text-gray-400 max-w-sm mx-auto leading-relaxed">
                         رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
                       </p>
@@ -3716,7 +3754,7 @@ function MainApp() {
                   <div className="relative shrink-0">
                     <Avatar id={profile?.avatarId} size={64} className="rounded-2xl shadow-lg shadow-amber-500/20" />
                     {progress && (
-                      <span className="absolute -bottom-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-[#0d0f14] border-2 border-amber-500/60 text-amber-400 text-[10px] font-black font-mono flex items-center justify-center">
+                      <span className="absolute -bottom-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-[#0d0f14] border-2 border-amber-500/60 text-amber-400 text-[11px] font-black font-mono flex items-center justify-center">
                         {fmt(progress.level)}
                       </span>
                     )}
@@ -3730,7 +3768,7 @@ function MainApp() {
                     )}
                     <p className="text-xs text-gray-400 font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
                     {profile?.createdAt && (
-                      <p className="text-[10px] text-gray-500 mt-1.5">
+                      <p className="text-[11px] text-gray-400 mt-1.5">
                         عضو گلدِمی از {new Date(profile.createdAt).toLocaleDateString('fa-IR-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' })}
                         {' · '}{fmt(Math.max(1, Math.ceil((Date.now() - new Date(profile.createdAt).getTime()) / 86400000)))} روز
                       </p>
@@ -3746,12 +3784,12 @@ function MainApp() {
                     <Sparkles className="w-4 h-4 text-amber-400" /> آواتار
                   </h3>
                   {progress && (
-                    <span className="text-[10px] text-gray-500">
+                    <span className="text-[11px] text-gray-400">
                       {fmt((profile?.avatars || []).filter((a) => a.unlocked).length)} از {fmt((profile?.avatars || []).length)} باز شده
                     </span>
                   )}
                 </div>
-                <p className="text-[10px] text-gray-500 mb-4 leading-relaxed">
+                <p className="text-[11px] text-gray-400 mb-4 leading-relaxed">
                   با بالا رفتن سطح، آواتارهای تازه باز می‌شوند.
                 </p>
 
@@ -3778,7 +3816,7 @@ function MainApp() {
                         {!a.unlocked && (
                           <span className="absolute inset-0 flex flex-col items-center justify-center bg-[#0d0f14]/60 rounded-2xl gap-0.5">
                             <Lock className="w-3.5 h-3.5 text-gray-300" />
-                            <span className="text-[8px] font-mono font-bold text-gray-300">سطح {fmt(a.minLevel)}</span>
+                            <span className="text-[11px] font-mono font-bold text-gray-300">سطح {fmt(a.minLevel)}</span>
                           </span>
                         )}
                         {selected && (
@@ -3805,7 +3843,7 @@ function MainApp() {
                 ].map((s) => (
                   <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
                     <p className={`text-base font-black font-mono ${s.color}`}>{s.value}</p>
-                    <p className="text-[10px] text-gray-500 mt-1">{s.label}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">{s.label}</p>
                   </div>
                 ))}
               </div>
@@ -3815,30 +3853,30 @@ function MainApp() {
                 <h3 className="text-sm font-bold text-white flex items-center gap-2"><User className="w-4 h-4 text-amber-400" /> اطلاعات شخصی</h3>
 
                 <div>
-                  <label className="text-[10px] text-gray-500 block mb-1.5">نام نمایشی</label>
+                  <label className="text-[11px] text-gray-400 block mb-1.5">نام نمایشی</label>
                   <input
                     type="text" value={profileNameDraft} maxLength={60}
                     onChange={(e) => setProfileNameDraft(e.target.value)}
                     placeholder="مثلاً: امیر"
-                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-600"
+                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-500"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-gray-500 block mb-1.5">ایمیل (اختیاری)</label>
+                  <label className="text-[11px] text-gray-400 block mb-1.5">ایمیل (اختیاری)</label>
                   <input
                     type="email" dir="ltr" value={profileEmailDraft} maxLength={200}
                     onChange={(e) => setProfileEmailDraft(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white text-left outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-600 font-mono"
+                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white text-left outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-500 font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-gray-500 block mb-1.5">شماره موبایل</label>
+                  <label className="text-[11px] text-gray-400 block mb-1.5">شماره موبایل</label>
                   <div className="w-full bg-[#131722]/60 border border-[#2a2e39]/60 rounded-xl px-4 py-3 flex items-center justify-between">
                     <span className="text-sm text-gray-400 font-mono" dir="ltr">{profile?.phone || userPhone}</span>
-                    <span className="text-[10px] text-gray-600 flex items-center gap-1"><Lock className="w-3 h-3" /> قابل تغییر نیست</span>
+                    <span className="text-[11px] text-gray-400 flex items-center gap-1"><Lock className="w-3 h-3" /> قابل تغییر نیست</span>
                   </div>
                 </div>
 
@@ -3861,10 +3899,10 @@ function MainApp() {
                   className="w-full flex items-center justify-between bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 hover:border-[#3a3f4d] transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2.5 text-xs text-gray-300">
-                    {isMuted ? <VolumeX className="w-4 h-4 text-gray-500" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+                    {isMuted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
                     صدای اعلان‌ها
                   </span>
-                  <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                  <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
                     {isMuted ? 'خاموش' : 'روشن'}
                   </span>
                 </button>
@@ -3903,7 +3941,7 @@ function MainApp() {
 
                 <button
                   onClick={doLogout}
-                  className="w-full flex items-center justify-center gap-2 text-xs text-gray-500 hover:text-red-400 py-2.5 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-red-400 py-2.5 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" /> خروج از حساب
                 </button>
@@ -3945,15 +3983,15 @@ function MainApp() {
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] font-bold tracking-widest text-amber-400">آشنایی اولیه</span>
-                  <span className="text-[10px] text-gray-500 font-mono">{quizIndex + 1} / {quiz.questions.length}</span>
+                  <span className="text-[11px] font-bold tracking-widest text-amber-400">آشنایی اولیه</span>
+                  <span className="text-[11px] text-gray-400 font-mono">{quizIndex + 1} / {quiz.questions.length}</span>
                 </div>
                 <div className="h-1 bg-[#131722] rounded-full overflow-hidden mb-5">
                   <div className="h-full bg-amber-500 rounded-full transition-all duration-300" style={{ width: `${((quizIndex) / quiz.questions.length) * 100}%` }} />
                 </div>
                 <h3 className="text-base font-black text-white leading-snug">{quiz.questions[quizIndex].question}</h3>
                 {quiz.questions[quizIndex].hint && (
-                  <p className="text-[11px] text-gray-500 mt-2 leading-relaxed">{quiz.questions[quizIndex].hint}</p>
+                  <p className="text-[11px] text-gray-400 mt-2 leading-relaxed">{quiz.questions[quizIndex].hint}</p>
                 )}
               </div>
 
@@ -3970,7 +4008,7 @@ function MainApp() {
                 ))}
               </div>
 
-              <p className="text-[10px] text-gray-600 text-center">
+              <p className="text-[11px] text-gray-400 text-center">
                 این‌ها فقط برای این است که مربی بداند با چه کسی حرف می‌زند.
               </p>
             </motion.div>
@@ -3999,18 +4037,18 @@ function MainApp() {
                       <Bot className="h-4.5 w-4.5 text-purple-400" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-black text-white leading-tight">نقدِ حاج مرتضی</h3>
-                      <p className="text-[10px] text-gray-500">روی همین معامله، نه نصیحت کلی</p>
+                      <h3 className="text-sm font-black text-white leading-tight">نقدِ حاج مهدی</h3>
+                      <p className="text-[11px] text-gray-400">روی همین معامله، نه نصیحت کلی</p>
                     </div>
                   </div>
-                  <button onClick={() => !analysis.loading && setAnalysis(null)} className="p-1 text-gray-500 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
+                  <button onClick={() => !analysis.loading && setAnalysis(null)} className="p-1 text-gray-400 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#131722] border border-[#2a2e39]/60 rounded-lg px-3 py-2 text-[10px] font-mono">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#131722] border border-[#2a2e39]/60 rounded-lg px-3 py-2 text-[11px] font-mono">
                   <span className={analysis.trade.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}>
                     {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {fmt(analysis.trade.amount, 2)} گرم
                   </span>
-                  <span className="text-gray-500">{fmt(analysis.trade.entryPrice)} ← {fmt(analysis.trade.exitPrice ?? 0)}</span>
+                  <span className="text-gray-400">{fmt(analysis.trade.entryPrice)} ← {fmt(analysis.trade.exitPrice ?? 0)}</span>
                   <span className={`font-bold mr-auto ${(analysis.trade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                     {fmt(analysis.trade.pnl)} ت
                   </span>
@@ -4044,7 +4082,7 @@ function MainApp() {
                       <button
                         onClick={() => requestAnalysis(analysis.trade, null)}
                         disabled={analysis.loading}
-                        className="text-[10px] font-bold text-red-200 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                        className="text-[11px] font-bold text-red-200 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-50"
                       >
                         دوباره تلاش کن
                       </button>
@@ -4066,7 +4104,7 @@ function MainApp() {
                     maxLength={300}
                     disabled={analysis.loading}
                     placeholder="سؤالی درباره‌ی این معامله داری؟"
-                    className="flex-1 min-w-0 bg-[#131722] border border-[#2a2e39] rounded-xl px-3.5 py-2.5 text-[11px] text-white outline-none focus:border-purple-500/50 transition-colors placeholder:text-gray-600 disabled:opacity-50"
+                    className="flex-1 min-w-0 bg-[#131722] border border-[#2a2e39] rounded-xl px-3.5 py-2.5 text-[11px] text-white outline-none focus:border-purple-500/50 transition-colors placeholder:text-gray-500 disabled:opacity-50"
                   />
                   <button
                     onClick={() => requestAnalysis(analysis.trade, analysisQuestion.trim())}
@@ -4078,7 +4116,7 @@ function MainApp() {
                 </div>
 
                 {analysis.quota && (
-                  <p className="text-[10px] text-gray-500 leading-relaxed">
+                  <p className="text-[11px] text-gray-400 leading-relaxed">
                     {analysis.quota.remaining > 0
                       ? <>امروز {fmt(analysis.quota.remaining)} تحلیل از {fmt(analysis.quota.limit)} تحلیلِ رایگانت باقی مانده.</>
                       : <>سهمیه‌ی امروزت تمام شد. فردا {fmt(analysis.quota.limit)} تحلیل تازه داری.</>}

@@ -43,7 +43,7 @@ const responseSchema = {
 
 const fallbackResponse = (shortAnswer) => ({
   uiResponse: {
-    mentorName: 'حاج مرتضی',
+    mentorName: 'حاج مهدی',
     greeting: 'خطای ارتباط با هسته',
     shortAnswer,
     visualBlocks: [],
@@ -107,7 +107,7 @@ class AiMentorService {
       ? userProfile.map((l) => `- ${l}`).join('\n')
       : '- هنوز چیزی از خودش نگفته است.';
 
-    const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید.
+    const prompt = `شما 'حاج مهدی' مربی بازار طلای آبشده هستید.
 
 آنچه کاربر درباره‌ی خودش گفته (پاسخ به سؤال‌های شناخت):
 ${profileBrief}
@@ -180,7 +180,7 @@ ${recentHistory}
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return { ok: false, error: 'سرویس هوش مصنوعی روی سرور پیکربندی نشده است.' };
 
-    const prompt = `شما 'حاج مرتضی' مربی بازار طلای آبشده هستید و می‌خواهید یک معامله‌ی مشخصِ کاربر را نقد کنید.
+    const prompt = `شما 'حاج مهدی' مربی بازار طلای آبشده هستید و می‌خواهید یک معامله‌ی مشخصِ کاربر را نقد کنید.
 
 معامله:
 ${tradeBrief}
