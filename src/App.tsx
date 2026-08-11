@@ -30,6 +30,7 @@ import { aggregateCandles, TIMEFRAMES, type Timeframe } from './candles';
 import { DrawingsPrimitive, POINTS_NEEDED, type Drawing, type DrawingKind, type ChartPoint } from './chartDrawing';
 import { Avatar } from './Avatar';
 import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './Loading';
+import { RouteTransition, PageFade, AnimatedLogoMark } from './LogoTransition';
 
 const BACKEND_URL = '';
 
@@ -672,6 +673,9 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
           سه سؤال جواب می‌دهد: اینجا چیست، برای کیست، چقدر هزینه دارد. */}
       <section className="max-w-6xl mx-auto px-5 py-12 sm:py-20 grid lg:grid-cols-2 gap-10 lg:gap-14 items-center">
         <div>
+          {/* اولین چیزی که تازه‌وارد می‌بیند، نشان است که خودش را می‌کشد — همان
+              انیمیشنی که بعداً موقع جابه‌جایی بین صفحه‌ها هم می‌بیند. */}
+          <div className="mb-5"><AnimatedLogoMark size={64} /></div>
           <span className="inline-block text-[10px] font-bold tracking-widest text-amber-400 border border-amber-500/40 rounded-full px-3 py-1 mb-5">
             شبیه‌ساز معاملات طلای آبشده
           </span>
@@ -2062,7 +2066,8 @@ function MainApp() {
 
         {/* ── MAIN CONTENT ── */}
         <main className="flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
-          
+          <PageFade routeKey={route}>
+
           {/* ════ TERMINAL PAGE ════ */}
           {route === 'terminal' && (
             <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10">
@@ -2863,8 +2868,12 @@ function MainApp() {
               </div>
             </div>
           )}
+          </PageFade>
         </main>
       </div>
+
+      {/* پرده‌ی جابه‌جایی — با هر تغییر مسیر یک‌بار پخش می‌شود */}
+      <RouteTransition routeKey={route} />
 
       {/* ── TOASTS ── */}
       <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
