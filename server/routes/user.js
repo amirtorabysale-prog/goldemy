@@ -3,8 +3,9 @@ import { authMiddleware } from '../middleware/auth.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
 import { scoreTrade } from '../services/accuracy.js';
 import { reportableWeek, buildWeeklyReport } from '../services/weeklyReport.js';
-import { computePortfolio } from '../services/portfolio.js';
+import { computePortfolio, INITIAL_RIAL_BALANCE } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
+import { buildDnaProfile, monthKey, monthRange, previousMonth } from '../services/dnaProfile.js';
 import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, breachesFor, BIASES } from '../services/dailyPlan.js';
 
 /** آستانه‌ی «معامله‌ی دقیق» — همان مرز درجه‌ی «عالی» در accuracy.js. */
@@ -311,6 +312,51 @@ router.get('/patterns', async (req, res) => {
       take: 100,
     });
     res.json(detectPatterns(trades));
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+/**
+ * پروفایل پویای DNA — ماه جاری، با مقایسه‌ی ماه قبل و روند شش ماه.
+ *
+ * گزارش ذخیره نمی‌شود؛ هر بار از روی معاملات واقعی همان ماه ساخته می‌شود، پس
+ * هیچ‌وقت با داده ناسازگار نمی‌شود.
+ */
+router.get('/dna-profile', async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const current = monthKey();
+
+    /** معاملات و گزارش‌های روزانه‌ی یک ماه. */
+    const monthData = async (key) => {
+      const { start, end } = monthRange(key);
+      const [trades, plans] = await Promise.all([
+        prisma.trade.findMany({ where: { userId, status: 'closed', closedAt: { gte: start, lt: end } } }),
+        prisma.dailyPlan.findMany({ where: { userId, date: { gte: key + '-01', lte: key + '-31' } } }),
+      ]);
+      const reviews = await Promise.all(plans.map(async (p) => reviewDay({ plan: p, ...(await tradesOfDay(userId, p.date)) })));
+      return { trades, reviews };
+    };
+
+    const prevKey = previousMonth(current);
+    const [now, prev] = await Promise.all([monthData(current), monthData(prevKey)]);
+
+    const previousProfile = buildDnaProfile({ ...prev, initialBalance: INITIAL_RIAL_BALANCE, period: prevKey });
+    const profile = buildDnaProfile({ ...now, initialBalance: INITIAL_RIAL_BALANCE, period: current, previous: previousProfile });
+
+    // روند شش ماه — فقط نمره‌ها، برای نمودار تکامل.
+    const keys = [];
+    let cursor = current;
+    for (let i = 0; i < 6; i++) { keys.unshift(cursor); cursor = previousMonth(cursor); }
+    const history = [];
+    for (const key of keys) {
+      const data = key === current ? now : key === prevKey ? prev : await monthData(key);
+      const p = buildDnaProfile({ ...data, initialBalance: INITIAL_RIAL_BALANCE, period: key });
+      history.push({ period: key, ready: p.ready, scores: p.ready ? p.scores : null, trades: p.trades });
+    }
+
+    res.json({ profile, history });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }

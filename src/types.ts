@@ -183,6 +183,36 @@ export interface PatternsState {
   weeklyRule: { from: string; title: string; rule: string } | null;
 }
 
+export interface DnaScores { execution: number | null; discipline: number; risk: number | null }
+
+export interface DnaStyleVector {
+  scalp: number; intraday: number; swing: number;
+  dominant: 'scalp' | 'intraday' | 'swing' | null;
+  label: string | null;
+}
+
+/** پروفایل پویای معامله‌گر — هر ماه از رفتار واقعی دوباره حساب می‌شود. */
+export interface DnaProfile {
+  ready: boolean;
+  needed: number;
+  period: string | null;
+  trades: number;
+  scores?: DnaScores;
+  delta?: { execution: number | null; discipline: number | null; risk: number | null } | null;
+  style?: DnaStyleVector;
+  styleTitle?: string | null;
+  strengths?: { id: string; text: string }[];
+  leaks?: { id: string; text: string }[];
+  rules?: string[];
+  challenge?: string | null;
+  narrative?: string;
+}
+
+export interface DnaProfileState {
+  profile: DnaProfile;
+  history: { period: string; ready: boolean; scores: DnaScores | null; trades: number }[];
+}
+
 export interface CompletedTrade {
   id: string;
   type: OrderType;
