@@ -190,7 +190,7 @@ function InlineTradingView() {
 }
 
 // ══════════════════════════════════════════════
-// 📈 چارت شمعیِ مظنه — روی همان قیمتی که کاربر واقعاً معامله می‌کند رسم می‌شود
+// 📈 چارت شمعیِ قیمت گرم — روی همان قیمتی که کاربر واقعاً معامله می‌کند رسم می‌شود
 // (برخلاف ویجت تریدینگ‌ویو بالا که اونس جهانی به دلار را نشان می‌دهد).
 // کندل‌ها را خودِ سرور می‌سازد (server/services/marketEngine.js) و از طریق
 // پیام‌های INIT و CANDLE_UPDATE می‌فرستد.
@@ -854,7 +854,7 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
       <div className="px-3 space-y-4 flex-1 min-h-0 overflow-y-auto">
         <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
           <span>موجودی مجاز:</span>
-          <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} مثقال`}</span>
+          <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} گرم`}</span>
         </div>
 
         <div className={`border rounded-xl flex items-center px-3 py-3 transition-colors ${orderMode === 'MARKET' ? 'bg-[#131722]/50 border-[#2a2e39]/50' : 'bg-[#131722] border-[#2a2e39] focus-within:border-amber-500/50'}`}>
@@ -876,7 +876,7 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
         <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-amber-500/50 transition-colors">
           <span className="text-gray-500 text-[10px] w-16">مقدار</span>
           <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-600" step="0.1" min="0.1" />
-          <span className="text-gray-500 text-[10px] ml-2">مثقال</span>
+          <span className="text-gray-500 text-[10px] ml-2">گرم</span>
         </div>
 
         <div className="flex gap-1.5">
@@ -1436,7 +1436,7 @@ function MainApp() {
   
   const fmt = (n: number | undefined, d = 0) => new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
 
-  // کندل‌های تاریخچه + کندلِ در حال شکل‌گیری، برای رسم در چارت مظنه
+  // کندل‌های تاریخچه + کندلِ در حال شکل‌گیری، برای رسم در چارت قیمت گرم
   const mazneCandles = useMemo(
     () => (activeCandle ? [...candles, activeCandle] : candles),
     [candles, activeCandle]
@@ -1938,19 +1938,22 @@ function MainApp() {
             <div className="h-3 w-px bg-[#2a2e39]" />
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR-u-nu-latn') || '---'} <span className="text-[9px]">تومان</span></span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className={`font-bold font-mono transition-colors ${priceFlash === 'up' ? 'text-emerald-300 scale-105' : priceFlash === 'down' ? 'text-red-300 scale-105' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(tick?.price)}</span></div>
+            {/* مظنه فقط مرجع بازار است — معامله با قیمت گرم انجام می‌شود */}
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className="font-mono text-gray-300">{fmt(tick?.maznePrice)}</span></div>
+            <div className="h-3 w-px bg-[#2a2e39]" />
+            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">هر گرم:</span><span className={`font-bold font-mono transition-colors ${priceFlash === 'up' ? 'text-emerald-300 scale-105' : priceFlash === 'down' ? 'text-red-300 scale-105' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fmt(tick?.price)}</span></div>
             <div className="h-3 w-px bg-[#2a2e39]" />
             <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{fmt(tick?.change)}</span></div>
           </>)}
         </div>
 
-        {/* 📱 کپسول فشرده مظنه مخصوص موبایل */}
+        {/* 📱 کپسول فشرده‌ی قیمت گرم مخصوص موبایل */}
         {tick && (
           <div className={`lg:hidden flex items-center gap-1 bg-[#131722] border px-2 py-1 rounded-full text-[11px] font-mono transition-all duration-300 ${
             priceFlash === 'up' ? 'border-emerald-500/60 bg-emerald-950/30' : 
             priceFlash === 'down' ? 'border-red-500/60 bg-red-950/30' : 'border-[#2a2e39]'
           }`}>
-            <span className="hidden min-[430px]:inline text-gray-400 text-[9px]">مظنه:</span>
+            <span className="hidden min-[430px]:inline text-gray-400 text-[9px]">هر گرم:</span>
             <span className={`font-bold ${priceFlash === 'up' ? 'text-emerald-300' : priceFlash === 'down' ? 'text-red-300' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
               {fmt(tick?.price)}
             </span>
@@ -2125,9 +2128,9 @@ function MainApp() {
                       <button
                         onClick={() => setChartView('mazne')}
                         className={`px-2.5 py-1 text-[10px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
-                        title="قیمتی که معامله می‌کنید"
+                        title="قیمت هر گرم — همان قیمتی که معامله می‌کنید"
                       >
-                        مظنه
+                        هر گرم
                       </button>
                       <button
                         onClick={() => setChartView('global')}
@@ -2222,7 +2225,7 @@ function MainApp() {
                      userState?.positions.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (مثقال)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
                            <tbody>
                              {userState.positions.map(p => (
                                <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
@@ -2468,7 +2471,7 @@ function MainApp() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
                 {[
                   { icon: DollarSign, color: 'text-emerald-400', label: 'موجودی ریالی', value: userState ? fmt(userState.rialBalance) : '---', unit: 'تومان' },
-                  { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? fmt(userState.goldBalance, 2) : '---', unit: 'مثقال' },
+                  { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? fmt(userState.goldBalance, 2) : '---', unit: 'گرم' },
                   { icon: BarChart3, color: 'text-blue-400', label: 'معاملات بسته‌شده', value: fmt(totalTrades), unit: '' },
                   { icon: Target, color: 'text-purple-400', label: 'نرخ برد', value: `${fmt(winRate)}٪`, unit: '' },
                 ].map((s) => (
@@ -2959,7 +2962,7 @@ function MainApp() {
               </div>
 
               <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50 font-mono">
-                <span>{journalTrade.type === 'BUY' ? 'خرید' : 'فروش'} · {journalTrade.amount} مثقال</span>
+                <span>{journalTrade.type === 'BUY' ? 'خرید' : 'فروش'} · {journalTrade.amount} گرم</span>
                 <span className={(journalTrade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}>{fmt(journalTrade.pnl)} ت</span>
               </div>
 
@@ -3045,7 +3048,7 @@ function MainApp() {
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#131722] border border-[#2a2e39]/60 rounded-lg px-3 py-2 text-[10px] font-mono">
                   <span className={analysis.trade.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}>
-                    {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {fmt(analysis.trade.amount, 2)}
+                    {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {fmt(analysis.trade.amount, 2)} گرم
                   </span>
                   <span className="text-gray-500">{fmt(analysis.trade.entryPrice)} ← {fmt(analysis.trade.exitPrice ?? 0)}</span>
                   <span className={`font-bold mr-auto ${(analysis.trade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>

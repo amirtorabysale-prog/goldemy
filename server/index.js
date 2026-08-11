@@ -20,10 +20,11 @@ import { fetchGoldSpot, fetchUsdIrt } from './services/upstreamPrices.js';
 import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
-  validateTpSl, checkTpSlTrigger,
+  validateTpSl, checkTpSlTrigger, gramPriceFromMazne,
 } from './services/portfolio.js';
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 import { loadRecentCandles, saveCandle } from './services/candleStore.js';
+import { migrateToGramUnits } from './services/unitMigration.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -133,11 +134,19 @@ app.use(generalLimiter);
 // ساخته می‌شد، در حالی که PriceService از همان لحظه‌ی اول یک قیمت مظنه‌ی واقعی‌تر
 // (~۸۰ میلیون) دارد. نتیجه‌اش کندل‌های تاریخیِ ساخته‌شده در _init() با مقیاسی حدود
 // ۱۹ برابر کوچک‌تر از قیمت زنده بود — در چارت کاملاً صاف به نظر می‌رسیدند.
-const marketEngine = new MarketEngine(PriceService.getLiveTick().maznePrice);
+const marketEngine = new MarketEngine(gramPriceFromMazne(PriceService.getLiveTick().maznePrice));
 
-// تاریخچه‌ی چارت از دیتابیس برمی‌گردد. بدون این، هر استقرار جدید روی Railway
-// چارت همه‌ی کاربران را به یک صفحه‌ی خالی برمی‌گرداند.
-loadRecentCandles(prisma)
+// ⚠️ ترتیب مهم است: مهاجرت واحد باید پیش از بارگذاری کندل‌ها تمام شود، وگرنه
+// موتور بازار تاریخچه‌ای در مقیاس قدیم (مظنه) می‌گیرد و کنار قیمت زنده‌ی گرمی
+// یک جهش ساختگی نشان می‌دهد — همان باگی که یک‌بار رفع شد.
+migrateToGramUnits(prisma)
+  .then((result) => {
+    if (result) Logger.info(`🔄 واحد معامله به گرم تبدیل شد: ${result.trades} معامله، ${result.candles} کندل.`);
+  })
+  .catch((err) => Logger.error('مهاجرت واحد معامله ناموفق بود', err))
+  // تاریخچه‌ی چارت از دیتابیس برمی‌گردد. بدون این، هر استقرار جدید روی Railway
+  // چارت همه‌ی کاربران را به یک صفحه‌ی خالی برمی‌گرداند.
+  .then(() => loadRecentCandles(prisma))
   .then((candles) => {
     marketEngine.loadHistory(candles);
     if (candles.length) Logger.info(`📈 ${candles.length} کندل از تاریخچه بارگذاری شد.`);
@@ -249,7 +258,11 @@ const applyOraclePrices = () => {
   const tick = marketEngine.currentTick;
   if (!tick) return prices;
 
-  tick.price = prices.maznePrice;
+  // ⚠️ price همان قیمتی است که معامله با آن اجرا می‌شود و کندل‌ها از آن ساخته
+  // می‌شوند — و واحدِ معامله گرم است، پس این باید بهای هر گرم باشد.
+  // مظنه جدا فرستاده می‌شود چون قیمت مرجعِ بازار است و کاربر ایرانی با همان
+  // بازار را می‌شناسد؛ ولی هیچ محاسبه‌ی مالی‌ای رویش انجام نمی‌شود.
+  tick.price = gramPriceFromMazne(prices.maznePrice);
   tick.maznePrice = prices.maznePrice;
   tick.globalGoldSpot = prices.globalGoldSpot;
   tick.usdIrtPrice = prices.usdIrtPrice;
@@ -352,7 +365,7 @@ const marketInterval = setInterval(() => {
 
   // موتور فقط پس از رسیدن قیمت *واقعی* شروع به ساختن کندل می‌کند. تا آن لحظه
   // قیمت همان مقدار موقتِ seed است و ثبتش روی چارت یک شمع ساختگی می‌سازد.
-  if (PriceService.isReal()) marketEngine.activate(prices.maznePrice);
+  if (PriceService.isReal()) marketEngine.activate(gramPriceFromMazne(prices.maznePrice));
 
   const result = marketEngine.tick();
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
