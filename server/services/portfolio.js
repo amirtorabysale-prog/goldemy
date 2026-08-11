@@ -9,17 +9,34 @@
  */
 
 /** موجودی اولیه‌ی هر حساب مجازی (تومان). */
-export const INITIAL_RIAL_BALANCE = 250_000_000;
+export const INITIAL_RIAL_BALANCE = 25_000_000;
 
-/**
- * واحد حجم: مثقال.
- * قیمتی که در محاسبات استفاده می‌شود «مظنه» است، یعنی بهای هر مثقال طلای آبشده.
- * هر مثقال برابر ۴٫۶۰۸۳ گرم است.
- */
+/** هر مثقال برابر ۴٫۶۰۸۳ گرم است. */
 export const GRAMS_PER_MESGHAL = 4.6083;
 
+/**
+ * واحد حجم: گرم.
+ *
+ * پیش‌تر واحد «مثقال» بود و قیمتِ محاسبات هم «مظنه» (بهای هر مثقال). نتیجه‌اش
+ * این بود که کوچک‌ترین معامله‌ی ممکن ده‌ها میلیون تومان می‌شد — عددی که برای
+ * تمرین کردن غیرواقعی است و کاربر تازه‌کار را می‌ترساند.
+ *
+ * حالا واحد گرم است و قیمتِ همه‌ی محاسبات «بهای هر گرم» = مظنه ÷ ۴٫۶۰۸۳.
+ * مظنه سر جایش می‌ماند ولی فقط به‌عنوان قیمت مرجعِ بازار نمایش داده می‌شود،
+ * چون زبان رایج بازار طلای ایران همان است.
+ */
+export const UNIT_LABEL = 'گرم';
+
+/** ریزترین معامله: یک دهمِ گرم. */
 export const MIN_ORDER_AMOUNT = 0.1;
-export const MAX_ORDER_AMOUNT = 1_000;
+export const MAX_ORDER_AMOUNT = 5_000;
+
+/** بهای هر گرم از روی مظنه. تنها جایی که این تبدیل انجام می‌شود همین‌جاست. */
+export function gramPriceFromMazne(maznePrice) {
+  const mazne = Number(maznePrice);
+  if (!Number.isFinite(mazne) || mazne <= 0) return 0;
+  return Math.round(mazne / GRAMS_PER_MESGHAL);
+}
 
 /** حجم سفارش تا دو رقم اعشار گرد می‌شود تا حجم‌های بی‌معنی ثبت نشود. */
 export function normalizeAmount(raw) {
@@ -37,7 +54,7 @@ export function validateOrder({ type, amount }) {
     return { ok: false, error: 'نوع سفارش نامعتبر است!' };
   }
   if (amount === null || !Number.isFinite(amount) || amount < MIN_ORDER_AMOUNT) {
-    return { ok: false, error: `حداقل حجم سفارش ${MIN_ORDER_AMOUNT} مثقال است.` };
+    return { ok: false, error: `حداقل حجم سفارش ${MIN_ORDER_AMOUNT} ${UNIT_LABEL} است.` };
   }
   if (amount > MAX_ORDER_AMOUNT) {
     return { ok: false, error: 'حجم سفارش بیش از سقف مجاز است!' };

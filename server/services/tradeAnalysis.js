@@ -96,7 +96,7 @@ export function describeTrade(trade, emotionLabel) {
 
   const lines = [
     `نوع: ${dir}`,
-    `حجم: ${trade.goldAmount} مثقال`,
+    `حجم: ${trade.goldAmount} گرم`,
     `قیمت ورود: ${entry}`,
     `قیمت خروج: ${exit}`,
     `تغییر قیمت از ورود تا خروج: ${movePercent.toFixed(2)}٪`,

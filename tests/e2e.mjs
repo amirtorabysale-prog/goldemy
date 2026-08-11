@@ -94,7 +94,11 @@ check(
 a.notes.length = 0;
 b.notes.length = 0;
 const balance = a.state.rialBalance;
-const price = a.state.positions[0]?.entryPrice || 79_000_000;
+// ⚠️ قیمت از تیک زنده گرفته می‌شود، نه یک عدد ثابت. پیش‌تر عددی از مقیاس قدیم
+// (مظنه) اینجا نوشته شده بود؛ با تغییر واحد به گرم، حجمِ محاسبه‌شده آن‌قدر کوچک
+// می‌شد که هر دو سفارش جا می‌شدند و تست دیگر چیزی را نمی‌سنجید.
+const price = a.state.positions[0]?.entryPrice || a.tick?.price;
+if (!price) throw new Error('قیمت زنده در دسترس نبود — تست هم‌زمانی بی‌معنا می‌شود.');
 const amount = Math.floor((balance * 0.9) / price * 10) / 10;
 
 a.ws.send(JSON.stringify({ type: 'PLACE_ORDER', data: { type: 'BUY', amount } }));

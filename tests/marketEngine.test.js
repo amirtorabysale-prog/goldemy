@@ -187,11 +187,20 @@ test('چند تیک پشت‌سرهم بدون تغییر اوراکل، قیم�
   assert.equal(engine.currentTick.price, MAZNE_SCALE_PRICE);
 });
 
-test('maznePrice همیشه دقیقاً برابر price است (نه ضرب‌شده در ضریب دیگر)', () => {
+test('موتور بازار فیلدهای اوراکل را بازنویسی نمی‌کند', () => {
+  // 🐛 پیش‌تر maznePrice با price پر می‌شد. از وقتی واحد معامله «گرم» شد،
+  // price قیمتِ گرم است و مظنه حدود پنج برابر آن — پس این بازنویسی باعث می‌شد
+  // هدر برای «مظنه» و «هر گرم» عددِ یکسانی نشان بدهد.
   const engine = activeEngine();
-  assert.equal(engine.currentTick.maznePrice, engine.currentTick.price);
+  engine.currentTick.maznePrice = 84_702_000;
+  engine.currentTick.globalGoldSpot = 4_378.81;
+  engine.currentTick.usdIrtPrice = 185_200;
+
   const { tick } = engine.tick();
-  assert.equal(tick.maznePrice, tick.price);
+  assert.equal(tick.maznePrice, 84_702_000, 'مظنه باید دست‌نخورده بماند');
+  assert.equal(tick.globalGoldSpot, 4_378.81);
+  assert.equal(tick.usdIrtPrice, 185_200);
+  assert.notEqual(tick.maznePrice, tick.price, 'مظنه و قیمت گرم دو عدد متفاوت‌اند');
 });
 
 test('بعد از چند تیک بدون بسته‌شدن کندل، candles هنوز خالی است ولی activeCandle آپدیت شده', () => {

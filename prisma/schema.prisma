@@ -169,6 +169,19 @@ model TradeAnalysis {
   @@index([tradeId])
 }
 
+/**
+ * کلید–مقدارِ سطحِ برنامه.
+ *
+ * فعلاً یک کاربرد دارد: علامت‌گذاری مهاجرت‌های یک‌بارمصرفِ داده، تا با هر
+ * ری‌استارت سرور دوباره اجرا نشوند. بدون چنین علامتی، مهاجرتِ واحدها با هر
+ * استقرار دوباره اجرا می‌شد و هر بار قیمت‌ها را یک بار دیگر تقسیم می‌کرد.
+ */
+model AppMeta {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 model OtpRecord {
   id        String   @id @default(cuid())
   userId    String

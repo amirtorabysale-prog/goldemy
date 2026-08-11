@@ -8,7 +8,9 @@ import {
   validateTpSl, checkTpSlTrigger,
 } from '../server/services/portfolio.js';
 
-const MAZNE = 79_000_000;
+// قیمت هر گرم — واحد معامله از مثقال به گرم تغییر کرد، پس نمونه‌ی قیمتِ
+// تست‌ها هم باید در همان مقیاس باشد وگرنه سنجه‌ی «توان خرید» بی‌معنا می‌شود.
+const MAZNE = 18_380_000;
 
 // ══════════════════════════════════════════════
 // اعتبارسنجی سفارش
@@ -181,8 +183,8 @@ test('سود معاملات بسته‌شده به موجودی اضافه و ز
 
 test('سفارش گران‌تر از موجودی رد می‌شود', () => {
   const args = { type: 'BUY', executionPrice: MAZNE, rialBalance: INITIAL_RIAL_BALANCE, goldBalance: 0 };
-  assert.equal(checkAffordability({ ...args, amount: 3 }).ok, true);   // ۲۳۷ میلیون
-  assert.equal(checkAffordability({ ...args, amount: 4 }).ok, false);  // ۳۱۶ میلیون
+  assert.equal(checkAffordability({ ...args, amount: 1 }).ok, true);   // ~۱۸٫۴ میلیون از ۲۵ میلیون
+  assert.equal(checkAffordability({ ...args, amount: 2 }).ok, false);  // ~۳۶٫۸ میلیون — بیشتر از موجودی
 });
 
 test('فروش بیش از موجودی طلا رد می‌شود', () => {

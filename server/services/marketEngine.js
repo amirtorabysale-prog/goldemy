@@ -20,7 +20,9 @@ class MarketEngine {
     this.currentTick = {
       price: initialPrice, change24h: 0,
       high24h: initialPrice * 1.025, low24h: initialPrice * 0.985,
-      lastTickTime: Date.now(), maznePrice: initialPrice,
+      lastTickTime: Date.now(),
+      // مقدار موقت تا اولین تیکِ اوراکل برسد؛ applyOraclePrices مقدار واقعی را می‌نویسد.
+      maznePrice: 0,
       globalGoldSpot: 2340.0, usdIrtPrice: 59000,
     };
     // مرجع محاسبه‌ی درصد تغییر — با اولین قیمت واقعیِ اوراکل مقداردهی می‌شود
@@ -50,7 +52,8 @@ class MarketEngine {
     this.sessionOpenPrice = realPrice;
     this.currentTick = {
       ...this.currentTick,
-      price: realPrice, maznePrice: realPrice,
+      // maznePrice عمداً دست نمی‌خورد: متعلق به اوراکل است، نه موتور بازار.
+      price: realPrice,
       high24h: realPrice, low24h: realPrice, change24h: 0,
       lastTickTime: Date.now(),
     };
@@ -123,9 +126,11 @@ class MarketEngine {
       high24h: Math.max(previous.high24h, newPrice),
       low24h: Math.min(previous.low24h, newPrice),
       lastTickTime: Date.now(),
-      // ⚠️ price خودش مظنه است — ضرب دوباره در ضریب قدیمی قیمت را چند برابر می‌کرد.
-      maznePrice: newPrice,
-      // این دو فیلد متعلق به اوراکل هستند و نباید با نویز تصادفی بازنویسی شوند.
+      // 🐛 این سه فیلد متعلق به اوراکل‌اند و موتور بازار نباید بازنویسی‌شان کند.
+      // maznePrice پیش‌تر با newPrice پر می‌شد؛ از وقتی واحد معامله گرم شد،
+      // newPrice قیمتِ گرم است و این یعنی «مظنه» و «هر گرم» در هدر عددِ یکسانی
+      // نشان می‌دادند — مظنه حدود پنج برابر قیمت گرم است.
+      maznePrice: previous.maznePrice,
       globalGoldSpot: previous.globalGoldSpot,
       usdIrtPrice: previous.usdIrtPrice,
     };
