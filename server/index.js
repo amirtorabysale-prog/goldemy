@@ -26,6 +26,7 @@ import {
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 import { loadRecentCandles, saveCandle, dropOutOfScaleCandles } from './services/candleStore.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
+import { scoreTrade } from './services/accuracy.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -226,15 +227,21 @@ async function hydrateUserState(userId, currentPrice) {
     }),
   ]);
 
-  const completedTrades = recentClosedRaw.map((t) => ({
-    id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice,
-    exitPrice: t.exitPrice, pnl: t.pnl ?? 0,
-    timestamp: t.closedAt ? t.closedAt.getTime() : t.createdAt.getTime(),
-    notes: t.notes, emotion: t.emotion,
-    // داشبورد از این‌ها می‌فهمد کاربر واقعاً از حد ضرر/سود استفاده کرده یا نه —
-    // یکی از قدم‌های مسیر پیشرفت، به رفتار درست پاداش می‌دهد نه به سود.
-    takeProfit: t.takeProfit, stopLoss: t.stopLoss,
-  }));
+  const completedTrades = recentClosedRaw.map((t) => {
+    // امتیاز دقت همراه خودِ معامله می‌رود: قطعی، آنی و بدون هزینه محاسبه می‌شود،
+    // پس دلیلی ندارد کاربر برای دیدنش درخواست جدا بفرستد یا سهمیه خرج کند.
+    const { score, grade, tone, factors, biggestMistake } = scoreTrade(t);
+    return {
+      id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice,
+      exitPrice: t.exitPrice, pnl: t.pnl ?? 0,
+      timestamp: t.closedAt ? t.closedAt.getTime() : t.createdAt.getTime(),
+      // داشبورد از این‌ها می‌فهمد کاربر واقعاً از حد ضرر/سود استفاده کرده یا نه —
+      // یکی از قدم‌های مسیر پیشرفت، به رفتار درست پاداش می‌دهد نه به سود.
+      takeProfit: t.takeProfit, stopLoss: t.stopLoss,
+      leverage: t.leverage ?? 1,
+      accuracy: { score, grade, tone, factors, biggestMistake },
+    };
+  });
 
   let pnlAccumulated = 0;
   const chartData = [...completedTrades].reverse().map((t) => {

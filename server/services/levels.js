@@ -13,11 +13,16 @@
  *    بعد از یک بار دیدن، بی‌اثر می‌شود.
  */
 
-/** امتیاز هر رفتار. اعداد نسبی‌اند: ژورنال دو برابر خودِ معامله می‌ارزد. */
+/**
+ * امتیاز هر رفتار. اعداد نسبی‌اند: یک معامله‌ی *دقیق* دو برابر خودِ معامله می‌ارزد.
+ *
+ * ⚠️ هیچ‌کدام از این‌ها به سود پاداش نمی‌دهد. سودِ یک معامله‌ی تکی عمدتاً شانس
+ * است؛ اگر به آن XP بدهیم، به شانس پاداش داده‌ایم.
+ */
 export const XP_RULES = {
   tradeClosed: 10,
   tradeWithStop: 15,
-  tradeJournaled: 20,
+  tradeAccurate: 20,
   profileAnswer: 15,
   activeDay: 5,
 };
@@ -56,8 +61,8 @@ export const MISSIONS = [
     tiers: [1, 5, 20, 50, 120],
   },
   {
-    id: 'journal', metric: 'tradesJournaled', title: 'معامله‌های ژورنال‌شده',
-    hint: 'بنویس چرا وارد شدی. یادگیری واقعی موقع مرور اتفاق می‌افتد، نه موقع معامله.',
+    id: 'accuracy', metric: 'tradesAccurate', title: 'معامله‌های دقیق',
+    hint: 'معامله‌ای که امتیاز دقتش ۸۵ به بالا باشد — بدون توجه به اینکه سود داده یا ضرر.',
     tiers: [1, 5, 15, 40, 100],
   },
   {
@@ -79,7 +84,7 @@ export function calculateXp(stats = {}) {
   const s = {
     trades: nonNegative(stats.trades),
     tradesWithStop: nonNegative(stats.tradesWithStop),
-    tradesJournaled: nonNegative(stats.tradesJournaled),
+    tradesAccurate: nonNegative(stats.tradesAccurate),
     profileAnswers: nonNegative(stats.profileAnswers),
     activeDays: nonNegative(stats.activeDays),
   };
@@ -87,7 +92,7 @@ export function calculateXp(stats = {}) {
   return (
     s.trades * XP_RULES.tradeClosed +
     s.tradesWithStop * XP_RULES.tradeWithStop +
-    s.tradesJournaled * XP_RULES.tradeJournaled +
+    s.tradesAccurate * XP_RULES.tradeAccurate +
     s.profileAnswers * XP_RULES.profileAnswer +
     s.activeDays * XP_RULES.activeDay
   );

@@ -17,6 +17,10 @@ model User {
   // یکی از آواتارهای آماده (server/services/avatars.js). بعضی‌شان با سطح باز می‌شوند.
   avatarId    String?
   role        String   @default("user")
+  // آخرین هفته‌ای که کاربر گزارشش را دیده (کلید تاریخِ شنبه). خودِ گزارش ذخیره
+  // نمی‌شود — هر بار از روی معاملات واقعی ساخته می‌شود تا هیچ‌وقت بیات نشود.
+  // این فقط برای نشانِ «گزارش تازه» است.
+  lastReportSeen String?
   isVerified  Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

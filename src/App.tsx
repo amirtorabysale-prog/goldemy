@@ -22,7 +22,8 @@ import {
 // ══════════════════════════════════════════════
 import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
-  OrderType, Toast, AiChatMessage, CompletedTrade, JournalEmotion, DnaInsights, DnaMetricInsight,
+  OrderType, Toast, AiChatMessage, CompletedTrade, DnaInsights, DnaMetricInsight,
+  TradeAccuracy, AccuracyFactor, WeeklyReport, WeeklyReportTrade,
   UserProfile, Mission, ProfileQuestion, ProfileQuizState,
 } from './types';
 import { useRoute, type RouteId } from './router';
@@ -34,18 +35,6 @@ import { RouteTransition, PageFade, AnimatedLogoMark } from './LogoTransition';
 
 const BACKEND_URL = '';
 
-/** برچسب‌های احساسیِ ژورنال معاملاتی — باید با ALLOWED_EMOTIONS در server/services/journal.js یکی بماند. */
-const EMOTIONS: { value: JournalEmotion; label: string; emoji: string }[] = [
-  { value: 'calm', label: 'آرام', emoji: '🧘' },
-  { value: 'confident', label: 'مطمئن', emoji: '💪' },
-  { value: 'fomo', label: 'ترس از جا ماندن', emoji: '😰' },
-  { value: 'fear', label: 'ترس', emoji: '😨' },
-  { value: 'greed', label: 'طمع', emoji: '🤑' },
-  { value: 'revenge', label: 'انتقام‌جویانه', emoji: '😤' },
-  { value: 'regret', label: 'پشیمانی', emoji: '😔' },
-  { value: 'excited', label: 'هیجان‌زده', emoji: '🤩' },
-];
-const emotionMeta = (value?: string | null) => EMOTIONS.find((e) => e.value === value) || null;
 
 /**
  * پیام خطا وقتی پاسخ، بدنه‌ی قابل‌فهمی ندارد.
@@ -1034,6 +1023,332 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   );
 }
 
+
+// ══════════════════════════════════════════════
+// امتیاز دقت
+//
+// عددی که می‌گوید چقدر *درست* معامله شد، نه چقدر سود داد. رنگ عمداً از سبز به
+// قرمز می‌رود چون این طیف بدون خواندن هیچ متنی خوانده می‌شود.
+// ══════════════════════════════════════════════
+
+/** همان قالب‌بندی fmt داخل MainApp، ولی در دسترسِ کامپوننت‌های ماژول‌سطح. */
+const num = (n: number | null | undefined, d = 0) =>
+  new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
+
+const ACCURACY_TONES: Record<string, { ring: string; text: string; bg: string; border: string; glow: string }> = {
+  great: { ring: '#10b981', text: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30', glow: 'rgba(16,185,129,0.35)' },
+  good:  { ring: '#84cc16', text: 'text-lime-400',    bg: 'bg-lime-500/10',    border: 'border-lime-500/30',    glow: 'rgba(132,204,22,0.30)' },
+  ok:    { ring: '#f59e0b', text: 'text-amber-400',   bg: 'bg-amber-500/10',   border: 'border-amber-500/30',   glow: 'rgba(245,158,11,0.30)' },
+  poor:  { ring: '#ef4444', text: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/30',     glow: 'rgba(239,68,68,0.30)' },
+};
+
+const toneOf = (tone?: string) => ACCURACY_TONES[tone || 'poor'] || ACCURACY_TONES.poor;
+
+/** حلقه‌ی امتیاز. کمان از بالا شروع می‌شود و با ورود، پر شدنش انیمیت می‌شود. */
+function AccuracyRing({ score, tone, size = 32, stroke = 3, showLabel = true }: {
+  score: number; tone: string; size?: number; stroke?: number; showLabel?: boolean;
+}) {
+  const palette = toneOf(tone);
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#2a2e39" strokeWidth={stroke} />
+        <motion.circle
+          cx={size / 2} cy={size / 2} r={radius} fill="none"
+          stroke={palette.ring} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: circumference * (1 - Math.max(0, Math.min(100, score)) / 100) }}
+          transition={{ duration: 0.9, ease: 'easeOut' }}
+        />
+      </svg>
+      {showLabel && (
+        <span
+          className={`absolute inset-0 flex items-center justify-center font-mono font-black ${palette.text}`}
+          style={{ fontSize: size * 0.34 }}
+        >
+          {score}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** نشانِ فشرده‌ی جدول تاریخچه. */
+function AccuracyBadge({ accuracy, onClick }: { accuracy: TradeAccuracy; onClick: () => void }) {
+  const palette = toneOf(accuracy.tone);
+  return (
+    <button
+      onClick={onClick}
+      title={`${accuracy.grade} — برای دیدن جزئیات کلیک کن`}
+      className="flex items-center gap-2 group cursor-pointer"
+    >
+      <AccuracyRing score={accuracy.score} tone={accuracy.tone} size={30} />
+      <span className={`text-[10px] font-bold ${palette.text} opacity-70 group-hover:opacity-100 transition-opacity hidden sm:inline`}>
+        {accuracy.grade}
+      </span>
+    </button>
+  );
+}
+
+/** یک عامل، به‌صورت نوار پرشده — تا معلوم باشد امتیاز از کجا رفته. */
+function FactorBar({ factor }: { factor: AccuracyFactor }) {
+  const full = factor.earned >= factor.max;
+  const empty = factor.earned === 0;
+  const color = full ? '#10b981' : empty ? '#ef4444' : '#f59e0b';
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-gray-200">{factor.label}</span>
+        <span className="text-[10px] font-mono shrink-0" style={{ color }}>
+          {factor.earned}<span className="text-gray-600">/{factor.max}</span>
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-[#2a2e39] overflow-hidden">
+        <motion.div
+          className="h-full rounded-full"
+          style={{ background: color }}
+          initial={{ width: 0 }}
+          animate={{ width: `${(factor.earned / factor.max) * 100}%` }}
+          transition={{ duration: 0.7, ease: 'easeOut' }}
+        />
+      </div>
+      <p className="text-[10px] text-gray-400 leading-relaxed">{factor.verdict}</p>
+      {factor.hint && <p className="text-[10px] text-gray-500 leading-relaxed border-r-2 border-[#2a2e39] pr-2">{factor.hint}</p>}
+    </div>
+  );
+}
+
+/** پنجره‌ی جزئیات امتیاز یک معامله. */
+function AccuracyDetail({ trade, onClose, onAnalyze }: {
+  trade: CompletedTrade; onClose: () => void; onAnalyze: () => void;
+}) {
+  const accuracy = trade.accuracy!;
+  const palette = toneOf(accuracy.tone);
+  const profitable = (trade.pnl || 0) >= 0;
+
+  return (
+    <div className="fixed inset-0 z-[115] flex items-center justify-center p-4" dir="rtl">
+      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm cursor-pointer" onClick={onClose} />
+      <motion.div
+        initial={{ scale: 0.95, opacity: 0, y: 10 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0 }}
+        className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl z-10 overflow-hidden max-h-[88vh] flex flex-col"
+      >
+        <div
+          className={`relative p-5 border-b border-[#2a2e39] ${palette.bg}`}
+          style={{ boxShadow: `inset 0 -40px 60px -50px ${palette.glow}` }}
+        >
+          <button onClick={onClose} className="absolute top-4 left-4 text-gray-500 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <div className="flex items-center gap-4">
+            <AccuracyRing score={accuracy.score} tone={accuracy.tone} size={72} stroke={5} />
+            <div className="min-w-0">
+              <p className={`text-lg font-black ${palette.text}`}>{accuracy.grade}</p>
+              <p className="text-[11px] text-gray-400 mt-0.5">امتیاز دقتِ این معامله</p>
+              {/* ⚠️ این جمله عمداً همیشه هست: بدون آن، کاربر عدد را با سود اشتباه می‌گیرد. */}
+              <p className="text-[10px] text-gray-500 mt-1.5 leading-relaxed">
+                این عدد به سود کاری ندارد — می‌گوید چقدر <span className="text-gray-300">درست</span> معامله کردی.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-4 overflow-y-auto">
+          <div className="flex items-center justify-between text-[10px] bg-[#131722] rounded-lg px-3 py-2 border border-[#2a2e39]/50">
+            <span className="text-gray-500">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
+            <span className="font-mono text-gray-400">{num(trade.entryPrice)} ← {num(trade.exitPrice)}</span>
+            <span className={`font-mono font-bold ${profitable ? 'text-emerald-400' : 'text-red-400'}`}>{num(trade.pnl)}</span>
+          </div>
+
+          <div className="space-y-3.5">
+            {accuracy.factors.map((f) => <FactorBar key={f.key} factor={f} />)}
+          </div>
+
+          <button
+            onClick={onAnalyze}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> مربی این معامله را کامل تحلیل کند
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+
+// ══════════════════════════════════════════════
+// گزارش هفتگی
+//
+// «خودش می‌آید» یعنی کاربر برای دیدنش دنبال چیزی نمی‌گردد: هفته که تمام شود،
+// گزارش با یک نشان روی صفحه ظاهر می‌شود.
+// ══════════════════════════════════════════════
+
+/** روند دقت در طول هفته. یک خط ساده، بدون محور — قرار است حس بدهد نه دقت عددی. */
+function AccuracySparkline({ points }: { points: { at: string; score: number }[] }) {
+  if (points.length < 2) return null;
+  const W = 300, H = 56, PAD = 4;
+  const step = (W - PAD * 2) / (points.length - 1);
+  const y = (score: number) => H - PAD - (score / 100) * (H - PAD * 2);
+  const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${PAD + i * step} ${y(p.score)}`).join(' ');
+  const area = `${path} L ${PAD + (points.length - 1) * step} ${H} L ${PAD} ${H} Z`;
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-14" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {/* خط ۸۵: مرز «عالی». بدون یک مرجع، بالا و پایین شدن خط معنایی ندارد. */}
+      <line x1={PAD} y1={y(85)} x2={W - PAD} y2={y(85)} stroke="#2a2e39" strokeWidth="1" strokeDasharray="3 3" />
+      <path d={area} fill="url(#sparkFill)" />
+      <motion.path
+        d={path} fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+        initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.1, ease: 'easeOut' }}
+        vectorEffect="non-scaling-stroke"
+      />
+      {points.map((p, i) => (
+        <circle key={i} cx={PAD + i * step} cy={y(p.score)} r="2.5" fill="#f59e0b" />
+      ))}
+    </svg>
+  );
+}
+
+function ReportTradeCard({ trade, label }: { trade: WeeklyReportTrade; label: string }) {
+  const palette = toneOf(trade.tone);
+  return (
+    <div className={`rounded-xl border ${palette.border} ${palette.bg} p-3 space-y-2`}>
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] text-gray-400">{label}</span>
+        <AccuracyRing score={trade.score} tone={trade.tone} size={28} />
+      </div>
+      <div className="flex items-center justify-between text-[10px]">
+        <span className="text-gray-300">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
+        <span className={`font-mono font-bold ${trade.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{num(trade.pnl)}</span>
+      </div>
+    </div>
+  );
+}
+
+const REPORT_DATE = (iso: string) =>
+  new Date(iso).toLocaleDateString('fa-IR-u-nu-latn', { month: 'long', day: 'numeric' });
+
+function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; onClose: () => void }) {
+  const delta = report.accuracyDelta;
+  const tone = report.accuracy === null ? 'poor'
+    : report.accuracy >= 85 ? 'great' : report.accuracy >= 70 ? 'good' : report.accuracy >= 50 ? 'ok' : 'poor';
+  const palette = toneOf(tone);
+
+  return (
+    <div className="fixed inset-0 z-[118] flex items-center justify-center p-4" dir="rtl">
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm cursor-pointer" onClick={onClose} />
+      <motion.div
+        initial={{ scale: 0.96, opacity: 0, y: 16 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.96, opacity: 0 }}
+        className="relative w-full max-w-lg bg-[#1e222d] border border-[#2a2e39] rounded-2xl z-10 overflow-hidden max-h-[90vh] flex flex-col"
+      >
+        {/* سرصفحه: تنها جایی از سایت که یک بازه‌ی زمانیِ بسته را گزارش می‌کند */}
+        <div className="relative px-5 pt-5 pb-4 border-b border-[#2a2e39] bg-gradient-to-l from-amber-500/10 via-transparent to-transparent">
+          <button onClick={onClose} className="absolute top-4 left-4 text-gray-500 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <div className="flex items-center gap-2 text-amber-400">
+            <Award className="h-4 w-4" />
+            <span className="text-[11px] font-black">گزارش هفتگی</span>
+          </div>
+          <p className="text-[10px] text-gray-500 mt-1 font-mono">
+            {REPORT_DATE(report.start)} تا {REPORT_DATE(report.end)}
+          </p>
+          <p className="text-sm text-gray-100 leading-relaxed mt-3 font-bold">{report.headline}</p>
+        </div>
+
+        <div className="p-5 space-y-5 overflow-y-auto">
+          {report.isEmpty ? (
+            <div className="text-center py-6 space-y-2">
+              <Activity className="h-8 w-8 text-gray-600 mx-auto" />
+              <p className="text-[11px] text-gray-400 leading-relaxed">
+                هفته‌ی بعد حتی یک معامله هم کافی است تا اولین گزارشت ساخته شود.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* قهرمانِ صفحه: دقت، نه سود. ترتیب اینجا خودش یک درس است. */}
+              <div className="flex items-center gap-5">
+                <AccuracyRing score={report.accuracy ?? 0} tone={tone} size={88} stroke={6} />
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-[11px] text-gray-500">میانگین دقتِ هفته</p>
+                  {delta !== null && (
+                    <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${delta >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                      {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                      {num(Math.abs(delta))} واحد نسبت به هفته‌ی قبل
+                    </div>
+                  )}
+                  {delta === null && <p className="text-[10px] text-gray-600">اولین هفته‌ای است که گزارش داری.</p>}
+                  <p className={`text-[10px] ${palette.text}`}>{num(report.trades)} معامله‌ی بسته‌شده</p>
+                </div>
+              </div>
+
+              {report.trend.length > 1 && (
+                <div className="space-y-1">
+                  <p className="text-[10px] text-gray-500">روند دقت در طول هفته</p>
+                  <AccuracySparkline points={report.trend} />
+                </div>
+              )}
+
+              {/* آنچه باید تغییر کند، قبل از آمار عمومی می‌آید */}
+              {report.biggestMistake && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-amber-400">
+                    <Target className="h-3.5 w-3.5" />
+                    <span className="text-[11px] font-black">تمرکز هفته‌ی بعد: {report.biggestMistake.label}</span>
+                  </div>
+                  <p className="text-[10px] text-gray-300 leading-relaxed">
+                    در {num(report.biggestMistake.misses)} معامله از {num(report.biggestMistake.total)} معامله امتیازش را کامل نگرفتی.
+                  </p>
+                  {report.biggestMistake.hint && (
+                    <p className="text-[10px] text-gray-400 leading-relaxed border-r-2 border-amber-500/30 pr-2 mt-2">
+                      {report.biggestMistake.hint}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { label: 'با حد ضرر', value: `${num(report.stopLossRate)}٪`, tone: report.stopLossRate >= 80 ? 'text-emerald-400' : report.stopLossRate >= 50 ? 'text-amber-400' : 'text-red-400' },
+                  { label: 'نرخ برد', value: `${num(report.winRate)}٪`, tone: 'text-gray-200' },
+                  { label: 'سود/زیان', value: num(report.netPnl), tone: report.netPnl >= 0 ? 'text-emerald-400' : 'text-red-400' },
+                ].map((stat) => (
+                  <div key={stat.label} className="bg-[#131722] border border-[#2a2e39]/60 rounded-xl p-3 text-center">
+                    <p className={`font-mono font-black text-sm ${stat.tone} truncate`}>{stat.value}</p>
+                    <p className="text-[9px] text-gray-500 mt-1">{stat.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              {(report.bestTrade || report.worstTrade) && (
+                <div className="grid grid-cols-2 gap-2">
+                  {report.bestTrade && <ReportTradeCard trade={report.bestTrade} label="بهترین اجرا" />}
+                  {report.worstTrade && <ReportTradeCard trade={report.worstTrade} label="ضعیف‌ترین اجرا" />}
+                </div>
+              )}
+            </>
+          )}
+
+          <button
+            onClick={onClose}
+            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-[12px] font-black transition-colors cursor-pointer"
+          >
+            دیدم
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 const TONE_COLORS: Record<string, { text: string; bar: string; ring: string }> = {
   good:    { text: 'text-emerald-400', bar: 'bg-emerald-500', ring: 'border-emerald-500/30' },
   warn:    { text: 'text-amber-400',   bar: 'bg-amber-500',   ring: 'border-amber-500/30' },
@@ -1218,10 +1533,6 @@ function MainApp() {
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
-  const [journalTrade, setJournalTrade] = useState<CompletedTrade | null>(null);
-  const [journalNotesDraft, setJournalNotesDraft] = useState('');
-  const [journalEmotionDraft, setJournalEmotionDraft] = useState<JournalEmotion | null>(null);
-  const [journalSaving, setJournalSaving] = useState(false);
   const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'order'>('chart');
   const [showMobileBook, setShowMobileBook] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>(1);
@@ -1506,39 +1817,7 @@ function MainApp() {
     sendAction({ type: 'CLOSE_POSITION', data: { id } });
   };
 
-  const openJournalEditor = (trade: CompletedTrade) => {
-    setJournalTrade(trade);
-    setJournalNotesDraft(trade.notes || '');
-    setJournalEmotionDraft((trade.emotion as JournalEmotion) || null);
-  };
 
-  const saveJournalEntry = async () => {
-    if (!journalTrade) return;
-    setJournalSaving(true);
-    try {
-      const token = authToken || localStorage.getItem('goldemy_auth_token');
-      const res = await fetch(`${BACKEND_URL}/api/user/trades/${journalTrade.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ notes: journalNotesDraft, emotion: journalEmotionDraft }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'ذخیره‌ی ژورنال ناموفق بود.');
-
-      setUserState((prev) => prev ? {
-        ...prev,
-        completedTrades: prev.completedTrades.map((t) =>
-          t.id === journalTrade.id ? { ...t, notes: data.trade.notes, emotion: data.trade.emotion } : t
-        ),
-      } : prev);
-      addToast('ژورنال معامله ذخیره شد.', 'success');
-      setJournalTrade(null);
-    } catch (e: any) {
-      addToast(e.message || 'ذخیره‌ی ژورنال ناموفق بود.', 'error');
-    } finally {
-      setJournalSaving(false);
-    }
-  };
 
   const addToast = (message: string, type: 'success' | 'info' | 'error') => {
     const id = Math.random().toString(36).substr(2, 9);
@@ -1550,6 +1829,22 @@ function MainApp() {
     setToasts(p => p.filter(t => t.id !== id));
   };
   
+  // امتیاز دقت روی خودِ معامله می‌آید، پس نیازی به واکشی جدا نیست — فقط انتخاب.
+  const [accuracyTrade, setAccuracyTrade] = useState<CompletedTrade | null>(null);
+  const [weeklyReport, setWeeklyReport] = useState<WeeklyReport | null>(null);
+  const [reportIsNew, setReportIsNew] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+
+  /** معامله‌هایی که امتیاز دقتشان زیر «خوب» است — همان‌هایی که جا برای یادگیری دارند. */
+  const lowAccuracyTrades = useMemo(
+    () => (userState?.completedTrades || []).filter((t) => (t.accuracy?.score ?? 100) < 70),
+    [userState]
+  );
+  const accurateCount = useMemo(
+    () => (userState?.completedTrades || []).filter((t) => (t.accuracy?.score ?? 0) >= 85).length,
+    [userState]
+  );
+
   const fmt = (n: number | undefined, d = 0) => new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
 
   // کندل‌های تاریخچه + کندلِ در حال شکل‌گیری، برای رسم در چارت قیمت گرم
@@ -1665,11 +1960,6 @@ function MainApp() {
   // محاسبات از داده‌ی واقعی می‌آیند — هیچ شمارنده‌ی ساختگی‌ای در کار نیست.
   // ══════════════════════════════════════════════
   const openPositions = userState?.positions?.length || 0;
-  const unjournaledTrades = useMemo(
-    () => (userState?.completedTrades || []).filter((t) => !t.notes && !t.emotion),
-    [userState]
-  );
-  const journaledCount = totalTrades - unjournaledTrades.length;
 
   /**
    * مسیر پیشرفت و سطح — از سرور می‌آید، نه از شمارش سمت کلاینت.
@@ -1708,15 +1998,15 @@ function MainApp() {
         cta: 'مدیریت پوزیشن‌ها', go: 'terminal' as const, focus: 'positions' as const,
       };
     }
-    if (unjournaledTrades.length > 0) {
+    if (lowAccuracyTrades.length > 0) {
+      const worst = lowAccuracyTrades[0];
       return {
         tone: 'learn' as const,
-        title: `${fmt(unjournaledTrades.length)} معامله بدون ژورنال`,
-        body: 'بنویس چرا وارد شدی و چه حسی داشتی. معامله‌گرها از تکرار سود یاد نمی‌گیرند، از مرور تصمیم‌هایشان یاد می‌گیرند.',
-        // 🐛 پیش‌تر کاربر را به ترمینال می‌فرستاد، ولی جدول تاریخچه پایین‌تر از یک
-        // چارتِ ۵۰۰ پیکسلی است و اصلاً دیده نمی‌شد — کاربر فکر می‌کرد دکمه کار نمی‌کند.
-        // حالا پنجره‌ی ژورنال مستقیم همین‌جا باز می‌شود؛ اصلاً نیازی به جابه‌جایی نیست.
-        cta: 'نوشتن ژورنال', act: () => openJournalEditor(unjournaledTrades[0]),
+        title: `${fmt(lowAccuracyTrades.length)} معامله با دقت پایین`,
+        body: worst.accuracy?.biggestMistake
+          ? `بیشترین امتیازی که از دست دادی: ${worst.accuracy.biggestMistake.label} — ${worst.accuracy.biggestMistake.verdict}.`
+          : 'امتیاز دقت می‌گوید چقدر درست معامله کردی، نه چقدر سود کردی.',
+        cta: 'دیدن جزئیات', act: () => setAccuracyTrade(worst),
       };
     }
     if (dnaInsights && !dnaInsights.ready) {
@@ -1733,7 +2023,7 @@ function MainApp() {
       body: dnaInsights?.headline || 'الگوی معاملاتی‌ات را در صفحه‌ی ترید دی‌ان‌ای ببین.',
       cta: 'دیدن تحلیل', go: 'profile' as const,
     };
-  }, [userState, totalTrades, openPositions, unjournaledTrades, dnaInsights]);
+  }, [userState, totalTrades, openPositions, lowAccuracyTrades, dnaInsights]);
 
   /** فرم‌های نام و ایمیل فقط بار اول از سرور پر می‌شوند. */
   const draftsInitialized = useRef(false);
@@ -1757,12 +2047,48 @@ function MainApp() {
     } catch { /* پروفایل اختیاری است — نبودش نباید صفحه را بشکند */ }
   }, [authToken]);
 
-  // پروفایل حالا سطح و مأموریت‌ها را هم می‌آورد، و آن‌ها با هر معامله و هر ژورنال
-  // عوض می‌شوند — پس دیگر «یک‌بار پس از ورود» کافی نیست.
+  // پروفایل حالا سطح و مأموریت‌ها را هم می‌آورد، و آن‌ها با هر معامله عوض
+  // می‌شوند — پس دیگر «یک‌بار پس از ورود» کافی نیست.
   useEffect(() => {
     if (!isLoggedIn) return;
     loadProfile();
-  }, [isLoggedIn, loadProfile, totalTrades, journaledCount]);
+  }, [isLoggedIn, loadProfile, totalTrades, accurateCount]);
+
+  /**
+   * گزارش هفتگی خودش می‌آید.
+   *
+   * یک‌بار پس از ورود واکشی می‌شود و اگر هفته‌ی تازه‌ای باشد که کاربر ندیده،
+   * خودش باز می‌شود. این تفاوت اصلی با یک صفحه‌ی گزارش است: کاربر لازم نیست
+   * بداند چنین چیزی وجود دارد تا ببیندش.
+   */
+  useEffect(() => {
+    if (!isLoggedIn || !authToken) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/user/weekly-report`, { headers: { Authorization: `Bearer ${authToken}` } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setWeeklyReport(data.report);
+        setReportIsNew(!!data.isNew);
+        // گزارشِ هفته‌ی خالی خودش باز نمی‌شود؛ مزاحمتِ بی‌فایده است.
+        if (data.isNew && !data.report?.isEmpty) setShowReport(true);
+      } catch { /* گزارش اختیاری است — نبودش نباید صفحه را بشکند */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn, authToken]);
+
+  const dismissReport = useCallback(async () => {
+    setShowReport(false);
+    if (!reportIsNew || !authToken) return;
+    setReportIsNew(false);
+    try {
+      await fetch(`${BACKEND_URL}/api/user/weekly-report/seen`, {
+        method: 'POST', headers: { Authorization: `Bearer ${authToken}` },
+      });
+    } catch { /* اگر ثبت نشود، هفته‌ی بعد دوباره نشان داده می‌شود — بی‌ضرر */ }
+  }, [reportIsNew, authToken]);
 
   // سؤال‌های شناخت کاربر. یک‌بار بعد از ورود خوانده می‌شود؛ سرور تصمیم می‌گیرد
   // امروز چه چیزی (و چند تا) پرسیده شود.
@@ -2081,6 +2407,26 @@ function MainApp() {
             {userState ? fmt(userState.rialBalance) : '---'} <span className="text-[9px] text-emerald-500/70">ت</span>
           </div>
 
+          {/* گزارش هفتگی همیشه یک در ورودی دارد، حتی بعد از اینکه خودش باز شد و
+              بسته شد — وگرنه کاربر راهی برای برگشتن به آن ندارد. نقطه‌ی نبض‌دار
+              فقط وقتی هست که گزارش تازه‌ای دیده نشده باشد. */}
+          {weeklyReport && (
+            <button
+              onClick={() => setShowReport(true)}
+              title="گزارش هفتگی"
+              className="relative flex items-center gap-1 bg-amber-500/10 border border-amber-500/25 hover:border-amber-500/60 px-2 py-1 rounded-full text-[10px] font-bold text-amber-400 transition-colors cursor-pointer"
+            >
+              <Award className="h-3 w-3" />
+              <span className="hidden sm:inline">گزارش هفته</span>
+              {reportIsNew && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400" />
+                </span>
+              )}
+            </button>
+          )}
+
           {/* وجه تضمینِ قفل‌شده جدا نشان داده می‌شود، چون خرج نشده و برمی‌گردد.
               بدون این، کاربر فکر می‌کند پولش را از دست داده است. */}
           {!!userState?.blockedMargin && (
@@ -2396,10 +2742,9 @@ function MainApp() {
                      userState?.completedTrades.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[560px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">ژورنال</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">دقت</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
                            <tbody>
                              {userState.completedTrades.map(t => {
-                               const em = emotionMeta(t.emotion);
                                return (
                                <tr key={t.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
                                  <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-bold ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
@@ -2408,11 +2753,9 @@ function MainApp() {
                                  <td className="py-2.5 font-mono">{fmt(t.exitPrice)}</td>
                                  <td className={`py-2.5 font-mono font-bold ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{fmt(t.pnl)}</td>
                                  <td className="py-2.5">
-                                   <button onClick={() => openJournalEditor(t)} className="flex items-center gap-1.5 text-gray-400 hover:text-amber-400 transition-colors cursor-pointer">
-                                     <BookOpen className="h-3.5 w-3.5" />
-                                     {em ? <span title={em.label}>{em.emoji}</span> : null}
-                                     {t.notes ? <span className="text-[10px] text-gray-500 max-w-[120px] truncate hidden sm:inline">{t.notes}</span> : <span className="text-[10px] text-gray-600">افزودن</span>}
-                                   </button>
+                                   {t.accuracy
+                                     ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
+                                     : <span className="text-[10px] text-gray-600">—</span>}
                                  </td>
                                  <td className="py-2.5">
                                    <button
@@ -2916,7 +3259,7 @@ function MainApp() {
                   { label: 'معاملات', value: fmt(totalTrades), color: 'text-white' },
                   { label: 'نرخ برد', value: `${fmt(winRate)}٪`, color: winRate >= 50 ? 'text-emerald-400' : 'text-red-400' },
                   { label: 'سود/زیان کل', value: fmt(userState?.pnl || 0), color: (userState?.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400' },
-                  { label: 'ژورنال‌شده', value: `${fmt(journaledCount)}/${fmt(totalTrades)}`, color: 'text-amber-400' },
+                  { label: 'معامله‌ی دقیق', value: `${fmt(accurateCount)}/${fmt(totalTrades)}`, color: 'text-amber-400' },
                 ].map((s) => (
                   <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
                     <p className={`text-base font-black font-mono ${s.color}`}>{s.value}</p>
@@ -3093,77 +3436,6 @@ function MainApp() {
         )}
       </AnimatePresence>
 
-      {/* ── ژورنال معامله: یادداشت + احساس ── */}
-      <AnimatePresence>
-        {journalTrade && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4" dir="rtl">
-            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm cursor-pointer" onClick={() => !journalSaving && setJournalTrade(null)} />
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-              className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5 z-10 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black text-white flex items-center gap-2"><BookOpen className="h-4 w-4 text-amber-400" /> ژورنال معامله</h3>
-                <button onClick={() => !journalSaving && setJournalTrade(null)} className="p-1 text-gray-500 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
-              </div>
-
-              <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50 font-mono">
-                <span>{journalTrade.type === 'BUY' ? 'خرید' : 'فروش'} · {journalTrade.amount} گرم</span>
-                <span className={(journalTrade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}>{fmt(journalTrade.pnl)} ت</span>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-gray-500 block mb-1.5">در لحظه‌ی این معامله چه احساسی داشتید؟</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {EMOTIONS.map((e) => (
-                    <button
-                      key={e.value}
-                      onClick={() => setJournalEmotionDraft(journalEmotionDraft === e.value ? null : e.value)}
-                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${journalEmotionDraft === e.value ? 'bg-amber-500/15 border-amber-500 text-amber-400' : 'bg-[#131722] border-[#2a2e39] text-gray-400 hover:text-white'}`}
-                    >
-                      <span>{e.emoji}</span><span>{e.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-gray-500 block mb-1.5">چرا این معامله را انجام دادید؟ چه چیزی یاد گرفتید؟</span>
-                <textarea
-                  value={journalNotesDraft}
-                  onChange={(e) => setJournalNotesDraft(e.target.value)}
-                  maxLength={500}
-                  rows={4}
-                  placeholder="یادداشت اختیاری..."
-                  className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl p-3 text-xs text-white outline-none focus:border-amber-500/50 transition-colors resize-none placeholder:text-gray-600"
-                />
-                <span className="text-[9px] text-gray-600 block text-left mt-1 font-mono">{journalNotesDraft.length}/500</span>
-              </div>
-
-              <button
-                onClick={saveJournalEntry}
-                disabled={journalSaving}
-                className="w-full py-3 rounded-xl text-sm font-black bg-amber-500 hover:bg-amber-400 text-slate-900 transition-all cursor-pointer disabled:opacity-50"
-              >
-                {journalSaving
-                  ? <span className="flex items-center justify-center gap-2"><ButtonSpinner /> در حال ذخیره...</span>
-                  : 'ذخیره‌ی ژورنال'}
-              </button>
-
-              {/* پل به نقد مربی — ترتیب طبیعی است: اول خودت بنویس چه فکری می‌کردی،
-                  بعد ببین مربی چه می‌گوید. جدول تاریخچه زیر چارت پنهان است، پس بدون
-                  این دکمه، کاربرِ آمده از داشبورد اصلاً به تحلیل نمی‌رسید. */}
-              <button
-                onClick={() => { const t = journalTrade; setJournalTrade(null); openAnalysis(t); }}
-                disabled={journalSaving}
-                className="w-full py-2.5 rounded-xl text-[11px] font-bold border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="h-3.5 w-3.5" /> مربی این معامله را تحلیل کند
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       {/* ── تحلیل معامله توسط مربی ──
           مربی همین معامله را با بافتار چارت می‌بیند، نه به‌طور کلی. سهمیه‌ی روزانه
@@ -3274,6 +3546,22 @@ function MainApp() {
             </motion.div>
           </div>
         )}
+      </AnimatePresence>
+
+      {/* ── جزئیات امتیاز دقت ── */}
+      <AnimatePresence>
+        {accuracyTrade?.accuracy && (
+          <AccuracyDetail
+            trade={accuracyTrade}
+            onClose={() => setAccuracyTrade(null)}
+            onAnalyze={() => { const t = accuracyTrade; setAccuracyTrade(null); openAnalysis(t); }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── گزارش هفتگی ── */}
+      <AnimatePresence>
+        {showReport && weeklyReport && <WeeklyReportModal report={weeklyReport} onClose={dismissReport} />}
       </AnimatePresence>
     </div>
   );

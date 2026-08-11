@@ -22,13 +22,13 @@ test('کاربر تازه، امتیاز صفر و سطح یک دارد', () => 
 test('هر رفتار امتیاز خودش را می‌دهد', () => {
   assert.equal(calculateXp({ trades: 1 }), XP_RULES.tradeClosed);
   assert.equal(calculateXp({ tradesWithStop: 1 }), XP_RULES.tradeWithStop);
-  assert.equal(calculateXp({ tradesJournaled: 1 }), XP_RULES.tradeJournaled);
+  assert.equal(calculateXp({ tradesAccurate: 1 }), XP_RULES.tradeAccurate);
   assert.equal(calculateXp({ profileAnswers: 1 }), XP_RULES.profileAnswer);
   assert.equal(calculateXp({ activeDays: 1 }), XP_RULES.activeDay);
 });
 
-test('ژورنال بیشتر از خودِ معامله می‌ارزد — یادگیری بالاتر از فعالیت است', () => {
-  assert.ok(XP_RULES.tradeJournaled > XP_RULES.tradeClosed);
+test('معامله‌ی دقیق بیشتر از خودِ معامله می‌ارزد — کیفیت بالاتر از فعالیت است', () => {
+  assert.ok(XP_RULES.tradeAccurate > XP_RULES.tradeClosed);
 });
 
 test('حد ضرر بیشتر از خودِ معامله می‌ارزد — مدیریت ریسک تشویق می‌شود', () => {
@@ -42,7 +42,7 @@ test('سود هیچ امتیازی نمی‌دهد — وگرنه ریسک بی�
 });
 
 test('امتیازها با هم جمع می‌شوند', () => {
-  const xp = calculateXp({ trades: 10, tradesWithStop: 4, tradesJournaled: 3, profileAnswers: 3, activeDays: 5 });
+  const xp = calculateXp({ trades: 10, tradesWithStop: 4, tradesAccurate: 3, profileAnswers: 3, activeDays: 5 });
   assert.equal(xp, 10 * 10 + 4 * 15 + 3 * 20 + 3 * 15 + 5 * 5);
 });
 
@@ -148,10 +148,10 @@ test('فقط بعد از رد کردن همه‌ی پله‌ها، مأموری�
 });
 
 test('هر مأموریت روی معیارِ خودش حساب می‌شود، نه معیار بغلی', () => {
-  const missions = activeMissions({ trades: 50, tradesJournaled: 0 });
+  const missions = activeMissions({ trades: 50, tradesAccurate: 0 });
   assert.equal(missions.find((m) => m.id === 'trades').current, 50);
-  assert.equal(missions.find((m) => m.id === 'journal').current, 0);
-  assert.equal(missions.find((m) => m.id === 'journal').target, 1);
+  assert.equal(missions.find((m) => m.id === 'accuracy').current, 0);
+  assert.equal(missions.find((m) => m.id === 'accuracy').target, 1);
 });
 
 test('پله‌های هر مأموریت صعودی‌اند', () => {

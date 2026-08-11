@@ -55,7 +55,58 @@ export interface Position {
   liquidationPrice?: number | null;
 }
 
-export type JournalEmotion = 'calm' | 'confident' | 'fomo' | 'fear' | 'greed' | 'revenge' | 'regret' | 'excited';
+/** یک عاملِ امتیاز دقت، همان‌طور که سرور حساب کرده. */
+export interface AccuracyFactor {
+  key: string;
+  label: string;
+  earned: number;
+  max: number;
+  verdict: string;
+  hint: string | null;
+}
+
+/**
+ * امتیاز دقت یک معامله — چقدر *درست* معامله شده، نه چقدر سود داده.
+ * سرور همراه خودِ معامله می‌فرستد؛ محاسبه‌اش قطعی است و هزینه‌ای ندارد.
+ */
+export interface TradeAccuracy {
+  score: number;
+  grade: string;
+  tone: 'great' | 'good' | 'ok' | 'poor';
+  factors: AccuracyFactor[];
+  biggestMistake: { key: string; label: string; verdict: string; hint: string | null } | null;
+}
+
+export interface WeeklyReport {
+  weekKey: string;
+  start: string;
+  end: string;
+  isEmpty: boolean;
+  trades: number;
+  accuracy: number | null;
+  accuracyDelta: number | null;
+  previousAccuracy: number | null;
+  netPnl: number;
+  winRate: number;
+  stopLossRate: number;
+  biggestMistake: { label: string; misses: number; total: number; hint: string | null } | null;
+  bestTrade: WeeklyReportTrade | null;
+  worstTrade: WeeklyReportTrade | null;
+  trend: { at: string; score: number }[];
+  headline: string;
+}
+
+export interface WeeklyReportTrade {
+  id: string;
+  type: OrderType;
+  amount: number;
+  entryPrice: number;
+  exitPrice: number | null;
+  pnl: number;
+  score: number;
+  grade: string;
+  tone: 'great' | 'good' | 'ok' | 'poor';
+}
 
 export interface CompletedTrade {
   id: string;
@@ -65,10 +116,11 @@ export interface CompletedTrade {
   exitPrice: number | null;
   pnl: number;
   timestamp: number;
-  notes?: string | null;
-  emotion?: JournalEmotion | string | null;
   takeProfit?: number | null;
   stopLoss?: number | null;
+  leverage?: number;
+  /** سرور همیشه می‌فرستد؛ اختیاری است فقط برای سازگاری با پاسخ‌های قدیمی. */
+  accuracy?: TradeAccuracy;
 }
 
 /** پروفایل رفتاری کاربر — از جدول UserTradingDNA می‌آید. */
