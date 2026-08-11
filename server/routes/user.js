@@ -4,7 +4,8 @@ import { MemoryEngine } from '../services/MemoryEngine.js';
 import { scoreTrade } from '../services/accuracy.js';
 import { reportableWeek, buildWeeklyReport } from '../services/weeklyReport.js';
 import { computePortfolio } from '../services/portfolio.js';
-import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, BIASES } from '../services/dailyPlan.js';
+import { detectPatterns } from '../services/patterns.js';
+import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, breachesFor, BIASES } from '../services/dailyPlan.js';
 
 /** آستانه‌ی «معامله‌ی دقیق» — همان مرز درجه‌ی «عالی» در accuracy.js. */
 const ACCURATE_THRESHOLD = 85;
@@ -242,7 +243,7 @@ router.get('/daily-plan', async (req, res) => {
     ]);
 
     if (!plan) {
-      return res.json({ plan: null, status: null, review: null, streak: 0, today, biases: BIASES });
+      return res.json({ plan: null, status: null, breaches: null, review: null, streak: 0, today, biases: BIASES });
     }
 
     // آخرین پیمان‌ها برای شمردن زنجیره. ۶۰ روز کافی است و مرزی برای رشد دارد.
@@ -254,9 +255,13 @@ router.get('/daily-plan', async (req, res) => {
       return reviewDay({ plan: p, ...t });
     }));
 
+    const status = liveStatus(plan, day);
     res.json({
       plan,
-      status: liveStatus(plan, day),
+      status,
+      // دلایل نقض از قبل و برای هر دو جهت حساب می‌شوند تا کلاینت مجبور نباشد
+      // منطق پیمان را دوباره پیاده کند — دو پیاده‌سازی یعنی دو رفتار متفاوت.
+      breaches: { BUY: breachesFor(plan, status, 'BUY'), SELL: breachesFor(plan, status, 'SELL') },
       review: reviewDay({ plan, ...day }),
       streak: keptStreak(reviews, today),
       today,
@@ -287,6 +292,25 @@ router.post('/daily-plan', async (req, res) => {
 
     const day = await tradesOfDay(userId, today);
     res.json({ plan, status: liveStatus(plan, day), today });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+/**
+ * حافظه‌ی معاملاتی — الگوهای واقعی کاربر با عدد.
+ *
+ * همان چیزی که به پرامپت مربی داده می‌شود، اینجا مستقیم هم نشان داده می‌شود:
+ * محاسبه‌اش قطعی و رایگان است، پس دلیلی ندارد پشت سهمیه‌ی تحلیل قفل بماند.
+ */
+router.get('/patterns', async (req, res) => {
+  try {
+    const trades = await prisma.trade.findMany({
+      where: { userId: req.user.userId, status: 'closed' },
+      orderBy: { closedAt: 'desc' },
+      take: 100,
+    });
+    res.json(detectPatterns(trades));
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }

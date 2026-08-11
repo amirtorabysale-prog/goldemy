@@ -24,7 +24,7 @@ import type {
   MarketTick, OrderBook, Candle, UserState, ServerMessage,
   OrderType, Toast, AiChatMessage, CompletedTrade, DnaInsights, DnaMetricInsight,
   TradeAccuracy, AccuracyFactor, WeeklyReport, WeeklyReportTrade,
-  DayBias, DailyPlan, PlanStatus, DayReview, DailyPlanState,
+  DayBias, DailyPlan, PlanStatus, DayReview, DailyPlanState, TradePattern, PatternsState,
   UserProfile, Mission, ProfileQuestion, ProfileQuizState,
 } from './types';
 import { useRoute, type RouteId } from './router';
@@ -823,10 +823,14 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect, compact = false }: {
   );
 }
 
-function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice }: {
+function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice, breaches, planHeader }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
   onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number) => void;
   selectedPrice: number | null;
+  /** دلایلی که این سفارش پیمان امروز را می‌شکند. خالی یعنی مشکلی نیست. */
+  breaches: { BUY: string[]; SELL: string[] } | null;
+  /** نوار پیمان روز — داخل ناحیه‌ی اسکرول‌شونده‌ی کارت رندر می‌شود. */
+  planHeader?: React.ReactNode;
 }) {
   const safeCurrentPrice = Number(currentPrice || 1);
   const [orderSide, setOrderSide] = useState<OrderType>('BUY');
@@ -838,6 +842,7 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   const [stopLoss, setStopLoss] = useState('');
   const [leverage, setLeverage] = useState(1);
   const [confirmLeverage, setConfirmLeverage] = useState(false);
+  const [confirmBreach, setConfirmBreach] = useState(false);
 
   useEffect(() => { if (orderMode === 'MARKET') setLimitPrice(safeCurrentPrice.toString()); }, [safeCurrentPrice, orderMode]);
   useEffect(() => { if (selectedPrice) { setLimitPrice(selectedPrice.toString()); setOrderMode('LIMIT'); } }, [selectedPrice]);
@@ -867,9 +872,21 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
     onPlaceOrder(orderSide, amt, guard, tp, sl, leverage);
     setAmount(''); setTakeProfit(''); setStopLoss('');
     setConfirmLeverage(false);
+    setConfirmBreach(false);
   };
 
+  const activeBreaches = breaches?.[orderSide] ?? [];
+
   const execute = () => {
+    // ⚠️ ترمز پیمان *پیش از* هشدار اهرم می‌آید. اگر کاربر امروز گفته معامله
+    // نمی‌کند یا به سقفش رسیده، بحث اهرم اصلاً موضوعیت ندارد.
+    //
+    // برخلاف هشدار اهرم، این هشدار هر بار تکرار می‌شود و «به خاطر بسپار» ندارد:
+    // پیمان هر روز از نو بسته می‌شود، پس اجازه‌ی دیروز به امروز نمی‌رسد.
+    if (activeBreaches.length > 0 && !confirmBreach) {
+      setConfirmBreach(true);
+      return;
+    }
     // اولین معامله‌ی اهرمی باید یک‌بار آگاهانه تأیید شود. بعد از آن دیگر سر راه
     // کاربر نمی‌ایستد — هشداری که هر بار تکرار شود، خوانده نمی‌شود.
     if (leverage > 1 && !confirmLeverage && localStorage.getItem('goldemy_leverage_ack') !== '1') {
@@ -902,6 +919,7 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
           min-h-0 هم لازم است: بدون آن، فرزندِ فلکس کوچک‌تر از محتوایش نمی‌شود و
           overflow-y-auto هیچ اثری ندارد. */}
       <div className="px-3 space-y-4 flex-1 min-h-0 overflow-y-auto">
+        {planHeader}
         {/* نقدی یا تعهدی — تفاوتشان اینجا با یک جمله توضیح داده می‌شود، نه در یک
             صفحه‌ی راهنمای جدا که کسی نمی‌خواندش. */}
         <div className="grid grid-cols-2 gap-1.5">
@@ -990,7 +1008,36 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
         )}
         {leverage === 1 && <div className="mb-3" />}
 
-        {confirmLeverage ? (
+        {confirmBreach ? (
+          /* ⚠️ چیدمان دکمه‌ها عمداً برعکسِ پنل اهرم است: اینجا دکمه‌ی *امن*
+             پررنگ است. کل هدف این پنل ایجاد اصطکاک است، نه گرفتن تأیید. */
+          <div className="space-y-2.5 rounded-xl border border-red-500/40 bg-red-500/5 p-3">
+            <div className="flex items-center gap-2 text-red-400">
+              <Shield className="h-3.5 w-3.5" />
+              <p className="text-[11px] font-black">این سفارش پیمان امروزت را می‌شکند</p>
+            </div>
+            <ul className="space-y-1.5">
+              {activeBreaches.map((reason, i) => (
+                <li key={i} className="text-[10px] text-gray-300 leading-relaxed flex gap-1.5">
+                  <span className="text-red-400 shrink-0">•</span>{reason}
+                </li>
+              ))}
+            </ul>
+            <p className="text-[10px] text-gray-400 leading-relaxed border-r-2 border-red-500/30 pr-2">
+              این حرف ما نیست — چیزی است که خودت امروز صبح نوشتی.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setConfirmBreach(false)}
+                className="flex-[2] py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap"
+              >سر پیمانم می‌مانم</button>
+              <button
+                onClick={submit}
+                className="flex-1 py-2.5 rounded-lg bg-transparent border border-[#2a2e39] text-gray-500 hover:text-gray-300 text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >با این حال ثبت کن</button>
+            </div>
+          </div>
+        ) : confirmLeverage ? (
           <div className="space-y-2.5 rounded-xl border border-violet-500/40 bg-violet-500/5 p-3">
             <p className="text-[11px] text-violet-200 font-bold">این معامله اهرمی است</p>
             <p className="text-[10px] text-gray-300 leading-relaxed">
@@ -1646,6 +1693,81 @@ function DayReviewModal({ review, streak, onClose }: { review: DayReview; streak
   );
 }
 
+
+// ══════════════════════════════════════════════
+// حافظه‌ی معاملاتی
+//
+// تفاوت «مربی» با «چت‌بات» در این است که ادعاهایش قابل بررسی‌اند. هر کارت
+// یک عدد دارد که کاربر می‌تواند در تاریخچه‌ی خودش راستی‌آزمایی کند.
+// ══════════════════════════════════════════════
+
+function PatternCard({ pattern }: { pattern: TradePattern }) {
+  const positive = !!pattern.positive;
+  // شدت به ضخامت نوار کناری ترجمه می‌شود: چیزی که بیشتر می‌سوزاند، پررنگ‌تر دیده شود.
+  const accent = positive ? '#10b981' : pattern.severity >= 0.7 ? '#ef4444' : pattern.severity >= 0.45 ? '#f59e0b' : '#8e929e';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+      className="relative rounded-xl border border-[#2a2e39] bg-[#1e222d] p-3.5 pr-4 overflow-hidden"
+    >
+      <span className="absolute inset-y-0 right-0 w-1" style={{ background: accent }} />
+      <div className="flex items-center gap-2">
+        {positive ? <Star className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+                  : <Zap className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />}
+        <span className="text-[11px] font-black" style={{ color: accent }}>{pattern.title}</span>
+      </div>
+      <p className="text-[11px] text-gray-200 leading-relaxed mt-2">{pattern.detail}</p>
+      <p className="text-[10px] text-gray-400 leading-relaxed mt-2 border-r-2 border-[#2a2e39] pr-2">{pattern.rule}</p>
+    </motion.div>
+  );
+}
+
+function PatternsPanel({ state }: { state: PatternsState }) {
+  if (!state.ready) {
+    return (
+      <div className="rounded-xl border border-[#2a2e39] bg-[#1e222d] p-4 text-center space-y-2">
+        <Brain className="h-6 w-6 text-gray-600 mx-auto" />
+        <p className="text-[11px] text-gray-300 font-bold">حافظه‌ی معاملاتی هنوز خالی است</p>
+        {/* ⚠️ صادقانه گفته می‌شود چند معامله لازم است. مربی‌ای که از سه معامله
+            نتیجه‌گیری کند بدتر از مربی ساکت است، چون کاربر رویش تصمیم می‌گیرد. */}
+        <p className="text-[10px] text-gray-500 leading-relaxed">
+          {num(state.needed)} معامله‌ی بسته‌شده‌ی دیگر لازم است تا الگوهای واقعی‌ات پیدا شوند.
+          تا آن‌وقت هیچ ادعایی درباره‌ی رفتارت نمی‌کنیم.
+        </p>
+      </div>
+    );
+  }
+
+  if (state.patterns.length === 0) {
+    return (
+      <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-center space-y-2">
+        <CheckCircle2 className="h-6 w-6 text-emerald-400 mx-auto" />
+        <p className="text-[11px] text-emerald-400 font-bold">الگوی مشکل‌سازی پیدا نشد</p>
+        <p className="text-[10px] text-gray-400 leading-relaxed">در معاملات اخیرت هیچ عادت زیان‌بارِ تکرارشونده‌ای نبود.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {state.weeklyRule && (
+        <div className="rounded-xl border border-amber-500/35 bg-gradient-to-l from-amber-500/10 to-transparent p-4 space-y-1.5">
+          <div className="flex items-center gap-2 text-amber-400">
+            <Target className="h-3.5 w-3.5" />
+            <span className="text-[11px] font-black">قانون این هفته‌ات</span>
+          </div>
+          <p className="text-sm text-gray-100 font-bold leading-relaxed">{state.weeklyRule.rule}</p>
+          <p className="text-[10px] text-gray-500">از روی الگوی «{state.weeklyRule.title}» در تاریخچه‌ی خودت</p>
+        </div>
+      )}
+      <div className="space-y-2">
+        {state.patterns.map((p) => <PatternCard key={p.id} pattern={p} />)}
+      </div>
+    </div>
+  );
+}
+
 const TONE_COLORS: Record<string, { text: string; bar: string; ring: string }> = {
   good:    { text: 'text-emerald-400', bar: 'bg-emerald-500', ring: 'border-emerald-500/30' },
   warn:    { text: 'text-amber-400',   bar: 'bg-amber-500',   ring: 'border-amber-500/30' },
@@ -2130,6 +2252,7 @@ function MainApp() {
   const [accuracyTrade, setAccuracyTrade] = useState<CompletedTrade | null>(null);
   const [weeklyReport, setWeeklyReport] = useState<WeeklyReport | null>(null);
   const [dailyPlan, setDailyPlan] = useState<DailyPlanState | null>(null);
+  const [patterns, setPatterns] = useState<PatternsState | null>(null);
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showDayReview, setShowDayReview] = useState(false);
   const [planSaving, setPlanSaving] = useState(false);
@@ -2400,6 +2523,21 @@ function MainApp() {
     if (!isLoggedIn) return;
     loadDailyPlan();
   }, [isLoggedIn, loadDailyPlan, totalTrades, openPositions]);
+
+  /** حافظه‌ی معاملاتی؛ با هر معامله‌ی تازه دوباره حساب می‌شود. */
+  useEffect(() => {
+    if (!isLoggedIn || !authToken) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/user/patterns`, { headers: { Authorization: `Bearer ${authToken}` } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled) setPatterns(data);
+      } catch { /* اختیاری است */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn, authToken, totalTrades]);
 
   /**
    * چک‌این صبح یک‌بار در روز خودش باز می‌شود.
@@ -3036,24 +3174,31 @@ function MainApp() {
 
                 {/* ۳. فرم ثبت سفارش */}
                 <div className={`w-full xl:w-[20%] xl:h-[550px] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
-                  <div className="space-y-3">
-                    {/* پیمان امروز باید *حین* معامله در دید باشد، نه فقط صبح و شب */}
-                    {dailyPlan?.plan && dailyPlan.status && (
-                      <PlanStrip
-                        plan={dailyPlan.plan} status={dailyPlan.status} streak={dailyPlan.streak}
-                        onOpenReview={() => setShowDayReview(true)} onEdit={() => setShowCheckIn(true)}
-                      />
-                    )}
-                    {dailyPlan && !dailyPlan.plan && (
-                      <button
-                        onClick={() => setShowCheckIn(true)}
-                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
-                      >
-                        <Clock className="h-3.5 w-3.5" /> پیمان امروزت را ببند
-                      </button>
-                    )}
-                    {userState && tick ? <InlineOrderEntry currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance} onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice} /> : <OrderEntrySkeleton />}
-                  </div>
+                  {userState && tick ? (
+                    <InlineOrderEntry
+                      currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance}
+                      onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice}
+                      breaches={dailyPlan?.breaches ?? null}
+                      /* ⚠️ نوار پیمان *داخل* کارت می‌رود، نه بالای آن. بیرونش، ارتفاع
+                         ستون از ۵۵۰ پیکسلِ کارت بیشتر می‌شد و دکمه‌ی خرید زیر پنل
+                         پایینی می‌رفت — همان دسته باگی که یک‌بار با حد سود/ضرر رخ داد. */
+                      planHeader={
+                        dailyPlan?.plan && dailyPlan.status ? (
+                          <PlanStrip
+                            plan={dailyPlan.plan} status={dailyPlan.status} streak={dailyPlan.streak}
+                            onOpenReview={() => setShowDayReview(true)} onEdit={() => setShowCheckIn(true)}
+                          />
+                        ) : dailyPlan ? (
+                          <button
+                            onClick={() => setShowCheckIn(true)}
+                            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+                          >
+                            <Clock className="h-3.5 w-3.5" /> پیمان امروزت را ببند
+                          </button>
+                        ) : null
+                      }
+                    />
+                  ) : <OrderEntrySkeleton />}
 
                   {/* دفتر سفارشات فشرده — فقط موبایل، جمع‌شونده و پیش‌فرض بسته */}
                   <div className="xl:hidden mt-3">
@@ -3485,6 +3630,18 @@ function MainApp() {
           {/* ════ AI MENTOR PAGE ════ */}
           {route === 'ai-mentor' && (
             <div className="flex flex-col h-full max-w-4xl mx-auto">
+              {/* حافظه‌ی معاملاتی *قبل* از پنجره‌ی گفتگو می‌آید: کاربر باید اول
+                  ببیند مربی درباره‌ی او چه می‌داند، بعد سؤال بپرسد. */}
+              {patterns && (
+                <div className="mb-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Brain className="h-4 w-4 text-purple-400" />
+                    <h3 className="text-sm font-bold text-white">مربی درباره‌ی تو چه می‌داند</h3>
+                  </div>
+                  <PatternsPanel state={patterns} />
+                </div>
+              )}
+
               <div className="bg-[#1e222d] border border-[#2a2e39] p-4 rounded-t-2xl flex items-center gap-3">
                 <div className="bg-purple-500/20 p-2 rounded-lg"><MessageCircle className="text-purple-400 w-5 h-5"/></div>
                 <div>

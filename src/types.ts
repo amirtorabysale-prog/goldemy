@@ -159,9 +159,28 @@ export interface DayReview {
 export interface DailyPlanState {
   plan: DailyPlan | null;
   status: PlanStatus | null;
+  /** دلایل نقض پیمان برای هر جهت — سرور از قبل حساب می‌کند. */
+  breaches: { BUY: string[]; SELL: string[] } | null;
   review: DayReview | null;
   streak: number;
   today: string;
+}
+
+/** یک الگوی تکرارشونده که از تاریخچه‌ی واقعی کاربر بیرون کشیده شده. */
+export interface TradePattern {
+  id: string;
+  title: string;
+  detail: string;
+  rule: string;
+  severity: number;
+  positive?: boolean;
+}
+
+export interface PatternsState {
+  ready: boolean;
+  needed: number;
+  patterns: TradePattern[];
+  weeklyRule: { from: string; title: string; rule: string } | null;
 }
 
 export interface CompletedTrade {
