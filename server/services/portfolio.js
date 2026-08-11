@@ -31,6 +31,74 @@ export const UNIT_LABEL = 'گرم';
 export const MIN_ORDER_AMOUNT = 0.1;
 export const MAX_ORDER_AMOUNT = 5_000;
 
+// ══════════════════════════════════════════════
+// معاملات تعهدی (اهرمی)
+// ══════════════════════════════════════════════
+
+/**
+ * دو حالت معامله وجود دارد و هر دو واقعی‌اند:
+ *
+ * ۱. نقدی (leverage = ۱): کاربر پول می‌دهد و طلا می‌گیرد. ضرر حداکثر همان
+ *    چیزی است که گذاشته.
+ *
+ * ۲. تعهدی (leverage = ۵): طلایی جابه‌جا نمی‌شود. کاربر «وجه تضمین» می‌گذارد و
+ *    فقط تفاوت قیمت تسویه می‌شود — همان کاری که پلتفرم‌های تعهدی طلا در ایران
+ *    می‌کنند. با یک‌پنجم پول، همان اندازه پوزیشن؛ یعنی سود و ضرر هر دو پنج برابر.
+ *
+ * اهرم عمداً روی ۵ ثابت است. گلدمی آموزشی است و انتخاب‌های ۵۰ و ۱۰۰ برابری تنها
+ * کاری که می‌کنند این است که حساب کاربر تازه‌کار را در چند دقیقه صفر کنند.
+ */
+export const LEVERAGE_OPTIONS = [1, 5];
+export const MAX_LEVERAGE = 5;
+
+/**
+ * وقتی زیانِ یک پوزیشن به این نسبت از وجه تضمین برسد، پوزیشن به‌اجبار بسته
+ * می‌شود (کال مارجین). ۹۰٪ و نه ۱۰۰٪، تا چیزی از وجه تضمین برگردد و کاربر
+ * تفاوت «ضرر» و «صفر شدن» را با پوستش حس کند، نه فقط در متن آموزشی.
+ */
+export const MAINTENANCE_RATIO = 0.9;
+
+/** وجه تضمینِ یک پوزیشن. برای پوزیشن نقدی صفر است. */
+export function marginFor(trade) {
+  const leverage = normalizeLeverage(trade.leverage);
+  if (leverage <= 1) return 0;
+  // مقدارِ ثبت‌شده در لحظه‌ی باز کردن، مرجع است؛ محاسبه فقط برای داده‌ی قدیمی.
+  if (trade.margin !== null && trade.margin !== undefined) return trade.margin;
+  const quantity = trade.goldAmount ?? trade.amount ?? 0;
+  return Math.round((quantity * trade.entryPrice) / leverage);
+}
+
+/** اهرم ورودی را به یکی از گزینه‌های مجاز می‌برد؛ هرچیز نامعتبر یعنی نقدی. */
+export function normalizeLeverage(raw) {
+  const value = Math.round(Number(raw));
+  return LEVERAGE_OPTIONS.includes(value) ? value : 1;
+}
+
+/**
+ * قیمتی که در آن پوزیشن به‌اجبار بسته می‌شود.
+ *
+ *   زیان = (قیمت انحلال − ورود) × حجم = −MAINTENANCE_RATIO × وجه تضمین
+ *   و چون وجه تضمین = حجم × ورود ÷ اهرم، حجم از دو طرف حذف می‌شود:
+ *
+ *   قیمت انحلال = ورود × (۱ ∓ MAINTENANCE_RATIO ÷ اهرم)
+ *
+ * یعنی به حجم بستگی ندارد، فقط به اهرم — با اهرم ۵، حدود ۱۸٪ حرکت خلافِ جهت.
+ * برای پوزیشن نقدی null برمی‌گردد، چون انحلالی در کار نیست.
+ */
+export function liquidationPrice({ type, entryPrice, leverage }) {
+  const lev = normalizeLeverage(leverage);
+  if (lev <= 1) return null;
+  const move = MAINTENANCE_RATIO / lev;
+  return Math.round(type === 'BUY' ? entryPrice * (1 - move) : entryPrice * (1 + move));
+}
+
+/** آیا این پوزیشن به کال مارجین رسیده؟ */
+export function checkLiquidation(trade, currentPrice) {
+  const margin = marginFor(trade);
+  if (margin <= 0) return false;
+  return unrealizedPnl(trade, currentPrice) <= -margin * MAINTENANCE_RATIO;
+}
+
 /** بهای هر گرم از روی مظنه. تنها جایی که این تبدیل انجام می‌شود همین‌جاست. */
 export function gramPriceFromMazne(maznePrice) {
   const mazne = Number(maznePrice);
@@ -149,8 +217,19 @@ export function unrealizedPnl(position, currentPrice) {
 export function balancesFrom(openTrades, totalClosedPnl) {
   let rialBalance = INITIAL_RIAL_BALANCE + totalClosedPnl;
   let goldBalance = 0;
+  let blockedMargin = 0;
 
   for (const trade of openTrades) {
+    const margin = marginFor(trade);
+
+    // تعهدی: طلا جابه‌جا نمی‌شود و پول هم خرج نمی‌شود — فقط وجه تضمین قفل
+    // می‌شود و هنگام بستن آزاد می‌گردد. برای همین در goldBalance اثری ندارد.
+    if (margin > 0) {
+      rialBalance -= margin;
+      blockedMargin += margin;
+      continue;
+    }
+
     const notional = trade.goldAmount * trade.entryPrice;
     if (trade.type === 'BUY') {
       rialBalance -= notional;
@@ -161,20 +240,28 @@ export function balancesFrom(openTrades, totalClosedPnl) {
     }
   }
 
-  return { rialBalance, goldBalance };
+  return { rialBalance, goldBalance, blockedMargin };
 }
 
 /** شکل پوزیشن‌های باز برای ارسال به کلاینت. */
 export function positionsFrom(openTrades, currentPrice) {
-  return openTrades.map((trade) => ({
-    id: trade.id,
-    type: trade.type,
-    amount: trade.goldAmount,
-    entryPrice: trade.entryPrice,
-    pnl: unrealizedPnl(trade, currentPrice),
-    takeProfit: trade.takeProfit ?? null,
-    stopLoss: trade.stopLoss ?? null,
-  }));
+  return openTrades.map((trade) => {
+    const leverage = normalizeLeverage(trade.leverage);
+    const margin = marginFor(trade);
+    return {
+      id: trade.id,
+      type: trade.type,
+      amount: trade.goldAmount,
+      entryPrice: trade.entryPrice,
+      pnl: unrealizedPnl(trade, currentPrice),
+      takeProfit: trade.takeProfit ?? null,
+      stopLoss: trade.stopLoss ?? null,
+      leverage,
+      margin,
+      // کاربر باید قیمت انحلال را ببیند، نه اینکه ناگهان پوزیشنش بسته شود.
+      liquidationPrice: liquidationPrice({ type: trade.type, entryPrice: trade.entryPrice, leverage }),
+    };
+  });
 }
 
 /**
@@ -188,18 +275,34 @@ export async function computePortfolio(client, userId, currentPrice) {
   ]);
 
   const totalClosedPnl = closedAgg._sum.pnl || 0;
-  const { rialBalance, goldBalance } = balancesFrom(openTrades, totalClosedPnl);
+  const { rialBalance, goldBalance, blockedMargin } = balancesFrom(openTrades, totalClosedPnl);
 
   return {
     rialBalance,
     goldBalance,
+    blockedMargin,
     positions: positionsFrom(openTrades, currentPrice),
     totalClosedPnl,
   };
 }
 
-/** آیا موجودی برای این سفارش کافی است؟ */
-export function checkAffordability({ type, amount, executionPrice, rialBalance, goldBalance }) {
+/**
+ * آیا موجودی برای این سفارش کافی است؟
+ *
+ * برای سفارش تعهدی فقط وجه تضمین لازم است، نه کل ارزش پوزیشن — و فروش تعهدی
+ * هم به موجودی طلا نیاز ندارد، چون طلایی تحویل داده نمی‌شود.
+ */
+export function checkAffordability({ type, amount, executionPrice, rialBalance, goldBalance, leverage = 1 }) {
+  const lev = normalizeLeverage(leverage);
+
+  if (lev > 1) {
+    const margin = Math.round((amount * executionPrice) / lev);
+    if (margin > rialBalance) {
+      return { ok: false, error: `وجه تضمین این پوزیشن ${margin.toLocaleString('fa-IR-u-nu-latn')} تومان است و موجودی آزاد شما کمتر است.` };
+    }
+    return { ok: true };
+  }
+
   if (type === 'BUY' && amount * executionPrice > rialBalance) {
     return { ok: false, error: 'موجودی ریالی شما کافی نیست!' };
   }

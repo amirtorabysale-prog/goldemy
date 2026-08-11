@@ -157,7 +157,7 @@ test('محاسبه با هر دو شکل حجم کار می‌کند (goldAmount
 // ══════════════════════════════════════════════
 
 test('حساب بدون معامله دقیقاً موجودی اولیه دارد', () => {
-  assert.deepEqual(balancesFrom([], 0), { rialBalance: INITIAL_RIAL_BALANCE, goldBalance: 0 });
+  assert.deepEqual(balancesFrom([], 0), { rialBalance: INITIAL_RIAL_BALANCE, goldBalance: 0, blockedMargin: 0 });
 });
 
 test('خرید باز پول را کم و طلا را زیاد می‌کند', () => {

@@ -18,6 +18,40 @@ const PRUNE_EVERY = 50;
 
 let writesSincePrune = 0;
 
+/**
+ * بیشترین نسبتی که یک کندلِ سالم می‌تواند با قیمت زنده فاصله داشته باشد.
+ *
+ * MAX_CANDLES کندلِ یک‌دقیقه‌ای یعنی حدود دو روز تاریخچه؛ طلا در دو روز سه‌برابر
+ * نمی‌شود. پس هر چیزی بیرون از این بازه قیمت نیست، بلکه بازمانده‌ی یک واحدِ
+ * دیگر است — مثل کندل‌های مثقالی که کنار قیمتِ گرمی مانده باشند.
+ */
+const SANE_SCALE_RATIO = 3;
+
+/**
+ * کندل‌هایی که مقیاسشان با قیمت زنده نمی‌خواند را حذف می‌کند.
+ *
+ * این تورِ ایمنیِ تغییر واحد است. اگر مهاجرت به هر دلیلی کامل اجرا نشود، بدون
+ * این تابع سرور تاریخچه‌ی مقیاسِ قدیم را کنار قیمت زنده‌ی جدید می‌گذارد و محور
+ * قیمت چنان کش می‌آید که کندل‌های واقعی به یک خط باریک تبدیل می‌شوند — دقیقاً
+ * همان چیزی که یک‌بار در محیط واقعی دیده شد.
+ *
+ * @returns تعداد ردیف‌های حذف‌شده
+ */
+export async function dropOutOfScaleCandles(prisma, referencePrice) {
+  const price = Number(referencePrice);
+  if (!Number.isFinite(price) || price <= 0) return 0;
+
+  const { count } = await prisma.marketCandle.deleteMany({
+    where: {
+      OR: [
+        { close: { gt: Math.round(price * SANE_SCALE_RATIO) } },
+        { close: { lt: Math.round(price / SANE_SCALE_RATIO) } },
+      ],
+    },
+  });
+  return count;
+}
+
 /** آخرین کندل‌های ذخیره‌شده، به ترتیب زمانی صعودی. */
 export async function loadRecentCandles(prisma, limit = MAX_CANDLES) {
   const rows = await prisma.marketCandle.findMany({

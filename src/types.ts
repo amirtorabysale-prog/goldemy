@@ -48,6 +48,11 @@ export interface Position {
   pnl?: number;
   takeProfit?: number | null;
   stopLoss?: number | null;
+  /** ۱ یعنی نقدی. بزرگ‌تر از ۱ یعنی تعهدی — طلا تحویل نشده، فقط وجه تضمین قفل است. */
+  leverage?: number;
+  margin?: number;
+  /** فقط برای پوزیشن تعهدی؛ برای نقدی null است چون انحلالی در کار نیست. */
+  liquidationPrice?: number | null;
 }
 
 export type JournalEmotion = 'calm' | 'confident' | 'fomo' | 'fear' | 'greed' | 'revenge' | 'regret' | 'excited';
@@ -88,6 +93,8 @@ export interface TradingDNA {
 export interface UserState {
   rialBalance: number;
   goldBalance: number;
+  /** وجه تضمینِ قفل‌شده‌ی پوزیشن‌های تعهدی — خرج نشده، با بستن پوزیشن برمی‌گردد. */
+  blockedMargin?: number;
   positions: Position[];
   pnl: number;
   completedTrades: CompletedTrade[];

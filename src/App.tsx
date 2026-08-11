@@ -219,6 +219,28 @@ const TOOL_LABEL: Record<ChartTool, string> = CHART_TOOLS.reduce(
   {} as Record<ChartTool, string>
 );
 
+/**
+ * نمای پیش‌فرض چارت: چند کندل آخر، نه همه‌ی تاریخچه.
+ *
+ * سرور تا MAX_CANDLES (سه هزار) کندل نگه می‌دارد. اگر همه‌ی آن‌ها را در عرض
+ * صفحه جا بدهیم، هر کندل کسری از یک پیکسل می‌شود و چارت به یک خط ممتد تبدیل
+ * می‌شود. این عدد طوری انتخاب شده که هم بدنه و سایه‌ی هر کندل جدا دیده شود، هم
+ * روند چند ساعت گذشته در یک نگاه بیاید.
+ */
+const DEFAULT_VISIBLE_BARS = 90;
+
+/** فضای خالی سمت راست، بر حسب تعداد کندل. */
+const RIGHT_OFFSET_BARS = 12;
+
+/** آخرین کندل‌ها را در کادر می‌گذارد، با فضای خالی سمت راست. */
+function frameRecent(chart: IChartApi | null, total: number) {
+  if (!chart || total === 0) return;
+  chart.timeScale().setVisibleLogicalRange({
+    from: Math.max(0, total - DEFAULT_VISIBLE_BARS),
+    to: total - 1 + RIGHT_OFFSET_BARS,
+  });
+}
+
 function InlineMazneChart({
   candles, timeframe, tool, drawings, magnet, onAddDrawing, onRemove, onToolDone, resetSignal, onVisibleCountChange,
 }: {
@@ -302,6 +324,9 @@ function InlineMazneChart({
 
   const [hover, setHover] = useState<Candle | null>(null);
 
+  /** آیا نمای پیش‌فرض یک‌بار تنظیم شده؟ بعد از آن، زوم کاربر محترم است. */
+  const hasFramedRef = useRef(false);
+
   // ساخت چارت فقط یک‌بار — با تغییر داده دوباره ساخته نمی‌شود، فقط آپدیت می‌شود
   useEffect(() => {
     const container = containerRef.current;
@@ -315,7 +340,13 @@ function InlineMazneChart({
         borderColor: '#2a2e39', timeVisible: true, secondsVisible: false,
         // فضای خالی سمت راست: هم چند کندل آخر به لبه نمی‌چسبند، هم جا برای
         // امتداد دادن تحلیل به آینده باز می‌شود.
-        rightOffset: 12,
+        rightOffset: RIGHT_OFFSET_BARS,
+        // پهنای پیش‌فرض هر کندل. بدون این، مقدار پیش‌فرض کتابخانه (۶ پیکسل)
+        // کندل‌ها را باریک‌تر از چیزی می‌کند که بشود بدنه و سایه را از هم تشخیص داد.
+        barSpacing: 9,
+        // کف زوم: کاربر می‌تواند عقب برود، ولی نه تا جایی که کندل‌ها دوباره
+        // به یک خط ممتد تبدیل شوند.
+        minBarSpacing: 2,
       },
       crosshair: {
         mode: 1,
@@ -429,7 +460,7 @@ function InlineMazneChart({
   // بازگشت به نمای پیش‌فرض بعد از زوم و جابه‌جایی
   useEffect(() => {
     if (!resetSignal) return;
-    chartRef.current?.timeScale().resetTimeScale();
+    frameRecent(chartRef.current, loadedCountRef.current);
     chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
   }, [resetSignal]);
 
@@ -451,7 +482,13 @@ function InlineMazneChart({
       series.setData(sorted);
       loadedCountRef.current = sorted.length;
       lastTimeframeRef.current = timeframe;
-      if (timeframeChanged) chartRef.current?.timeScale().fitContent();
+      // ⚠️ پیش‌تر اینجا fitContent() بود. با MAX_CANDLES = ۳۰۰۰، آن یعنی جا دادن
+      // سه هزار کندل در عرض صفحه — هر کندل کسری از یک پیکسل، یعنی همان «خط ریزی»
+      // که فقط با زوم زیاد کندل‌های واقعی از دلش درمی‌آمد.
+      if (timeframeChanged || !hasFramedRef.current) {
+        hasFramedRef.current = true;
+        frameRecent(chartRef.current, sorted.length);
+      }
     } else {
       // فقط کندل در حال شکل‌گیری تغییر کرده → آپدیت سبک، نه بازسازی کامل چارت
       series.update(sorted[sorted.length - 1]);
@@ -680,7 +717,7 @@ function InlineLandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (ph
             شبیه‌ساز معاملات طلای آبشده
           </span>
           <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white leading-[1.25] mb-5" style={{ textWrap: 'balance' } as React.CSSProperties}>
-            با <span className="text-amber-400">250 میلیون</span> سرمایه‌ی تمرینی،
+            با <span className="text-amber-400">25 میلیون</span> سرمایه‌ی تمرینی،
             معامله‌گری طلا را بدون ریسک واقعی یاد بگیر
           </h1>
           <p className="text-sm text-gray-400 leading-relaxed mb-7 max-w-lg">
@@ -798,7 +835,7 @@ function InlineOrderBook({ orderBook, tick, onPriceSelect, compact = false }: {
 
 function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
-  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number) => void;
+  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number) => void;
   selectedPrice: number | null;
 }) {
   const safeCurrentPrice = Number(currentPrice || 1);
@@ -809,14 +846,26 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
   const [showTpSl, setShowTpSl] = useState(false);
   const [takeProfit, setTakeProfit] = useState('');
   const [stopLoss, setStopLoss] = useState('');
+  const [leverage, setLeverage] = useState(1);
+  const [confirmLeverage, setConfirmLeverage] = useState(false);
 
   useEffect(() => { if (orderMode === 'MARKET') setLimitPrice(safeCurrentPrice.toString()); }, [safeCurrentPrice, orderMode]);
   useEffect(() => { if (selectedPrice) { setLimitPrice(selectedPrice.toString()); setOrderMode('LIMIT'); } }, [selectedPrice]);
 
-  const maxBuy = Math.floor(Number(rialBalance || 0) / safeCurrentPrice * 10) / 10;
-  const maxSell = Number(goldBalance || 0);
+  // با اهرم، همان موجودی چند برابر پوزیشن باز می‌کند — چون فقط وجه تضمین قفل می‌شود.
+  const maxBuy = Math.floor(Number(rialBalance || 0) * leverage / safeCurrentPrice * 10) / 10;
+  // فروش تعهدی به موجودی طلا نیاز ندارد؛ سقفش هم همان سقف وجه تضمین است.
+  const maxSell = leverage > 1 ? maxBuy : Number(goldBalance || 0);
 
-  const execute = () => {
+  const orderAmount = parseFloat(amount) || 0;
+  const notional = orderAmount * (parseInt(limitPrice) || safeCurrentPrice);
+  const margin = leverage > 1 ? Math.round(notional / leverage) : 0;
+  // همان فرمول سرور: ورود × (۱ ∓ ۰٫۹ ÷ اهرم). اینجا فقط برای پیش‌نمایش است.
+  const liqPrice = leverage > 1
+    ? Math.round(safeCurrentPrice * (orderSide === 'BUY' ? 1 - 0.9 / leverage : 1 + 0.9 / leverage))
+    : null;
+
+  const submit = () => {
     const amt = parseFloat(amount);
     if (!amt || amt <= 0) return;
     // در حالت بازار هیچ قیمتی فرستاده نمی‌شود — سرور با قیمت اوراکل اجرا می‌کند.
@@ -825,8 +874,19 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
     if (orderMode === 'LIMIT' && (!guard || guard <= 0)) return;
     const tp = showTpSl && takeProfit ? parseInt(takeProfit) : undefined;
     const sl = showTpSl && stopLoss ? parseInt(stopLoss) : undefined;
-    onPlaceOrder(orderSide, amt, guard, tp, sl);
+    onPlaceOrder(orderSide, amt, guard, tp, sl, leverage);
     setAmount(''); setTakeProfit(''); setStopLoss('');
+    setConfirmLeverage(false);
+  };
+
+  const execute = () => {
+    // اولین معامله‌ی اهرمی باید یک‌بار آگاهانه تأیید شود. بعد از آن دیگر سر راه
+    // کاربر نمی‌ایستد — هشداری که هر بار تکرار شود، خوانده نمی‌شود.
+    if (leverage > 1 && !confirmLeverage && localStorage.getItem('goldemy_leverage_ack') !== '1') {
+      setConfirmLeverage(true);
+      return;
+    }
+    submit();
   };
 
   return (
@@ -852,9 +912,21 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
           min-h-0 هم لازم است: بدون آن، فرزندِ فلکس کوچک‌تر از محتوایش نمی‌شود و
           overflow-y-auto هیچ اثری ندارد. */}
       <div className="px-3 space-y-4 flex-1 min-h-0 overflow-y-auto">
+        {/* نقدی یا تعهدی — تفاوتشان اینجا با یک جمله توضیح داده می‌شود، نه در یک
+            صفحه‌ی راهنمای جدا که کسی نمی‌خواندش. */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button onClick={() => setLeverage(1)} className={`py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${leverage === 1 ? 'bg-amber-500/10 border-amber-500/50 text-amber-400' : 'bg-[#131722] border-[#2a2e39] text-gray-500 hover:text-white'}`}>نقدی</button>
+          <button onClick={() => setLeverage(5)} className={`py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${leverage === 5 ? 'bg-violet-500/10 border-violet-500/50 text-violet-300' : 'bg-[#131722] border-[#2a2e39] text-gray-500 hover:text-white'}`}>تعهدی · اهرم 5</button>
+        </div>
+        <p className="text-[9px] text-gray-500 leading-relaxed px-1 -mt-2">
+          {leverage === 1
+            ? 'طلا واقعاً خریده می‌شود و کل مبلغ از موجودی کم می‌شود. بیشتر از چیزی که گذاشته‌اید ضرر نمی‌کنید.'
+            : 'طلایی جابه‌جا نمی‌شود؛ فقط وجه تضمین قفل می‌شود و تفاوت قیمت تسویه می‌گردد. سود و ضرر هر دو ۵ برابر می‌شوند.'}
+        </p>
+
         <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
           <span>موجودی مجاز:</span>
-          <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} گرم`}</span>
+          <span className="font-mono text-white">{orderSide === 'BUY' || leverage > 1 ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} گرم`}</span>
         </div>
 
         <div className={`border rounded-xl flex items-center px-3 py-3 transition-colors ${orderMode === 'MARKET' ? 'bg-[#131722]/50 border-[#2a2e39]/50' : 'bg-[#131722] border-[#2a2e39] focus-within:border-amber-500/50'}`}>
@@ -907,13 +979,56 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
 
       {/* shrink-0: پاورقی هیچ‌وقت نباید برای جا باز کردن به بقیه، خودش جمع شود */}
       <div className="shrink-0 p-4 bg-[#131722]/80 border-t border-[#2a2e39]">
-        <div className="flex justify-between items-center mb-3">
-          <span className="text-[10px] text-gray-500">ارزش کل معامله:</span>
-          <span className="text-white font-mono font-bold">{((parseFloat(amount) || 0) * (parseInt(limitPrice) || safeCurrentPrice)).toLocaleString('fa-IR-u-nu-latn')} <span className="text-[9px] text-gray-500">تومان</span></span>
+        <div className="flex justify-between items-center gap-2 mb-1">
+          <span className="text-[10px] text-gray-500 whitespace-nowrap shrink-0">ارزش معامله</span>
+          <span className="text-white font-mono font-bold text-sm truncate">{notional.toLocaleString('fa-IR-u-nu-latn')}</span>
         </div>
-        <button onClick={execute} disabled={!parseFloat(amount)} className={`w-full py-3.5 rounded-xl text-sm font-black transition-all cursor-pointer disabled:opacity-30 ${orderSide === 'BUY' ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-900' : 'bg-red-500 hover:bg-red-400 text-white'}`}>
-          {orderSide === 'BUY' ? 'خرید طلا' : 'فروش طلا'}
-        </button>
+
+        {/* در حالت تعهدی، عددی که واقعاً از جیب کاربر می‌رود وجه تضمین است، نه
+            ارزش پوزیشن. اگر این را نبیند، فکر می‌کند دارد ۹۰ میلیون خرج می‌کند. */}
+        {leverage > 1 && (
+          <div className="space-y-1 mb-3 pt-1">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-[10px] text-violet-300 whitespace-nowrap shrink-0" title="این مبلغ قفل می‌شود و با بستن پوزیشن آزاد می‌گردد">وجه تضمین</span>
+              <span className="text-violet-300 font-mono font-bold text-sm truncate">{margin.toLocaleString('fa-IR-u-nu-latn')}</span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-[10px] text-gray-500 whitespace-nowrap shrink-0">قیمت انحلال</span>
+              <span className="text-red-400/90 font-mono text-xs truncate">{liqPrice?.toLocaleString('fa-IR-u-nu-latn')}</span>
+            </div>
+          </div>
+        )}
+        {leverage === 1 && <div className="mb-3" />}
+
+        {confirmLeverage ? (
+          <div className="space-y-2.5 rounded-xl border border-violet-500/40 bg-violet-500/5 p-3">
+            <p className="text-[11px] text-violet-200 font-bold">این معامله اهرمی است</p>
+            <p className="text-[10px] text-gray-300 leading-relaxed">
+              با اهرم 5، هر یک درصد حرکت قیمت روی وجه تضمین شما ۵ درصد است — در هر دو جهت.
+              اگر قیمت به {liqPrice?.toLocaleString('fa-IR-u-nu-latn')} برسد، پوزیشن به‌اجبار بسته می‌شود و
+              بخش عمده‌ی {margin.toLocaleString('fa-IR-u-nu-latn')} تومان وجه تضمین از بین می‌رود.
+            </p>
+            <p className="text-[10px] text-gray-400 leading-relaxed">
+              پیشنهاد: حد ضرر بگذارید تا خودتان جای خروج را تعیین کنید، نه کال مارجین.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => { localStorage.setItem('goldemy_leverage_ack', '1'); submit(); }}
+                className="flex-1 py-2.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap"
+              >متوجه‌ام، ثبت کن</button>
+              <button
+                onClick={() => setConfirmLeverage(false)}
+                className="flex-1 py-2.5 rounded-lg bg-[#131722] border border-[#2a2e39] text-gray-400 hover:text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >بازگشت</button>
+            </div>
+          </div>
+        ) : (
+          <button onClick={execute} disabled={!parseFloat(amount)} className={`w-full py-3.5 rounded-xl text-sm font-black transition-all cursor-pointer disabled:opacity-30 ${orderSide === 'BUY' ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-900' : 'bg-red-500 hover:bg-red-400 text-white'}`}>
+            {leverage > 1
+              ? (orderSide === 'BUY' ? 'خرید تعهدی' : 'فروش تعهدی')
+              : (orderSide === 'BUY' ? 'خرید طلا' : 'فروش طلا')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -1380,9 +1495,10 @@ function MainApp() {
     }
   };
 
-  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number) => {
+  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number) => {
     // قیمت اجرا را سرور از اوراکل تعیین می‌کند؛ limitPrice فقط سقف/کف قابل قبول است.
-    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice, takeProfit, stopLoss } });
+    // اهرم هم مثل قیمت، سمت سرور دوباره اعتبارسنجی می‌شود.
+    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice, takeProfit, stopLoss, leverage } });
     playSyntheticSound('order', isMuted);
   };
 
@@ -1965,6 +2081,18 @@ function MainApp() {
             {userState ? fmt(userState.rialBalance) : '---'} <span className="text-[9px] text-emerald-500/70">ت</span>
           </div>
 
+          {/* وجه تضمینِ قفل‌شده جدا نشان داده می‌شود، چون خرج نشده و برمی‌گردد.
+              بدون این، کاربر فکر می‌کند پولش را از دست داده است. */}
+          {!!userState?.blockedMargin && (
+            <div
+              title="وجه تضمین پوزیشن‌های تعهدی — با بستن پوزیشن آزاد می‌شود"
+              className="hidden sm:flex items-center gap-1 bg-violet-500/10 border border-violet-500/20 px-2 py-1 rounded-full text-[10px] font-bold font-mono text-violet-300"
+            >
+              <Lock className="h-2.5 w-2.5" />
+              {fmt(userState.blockedMargin)}
+            </div>
+          )}
+
           <div className={`hidden sm:flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
             {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
           </div>
@@ -2225,11 +2353,17 @@ function MainApp() {
                      userState?.positions.length ? (
                        <div className="overflow-x-auto">
                          <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
+                           <thead className="text-gray-500"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">انحلال</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
                            <tbody>
                              {userState.positions.map(p => (
                                <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
-                                 <td className="py-3"><span className={`px-2 py-1 rounded text-[10px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span></td>
+                                 <td className="py-3">
+                                   <div className="flex items-center gap-1.5">
+                                     <span className={`px-2 py-1 rounded text-[10px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span>
+                                     {/* پوزیشن تعهدی باید در یک نگاه از نقدی جدا باشد — ریسکشان یکی نیست */}
+                                     {(p.leverage||1) > 1 && <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-violet-500/15 text-violet-300 border border-violet-500/30">×{p.leverage}</span>}
+                                   </div>
+                                 </td>
                                  <td className="py-3 font-mono text-white">{p.amount}</td>
                                  <td className="py-3 font-mono">{fmt(p.entryPrice)}</td>
                                  <td className="py-3 font-mono text-[10px]">
@@ -2237,7 +2371,19 @@ function MainApp() {
                                    {' / '}
                                    {p.stopLoss ? <span className="text-red-400">{fmt(p.stopLoss)}</span> : <span className="text-gray-600">−</span>}
                                  </td>
-                                 <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{fmt(p.pnl)}</td>
+                                 <td className="py-3 font-mono text-[10px]">
+                                   {p.liquidationPrice ? <span className="text-red-400/80">{fmt(p.liquidationPrice)}</span> : <span className="text-gray-600">−</span>}
+                                 </td>
+                                 <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>
+                                   {fmt(p.pnl)}
+                                   {/* برای پوزیشن اهرمی، عدد خام گمراه‌کننده است: مهم این است که
+                                       چند درصدِ وجه تضمین است، چون همان است که می‌سوزد یا چند برابر می‌شود. */}
+                                   {(p.margin||0) > 0 && (
+                                     <span className="block text-[9px] font-normal opacity-70">
+                                       {Math.round(((p.pnl||0) / (p.margin||1)) * 100)}% وجه تضمین
+                                     </span>
+                                   )}
+                                 </td>
                                  <td><button onClick={()=>handleClosePosition(p.id)} className="bg-red-500/10 hover:bg-red-500 hover:text-white transition-colors text-red-400 px-3 py-1.5 rounded font-bold cursor-pointer text-[10px]">تسویه</button></td>
                                </tr>
                              ))}
