@@ -844,7 +844,14 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
         <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-[#131722] text-gray-500 hover:text-white border border-[#2a2e39]'}`}>فروش</button>
       </div>
 
-      <div className="px-3 space-y-4 flex-1">
+      {/* 🐛 این بخش باید خودش اسکرول بخورد، نه اینکه بقیه را بیرون بیندازد.
+          پیش‌تر فقط flex-1 بود: با باز شدن حد سود/ضرر محتوا از ۵۵۰ پیکسل بلندتر
+          می‌شد، پاورقی — که دکمه‌ی خرید داخلش است — پایین‌تر می‌رفت و
+          overflow-hidden می‌بریدش. یعنی دقیقاً وقتی کاربر ریسکش را تعریف کرده
+          بود، دکمه‌ی ثبت سفارش ناپدید می‌شد.
+          min-h-0 هم لازم است: بدون آن، فرزندِ فلکس کوچک‌تر از محتوایش نمی‌شود و
+          overflow-y-auto هیچ اثری ندارد. */}
+      <div className="px-3 space-y-4 flex-1 min-h-0 overflow-y-auto">
         <div className="flex justify-between text-[10px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
           <span>موجودی مجاز:</span>
           <span className="font-mono text-white">{orderSide === 'BUY' ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} مثقال`}</span>
@@ -898,7 +905,8 @@ function InlineOrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder
         )}
       </div>
 
-      <div className="p-4 bg-[#131722]/80 border-t border-[#2a2e39]">
+      {/* shrink-0: پاورقی هیچ‌وقت نباید برای جا باز کردن به بقیه، خودش جمع شود */}
+      <div className="shrink-0 p-4 bg-[#131722]/80 border-t border-[#2a2e39]">
         <div className="flex justify-between items-center mb-3">
           <span className="text-[10px] text-gray-500">ارزش کل معامله:</span>
           <span className="text-white font-mono font-bold">{((parseFloat(amount) || 0) * (parseInt(limitPrice) || safeCurrentPrice)).toLocaleString('fa-IR-u-nu-latn')} <span className="text-[9px] text-gray-500">تومان</span></span>
