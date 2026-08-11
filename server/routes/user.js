@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { MemoryEngine } from '../services/MemoryEngine.js';
-import { validateJournalEntry } from '../services/journal.js';
+import { scoreTrade } from '../services/accuracy.js';
+import { reportableWeek, buildWeeklyReport } from '../services/weeklyReport.js';
+
+/** آستانه‌ی «معامله‌ی دقیق» — همان مرز درجه‌ی «عالی» در accuracy.js. */
+const ACCURATE_THRESHOLD = 85;
 import { buildDnaInsights } from '../services/dnaInsights.js';
 import { buildProgress } from '../services/levels.js';
 import { isValidAvatar, isAvatarUnlocked, avatarsForLevel, DEFAULT_AVATAR } from '../services/avatars.js';
@@ -21,18 +25,20 @@ router.use(authMiddleware);
  * باز‌شده را تعیین می‌کند، پس اگر کلاینت بتواند عددش را بگوید، همه‌شان بی‌معنا می‌شوند.
  */
 export async function levelStatsFor(userId) {
-  const [trades, withStop, journaled, profileAnswers, dna] = await Promise.all([
-    prisma.trade.count({ where: { userId, status: 'closed' } }),
-    prisma.trade.count({ where: { userId, status: 'closed', OR: [{ stopLoss: { not: null } }, { takeProfit: { not: null } }] } }),
-    prisma.trade.count({ where: { userId, status: 'closed', OR: [{ notes: { not: null } }, { emotion: { not: null } }] } }),
+  const [closedTrades, profileAnswers, dna] = await Promise.all([
+    prisma.trade.findMany({ where: { userId, status: 'closed' } }),
     prisma.profileAnswer.count({ where: { userId } }),
     prisma.userTradingDNA.findUnique({ where: { userId }, select: { daysActive: true } }),
   ]);
 
+  const withStop = closedTrades.filter((t) => t.stopLoss != null || t.takeProfit != null).length;
+  // «دقیق» یعنی امتیاز دقت ۸۵ به بالا — که سود در آن هیچ نقشی ندارد.
+  const accurate = closedTrades.filter((t) => scoreTrade(t).score >= ACCURATE_THRESHOLD).length;
+
   return {
-    trades,
+    trades: closedTrades.length,
     tradesWithStop: withStop,
-    tradesJournaled: journaled,
+    tradesAccurate: accurate,
     profileAnswers,
     activeDays: dna?.daysActive ?? 1,
   };
@@ -127,35 +133,6 @@ router.get('/trades', async (req, res) => {
   }
 });
 
-/**
- * ژورنال معاملاتی — یادداشت و برچسب احساس روی یک معامله‌ی متعلق به خودِ کاربر.
- * برخلاف مسیر حذف‌شده‌ی POST /trades، اینجا هیچ فیلد مالی (status، pnl، entryPrice)
- * قابل نوشتن نیست — فقط notes و emotion، که هیچ اثری روی موجودی یا محاسبات ندارند.
- */
-router.patch('/trades/:id', async (req, res) => {
-  try {
-    const validation = validateJournalEntry(req.body || {});
-    if (!validation.ok) return res.status(400).json({ error: validation.error });
-
-    const data = {};
-    if ('notes' in validation) data.notes = validation.notes;
-    if ('emotion' in validation) data.emotion = validation.emotion;
-    if (Object.keys(data).length === 0) {
-      return res.status(400).json({ error: 'داده‌ای برای به‌روزرسانی ارسال نشده است.' });
-    }
-
-    const updated = await prisma.trade.updateMany({
-      where: { id: req.params.id, userId: req.user.userId },
-      data,
-    });
-    if (updated.count !== 1) return res.status(404).json({ error: 'معامله یافت نشد.' });
-
-    const trade = await prisma.trade.findFirst({ where: { id: req.params.id, userId: req.user.userId } });
-    res.json({ message: 'ژورنال معامله ذخیره شد.', trade });
-  } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
-  }
-});
 
 // ══════════════════════════════════════════════════════════════════════════
 // 🛑 مسیر POST /trades حذف شد.
@@ -191,3 +168,46 @@ router.get('/dna', async (req, res) => {
 });
 
 export default router;
+
+// ══════════════════════════════════════════════
+// گزارش هفتگی
+//
+// گزارش ذخیره نمی‌شود؛ هر بار از روی معاملات واقعی همان بازه ساخته می‌شود.
+// تنها چیزی که ذخیره می‌شود این است که کاربر کدام هفته را دیده — تا نشانِ
+// «گزارش تازه» بتواند خودش را نشان بدهد بدون اینکه گزارشِ بیات نگه داریم.
+// ══════════════════════════════════════════════
+
+router.get('/weekly-report', async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const week = reportableWeek();
+    const previousStart = new Date(week.start.getTime() - 7 * 86_400_000);
+
+    const [trades, previousTrades, user] = await Promise.all([
+      prisma.trade.findMany({
+        where: { userId, status: 'closed', closedAt: { gte: week.start, lt: week.end } },
+      }),
+      prisma.trade.findMany({
+        where: { userId, status: 'closed', closedAt: { gte: previousStart, lt: week.start } },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { lastReportSeen: true } }),
+    ]);
+
+    const report = buildWeeklyReport({ weekKey: week.key, start: week.start, end: week.end, trades, previousTrades });
+    res.json({ report, isNew: user?.lastReportSeen !== week.key });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+router.post('/weekly-report/seen', async (req, res) => {
+  try {
+    await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { lastReportSeen: reportableWeek().key },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});

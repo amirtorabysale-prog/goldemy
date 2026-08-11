@@ -14,6 +14,8 @@
 export const FREE_DAILY_ANALYSES = 3;
 
 /** نام فارسی ابزارهای رسم — باید با CHART_TOOLS در فرانت‌اند یکی بماند. */
+import { scoreTrade } from './accuracy.js';
+
 const TOOL_LABELS = {
   trend: 'خط روند', hline: 'خط افقی', vline: 'خط عمودی', channel: 'کانال',
   rect: 'ناحیه', fib: 'فیبوناچی', measure: 'خط‌کش', text: 'یادداشت',
@@ -85,7 +87,7 @@ export function describeChartContext(ctx = {}) {
 }
 
 /** خلاصه‌ی خود معامله برای پرامپت. */
-export function describeTrade(trade, emotionLabel) {
+export function describeTrade(trade) {
   const dir = trade.type === 'BUY' ? 'خرید' : 'فروش';
   const pnl = trade.pnl ?? 0;
   const entry = trade.entryPrice?.toLocaleString('en-US') ?? '—';
@@ -108,8 +110,15 @@ export function describeTrade(trade, emotionLabel) {
 
   if (trade.isFomo) lines.push('سیستم این معامله را احساسی (خرید نزدیک سقف) تشخیص داده است.');
   if (trade.isRevenge) lines.push('سیستم این معامله را انتقام‌جویانه (بلافاصله پس از یک ضرر) تشخیص داده است.');
-  if (emotionLabel) lines.push(`احساسی که خودِ کاربر ثبت کرده: ${emotionLabel}`);
-  if (trade.notes) lines.push(`یادداشت خودِ کاربر: «${trade.notes}»`);
+
+  // امتیاز دقت را به مربی هم می‌دهیم تا تحلیلش با چیزی که کاربر روی صفحه می‌بیند
+  // یکی باشد. بدون این، ممکن بود مربی معامله‌ای را تحسین کند که سایت به آن
+  // نمره‌ی پایین داده — و کاربر حق داشت به هر دو بی‌اعتماد شود.
+  const accuracy = scoreTrade(trade);
+  lines.push(`امتیاز دقتِ محاسبه‌شده: ${accuracy.score} از ۱۰۰ (${accuracy.grade}).`);
+  if (accuracy.biggestMistake) {
+    lines.push(`بزرگ‌ترین امتیازِ ازدست‌رفته: ${accuracy.biggestMistake.label} — ${accuracy.biggestMistake.verdict}`);
+  }
 
   return lines.join('\n');
 }

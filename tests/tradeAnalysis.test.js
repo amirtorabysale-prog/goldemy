@@ -115,7 +115,7 @@ test('یادداشت خالی، سطرِ بی‌معنا نمی‌سازد', () 
 const baseTrade = {
   type: 'BUY', goldAmount: 0.5, entryPrice: 84_000_000, exitPrice: 84_840_000,
   pnl: 420_000, createdAt: new Date('2026-08-10T10:00:00Z'), closedAt: new Date('2026-08-10T10:20:00Z'),
-  takeProfit: null, stopLoss: null, isFomo: false, isRevenge: false, notes: null, emotion: null,
+  takeProfit: null, stopLoss: null, isFomo: false, isRevenge: false,
 };
 
 test('خلاصه شامل ورود و خروج و نتیجه و مدت است', () => {
@@ -138,15 +138,14 @@ test('نبودِ حد سود و ضرر صریحاً گفته می‌شود — �
   assert.match(text, /حد ضرر تعیین‌شده: نداشت/);
 });
 
-test('برچسب‌های رفتاری و یادداشت کاربر منتقل می‌شوند', () => {
-  const text = describeTrade(
-    { ...baseTrade, isFomo: true, isRevenge: true, notes: 'زود وارد شدم' },
-    'ترس از جا ماندن'
-  );
+test('برچسب‌های رفتاری و امتیاز دقت به مربی منتقل می‌شوند', () => {
+  const text = describeTrade({ ...baseTrade, isFomo: true, isRevenge: true });
   assert.match(text, /احساسی/);
   assert.match(text, /انتقام‌جویانه/);
-  assert.match(text, /ترس از جا ماندن/);
-  assert.match(text, /زود وارد شدم/);
+  // مربی باید همان عددی را ببیند که کاربر روی صفحه می‌بیند، وگرنه تحلیلش با
+  // نمره‌ی سایت در تناقض می‌افتد.
+  assert.match(text, /امتیاز دقتِ محاسبه‌شده/);
+  assert.match(text, /بزرگ‌ترین امتیازِ ازدست‌رفته/);
 });
 
 test('معامله‌ی زیان‌ده به‌عنوان زیان توصیف می‌شود', () => {

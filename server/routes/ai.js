@@ -10,11 +10,6 @@ import { levelStatsFor } from './user.js';
 import prisma from '../config/db.js';
 
 /** برچسب فارسی احساس‌ها — باید با EMOTIONS در فرانت‌اند یکی بماند. */
-const EMOTION_LABELS = {
-  calm: 'آرام', confident: 'مطمئن', fomo: 'ترس از جا ماندن', fear: 'ترس',
-  greed: 'طمع', revenge: 'انتقام‌جویانه', regret: 'پشیمانی', excited: 'هیجان‌زده',
-};
-
 const router = Router();
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -79,7 +74,6 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
     ]);
 
-    const emotionLabel = EMOTION_LABELS[trade.emotion] ?? null;
     const profileSummary = buildProfileSummary(profileRows);
 
     // ⏱️ زمان‌سنجی در لاگ می‌ماند: وقتی کاربر خطا می‌بیند، تنها راه تشخیصِ
@@ -87,7 +81,7 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
     const startedAt = Date.now();
     const result = await AiMentorService.analyzeTrade({
       userId,
-      tradeBrief: describeTrade(trade, emotionLabel),
+      tradeBrief: describeTrade(trade),
       chartBrief: describeChartContext(chartContext),
       profileBrief: profileSummary.length ? profileSummary.map((l) => `- ${l}`).join('\n') : '- چیزی نگفته است.',
       dnaBrief: `${dna.totalTrades ?? 0} معامله، نرخ برد ${dna.winRate ?? 0}٪، ${dna.fomoTrades ?? 0} معامله‌ی احساسی، ${dna.revengeTrades ?? 0} معامله‌ی انتقام‌جویانه.`,
