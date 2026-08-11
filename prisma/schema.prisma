@@ -105,6 +105,13 @@ model Trade {
   takeProfit Int?
   stopLoss   Int?
 
+  // ⚖️ معاملات تعهدی. leverage = ۱ یعنی نقدی (طلا واقعاً جابه‌جا می‌شود).
+  // بزرگ‌تر از ۱ یعنی تعهدی: طلایی تحویل نمی‌شود و به‌جای کل ارزش پوزیشن، فقط
+  // `margin` از موجودی قفل می‌شود. margin در لحظه‌ی باز کردن ثبت می‌شود تا بعداً
+  // با تغییر قیمت یا فرمول، وجه تضمینِ پوزیشن‌های باز جابه‌جا نشود.
+  leverage   Int       @default(1)
+  margin     Int?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // 🚀 قفل سرعتی (Tier 2 Fix)

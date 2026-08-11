@@ -21,9 +21,10 @@ import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
   validateTpSl, checkTpSlTrigger, gramPriceFromMazne,
+  normalizeLeverage, checkLiquidation, marginFor,
 } from './services/portfolio.js';
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
-import { loadRecentCandles, saveCandle } from './services/candleStore.js';
+import { loadRecentCandles, saveCandle, dropOutOfScaleCandles } from './services/candleStore.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
@@ -144,6 +145,14 @@ migrateToGramUnits(prisma)
     if (result) Logger.info(`🔄 واحد معامله به گرم تبدیل شد: ${result.trades} معامله، ${result.candles} کندل.`);
   })
   .catch((err) => Logger.error('مهاجرت واحد معامله ناموفق بود', err))
+  // ⚠️ تورِ ایمنی، مستقل از اینکه مهاجرت موفق بوده یا نه. اگر مهاجرت شکست بخورد
+  // خطایش فقط لاگ می‌شود و اجرا ادامه پیدا می‌کند — پس بدون این خط، تاریخچه‌ی
+  // مقیاسِ قدیم کنار قیمت زنده‌ی گرمی می‌نشیند و چارت را غیرقابل خواندن می‌کند.
+  .then(() => dropOutOfScaleCandles(prisma, gramPriceFromMazne(PriceService.getLiveTick().maznePrice)))
+  .then((dropped) => {
+    if (dropped) Logger.warn(`🧹 ${dropped} کندل خارج از مقیاس حذف شد (بازمانده‌ی واحد قبلی).`);
+  })
+  .catch((err) => Logger.warn('پاک‌سازی کندل‌های خارج از مقیاس ناموفق بود', err?.message))
   // تاریخچه‌ی چارت از دیتابیس برمی‌گردد. بدون این، هر استقرار جدید روی Railway
   // چارت همه‌ی کاربران را به یک صفحه‌ی خالی برمی‌گرداند.
   .then(() => loadRecentCandles(prisma))
@@ -239,6 +248,9 @@ async function hydrateUserState(userId, currentPrice) {
   return {
     rialBalance: portfolio.rialBalance,
     goldBalance: portfolio.goldBalance,
+    // وجه تضمینِ قفل‌شده — از موجودی آزاد کم شده ولی خرج نشده، و با بستن
+    // پوزیشن برمی‌گردد. کاربر باید این تفکیک را ببیند.
+    blockedMargin: portfolio.blockedMargin,
     positions: portfolio.positions,
     completedTrades,
     pnl: portfolio.totalClosedPnl,
@@ -326,6 +338,61 @@ async function checkTakeProfitStopLoss(currentPrice) {
   }
 }
 
+/**
+ * پایش کال مارجین پوزیشن‌های تعهدی.
+ *
+ * چرا جدا از حد ضرر: حد ضرر اختیاری است و کاربر می‌تواند نگذاردش، ولی انحلال
+ * اختیاری نیست — وقتی زیان به وجه تضمین می‌رسد، پوزیشن باید بسته شود وگرنه
+ * موجودی کاربر منفی می‌شود، چیزی که در حساب واقعی هم اجازه‌اش را نمی‌دهند.
+ *
+ * قیمت خروج، قیمتِ لحظه‌ی برخورد است نه سطح نظری انحلال، چون بین دو تیک ممکن
+ * است بازار از آن سطح رد شده باشد و وانمود کردن به خروجِ دقیق، به کاربر درسِ
+ * غلط می‌دهد: در بازار واقعی هم انحلال دقیقاً سر عدد اتفاق نمی‌افتد.
+ */
+async function checkLiquidations(currentPrice) {
+  const positions = await prisma.trade.findMany({ where: { status: 'open', leverage: { gt: 1 } } });
+  if (positions.length === 0) return;
+
+  for (const position of positions) {
+    if (!checkLiquidation(position, currentPrice)) continue;
+
+    const pnl = Math.round(unrealizedPnl(position, currentPrice));
+    const isFomo = detectFomo({ type: position.type, entryPrice: position.entryPrice, high24h: marketEngine.currentTick.high24h });
+    const lastTrade = await prisma.trade.findFirst({
+      where: { userId: position.userId, status: 'closed' },
+      orderBy: { closedAt: 'desc' },
+    });
+    const isRevenge = detectRevenge({ previousClosedTrade: lastTrade, openedAt: position.createdAt });
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await lockUserRow(tx, position.userId);
+        await settleOpenTrade(tx, { id: position.id, userId: position.userId, exitPrice: currentPrice, pnl, isFomo, isRevenge });
+      });
+    } catch (err) {
+      if (err instanceof OrderError) continue;
+      Logger.error('liquidation settle failed', err);
+      continue;
+    }
+
+    const margin = marginFor(position);
+    for (const client of wss.clients) {
+      if (client.readyState !== 1 || client.userId !== position.userId) continue;
+      try {
+        client.userState = await hydrateUserState(position.userId, currentPrice);
+        safeSend(client, { type: 'USER_UPDATE', data: client.userState });
+        notify(
+          client,
+          `کال مارجین: پوزیشن تعهدی شما در ${currentPrice.toLocaleString('fa-IR-u-nu-latn')} بسته شد. از ${margin.toLocaleString('fa-IR-u-nu-latn')} تومان وجه تضمین، ${Math.max(0, margin + pnl).toLocaleString('fa-IR-u-nu-latn')} تومان برگشت.`,
+          'error'
+        );
+      } catch (err) {
+        Logger.error('liquidation notify failed', err);
+      }
+    }
+  }
+}
+
 // ══════════════════════════════════════════════
 // واکشی قیمت از منابع مورد اعتماد سرور — طلا و دلار با فرکانس جدا، چون طلا
 // (TradingView) رایگان و بدون محدودیت است ولی دلار (نواسان) سهمیه‌ی ماهانه دارد.
@@ -397,7 +464,12 @@ const marketInterval = setInterval(() => {
   }
 
   // 🎯 fire-and-forget — نباید حلقه‌ی تیکِ هر-یک-ثانیه‌ی بازار را منتظر یک کوئری دیتابیس نگه دارد.
-  checkTakeProfitStopLoss(result.tick.price).catch((err) => Logger.error('checkTakeProfitStopLoss failed', err));
+  // ⚠️ ترتیب مهم است: حد ضرر قبل از انحلال. حد ضررِ کاربر همیشه نزدیک‌تر به
+  // قیمت ورود از سطح انحلال است، پس اگر هر دو در یک تیک برخورد کنند، کاربر
+  // باید با حد ضرر خودش خارج شود نه با کال مارجین.
+  checkTakeProfitStopLoss(result.tick.price)
+    .then(() => checkLiquidations(result.tick.price))
+    .catch((err) => Logger.error('auto-settle failed', err));
 }, OPTIMIZED_TICK_INTERVAL);
 
 // اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند
@@ -512,6 +584,9 @@ wss.on('connection', (ws) => {
       if (parsed.type === 'PLACE_ORDER') {
         const type = parsed.data?.type;
         const orderAmount = normalizeAmount(parsed.data?.amount);
+        // ⚖️ اهرم هم مثل قیمت، هرگز خام از کلاینت پذیرفته نمی‌شود: هر مقدار
+        // خارج از LEVERAGE_OPTIONS به ۱ (نقدی) برمی‌گردد.
+        const leverage = normalizeLeverage(parsed.data?.leverage);
 
         const validation = validateOrder({ type, amount: orderAmount });
         if (!validation.ok) return notify(ws, validation.error, 'error');
@@ -538,13 +613,16 @@ wss.on('connection', (ws) => {
             await lockUserRow(tx, userId);
             const { rialBalance, goldBalance } = await computePortfolio(tx, userId, executionPrice);
 
-            const affordability = checkAffordability({ type, amount: orderAmount, executionPrice, rialBalance, goldBalance });
+            const affordability = checkAffordability({ type, amount: orderAmount, executionPrice, rialBalance, goldBalance, leverage });
             if (!affordability.ok) throw new OrderError(affordability.error);
 
             await tx.trade.create({
               data: {
                 userId, type, goldAmount: orderAmount, entryPrice: executionPrice,
                 takeProfit: tpSl.takeProfit, stopLoss: tpSl.stopLoss,
+                leverage,
+                // وجه تضمین همین‌جا قفل می‌شود و تا لحظه‌ی بستن ثابت می‌ماند.
+                margin: leverage > 1 ? Math.round((orderAmount * executionPrice) / leverage) : null,
               },
             });
           });
@@ -557,7 +635,7 @@ wss.on('connection', (ws) => {
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
         return notify(
           ws,
-          `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'} با قیمت ${executionPrice.toLocaleString('fa-IR-u-nu-latn')} ثبت شد.`,
+          `سفارش ${type === 'BUY' ? 'خرید' : 'فروش'}${leverage > 1 ? ` تعهدی (اهرم ${leverage})` : ''} با قیمت ${executionPrice.toLocaleString('fa-IR-u-nu-latn')} ثبت شد.`,
           'success'
         );
       }

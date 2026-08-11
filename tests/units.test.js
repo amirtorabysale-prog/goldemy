@@ -5,6 +5,7 @@ import {
   INITIAL_RIAL_BALANCE, GRAMS_PER_MESGHAL, MIN_ORDER_AMOUNT, UNIT_LABEL,
   gramPriceFromMazne, validateOrder, balancesFrom, normalizeAmount,
 } from '../server/services/portfolio.js';
+import { dropOutOfScaleCandles } from '../server/services/candleStore.js';
 
 /**
  * واحد معامله از مثقال به گرم رفت و سرمایه‌ی اولیه از ۲۵۰ به ۲۵ میلیون.
@@ -14,7 +15,7 @@ import {
  * خراب می‌کند — و برخلاف یک باگ رابط کاربری، برگشت‌پذیر نیست.
  */
 
-const ACCOUNT_SCALE = 10;
+import { convertTrade, convertCandle, ACCOUNT_SCALE } from '../server/services/unitMigration.js';
 
 // ══════════════════════════════════════════════
 // قیمت هر گرم
@@ -71,19 +72,12 @@ test('با ۲۵ میلیون سرمایه، کاربر بیش از یک گرم �
 // تبدیل مثقال → گرم: ارزش معامله نباید عوض شود
 // ══════════════════════════════════════════════
 
-/** همان تبدیلی که server/services/unitMigration.js انجام می‌دهد. */
-function migrateTrade(t) {
-  const toGram = (v) => (v === null || v === undefined ? v : Math.round(v / GRAMS_PER_MESGHAL));
-  return {
-    ...t,
-    goldAmount: Math.round((t.goldAmount * GRAMS_PER_MESGHAL / ACCOUNT_SCALE) * 10_000) / 10_000,
-    entryPrice: toGram(t.entryPrice),
-    exitPrice: toGram(t.exitPrice),
-    takeProfit: toGram(t.takeProfit),
-    stopLoss: toGram(t.stopLoss),
-    pnl: t.pnl === null || t.pnl === undefined ? t.pnl : Math.round(t.pnl / ACCOUNT_SCALE),
-  };
-}
+/**
+ * ⚠️ عمداً کپیِ محلی نیست: خودِ تابعی که مهاجرت واقعی از آن استفاده می‌کند
+ * صدا زده می‌شود. نسخه‌ی قبلی این تست یک کپی داشت، یعنی می‌توانست سبز بماند
+ * در حالی که مهاجرت واقعی عوض شده بود.
+ */
+const migrateTrade = convertTrade;
 
 test('ارزش معامله بعد از تبدیل، دقیقاً یک‌دهمِ قبل است', () => {
   const before = { goldAmount: 1, entryPrice: 84_702_000, type: 'BUY', pnl: 0 };
@@ -166,4 +160,75 @@ test('حجم‌های گرمیِ معمول (یک تا چند گرم) معتبر
   for (const amount of [0.1, 0.5, 1, 2.5, 10]) {
     assert.equal(validateOrder({ type: 'BUY', amount: normalizeAmount(amount) }).ok, true, `${amount} گرم`);
   }
+});
+
+// ══════════════════════════════════════════════
+// کندل‌ها: فقط مقیاس عوض می‌شود، شکل نمودار نه
+// ══════════════════════════════════════════════
+
+test('تبدیل کندل فقط ضریب واحد را اعمال می‌کند، نه مقیاس حساب', () => {
+  const before = { time: 100, open: 84_000_000, high: 85_000_000, low: 83_000_000, close: 84_500_000 };
+  const after = convertCandle(before);
+  assert.equal(after.open, Math.round(84_000_000 / GRAMS_PER_MESGHAL));
+  assert.equal(after.time, 100, 'زمان نباید دست بخورد');
+});
+
+test('ترتیب کف/سقف/باز/بسته بعد از تبدیل حفظ می‌شود — شکل کندل عوض نمی‌شود', () => {
+  const after = convertCandle({ time: 1, open: 84_000_000, high: 85_000_000, low: 83_000_000, close: 84_500_000 });
+  assert.ok(after.low < after.open && after.open < after.close && after.close < after.high);
+});
+
+test('نسبت دو کندل بعد از تبدیل ثابت می‌ماند (نمودار کشیده یا فشرده نمی‌شود)', () => {
+  const a = convertCandle({ time: 1, open: 84_000_000, high: 84_000_000, low: 84_000_000, close: 84_000_000 });
+  const b = convertCandle({ time: 2, open: 88_200_000, high: 88_200_000, low: 88_200_000, close: 88_200_000 });
+  // ۵٪ اختلاف قبل، باید ۵٪ بماند
+  assert.ok(Math.abs((b.close / a.close) - 1.05) < 0.0001, `${b.close / a.close}`);
+});
+
+// ══════════════════════════════════════════════
+// تور ایمنی: کندل‌های بازمانده از واحد قبلی
+// ══════════════════════════════════════════════
+
+/** پریزمای قلابی که فقط شرط deleteMany را ثبت می‌کند. */
+function fakePrisma(rows) {
+  return {
+    deleted: [],
+    marketCandle: {
+      deleteMany({ where }) {
+        const [gt, lt] = [where.OR[0].close.gt, where.OR[1].close.lt];
+        const kept = rows.filter((r) => r.close <= gt && r.close >= lt);
+        const count = rows.length - kept.length;
+        this.kept = kept;
+        return Promise.resolve({ count });
+      },
+    },
+  };
+}
+
+test('کندل‌های مقیاس مثقال کنار قیمت گرمی حذف می‌شوند', async () => {
+  const live = 18_300_000;
+  const rows = [
+    { time: 1, close: 84_000_000 },  // مقیاس قدیم — باید برود
+    { time: 2, close: 85_000_000 },  // مقیاس قدیم — باید برود
+    { time: 3, close: 18_250_000 },  // سالم
+    { time: 4, close: 18_400_000 },  // سالم
+  ];
+  const prisma = fakePrisma(rows);
+  const dropped = await dropOutOfScaleCandles(prisma, live);
+  assert.equal(dropped, 2);
+  assert.deepEqual(prisma.marketCandle.kept.map((r) => r.time), [3, 4]);
+});
+
+test('نوسان عادی بازار حذف نمی‌شود — تور ایمنی نباید داده‌ی سالم را بخورد', async () => {
+  const live = 18_300_000;
+  // حتی ۴۰٪ حرکت هم باید سالم بماند؛ فقط تغییر واحد است که فاصله‌ی چندبرابری می‌سازد
+  const rows = [{ time: 1, close: 13_000_000 }, { time: 2, close: 25_000_000 }];
+  const prisma = fakePrisma(rows);
+  assert.equal(await dropOutOfScaleCandles(prisma, live), 0);
+});
+
+test('قیمت مرجع نامعتبر باعث حذف هیچ کندلی نمی‌شود', async () => {
+  const prisma = fakePrisma([{ time: 1, close: 84_000_000 }]);
+  assert.equal(await dropOutOfScaleCandles(prisma, 0), 0);
+  assert.equal(await dropOutOfScaleCandles(prisma, undefined), 0);
 });
