@@ -15,7 +15,7 @@
  * می‌شدند و همان داده شکل متفاوتی می‌گرفت.
  */
 
-import type { Candle } from './types';
+import type { Candle } from '../types';
 
 export type Timeframe = 1 | 15 | 30;
 

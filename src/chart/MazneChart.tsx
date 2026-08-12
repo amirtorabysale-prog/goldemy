@@ -1,0 +1,398 @@
+/**
+ * Goldemy — چارت شمعیِ قیمت گرم
+ *
+ * روی همان قیمتی رسم می‌شود که کاربر واقعاً معامله می‌کند (برخلاف ویجت
+ * تریدینگ‌ویو که اونس جهانی به دلار را نشان می‌دهد). کندل‌ها را خودِ سرور
+ * می‌سازد (server/services/marketEngine.js) و با پیام‌های INIT و CANDLE_UPDATE
+ * می‌فرستد.
+ *
+ * ⚠️ این کامپوننت عمداً «کنترل‌شده» است: کندل‌ها را فقط به‌عنوان prop می‌گیرد و
+ * هیچ اطلاعی از WebSocket، موتور بازار یا وضعیت کاربر ندارد. هر آرایه‌ی کندلی
+ * که به آن بدهی رسم می‌شود و چیزی جز آن نمی‌شناسد.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createChart,
+  CandlestickSeries,
+  ColorType,
+  type IChartApi,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+
+import { X } from 'lucide-react';
+
+import type { Candle } from '../types';
+import type { Timeframe } from './candles';
+import { DrawingsPrimitive, POINTS_NEEDED, type Drawing, type ChartPoint } from './drawings';
+import type { ChartTool } from './tools';
+import { TOOL_LABEL } from './tools';
+
+/**
+ * نمای پیش‌فرض چارت: چند کندل آخر، نه همه‌ی تاریخچه.
+ *
+ * سرور تا MAX_CANDLES (سه هزار) کندل نگه می‌دارد. اگر همه‌ی آن‌ها را در عرض
+ * صفحه جا بدهیم، هر کندل کسری از یک پیکسل می‌شود و چارت به یک خط ممتد تبدیل
+ * می‌شود. این عدد طوری انتخاب شده که هم بدنه و سایه‌ی هر کندل جدا دیده شود، هم
+ * روند چند ساعت گذشته در یک نگاه بیاید.
+ */
+const DEFAULT_VISIBLE_BARS = 90;
+
+/** فضای خالی سمت راست، بر حسب تعداد کندل. */
+const RIGHT_OFFSET_BARS = 12;
+
+/** آخرین کندل‌ها را در کادر می‌گذارد، با فضای خالی سمت راست. */
+function frameRecent(chart: IChartApi | null, total: number) {
+  if (!chart || total === 0) return;
+  chart.timeScale().setVisibleLogicalRange({
+    from: Math.max(0, total - DEFAULT_VISIBLE_BARS),
+    to: total - 1 + RIGHT_OFFSET_BARS,
+  });
+}
+
+export function MazneChart({
+  candles, timeframe, tool, drawings, magnet, onAddDrawing, onRemove, onToolDone, resetSignal, onVisibleCountChange,
+}: {
+  candles: Candle[];
+  timeframe: Timeframe;
+  tool: ChartTool;
+  drawings: Drawing[];
+  /** آهنربا: نشانگر روی قیمت کندل می‌چسبد. */
+  magnet: boolean;
+  onAddDrawing: (drawing: Drawing) => void;
+  onRemove: (id: string) => void;
+  /** بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد. */
+  onToolDone: () => void;
+  /** با هر بار افزایش، نمای چارت به حالت پیش‌فرض برمی‌گردد. */
+  resetSignal: number;
+  /** تعداد کندلی که همین حالا جلوی چشم کاربر است — مربی برای تحلیل لازمش دارد. */
+  onVisibleCountChange?: (count: number) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const primitiveRef = useRef<DrawingsPrimitive | null>(null);
+  /** نقاطی که تا حالا برای رسمِ در جریان زده شده‌اند. */
+  const pendingRef = useRef<ChartPoint[]>([]);
+  /** تعداد کندل‌های بارگذاری‌شده — هم برای تشخیص «کندل تازه» از «آپدیت همان کندل»، هم برای بریدن محدوده‌ی دید. */
+  const loadedCountRef = useRef(0);
+
+  // ابزار در ref هم نگه داشته می‌شود چون هندلر کلیک فقط یک‌بار ثبت می‌شود
+  const toolRef = useRef<ChartTool>(tool);
+  // همین‌طور گزارشِ محدوده‌ی دید — تا تغییرش چارت را از نو نسازد
+  const visibleCbRef = useRef(onVisibleCountChange);
+  useEffect(() => { visibleCbRef.current = onVisibleCountChange; }, [onVisibleCountChange]);
+
+  /** رسمی که کاربر انتخاب کرده تا حذفش کند. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
+  /** آیا نشانگر روی یک رسم است؟ فقط برای عوض کردن شکل نشانگر. */
+  const [hoveringDrawing, setHoveringDrawing] = useState(false);
+  /** چند نقطه از رسمِ در جریان زده شده — برای راهنمای پایین چارت. */
+  const [pendingCount, setPendingCount] = useState(0);
+  /** ابزار متن بعد از کلیک منتظر نوشتنِ کاربر می‌ماند. */
+  const [textDraft, setTextDraft] = useState<{ point: ChartPoint; value: string } | null>(null);
+
+  const cancelDrawing = useCallback(() => {
+    pendingRef.current = [];
+    primitiveRef.current?.setPreview(null);
+    setPendingCount(0);
+    setTextDraft(null);
+  }, []);
+
+  useEffect(() => { toolRef.current = tool; cancelDrawing(); setSelectedId(null); }, [tool, cancelDrawing]);
+
+  // آهنربا بدون بازسازی چارت روشن و خاموش می‌شود
+  useEffect(() => {
+    chartRef.current?.applyOptions({ crosshair: { mode: magnet ? 1 : 0 } });
+  }, [magnet]);
+
+  // انتخاب به primitive هم گفته می‌شود تا رسمِ انتخاب‌شده پررنگ‌تر کشیده شود
+  useEffect(() => { primitiveRef.current?.setSelected(selectedId); }, [selectedId]);
+
+  const removeSelected = useCallback(() => {
+    const id = selectedIdRef.current;
+    if (!id) return;
+    onRemove(id);
+    setSelectedId(null);
+  }, [onRemove]);
+
+  // Escape رسمِ نیمه‌تمام را لغو می‌کند و Delete رسمِ انتخاب‌شده را پاک —
+  // میان‌برهای استانداردی که کاربرِ آمده از تریدینگ‌ویو ناخودآگاه امتحان می‌کند.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Escape') { cancelDrawing(); setSelectedId(null); }
+      if (e.key === 'Delete' || e.key === 'Backspace') removeSelected();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelDrawing, removeSelected]);
+
+  const [hover, setHover] = useState<Candle | null>(null);
+
+  /** آیا نمای پیش‌فرض یک‌بار تنظیم شده؟ بعد از آن، زوم کاربر محترم است. */
+  const hasFramedRef = useRef(false);
+
+  // ساخت چارت فقط یک‌بار — با تغییر داده دوباره ساخته نمی‌شود، فقط آپدیت می‌شود
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const chart = createChart(container, {
+      layout: { background: { type: ColorType.Solid, color: '#171d2b' }, textColor: '#8e929e', fontFamily: 'inherit' },
+      grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
+      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.12, bottom: 0.12 } },
+      timeScale: {
+        borderColor: '#2a2e39', timeVisible: true, secondsVisible: false,
+        // فضای خالی سمت راست: هم چند کندل آخر به لبه نمی‌چسبند، هم جا برای
+        // امتداد دادن تحلیل به آینده باز می‌شود.
+        rightOffset: RIGHT_OFFSET_BARS,
+        // پهنای پیش‌فرض هر کندل. بدون این، مقدار پیش‌فرض کتابخانه (۶ پیکسل)
+        // کندل‌ها را باریک‌تر از چیزی می‌کند که بشود بدنه و سایه را از هم تشخیص داد.
+        barSpacing: 9,
+        // کف زوم: کاربر می‌تواند عقب برود، ولی نه تا جایی که کندل‌ها دوباره
+        // به یک خط ممتد تبدیل شوند.
+        minBarSpacing: 2,
+      },
+      crosshair: {
+        mode: 1,
+        vertLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
+        horzLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
+      },
+      autoSize: true,
+    });
+
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: '#10b981', downColor: '#ef4444',
+      borderUpColor: '#10b981', borderDownColor: '#ef4444',
+      wickUpColor: '#10b981', wickDownColor: '#ef4444',
+      priceFormat: { type: 'price', precision: 0, minMove: 1000 },
+    });
+
+    const primitive = new DrawingsPrimitive();
+    series.attachPrimitive(primitive);
+
+    /**
+     * مختصات نشانگر → نقطه‌ی چارت.
+     * ⚠️ عمداً از param.time استفاده نمی‌شود: آن فقط روی کندل‌های موجود مقدار دارد،
+     * پس با آن نمی‌شد در فضای خالیِ سمت راست چیزی کشید. coordinateToLogical از
+     * آخرین کندل هم جلوتر می‌رود.
+     */
+    const pointFrom = (px: { x: number; y: number }): ChartPoint | null => {
+      const logical = chart.timeScale().coordinateToLogical(px.x);
+      const price = series.coordinateToPrice(px.y);
+      if (logical === null || price === null) return null;
+      return { logical: logical as number, price: price as number };
+    };
+
+    chart.subscribeCrosshairMove((param) => {
+      // خواندن OHLC زیر نشانگر — بدون این، کاربر عددِ دقیق کندل را نمی‌بیند
+      const bar = param.seriesData.get(series) as any;
+      if (!bar || bar.open === undefined) setHover(null);
+      else setHover({ time: Number(param.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close });
+
+      const activeTool = toolRef.current;
+
+      // در حالت انتخاب، نشانگر روی رسم‌ها عوض می‌شود تا معلوم شود قابل گرفتن‌اند
+      if (activeTool === 'none') {
+        setHoveringDrawing(param.point ? primitive.drawingAt(param.point.x, param.point.y) !== null : false);
+        return;
+      }
+
+      // پیش‌نمایش زنده: بعد از نقطه‌ی اول، شکل با موس حرکت می‌کند
+      const pending = pendingRef.current;
+      if (pending.length === 0 || !param.point) return;
+      const cursor = pointFrom(param.point);
+      if (cursor) {
+        primitive.setPreview({ id: 'preview', kind: activeTool, points: [...pending, cursor] });
+      }
+    });
+
+    // چند کندل واقعاً جلوی چشم کاربر است؟ محدوده‌ی منطقی می‌تواند از دو طرف بیرون
+    // بزند (فضای خالی سمت راست)، پس به بازه‌ی داده‌ی موجود بریده می‌شود.
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (!range || !visibleCbRef.current) return;
+      const from = Math.max(0, Math.ceil(range.from));
+      const to = Math.min(loadedCountRef.current - 1, Math.floor(range.to));
+      visibleCbRef.current(Math.max(0, to - from + 1));
+    });
+
+    chart.subscribeClick((param) => {
+      const activeTool = toolRef.current;
+      if (!param.point) return;
+
+      // حالت انتخاب: کلیک روی یک رسم انتخابش می‌کند و کلیک در جای خالی انتخاب را
+      // برمی‌دارد — همان رفتاری که در ابزارهای حرفه‌ای عادت شده است.
+      if (activeTool === 'none') {
+        setSelectedId(primitive.drawingAt(param.point.x, param.point.y));
+        return;
+      }
+
+      const point = pointFrom(param.point);
+      if (!point) return;
+
+      // متن قبل از ثبت به نوشته‌ی کاربر نیاز دارد، پس مسیرش جداست
+      if (activeTool === 'text') {
+        setTextDraft({ point, value: '' });
+        return;
+      }
+
+      const points = [...pendingRef.current, point];
+      if (points.length < POINTS_NEEDED[activeTool]) {
+        pendingRef.current = points;
+        setPendingCount(points.length);
+        return;
+      }
+
+      onAddDrawing({ id: `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`, kind: activeTool, points });
+      pendingRef.current = [];
+      primitive.setPreview(null);
+      setPendingCount(0);
+      onToolDone();
+    });
+
+    chartRef.current = chart;
+    seriesRef.current = series;
+    primitiveRef.current = primitive;
+
+    return () => {
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+      primitiveRef.current = null;
+    };
+  }, [onAddDrawing, onToolDone]);
+
+  // بازگشت به نمای پیش‌فرض بعد از زوم و جابه‌جایی
+  useEffect(() => {
+    if (!resetSignal) return;
+    frameRecent(chartRef.current, loadedCountRef.current);
+    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
+  }, [resetSignal]);
+
+  // با عوض شدن تایم‌فریم، شکل کل داده عوض می‌شود و باید کامل جایگزین شود
+  const lastTimeframeRef = useRef<Timeframe>(timeframe);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series || candles.length === 0) return;
+
+    // lightweight-charts نیاز دارد داده به‌ترتیب زمان و بدون تکرار باشد
+    const sorted = [...candles]
+      .sort((a, b) => a.time - b.time)
+      .map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close }));
+
+    const timeframeChanged = lastTimeframeRef.current !== timeframe;
+    if (timeframeChanged || sorted.length !== loadedCountRef.current) {
+      // تعداد عوض شده (بارگذاری اولیه یا کندل تازه) یا تایم‌فریم عوض شده → جایگزینی کامل
+      series.setData(sorted);
+      loadedCountRef.current = sorted.length;
+      lastTimeframeRef.current = timeframe;
+      // ⚠️ پیش‌تر اینجا fitContent() بود. با MAX_CANDLES = ۳۰۰۰، آن یعنی جا دادن
+      // سه هزار کندل در عرض صفحه — هر کندل کسری از یک پیکسل، یعنی همان «خط ریزی»
+      // که فقط با زوم زیاد کندل‌های واقعی از دلش درمی‌آمد.
+      if (timeframeChanged || !hasFramedRef.current) {
+        hasFramedRef.current = true;
+        frameRecent(chartRef.current, sorted.length);
+      }
+    } else {
+      // فقط کندل در حال شکل‌گیری تغییر کرده → آپدیت سبک، نه بازسازی کامل چارت
+      series.update(sorted[sorted.length - 1]);
+    }
+  }, [candles, timeframe]);
+
+  useEffect(() => { primitiveRef.current?.setDrawings(drawings); }, [drawings]);
+
+  // اگر رسمِ انتخاب‌شده دیگر وجود ندارد (حذف شد یا همه پاک شدند)، انتخاب هم برود
+  useEffect(() => {
+    setSelectedId((id) => (id && drawings.some((d) => d.id === id) ? id : null));
+  }, [drawings]);
+
+  const commitText = () => {
+    if (!textDraft) return;
+    const value = textDraft.value.trim();
+    if (value) {
+      onAddDrawing({
+        id: `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: 'text', points: [textDraft.point], text: value.slice(0, 60),
+      });
+    }
+    setTextDraft(null);
+    onToolDone();
+  };
+
+  const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
+  const hoverUp = hover ? hover.close >= hover.open : true;
+  const selected = drawings.find((d) => d.id === selectedId) || null;
+  const needed = tool !== 'none' ? POINTS_NEEDED[tool] : 0;
+
+  return (
+    <div className={`relative w-full h-full ${tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-pointer' : ''}`}>
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+
+      {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با نوار ابزار تداخل نکند */}
+      {hover && (
+        <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 gap-y-0.5 bg-[#131722]/90 backdrop-blur border border-[#2a2e39] rounded-lg px-2.5 py-1.5 text-[11px] font-mono pointer-events-none" dir="ltr">
+          {([['O', hover.open], ['H', hover.high], ['L', hover.low], ['C', hover.close]] as const).map(([k, v]) => (
+            <span key={k} className="text-gray-400">
+              {k} <span className={hoverUp ? 'text-emerald-400' : 'text-red-400'}>{fmtPrice(v)}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* راهنمای گام‌به‌گامِ ابزار فعال. هر دو فاصله عمدی‌اند: از چپ به‌خاطر نشانِ
+          کتابخانه‌ی چارت، و از پایین به‌خاطر محور زمان که زیرش می‌ماند. */}
+      {tool !== 'none' && !textDraft && (
+        <div className="absolute bottom-8 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[11px] font-bold pointer-events-none">
+          {needed === 1
+            ? `${TOOL_LABEL[tool]}: روی چارت بزن`
+            : `${TOOL_LABEL[tool]}: نقطه‌ی ${pendingCount + 1} از ${needed}${pendingCount > 0 ? ' — Esc برای لغو' : ''}`}
+        </div>
+      )}
+
+      {/* نوشتنِ یادداشت، همان‌جا که کلیک شد */}
+      {textDraft && (
+        <div className="absolute bottom-8 left-12 z-20 flex items-center gap-1.5 bg-[#131722] border border-amber-500/50 rounded-lg p-1.5">
+          <input
+            autoFocus
+            value={textDraft.value}
+            onChange={(e) => setTextDraft({ ...textDraft, value: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitText();
+              if (e.key === 'Escape') { setTextDraft(null); onToolDone(); }
+            }}
+            maxLength={60}
+            placeholder="یادداشتت را بنویس..."
+            className="bg-transparent text-[11px] text-white outline-none w-40 placeholder:text-gray-500"
+          />
+          <button onClick={commitText} className="text-[11px] font-bold text-amber-400 hover:text-amber-300 px-1.5 cursor-pointer">ثبت</button>
+        </div>
+      )}
+
+      {/* رسمِ انتخاب‌شده: دکمه‌ی حذف کنارِ میان‌بر صفحه‌کلید می‌آید، چون روی موبایل
+          کلید Delete وجود ندارد و بدون آن، رسم‌های موبایل غیرقابل حذف می‌شدند. */}
+      {tool === 'none' && selected && (
+        <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 bg-[#131722]/95 backdrop-blur border border-amber-500/40 rounded-lg px-2 py-1.5">
+          <span className="text-[11px] text-amber-300 font-bold">
+            {selected.kind === 'hline'
+              ? `سطح ${fmtPrice(selected.points[0].price)}`
+              : `${TOOL_LABEL[selected.kind]} انتخاب شد`}
+          </span>
+          <button
+            onClick={removeSelected}
+            className="flex items-center gap-1 text-[11px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500/60 rounded px-1.5 py-0.5 transition-colors cursor-pointer"
+          >
+            <X className="h-3 w-3" /> حذف
+          </button>
+          <span className="text-[11px] text-gray-400 hidden sm:inline">یا کلید Delete</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
