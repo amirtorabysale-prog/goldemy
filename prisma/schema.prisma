@@ -246,6 +246,47 @@ model AppMeta {
   updatedAt DateTime @updatedAt
 }
 
+/**
+ * سیاهه‌ی کارهای ادمین.
+ *
+ * هر عملیاتِ تغییردهنده در پنل ادمین اینجا ثبت می‌شود — چه کسی، چه کاری، روی
+ * چه کاربری، و با چه جزئیاتی. بدون این، «چه کسی حساب فلانی را ریست کرد؟» هیچ
+ * جوابی ندارد، و پنلی که پاسخگو نباشد خودش یک ریسک است.
+ *
+ * فقط خواندنی است: هیچ مسیری برای حذف یا ویرایشش وجود ندارد.
+ */
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actorPhone String
+  action    String
+  targetId  String?
+  targetPhone String?
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+/**
+ * اعلان سراسری — تنها راهی که صاحب سایت می‌تواند با همه‌ی کاربران حرف بزند.
+ *
+ * پیامک هزینه دارد و ایمیل همه را نداریم؛ بدون این، اطلاع دادنِ یک قطعی یا یک
+ * قابلیت تازه هیچ مسیری ندارد.
+ */
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  tone      String   @default("info") // info | warning | success
+  active    Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([active, createdAt])
+}
+
 model OtpRecord {
   id        String   @id @default(cuid())
   userId    String

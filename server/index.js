@@ -36,6 +36,7 @@ import aiRoutes from './routes/ai.js';
 import userRoutes from './routes/user.js';
 import profileQuizRoutes from './routes/profile.js';
 import { createMarketRoutes } from './routes/market.js';
+import { createAdminRoutes } from './routes/admin.js';
 
 // ══════════════════════════════════════════════
 // 🛡️ Logging
@@ -718,6 +719,27 @@ wss.on('connection', (ws) => {
 // سیستم روی اجماع کلاینت‌ها (حالت پشتیبان) کار می‌کند.
 app.get('/api/health', (req, res) => res.json({ status: 'ok', oracle: PriceService.getDiagnostics() }));
 app.use('/api', createMarketRoutes({ marketEngine }));
+// پنل ادمین. tick و تعداد اتصال‌ها تزریق می‌شوند تا admin.js به موتور بازار
+// وابسته نشود و بشود جدا تستش کرد.
+app.use('/api/admin', createAdminRoutes({
+  getTick: () => marketEngine.currentTick,
+  getWsClientCount: () => [...wss.clients].filter((c) => c.readyState === 1).length,
+}));
+// اعلان فعال — عمداً بدون احراز هویت و فقط-خواندنی: نوار اطلاع‌رسانی باید حتی
+// پیش از ورود هم دیده شود (مثلاً «امشب سرویس قطع است»).
+app.get('/api/announcement', async (req, res) => {
+  try {
+    const announcement = await prisma.announcement.findFirst({
+      where: { active: true },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, title: true, body: true, tone: true, createdAt: true },
+    });
+    res.json({ announcement: announcement ?? null });
+  } catch {
+    // اعلان یک قابلیت جانبی است؛ خطایش نباید صفحه‌ی کاربر را بشکند.
+    res.json({ announcement: null });
+  }
+});
 app.use('/api/auth', authRoutes);
 app.use('/api', aiRoutes);
 app.use('/api/user', userRoutes);

@@ -1,0 +1,277 @@
+/**
+ * Goldemy — پنل ادمین
+ *
+ * ⚠️ چند قاعده‌ی امنیتی که کلِ این فایل رویشان بنا شده:
+ *
+ * ۱. هیچ مسیری بدون requireAdmin نیست، و نقش هر بار از دیتابیس خوانده می‌شود.
+ * ۲. هر عملیات تغییردهنده در AuditLog ثبت می‌شود.
+ * ۳. ادمین نمی‌تواند نقشِ خودش را عوض کند یا خودش را پاک کند — وگرنه یک اشتباه
+ *    ساده می‌تواند آخرین ادمین سامانه را از بین ببرد.
+ * ۴. هیچ‌جا کد OTP، توکن یا کلید API برنمی‌گردد.
+ */
+
+import express from 'express';
+import prisma from '../config/db.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { requireAdmin, audit, isBootstrapAdmin } from '../middleware/requireAdmin.js';
+import { overview, dailySeries, healthReport, tehranDayStart } from '../services/adminStats.js';
+import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
+import { detectPatterns } from '../services/patterns.js';
+import { evaluateCommitment } from '../services/commitments.js';
+
+const USER_PAGE_SIZE = 25;
+
+export function createAdminRoutes({ getTick, getWsClientCount }) {
+  const router = express.Router();
+  router.use(authMiddleware, requireAdmin);
+
+  /** آیا کاربر جاری ادمین است — فرانت‌اند با این تصمیم می‌گیرد منو را نشان بدهد. */
+  router.get('/me', (req, res) => {
+    res.json({ admin: { id: req.admin.id, phone: req.admin.phone, role: 'admin', bootstrap: req.admin.bootstrap } });
+  });
+
+  /** نقشِ مؤثر — شماره‌های ADMIN_PHONES حتی با role=user در دیتابیس ادمین‌اند. */
+  const withEffectiveRole = (u) => (isBootstrapAdmin(u.phone) ? { ...u, role: 'admin' } : u);
+
+  // ── داشبورد ──
+  router.get('/overview', async (_req, res, next) => {
+    try {
+      const [users, trades, analyses] = await Promise.all([
+        prisma.user.findMany({ select: { id: true, phone: true, createdAt: true, isVerified: true, role: true } }),
+        prisma.trade.findMany({ select: { userId: true, createdAt: true, status: true, leverage: true, stopLoss: true } }),
+        prisma.tradeAnalysis.findMany({ select: { userId: true, createdAt: true } }),
+      ]);
+      const withRoles = users.map(withEffectiveRole);
+      res.json({
+        overview: overview({ users: withRoles, trades, analyses }),
+        series: dailySeries(users, trades, { days: 14 }),
+      });
+    } catch (err) { next(err); }
+  });
+
+  // ── سلامت سامانه ──
+  router.get('/health', async (_req, res, next) => {
+    try {
+      const [candles, plans, commitments, logs] = await Promise.all([
+        prisma.marketCandle.count(),
+        prisma.dailyPlan.count(),
+        prisma.commitment.count(),
+        prisma.auditLog.count(),
+      ]);
+      res.json({
+        ...healthReport({ tick: getTick(), wsClients: getWsClientCount(), env: process.env }),
+        tables: { candles, plans, commitments, auditLogs: logs },
+      });
+    } catch (err) { next(err); }
+  });
+
+  // ── فهرست کاربران ──
+  router.get('/users', async (req, res, next) => {
+    try {
+      const q = String(req.query.q || '').trim();
+      const page = Math.max(1, parseInt(req.query.page) || 1);
+
+      const where = q
+        ? { OR: [{ phone: { contains: q } }, { displayName: { contains: q, mode: 'insensitive' } }] }
+        : {};
+
+      const [total, rows] = await Promise.all([
+        prisma.user.count({ where }),
+        prisma.user.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * USER_PAGE_SIZE,
+          take: USER_PAGE_SIZE,
+          // 🛡️ فیلدها صریح انتخاب می‌شوند. با select: undefined هر ستون تازه‌ای
+          // که بعداً به User اضافه شود خودبه‌خود لو می‌رفت.
+          select: {
+            id: true, phone: true, displayName: true, role: true, isVerified: true,
+            createdAt: true, avatarId: true,
+            tradingDNA: { select: { totalTrades: true, winRate: true, disciplineScore: true } },
+            _count: { select: { trades: true, aiMessages: true, tradeAnalyses: true } },
+          },
+        }),
+      ]);
+
+      res.json({ total, page, pageSize: USER_PAGE_SIZE, users: rows.map(withEffectiveRole) });
+    } catch (err) { next(err); }
+  });
+
+  // ── پرونده‌ی یک کاربر ──
+  router.get('/users/:id', async (req, res, next) => {
+    try {
+      const id = req.params.id;
+      const user = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true, phone: true, displayName: true, email: true, role: true, isVerified: true,
+          createdAt: true, avatarId: true, tradingDNA: true,
+        },
+      });
+      if (!user) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+      const bootstrap = isBootstrapAdmin(user.phone);
+
+      const [trades, plans, commitment, analyses, tick] = await Promise.all([
+        prisma.trade.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        prisma.dailyPlan.findMany({ where: { userId: id }, orderBy: { date: 'desc' }, take: 10 }),
+        prisma.commitment.findFirst({ where: { userId: id, resolvedAt: null }, orderBy: { createdAt: 'desc' } }),
+        prisma.tradeAnalysis.count({ where: { userId: id } }),
+        getTick(),
+      ]);
+
+      const closed = trades.filter((t) => t.status === 'closed');
+      const portfolio = await computePortfolio(prisma, id, tick?.price || 0);
+
+      res.json({
+        user: { ...withEffectiveRole(user), bootstrap },
+        portfolio: { rialBalance: portfolio.rialBalance, goldBalance: portfolio.goldBalance, blockedMargin: portfolio.blockedMargin, openPositions: portfolio.positions.length },
+        trades,
+        plans,
+        commitment: commitment ? { ...commitment, evaluation: evaluateCommitment(commitment, closed, []) } : null,
+        patterns: detectPatterns(closed),
+        analysesCount: analyses,
+      });
+    } catch (err) { next(err); }
+  });
+
+  // ── تغییر نقش ──
+  router.post('/users/:id/role', async (req, res, next) => {
+    try {
+      const id = req.params.id;
+      const role = req.body?.role;
+      if (role !== 'admin' && role !== 'user') return res.status(400).json({ error: 'نقش نامعتبر است.' });
+      if (id === req.admin.id) return res.status(400).json({ error: 'نقش خودت را نمی‌توانی عوض کنی.' });
+
+      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, phone: true, role: true } });
+      if (!target) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+      // شماره‌های ADMIN_PHONES از طریق API قابل تنزل نیستند؛ آن فهرست فقط با
+      // متغیر محیطی عوض می‌شود.
+      if (role === 'user' && isBootstrapAdmin(target.phone)) {
+        return res.status(400).json({ error: 'این شماره در ADMIN_PHONES تعریف شده و از اینجا قابل تغییر نیست.' });
+      }
+
+      await prisma.user.update({ where: { id }, data: { role } });
+      await audit(req.admin, 'role.change', { targetId: id, targetPhone: target.phone, detail: { from: target.role, to: role } });
+      res.json({ ok: true, role });
+    } catch (err) { next(err); }
+  });
+
+  // ── ریست حساب کاربر ──
+  router.post('/users/:id/reset', async (req, res, next) => {
+    try {
+      const id = req.params.id;
+      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, phone: true } });
+      if (!target) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+
+      const removed = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.trade.deleteMany({ where: { userId: id } });
+        await tx.commitment.deleteMany({ where: { userId: id } });
+        await tx.dailyPlan.deleteMany({ where: { userId: id } });
+        await tx.tradeAnalysis.deleteMany({ where: { userId: id } });
+        await tx.userTradingDNA.deleteMany({ where: { userId: id } });
+        return count;
+      });
+
+      await audit(req.admin, 'user.reset', { targetId: id, targetPhone: target.phone, detail: { tradesRemoved: removed } });
+      res.json({ ok: true, tradesRemoved: removed, balance: INITIAL_RIAL_BALANCE });
+    } catch (err) { next(err); }
+  });
+
+  // ── حذف کاربر ──
+  router.delete('/users/:id', async (req, res, next) => {
+    try {
+      const id = req.params.id;
+      if (id === req.admin.id) return res.status(400).json({ error: 'خودت را نمی‌توانی حذف کنی.' });
+
+      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, phone: true, role: true } });
+      if (!target) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+      if (isBootstrapAdmin(target.phone)) {
+        return res.status(400).json({ error: 'این شماره در ADMIN_PHONES تعریف شده و قابل حذف نیست.' });
+      }
+
+      // ⚠️ سیاهه *قبل* از حذف نوشته می‌شود: بعدش شماره‌ی کاربر دیگر وجود ندارد
+      // و رکورد سیاهه بی‌معنا می‌شد.
+      await audit(req.admin, 'user.delete', { targetId: id, targetPhone: target.phone, detail: { role: target.role } });
+      await prisma.user.delete({ where: { id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ── اعلان سراسری ──
+  router.get('/announcements', async (_req, res, next) => {
+    try {
+      res.json({ announcements: await prisma.announcement.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }) });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/announcements', async (req, res, next) => {
+    try {
+      const title = String(req.body?.title || '').trim();
+      const body = String(req.body?.body || '').trim();
+      const tone = ['info', 'warning', 'success'].includes(req.body?.tone) ? req.body.tone : 'info';
+      if (!title || !body) return res.status(400).json({ error: 'عنوان و متن اعلان لازم است.' });
+      if (title.length > 80 || body.length > 400) return res.status(400).json({ error: 'عنوان حداکثر ۸۰ و متن حداکثر ۴۰۰ نویسه.' });
+
+      // فقط یک اعلان فعال: دو نوار روی هم فقط کاربر را گیج می‌کند.
+      await prisma.announcement.updateMany({ where: { active: true }, data: { active: false } });
+      const created = await prisma.announcement.create({ data: { title, body, tone, createdBy: req.admin.phone } });
+      await audit(req.admin, 'announcement.create', { detail: { id: created.id, title, tone } });
+      res.json({ announcement: created });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/announcements/:id/toggle', async (req, res, next) => {
+    try {
+      const current = await prisma.announcement.findUnique({ where: { id: req.params.id } });
+      if (!current) return res.status(404).json({ error: 'اعلان یافت نشد.' });
+      if (!current.active) await prisma.announcement.updateMany({ where: { active: true }, data: { active: false } });
+      const updated = await prisma.announcement.update({ where: { id: current.id }, data: { active: !current.active } });
+      await audit(req.admin, 'announcement.toggle', { detail: { id: current.id, active: updated.active } });
+      res.json({ announcement: updated });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/announcements/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'announcement.delete', { detail: { id: req.params.id } });
+      await prisma.announcement.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ── سیاهه ──
+  router.get('/audit', async (req, res, next) => {
+    try {
+      const page = Math.max(1, parseInt(req.query.page) || 1);
+      const [total, logs] = await Promise.all([
+        prisma.auditLog.count(),
+        prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, skip: (page - 1) * 50, take: 50 }),
+      ]);
+      res.json({ total, page, logs });
+    } catch (err) { next(err); }
+  });
+
+  // ── مصرف AI به تفکیک روز ──
+  router.get('/ai-usage', async (_req, res, next) => {
+    try {
+      const since = tehranDayStart(29);
+      const rows = await prisma.tradeAnalysis.findMany({
+        where: { createdAt: { gte: since } },
+        select: { userId: true, createdAt: true },
+      });
+      const top = new Map();
+      for (const r of rows) top.set(r.userId, (top.get(r.userId) || 0) + 1);
+      const heaviest = [...top.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+      const users = await prisma.user.findMany({
+        where: { id: { in: heaviest.map(([id]) => id) } },
+        select: { id: true, phone: true, displayName: true },
+      });
+      res.json({
+        total: rows.length,
+        heaviest: heaviest.map(([id, count]) => ({ count, user: users.find((u) => u.id === id) ?? { id } })),
+      });
+    } catch (err) { next(err); }
+  });
+
+  return router;
+}
