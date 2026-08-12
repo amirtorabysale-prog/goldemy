@@ -41,6 +41,7 @@ model User {
   tradeAnalyses  TradeAnalysis[]
   dailyPlans     DailyPlan[]
   commitments    Commitment[]
+  chartDrawings  ChartDrawing[]
 }
 
 model UserTradingDNA {
@@ -175,6 +176,35 @@ model Commitment {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, resolvedAt])
+}
+
+/**
+ * رسم‌های کاربر روی چارت — خط روند، سطوح، کانال، ناحیه، فیبوناچی، یادداشت.
+ *
+ * 🐛 اول فقط در localStorage بودند. کاربر گزارش داد با خروج و ورود دوباره همه‌چیز
+ * می‌پرد — چون خروج کل localStorage را پاک می‌کند، و پاک نکردنش هم غلط بود:
+ * اگر کس دیگری روی همان مرورگر وارد می‌شد، تحلیل نفر قبلی را می‌دید.
+ *
+ * حالا به حساب کاربر بسته است، پس با خروج و ورود می‌ماند و بین دستگاه‌ها هم
+ * همگام است.
+ *
+ * ⚠️ نقاط با **زمان** ذخیره می‌شوند نه شماره‌ی کندل (src/chart/timeIndex.ts).
+ * شماره‌ی کندل بدون آرایه‌ی همان لحظه بی‌معناست و بین دو نشست یکی نمی‌ماند.
+ */
+model ChartDrawing {
+  id        String   @id
+  userId    String
+  kind      String
+  /** آرایه‌ی [{ time, price }] — طولش به نوع رسم بستگی دارد. */
+  points    Json
+  /** فقط برای ابزار یادداشت. */
+  text      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /**
