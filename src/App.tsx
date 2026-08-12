@@ -80,6 +80,7 @@ import type {
 import { useRoute, type RouteId } from './router';
 import { aggregateCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
 import type { Drawing } from './chart/drawings';
+import { loadDrawings, saveDrawings } from './chart/persistence';
 import { Avatar } from './ui/Avatar';
 import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './ui/Loading';
 import { RouteTransition, PageFade } from './ui/LogoTransition';
@@ -162,9 +163,14 @@ function MainApp() {
   const [showMobileBook, setShowMobileBook] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>(1);
   const [chartTool, setChartTool] = useState<ChartTool>('none');
-  // رسم‌های کاربر روی چارت. عمداً در حافظه‌ی صفحه می‌مانند، نه دیتابیس —
-  // خط روند یک یادداشت لحظه‌ای هنگام تحلیل است، نه دارایی حساب.
-  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  /**
+   * رسم‌های کاربر روی چارت.
+   *
+   * 🐛 پیش‌تر فقط در حافظه‌ی صفحه بودند و با هر رفرش کل تحلیل از بین می‌رفت.
+   * حالا در localStorage می‌مانند (src/chart/persistence.ts) و چون نقاطشان به
+   * زمان لنگر دارند نه شماره‌ی کندل، بعد از بازگشت دقیقاً سرِ جای خودشان‌اند.
+   */
+  const [drawings, setDrawings] = useState<Drawing[]>(loadDrawings);
   /** آهنربا پیش‌فرض روشن است: تازه‌کار با آن سطح را دقیق روی کندل می‌گذارد. */
   const [magnet, setMagnet] = useState(true);
   /** با هر افزایش، چارت به نمای پیش‌فرض برمی‌گردد. */
@@ -447,6 +453,15 @@ function MainApp() {
   const handleRemoveDrawing = useCallback((id: string) => {
     setDrawings((d) => d.filter((x) => x.id !== id));
   }, []);
+
+  /** جابه‌جایی یا ویرایش یک رسمِ موجود — ترتیب حفظ می‌شود تا شکل جلو و عقب نپرد. */
+  const handleUpdateDrawing = useCallback((next: Drawing) => {
+    setDrawings((d) => d.map((x) => (x.id === next.id ? next : x)));
+  }, []);
+
+  // هر تغییری در رسم‌ها بلافاصله ذخیره می‌شود. حجمش ناچیز است و تأخیر انداختنش
+  // یعنی ریسکِ از دست رفتنِ همان چند ثانیه‌ی آخر با بستن ناگهانی تب.
+  useEffect(() => { saveDrawings(drawings); }, [drawings]);
 
   // بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد — وگرنه کلیک بعدیِ
   // کاربر که معمولاً برای جابه‌جایی چارت است، ناخواسته یک رسم دیگر می‌سازد.
@@ -1429,6 +1444,7 @@ function MainApp() {
                               drawings={drawings}
                               magnet={magnet}
                               onAddDrawing={handleAddDrawing}
+                              onUpdate={handleUpdateDrawing}
                               onRemove={handleRemoveDrawing}
                               onToolDone={handleToolDone}
                               resetSignal={chartReset}

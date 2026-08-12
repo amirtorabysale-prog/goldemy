@@ -7,11 +7,21 @@
  * رسم‌ها دقیقاً با زوم و اسکرول چارت حرکت می‌کنند — برخلاف کشیدن روی یک لایه‌ی
  * جدا که موقع جابه‌جایی از داده عقب می‌ماند.
  *
- * ⚠️ نقاط با مختصات «منطقی» (logical) ذخیره می‌شوند، نه با زمانِ کندل.
- * دلیلش مهم است: timeToCoordinate فقط برای زمان‌هایی جواب می‌دهد که کندل دارند،
- * پس با آن نمی‌شد در فضای خالیِ سمت راستِ چارت — جایی که هنوز کندلی نیامده —
- * چیزی کشید. مختصات منطقی می‌تواند از آخرین کندل جلوتر (یا از اولی عقب‌تر) برود،
- * دقیقاً مثل ابزارهای حرفه‌ای که اجازه می‌دهند تحلیل را به آینده امتداد بدهی.
+ * ⚠️ نقاط با **زمان** ذخیره می‌شوند، نه با شماره‌ی کندل.
+ *
+ * 🐛 پیش‌تر شماره‌ی منطقیِ کندل (logical) ذخیره می‌شد. دو مشکل داشت که هر دو را
+ * کاربر می‌دید:
+ *
+ *   ۱. با رفرش صفحه، آرایه‌ی کندل عوض می‌شود (کندل تازه آمده، قدیمی هرس شده).
+ *      شماره‌ی ۲۵۰ بعد از رفرش به کندلِ دیگری اشاره می‌کرد، پس تحلیل جابه‌جا
+ *      می‌شد — و چون اصلاً ذخیره نمی‌شد، عملاً می‌پرید.
+ *   ۲. با عوض کردن تایم‌فریم، شماره‌ها کاملاً بی‌معنا می‌شدند: کندل شماره‌ی ۲۵۰
+ *      در یک‌دقیقه‌ای و در پانزده‌دقیقه‌ای دو زمان کاملاً متفاوت‌اند.
+ *
+ * زمان لنگرِ درستی است چون به داده‌ی جلوی چشم وابسته نیست. تنها چیزی که برای
+ * تبدیلِ زمان به مختصات لازم است، همان آرایه‌ی کندلِ فعلی است — و برای زمان‌هایی
+ * که هنوز کندل ندارند (فضای خالی سمت راست، جایی که تحلیل به آینده امتداد داده
+ * می‌شود) با فاصله‌ی ثابتِ تایم‌فریم برون‌یابی می‌شود.
  */
 
 import type {
@@ -19,42 +29,25 @@ import type {
   SeriesAttachedParameter, Time, ISeriesApi, SeriesType, IChartApi, Logical,
 } from 'lightweight-charts';
 
-/** یک نقطه روی چارت: جای افقی به‌صورت منطقی، جای عمودی به‌صورت قیمت. */
-export interface ChartPoint {
-  logical: number;
-  price: number;
-}
+// ریاضیِ تبدیل در فایل خودش است تا خالص و تست‌پذیر بماند. اینجا دوباره صادر
+// می‌شود چون مصرف‌کننده‌ها همه‌ی چیزهای مربوط به رسم را از همین ماژول می‌خواهند.
+import { timeToLogical, type TimeIndex } from './timeIndex';
+import {
+  distanceToShape, channelOffset, FIB_LEVELS, HIT_TOLERANCE, HANDLE_TOLERANCE,
+  type ChartPoint, type Drawing, type DrawingKind, type Point,
+} from './geometry';
 
-export type DrawingKind =
-  | 'trend'    // خط روند — دو نقطه
-  | 'hline'    // خط افقی (حمایت/مقاومت) — یک نقطه
-  | 'vline'    // خط عمودی (نشانه‌گذاری زمان) — یک نقطه
-  | 'rect'     // ناحیه‌ی عرضه/تقاضا — دو نقطه
-  | 'fib'      // اصلاح فیبوناچی — دو نقطه
-  | 'channel'  // کانال موازی — سه نقطه
-  | 'measure'  // خط‌کش: چقدر حرکت، چند درصد، چند کندل — دو نقطه
-  | 'text';    // یادداشت روی چارت — یک نقطه
-
-export interface Drawing {
-  id: string;
-  kind: DrawingKind;
-  points: ChartPoint[];
-  /** فقط برای ابزار متن. */
-  text?: string;
-}
-
-/** چند کلیک لازم است تا هر ابزار کامل شود. */
-export const POINTS_NEEDED: Record<DrawingKind, number> = {
-  hline: 1, vline: 1, text: 1,
-  trend: 2, rect: 2, fib: 2, measure: 2,
-  channel: 3,
-};
-
-/** سطوح اصلاح فیبوناچی — همان‌هایی که در تحلیل تکنیکال مرسوم‌اند. */
-export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-
-/** تا این فاصله (پیکسل) از یک رسم، کلیک روی آن حساب می‌شود. */
-export const HIT_TOLERANCE = 7;
+// ریاضیِ خالص در دو ماژول جدا زندگی می‌کند تا تست‌پذیر بماند. اینجا دوباره
+// صادر می‌شود چون مصرف‌کننده‌ها همه‌ی چیزهای مربوط به رسم را از همین یک ماژول
+// می‌خواهند و نباید مجبور شوند بدانند کدام تکه کجاست.
+export {
+  buildTimeIndex, timeToLogical, logicalToTime, type TimeIndex,
+} from './timeIndex';
+export {
+  POINTS_NEEDED, FIB_LEVELS, HIT_TOLERANCE, HANDLE_TOLERANCE,
+  distanceToSegment, distanceToShape,
+  type ChartPoint, type Drawing, type DrawingKind, type Point,
+} from './geometry';
 
 const COLOR = '#f59e0b';
 const COLOR_SELECTED = '#fbbf24';
@@ -68,112 +61,29 @@ const WIDTH_SELECTED = 2.6;
 const HANDLE_RADIUS = 4;
 const HANDLE_RADIUS_SELECTED = 5.5;
 
-type Point = { x: number; y: number };
+const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
 
 type Shape = {
   id: string | null;
   kind: DrawingKind;
   pts: Point[];
-  /** نقاط اصلیِ چارتی — برای برچسب‌هایی که به قیمت و شماره‌ی کندل نیاز دارند. */
+  /** نقاط اصلیِ چارتی — برای برچسب‌هایی که به قیمت و زمان نیاز دارند. */
   raw: ChartPoint[];
+  /** فاصله بر حسب تعداد کندل — خط‌کش لازمش دارد. */
+  bars: number;
   selected: boolean;
   preview: boolean;
   text?: string;
 };
-
-const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
-
-// ══════════════════════════════════════════════
-// هندسه
-// ══════════════════════════════════════════════
-
-/** فاصله‌ی یک نقطه تا پاره‌خط — پایه‌ی تشخیص «روی کدام رسم کلیک شد». */
-export function distanceToSegment(px: number, py: number, a: Point, b: Point): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(px - a.x, py - a.y);
-  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
-  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
-}
-
-/** نزدیک‌ترین فاصله تا مرزهای یک مستطیل (نه داخلش). */
-function distanceToRectEdges(px: number, py: number, a: Point, b: Point): number {
-  const c1 = { x: a.x, y: a.y }, c2 = { x: b.x, y: a.y };
-  const c3 = { x: b.x, y: b.y }, c4 = { x: a.x, y: b.y };
-  return Math.min(
-    distanceToSegment(px, py, c1, c2),
-    distanceToSegment(px, py, c2, c3),
-    distanceToSegment(px, py, c3, c4),
-    distanceToSegment(px, py, c4, c1),
-  );
-}
-
-/**
- * فاصله تا یک رسم، بر حسب نوعش.
- *
- * روی مختصات پیکسلیِ همین لحظه کار می‌کند نه مختصات منطقی، چون آنچه کاربر
- * می‌بیند و رویش کلیک می‌کند همین است — با هر زوم فاصله‌ی منطقی عوض می‌شود
- * ولی «هفت پیکسل از خط» همیشه همان حسِ دقتِ انگشت و موس را می‌دهد.
- */
-export function distanceToShape(px: number, py: number, kind: DrawingKind, pts: Point[]): number {
-  if (pts.length === 0) return Infinity;
-
-  switch (kind) {
-    case 'hline':
-      return Math.abs(py - pts[0].y);
-    case 'vline':
-      return Math.abs(px - pts[0].x);
-    case 'text':
-      // کادر تقریبیِ متن؛ دقت پیکسلی لازم نیست، فقط باید قابل گرفتن باشد
-      return px >= pts[0].x - 6 && px <= pts[0].x + 90 && Math.abs(py - pts[0].y) <= 10
-        ? 0 : Math.hypot(px - pts[0].x, py - pts[0].y);
-    case 'trend':
-      return pts.length < 2 ? Infinity : distanceToSegment(px, py, pts[0], pts[1]);
-    case 'rect':
-    case 'measure':
-      return pts.length < 2 ? Infinity : distanceToRectEdges(px, py, pts[0], pts[1]);
-    case 'fib': {
-      if (pts.length < 2) return Infinity;
-      // نزدیک‌ترین سطح فیبوناچی
-      let best = Infinity;
-      for (const level of FIB_LEVELS) {
-        const y = pts[0].y + (pts[1].y - pts[0].y) * level;
-        best = Math.min(best, Math.abs(py - y));
-      }
-      return best;
-    }
-    case 'channel': {
-      if (pts.length < 3) return Infinity;
-      const offset = channelOffset(pts);
-      const base = distanceToSegment(px, py, pts[0], pts[1]);
-      const parallel = distanceToSegment(
-        px, py,
-        { x: pts[0].x, y: pts[0].y + offset },
-        { x: pts[1].x, y: pts[1].y + offset },
-      );
-      return Math.min(base, parallel);
-    }
-    default:
-      return Infinity;
-  }
-}
-
-/** جابه‌جایی عمودیِ خط دومِ کانال، از روی نقطه‌ی سوم. */
-function channelOffset(pts: Point[]): number {
-  const [a, b, c] = pts;
-  if (Math.abs(b.x - a.x) < 0.001) return c.y - a.y;
-  const slope = (b.y - a.y) / (b.x - a.x);
-  const yOnBase = a.y + slope * (c.x - a.x);
-  return c.y - yOnBase;
-}
 
 // ══════════════════════════════════════════════
 // رسم
 // ══════════════════════════════════════════════
 
 class DrawingsRenderer implements IPrimitivePaneRenderer {
-  constructor(private readonly shapes: Shape[]) {}
+  private readonly shapes: Shape[];
+
+  constructor(shapes: Shape[]) { this.shapes = shapes; }
 
   draw(target: any) {
     target.useBitmapCoordinateSpace((scope: any) => {
@@ -315,8 +225,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
 
         const delta = raw[1].price - raw[0].price;
         const percent = raw[0].price ? (delta / raw[0].price) * 100 : 0;
-        const bars = Math.abs(Math.round(raw[1].logical - raw[0].logical));
-        const text = `${delta >= 0 ? '+' : '−'}${fmtPrice(Math.abs(delta))} · ${percent >= 0 ? '+' : '−'}${Math.abs(percent).toFixed(2)}٪ · ${bars} کندل`;
+        const text = `${delta >= 0 ? '+' : '−'}${fmtPrice(Math.abs(delta))} · ${percent >= 0 ? '+' : '−'}${Math.abs(percent).toFixed(2)}٪ · ${shape.bars} کندل`;
         label(ctx, text, (a.x + b.x) / 2, Math.min(a.y, b.y) - 12, hr, vr, tone, 'center');
         break;
       }
@@ -377,7 +286,9 @@ function label(
 class DrawingsPaneView implements IPrimitivePaneView {
   private shapes: Shape[] = [];
 
-  constructor(private readonly source: DrawingsPrimitive) {}
+  private readonly source: DrawingsPrimitive;
+
+  constructor(source: DrawingsPrimitive) { this.source = source; }
 
   /** شکل‌های پیکسلیِ همین لحظه — تشخیصِ کلیک از روی همین‌ها انجام می‌شود. */
   get current(): Shape[] { return this.shapes; }
@@ -388,9 +299,13 @@ class DrawingsPaneView implements IPrimitivePaneView {
     if (!series || !chart) { this.shapes = []; return; }
 
     const ts = chart.timeScale();
+    const index = this.source.timeIndex;
 
     const toPixel = (p: ChartPoint): Point | null => {
-      const x = ts.logicalToCoordinate(p.logical as Logical);
+      // زمان → شماره‌ی منطقی → پیکسل. مرحله‌ی وسط لازم است چون
+      // timeToCoordinate فقط برای زمان‌هایی جواب می‌دهد که کندل دارند، و رسم
+      // می‌تواند به فضای خالیِ آینده امتداد داشته باشد.
+      const x = ts.logicalToCoordinate(timeToLogical(p.time, index) as Logical);
       const y = series.priceToCoordinate(p.price);
       return x === null || y === null ? null : { x, y };
     };
@@ -403,11 +318,15 @@ class DrawingsPaneView implements IPrimitivePaneView {
         pts.push(px);
       }
       if (pts.length === 0) return null;
+      const bars = d.points.length >= 2
+        ? Math.abs(Math.round(timeToLogical(d.points[1].time, index) - timeToLogical(d.points[0].time, index)))
+        : 0;
       return {
         id: preview ? null : d.id,
         kind: d.kind,
         pts,
         raw: d.points,
+        bars,
         selected: !preview && d.id === this.source.selectedId,
         preview,
         text: d.text,
@@ -416,6 +335,7 @@ class DrawingsPaneView implements IPrimitivePaneView {
 
     const out: Shape[] = [];
     for (const d of this.source.drawings) {
+      if (d.id === this.source.hiddenId) continue;
       const shape = build(d, false);
       if (shape) out.push(shape);
     }
@@ -437,8 +357,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   preview: Drawing | null = null;
   /** رسم انتخاب‌شده — پررنگ‌تر کشیده می‌شود و با Delete پاک می‌شود. */
   selectedId: string | null = null;
+  /** رسمی که همین حالا در حال کشیده شدن است و نسخه‌ی پیش‌نمایش جایش را گرفته. */
+  hiddenId: string | null = null;
   series: ISeriesApi<SeriesType> | null = null;
   chart: IChartApi | null = null;
+  /** جدول زمانِ کندل‌های فعلی — مبنای تبدیل زمانِ ذخیره‌شده به مختصات صفحه. */
+  timeIndex: TimeIndex = { times: [], step: 60 };
   private readonly view = new DrawingsPaneView(this);
   /**
    * کتابخانه فقط وقتی داده یا نمای چارت عوض شود دوباره رسم می‌کند. تغییر رسم‌های
@@ -477,9 +401,29 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     this.refresh();
   }
 
+  /**
+   * هنگام کشیدن، نسخه‌ی اصلی پنهان می‌شود و پیش‌نمایش جایش را می‌گیرد.
+   * بدون این، شکل قدیمی و شکل در حال حرکت هم‌زمان دیده می‌شوند.
+   */
+  setHidden(id: string | null) {
+    if (this.hiddenId === id) return;
+    this.hiddenId = id;
+    this.refresh();
+  }
+
   setSelected(id: string | null) {
     if (this.selectedId === id) return;
     this.selectedId = id;
+    this.refresh();
+  }
+
+  /**
+   * جدول زمان با هر تغییر داده یا تایم‌فریم به‌روز می‌شود.
+   *
+   * بدون این، رسم‌ها بعد از هر کندل تازه یک کندل جابه‌جا دیده می‌شدند.
+   */
+  setTimeIndex(index: TimeIndex) {
+    this.timeIndex = index;
     this.refresh();
   }
 
@@ -492,5 +436,38 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (d <= HIT_TOLERANCE && (!best || d < best.d)) best = { id: s.id, d };
     }
     return best?.id ?? null;
+  }
+
+  /**
+   * چه چیزی زیر این نقطه است — یک دستگیره، یا بدنه‌ی یک رسم؟
+   *
+   * ترتیب اهمیت دارد: دستگیره‌ها اول بررسی می‌شوند. روی خط روند، دستگیره
+   * *روی* خط است، پس اگر اول بدنه چک شود کاربر هیچ‌وقت نمی‌تواند تک‌نقطه را
+   * بگیرد و همیشه کل شکل جابه‌جا می‌شود.
+   *
+   * رسمِ انتخاب‌شده اولویت دارد: وقتی چند رسم روی هم افتاده‌اند، کاربر انتظار
+   * دارد همانی را بگیرد که همین حالا انتخاب کرده.
+   */
+  grabAt(x: number, y: number): { id: string; pointIndex: number | null } | null {
+    const shapes = this.view.current.filter((s) => !s.preview && s.id);
+    const ordered = [
+      ...shapes.filter((s) => s.id === this.selectedId),
+      ...shapes.filter((s) => s.id !== this.selectedId),
+    ];
+
+    for (const s of ordered) {
+      for (let i = 0; i < s.pts.length; i++) {
+        if (Math.hypot(x - s.pts[i].x, y - s.pts[i].y) <= HANDLE_TOLERANCE) {
+          return { id: s.id!, pointIndex: i };
+        }
+      }
+    }
+
+    let best: { id: string; d: number } | null = null;
+    for (const s of ordered) {
+      const d = distanceToShape(x, y, s.kind, s.pts);
+      if (d <= HIT_TOLERANCE && (!best || d < best.d)) best = { id: s.id!, d };
+    }
+    return best ? { id: best.id, pointIndex: null } : null;
   }
 }
