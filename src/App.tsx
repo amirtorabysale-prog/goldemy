@@ -10,7 +10,7 @@ import { createChart, CandlestickSeries, ColorType, type IChartApi, type ISeries
 import {
   Coins, CheckCircle2, Info, X, Wifi, WifiOff, Activity, Home, Grid, Award,
   Settings, LogOut, Menu, Lock, Clock, PlayCircle, Crown, TrendingUp,
-  ChevronLeft, User, Zap, Bell, Shield, Eye, Target, BarChart3,
+  ChevronLeft, User, Zap, Bell, Shield, Eye, Target, BarChart3, AlertTriangle,
   BookOpen, Star, Trophy, ArrowUpRight, ArrowDownRight, RefreshCw, DollarSign, Gift,
   MessageCircle, Send, Brain, Flame, Bot, Volume2, VolumeX, Globe2, Minus, Sparkles,
   MousePointer2, GitCommitVertical, Spline, Square, AlignJustify, Ruler, Type, Magnet, Trash2,
@@ -34,6 +34,7 @@ import { DrawingsPrimitive, POINTS_NEEDED, type Drawing, type DrawingKind, type 
 import { Avatar } from './Avatar';
 import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './Loading';
 import { RouteTransition, PageFade, AnimatedLogoMark } from './LogoTransition';
+import { AdminPanel } from './Admin';
 
 const BACKEND_URL = '';
 
@@ -2003,6 +2004,42 @@ function DnaProfilePanel({ state }: { state: DnaProfileState }) {
 // اول از همه پیش می‌کشد.
 // ══════════════════════════════════════════════
 
+/**
+ * نوار اعلان سراسری — تنها راهی که صاحب سایت با همه‌ی کاربران حرف می‌زند.
+ *
+ * عمداً بسته‌شدنی است و روی چیدمان صفحه نمی‌نشیند: اعلانی که نشود بستش، خیلی زود
+ * تبدیل به چیزی می‌شود که کاربر یاد می‌گیرد نبیندش.
+ */
+type Announcement = { id: string; title: string; body: string; tone: string };
+
+const ANNOUNCE_TONE: Record<string, { border: string; bg: string; text: string; Icon: LucideIcon }> = {
+  info:    { border: 'border-sky-500/40',     bg: 'from-sky-500/10',     text: 'text-sky-300',     Icon: Info },
+  warning: { border: 'border-amber-500/40',   bg: 'from-amber-500/10',   text: 'text-amber-300',   Icon: AlertTriangle },
+  success: { border: 'border-emerald-500/40', bg: 'from-emerald-500/10', text: 'text-emerald-300', Icon: Sparkles },
+};
+
+function AnnouncementBanner({ announcement, onDismiss }: { announcement: Announcement | null; onDismiss: () => void }) {
+  if (!announcement) return null;
+  const tone = ANNOUNCE_TONE[announcement.tone] ?? ANNOUNCE_TONE.info;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={`mb-4 rounded-xl border ${tone.border} bg-gradient-to-l ${tone.bg} to-transparent px-4 py-3 flex items-start gap-3`}
+    >
+      <tone.Icon className={`h-4 w-4 shrink-0 mt-0.5 ${tone.text}`} />
+      <div className="min-w-0 flex-1">
+        <p className={`text-[12px] font-black ${tone.text}`}>{announcement.title}</p>
+        <p className="text-[12px] text-gray-300 leading-relaxed mt-0.5">{announcement.body}</p>
+      </div>
+      <button onClick={onDismiss} aria-label="بستن اعلان"
+        className="text-gray-400 hover:text-white transition-colors cursor-pointer shrink-0">
+        <X className="h-4 w-4" />
+      </button>
+    </motion.div>
+  );
+}
+
 const COMMITMENT_TONE = {
   pending: { border: 'border-amber-500/35',   bg: 'from-amber-500/10',   text: 'text-amber-400',   Icon: Clock,        label: 'در حال سنجش' },
   kept:    { border: 'border-emerald-500/35', bg: 'from-emerald-500/10', text: 'text-emerald-400', Icon: CheckCircle2, label: 'داری رعایتش می‌کنی' },
@@ -2215,6 +2252,13 @@ function MainApp() {
   // و دکمه‌ی بازگشت مرورگر همان کاری را بکند که کاربر انتظار دارد.
   const [route, navigate] = useRoute();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  /**
+   * فقط برای نمایش گزینه‌ی پنل مدیریت؛ مجوز واقعی سمت سرور بررسی می‌شود.
+   * null یعنی «هنوز نپرسیده‌ایم» — با false یکی نیست: اگر ادمینی مستقیم /admin را
+   * رفرش کند، تا رسیدن پاسخ نباید از صفحه بیرون انداخته شود.
+   */
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('goldemy_is_logged_in') === 'true');
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
@@ -2756,6 +2800,60 @@ function MainApp() {
    * خودش باز می‌شود. این تفاوت اصلی با یک صفحه‌ی گزارش است: کاربر لازم نیست
    * بداند چنین چیزی وجود دارد تا ببیندش.
    */
+  /**
+   * آیا این کاربر ادمین است — فقط برای اینکه گزینه‌ی پنل را نشان بدهیم یا نه.
+   *
+   * ⚠️ این یک تصمیم امنیتی نیست. مجوز واقعی سمت سرور و روی تک‌تکِ درخواست‌های
+   * /api/admin بررسی می‌شود؛ اگر کسی این متغیر را در مرورگرش دستکاری کند فقط یک
+   * صفحه‌ی خالی می‌بیند که همه‌ی درخواست‌هایش ۴۰۴ می‌گیرد.
+   */
+  useEffect(() => {
+    if (!isLoggedIn || !authToken) { setIsAdmin(false); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/admin/me`, { headers: { Authorization: `Bearer ${authToken}` } });
+        if (!cancelled) setIsAdmin(res.ok);
+      } catch { if (!cancelled) setIsAdmin(false); }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn, authToken]);
+
+  // کاربر عادی روی /admin نمی‌ماند؛ صفحه‌ای که همه‌ی درخواست‌هایش ۴۰۴ می‌گیرد
+  // فقط گیج‌کننده است.
+  useEffect(() => {
+    if (route === 'admin' && isAdmin === false) navigate('dashboard');
+  }, [route, isAdmin, navigate]);
+
+  /**
+   * اعلان سراسری.
+   *
+   * بستنِ اعلان با شناسه‌اش ذخیره می‌شود، نه با یک پرچم ساده: اعلان بعدی باید
+   * دوباره دیده شود، وگرنه اولین «باشه» کاربر همه‌ی خبرهای آینده را هم می‌بندد.
+   */
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/announcement`);
+        if (!res.ok) return;
+        const { announcement: a } = await res.json();
+        if (cancelled || !a) return;
+        if (localStorage.getItem('goldemy_announcement_seen') === a.id) return;
+        setAnnouncement(a);
+      } catch { /* اعلان جانبی است */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn]);
+
+  const dismissAnnouncement = useCallback(() => {
+    setAnnouncement((a) => {
+      if (a) localStorage.setItem('goldemy_announcement_seen', a.id);
+      return null;
+    });
+  }, []);
+
   useEffect(() => {
     if (!isLoggedIn || !authToken) return;
     let cancelled = false;
@@ -3098,6 +3196,18 @@ function MainApp() {
 
   if (!isLoggedIn) return <InlineLandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />;
 
+  // پنل مدیریت تمام‌صفحه است: هدر، سایدبار و نوار قیمتِ سایت اینجا فقط شلوغی‌اند.
+  if (route === 'admin' && isAdmin !== false) {
+    if (isAdmin === null) {
+      return (
+        <div className="min-h-screen bg-[#131722] flex items-center justify-center" dir="rtl">
+          <p className="text-[12px] text-gray-400">در حال بررسی دسترسی…</p>
+        </div>
+      );
+    }
+    return <AdminPanel token={authToken} onExit={() => navigate('dashboard')} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc] font-sans flex flex-col select-none" dir="rtl">
       
@@ -3327,6 +3437,14 @@ function MainApp() {
                       >
                         <Brain className="w-4 h-4 text-purple-400" /> ترید دی‌ان‌ای
                       </button>
+                      {isAdmin && (
+                        <button
+                          onClick={() => { navigate('admin'); setAccountMenuOpen(false); }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer text-right"
+                        >
+                          <Shield className="w-4 h-4" /> پنل مدیریت
+                        </button>
+                      )}
                       <button
                         onClick={toggleMute}
                         className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
@@ -3373,6 +3491,7 @@ function MainApp() {
 
         {/* ── MAIN CONTENT ── */}
         <main className="flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
+          <AnnouncementBanner announcement={announcement} onDismiss={dismissAnnouncement} />
           <PageFade routeKey={route}>
 
           {/* ════ TERMINAL PAGE ════ */}

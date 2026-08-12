@@ -22,6 +22,7 @@ export const ROUTES = {
   'ai-mentor': '/mentor',
   profile: '/dna',
   account: '/account',
+  admin: '/admin',
 } as const;
 
 export type RouteId = keyof typeof ROUTES;
@@ -33,6 +34,7 @@ const TITLES: Record<RouteId, string> = {
   'ai-mentor': 'مربی هوشمند',
   profile: 'ترید دی‌ان‌ای',
   account: 'حساب کاربری',
+  admin: 'پنل مدیریت',
 };
 
 const SITE = 'گلدِمی';

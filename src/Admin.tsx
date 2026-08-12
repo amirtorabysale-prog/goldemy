@@ -1,0 +1,773 @@
+/**
+ * Goldemy — پنل ادمین
+ *
+ * در فایل جدا نگه داشته شده چون App.tsx از قبل بزرگ است و این بخش هیچ حالت
+ * مشترکی با بقیه‌ی سایت ندارد جز توکن.
+ *
+ * ⚠️ این صفحه هیچ تصمیم امنیتی‌ای نمی‌گیرد. پنهان کردن منو فقط برای تمیزی است؛
+ * مجوز واقعی سمت سرور و روی هر درخواست بررسی می‌شود. اگر کسی مستقیم /admin را
+ * باز کند، همه‌ی درخواست‌هایش ۴۰۴ می‌گیرند.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
+  AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
+  type LucideIcon,
+} from 'lucide-react';
+
+const num = (n: number | null | undefined, d = 0) =>
+  new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
+
+const dateLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric' });
+
+const timeLabel = (iso: string) =>
+  new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+type Tab = 'overview' | 'users' | 'announce' | 'health' | 'audit';
+
+const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
+  { id: 'overview', label: 'داشبورد', Icon: Activity },
+  { id: 'users', label: 'کاربران', Icon: Users },
+  { id: 'announce', label: 'اعلان سراسری', Icon: Megaphone },
+  { id: 'health', label: 'سلامت سامانه', Icon: Wifi },
+  { id: 'audit', label: 'سیاهه', Icon: Shield },
+];
+
+export function AdminPanel({ token, onExit }: { token: string; onExit: () => void }) {
+  const [tab, setTab] = useState<Tab>('overview');
+  const [selectedUser, setSelectedUser] = useState<string | null>(null);
+
+  const api = useCallback(async (path: string, init?: RequestInit) => {
+    const res = await fetch(`/api/admin${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init?.headers || {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'خطا در ارتباط با سرور.');
+    return data;
+  }, [token]);
+
+  return (
+    <div className="min-h-screen bg-[#131722] text-white" dir="rtl">
+      <header className="border-b border-[#2a2e39] bg-[#1e222d] px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-amber-400" />
+          <span className="text-[13px] font-black">پنل مدیریت گلدمی</span>
+        </div>
+        <button onClick={onExit} className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-white transition-colors cursor-pointer">
+          <ChevronLeft className="h-3.5 w-3.5" /> بازگشت به سایت
+        </button>
+      </header>
+
+      <nav className="border-b border-[#2a2e39] bg-[#1e222d]/60 px-2 flex overflow-x-auto">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => { setTab(t.id); setSelectedUser(null); }}
+            className={`flex items-center gap-1.5 px-4 py-3 text-[11px] font-bold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+              tab === t.id ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-white'
+            }`}
+          >
+            <t.Icon className="h-3.5 w-3.5" /> {t.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="p-4 max-w-6xl mx-auto">
+        {tab === 'overview' && <Overview api={api} />}
+        {tab === 'users' && (selectedUser
+          ? <UserDetail api={api} id={selectedUser} onBack={() => setSelectedUser(null)} />
+          : <UserList api={api} onOpen={setSelectedUser} />)}
+        {tab === 'announce' && <Announcements api={api} />}
+        {tab === 'health' && <Health api={api} />}
+        {tab === 'audit' && <AuditLog api={api} />}
+      </main>
+    </div>
+  );
+}
+
+type Api = (path: string, init?: RequestInit) => Promise<any>;
+
+/** بارگذاری با حالت خطا — هر بخش پنل خودش مسئول خطای خودش است. */
+function useResource<T>(api: Api, path: string, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const reload = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setData(await api(path)); }
+    catch (e: any) { setError(e.message); }
+    finally { setLoading(false); }
+  }, [api, path]);
+
+  useEffect(() => { reload(); }, [reload, ...deps]);
+  return { data, error, loading, reload };
+}
+
+function Panel({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <section className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[12px] font-black text-gray-100">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * mono فقط برای عدد است. فونت مونواسپیس روی متن فارسی حرف‌ها را از هم باز می‌کند
+ * و کلمه را تقریباً ناخوانا می‌کند — «کاربر» شبیه «ک ا ر ب ر» می‌شود.
+ */
+function Stat({ label, value, hint, tone = 'text-white', mono = true }: {
+  label: string; value: string; hint?: string; tone?: string; mono?: boolean;
+}) {
+  return (
+    <div className="bg-[#131722] border border-[#2a2e39]/60 rounded-xl p-3">
+      <p className={`${mono ? 'font-mono' : ''} font-black text-lg ${tone} truncate`}>{value}</p>
+      <p className="text-[11px] text-gray-400 mt-0.5">{label}</p>
+      {hint && <p className="text-[10px] text-gray-400 mt-1">{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * یک میله‌ی نمودار.
+ *
+ * روزی که واقعاً یک ثبت‌نام داشته هیچ‌وقت صفر دیده نمی‌شود: کف ۴ درصدی می‌گیرد.
+ * فرقِ «یک نفر» با «هیچ‌کس» مهم‌ترین تفاوتِ این نمودار است.
+ */
+function Bar({ value, max, className }: { value: number; max: number; className: string }) {
+  const pct = value === 0 ? 0 : Math.max(4, (value / max) * 100);
+  return (
+    <motion.div
+      className={`w-full rounded-t ${className}`}
+      initial={{ height: 0 }}
+      animate={{ height: `${pct}%` }}
+      transition={{ duration: 0.5, ease: 'easeOut' }}
+    />
+  );
+}
+
+function Loading({ error, loading }: { error: string | null; loading: boolean }) {
+  if (error) return <p className="text-[11px] text-red-400 py-6 text-center">{error}</p>;
+  if (loading) return <p className="text-[11px] text-gray-400 py-6 text-center">در حال بارگذاری…</p>;
+  return null;
+}
+
+// ══════════════════════════════════════════════
+// داشبورد
+// ══════════════════════════════════════════════
+
+function Overview({ api }: { api: Api }) {
+  const { data, error, loading } = useResource<any>(api, '/overview');
+  if (!data) return <Loading error={error} loading={loading} />;
+
+  const { overview: o, series } = data;
+  const maxSignups = Math.max(1, ...series.map((d: any) => d.signups));
+  const maxTrades = Math.max(1, ...series.map((d: any) => d.trades));
+
+  return (
+    <div className="space-y-4">
+      {/* نگه‌داشت اول می‌آید چون تنها عددی است که می‌گوید محصول کار می‌کند؛
+          بقیه‌ی آمارها حجم را نشان می‌دهند نه ارزش. */}
+      <div className="rounded-xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 to-transparent p-4">
+        <p className="text-[11px] text-amber-400 font-bold mb-1">نگه‌داشت کاربران تازه</p>
+        {o.retention.rate === null ? (
+          <p className="text-[12px] text-gray-300">هنوز کاربری که هفته‌ی پیش ثبت‌نام کرده باشد وجود ندارد.</p>
+        ) : (
+          <>
+            <p className="text-2xl font-black font-mono text-white">{num(o.retention.rate)}٪</p>
+            <p className="text-[11px] text-gray-300 mt-1">
+              از {num(o.retention.cohort)} کاربری که هفته‌ی پیش ثبت‌نام کردند، {num(o.retention.retained)} نفر این هفته هم معامله کرده‌اند.
+            </p>
+          </>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="کل کاربران" value={num(o.users.total)} hint={`${num(o.users.today)} امروز · ${num(o.users.week)} این هفته`} />
+        <Stat label="فعال امروز" value={num(o.activity.dau)} hint={`${num(o.activity.wau)} این هفته · ${num(o.activity.mau)} این ماه`} tone="text-emerald-400" />
+        <Stat label="معامله‌ی امروز" value={num(o.trades.today)} hint={`${num(o.trades.total)} کل · ${num(o.trades.open)} باز`} />
+        <Stat label="تحلیل AI امروز" value={num(o.ai.today)} hint={`${num(o.ai.uniqueUsersToday)} کاربر · ${num(o.ai.total)} کل`} tone="text-purple-300" />
+      </div>
+
+      <Panel title="۱۴ روز گذشته">
+        {/* ⚠️ items-stretch لازم است: با items-end هر ستون به اندازه‌ی محتوایش جمع
+            می‌شود و ارتفاعِ درصدیِ میله‌ها روی یک جعبه‌ی صفرپیکسلی حساب می‌شود —
+            یعنی نمودار کاملاً خالی دیده می‌شود. */}
+        {/* خط کف: روز بی‌داده باید «صفر» خوانده شود، نه «داده نداریم». */}
+        <div className="flex items-stretch gap-1 h-32 border-b border-[#2a2e39]">
+          {series.map((d: any) => (
+            <div key={d.date} className="flex-1 flex items-end justify-center gap-[2px]" title={`${d.date} — ${d.signups} ثبت‌نام، ${d.trades} معامله`}>
+              <Bar value={d.signups} max={maxSignups} className="bg-amber-500/80" />
+              <Bar value={d.trades} max={maxTrades} className="bg-emerald-500/70" />
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-gray-400">
+          <span className="flex items-center gap-3">
+            <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />ثبت‌نام</span>
+            <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />معامله</span>
+          </span>
+          <span className="font-mono text-gray-400">{series[0]?.date} … {series[series.length - 1]?.date}</span>
+        </div>
+      </Panel>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="معامله‌ی اهرمی" value={num(o.trades.leveraged)} tone="text-violet-300" />
+        <Stat label="با حد ضرر" value={`${Math.round((o.trades.withStop / Math.max(1, o.trades.total)) * 100)}٪`} tone="text-emerald-400" />
+        <Stat label="کاربر تأییدشده" value={num(o.users.verified)} />
+        <Stat label="ادمین" value={num(o.users.admins)} tone="text-amber-400" />
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// کاربران
+// ══════════════════════════════════════════════
+
+function UserList({ api, onOpen }: { api: Api; onOpen: (id: string) => void }) {
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [term, setTerm] = useState('');
+  const path = useMemo(() => `/users?page=${page}&q=${encodeURIComponent(term)}`, [page, term]);
+  const { data, error, loading } = useResource<any>(api, path);
+
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+
+  return (
+    <div className="space-y-3">
+      <form
+        onSubmit={(e) => { e.preventDefault(); setPage(1); setTerm(q.trim()); }}
+        className="flex gap-2"
+      >
+        <div className="flex-1 flex items-center gap-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl px-3 py-2.5 focus-within:border-amber-500/50 transition-colors">
+          <Search className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو با شماره یا نام"
+            className="flex-1 bg-transparent text-[12px] text-white outline-none placeholder:text-gray-500" />
+        </div>
+        <button type="submit" className="px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">جستجو</button>
+      </form>
+
+      {!data ? <Loading error={error} loading={loading} /> : (
+        <>
+          <p className="text-[11px] text-gray-400">{num(data.total)} کاربر</p>
+          <div className="space-y-2">
+            {data.users.map((u: any) => (
+              <button key={u.id} onClick={() => onOpen(u.id)}
+                className="w-full text-right bg-[#1e222d] border border-[#2a2e39] hover:border-amber-500/40 rounded-xl p-3 transition-colors cursor-pointer">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-[12px] text-white">{u.phone}</span>
+                    {u.role === 'admin' && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400 shrink-0">ادمین</span>}
+                    {u.displayName && <span className="text-[11px] text-gray-400 truncate">{u.displayName}</span>}
+                  </div>
+                  <span className="text-[10px] text-gray-400 shrink-0">{dateLabel(u.createdAt)}</span>
+                </div>
+                <div className="flex items-center gap-3 mt-1.5 text-[10px] text-gray-400">
+                  <span>{num(u._count.trades)} معامله</span>
+                  <span>{num(u._count.tradeAnalyses)} تحلیل</span>
+                  {u.tradingDNA && <span>انضباط {num(u.tradingDNA.disciplineScore)}</span>}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {pages > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}
+                className="px-3 py-1.5 rounded-lg bg-[#1e222d] border border-[#2a2e39] text-[11px] text-gray-300 disabled:opacity-30 cursor-pointer">قبلی</button>
+              <span className="text-[11px] text-gray-400 font-mono">{num(page)} / {num(pages)}</span>
+              <button disabled={page >= pages} onClick={() => setPage((p) => p + 1)}
+                className="px-3 py-1.5 rounded-lg bg-[#1e222d] border border-[#2a2e39] text-[11px] text-gray-300 disabled:opacity-30 cursor-pointer">بعدی</button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * کارهای خطرناک تأیید دومرحله‌ای می‌خواهند.
+ *
+ * ریست و حذف برگشت‌ناپذیرند و یک کلیک اشتباه می‌تواند کل تاریخچه‌ی یک کاربر را
+ * ببرد؛ پس عمداً نوشتن شماره‌ی کاربر لازم است، نه فقط یک «مطمئنی؟».
+ */
+function DangerAction({ label, phone, description, confirmLabel, onConfirm, Icon }: {
+  label: string; phone: string; description: string; confirmLabel: string;
+  onConfirm: () => Promise<void>; Icon: LucideIcon;
+}) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)}
+        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 text-[11px] font-bold transition-colors cursor-pointer">
+        <Icon className="h-3.5 w-3.5" /> {label}
+      </button>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-red-500/40 bg-red-500/5 p-3 space-y-2.5">
+      <div className="flex items-center gap-2 text-red-400">
+        <AlertTriangle className="h-3.5 w-3.5" />
+        <p className="text-[11px] font-black">{label}</p>
+      </div>
+      <p className="text-[11px] text-gray-300 leading-relaxed">{description}</p>
+      <p className="text-[11px] text-gray-400">برای تأیید، شماره‌ی کاربر را بنویس: <span className="font-mono text-gray-200">{phone}</span></p>
+      <input value={typed} onChange={(e) => setTyped(e.target.value)} dir="ltr"
+        className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-red-500/50" />
+      <div className="flex gap-2">
+        <button onClick={() => { setOpen(false); setTyped(''); }}
+          className="flex-[2] py-2 rounded-lg bg-[#131722] border border-[#2a2e39] text-gray-300 text-[11px] font-bold cursor-pointer">انصراف</button>
+        <button
+          disabled={typed.trim() !== phone || busy}
+          onClick={async () => { setBusy(true); try { await onConfirm(); setOpen(false); setTyped(''); } finally { setBusy(false); } }}
+          className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-30 text-white text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap"
+        >{busy ? '…' : confirmLabel}</button>
+      </div>
+    </div>
+  );
+}
+
+function UserDetail({ api, id, onBack }: { api: Api; id: string; onBack: () => void }) {
+  const { data, error, loading, reload } = useResource<any>(api, `/users/${id}`);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const act = async (path: string, init: RequestInit, ok: string) => {
+    try {
+      await api(path, init);
+      setMessage(ok);
+      await reload();
+    } catch (e: any) { setMessage(e.message); }
+  };
+
+  if (!data) return <Loading error={error} loading={loading} />;
+  const { user, portfolio, trades, plans, commitment, patterns, analysesCount } = data;
+
+  return (
+    <div className="space-y-3">
+      <button onClick={onBack} className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-white transition-colors cursor-pointer">
+        <ChevronLeft className="h-3.5 w-3.5" /> فهرست کاربران
+      </button>
+
+      {message && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+          <p className="text-[11px] text-amber-200">{message}</p>
+          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-white cursor-pointer"><X className="h-3.5 w-3.5" /></button>
+        </div>
+      )}
+
+      <Panel title="مشخصات">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Stat label="شماره" value={user.phone} />
+          <Stat label="نقش" mono={false} value={user.role === 'admin' ? 'ادمین' : 'کاربر'} tone={user.role === 'admin' ? 'text-amber-400' : 'text-white'} />
+          <Stat label="عضویت" mono={false} value={dateLabel(user.createdAt)} />
+          <Stat label="تحلیل AI" value={num(analysesCount)} tone="text-purple-300" />
+        </div>
+      </Panel>
+
+      <Panel title="پرتفو">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Stat label="موجودی ریالی" value={num(portfolio.rialBalance)} />
+          <Stat label="موجودی طلا (گرم)" value={num(portfolio.goldBalance, 2)} />
+          <Stat label="وجه تضمین قفل‌شده" value={num(portfolio.blockedMargin)} tone="text-violet-300" />
+          <Stat label="پوزیشن باز" value={num(portfolio.openPositions)} />
+        </div>
+      </Panel>
+
+      {commitment?.evaluation && (
+        <Panel title="تعهد فعال">
+          <p className="text-[12px] text-gray-100 font-bold">{commitment.rule}</p>
+          <p className={`text-[11px] ${commitment.evaluation.status === 'broken' ? 'text-red-400' : commitment.evaluation.status === 'kept' ? 'text-emerald-400' : 'text-amber-400'}`}>
+            {commitment.evaluation.detail}
+          </p>
+        </Panel>
+      )}
+
+      {patterns?.ready && patterns.patterns.length > 0 && (
+        <Panel title="الگوهای رفتاری">
+          {patterns.patterns.map((p: any) => (
+            <p key={p.id} className="text-[11px] text-gray-300 leading-relaxed">
+              <span className="text-gray-100 font-bold">{p.title}:</span> {p.detail}
+            </p>
+          ))}
+        </Panel>
+      )}
+
+      <Panel title="پیمان‌های اخیر">
+        {plans.length === 0 ? <p className="text-[11px] text-gray-400">پیمانی ثبت نشده.</p> : (
+          <div className="space-y-1.5">
+            {plans.map((p: any) => (
+              <div key={p.id} className="flex items-center justify-between text-[11px]">
+                <span className="text-gray-400 font-mono">{p.date}</span>
+                <span className="text-gray-300">{p.bias} · سقف {num(p.maxLoss)} · {num(p.maxTrades)} ورود</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="معاملات اخیر" action={trades.length > 0 ? <span className="text-[10px] text-gray-400 font-mono">{num(trades.length)}</span> : undefined}>
+        {trades.length === 0 ? <p className="text-[11px] text-gray-400">معامله‌ای ثبت نشده.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-[11px] min-w-[420px]">
+              <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]">
+                <th className="pb-2 font-medium">نوع</th><th className="pb-2 font-medium">حجم</th>
+                <th className="pb-2 font-medium">ورود</th><th className="pb-2 font-medium">سود/زیان</th>
+                <th className="pb-2 font-medium">وضعیت</th>
+              </tr></thead>
+              <tbody>
+                {trades.slice(0, 20).map((t: any) => (
+                  <tr key={t.id} className="border-b border-[#2a2e39]/30">
+                    <td className="py-2 text-gray-300">{t.type === 'BUY' ? 'خرید' : 'فروش'}{(t.leverage ?? 1) > 1 && <span className="text-violet-300"> ×{t.leverage}</span>}</td>
+                    <td className="py-2 font-mono text-gray-300">{t.goldAmount}</td>
+                    <td className="py-2 font-mono text-gray-300">{num(t.entryPrice)}</td>
+                    <td className={`py-2 font-mono font-bold ${(t.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{t.pnl === null ? '—' : num(t.pnl)}</td>
+                    <td className="py-2 text-gray-400">{t.status === 'open' ? 'باز' : 'بسته'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="عملیات">
+        {user.bootstrap && (
+          <p className="text-[11px] text-amber-200/90 bg-amber-500/5 border border-amber-500/20 rounded-lg px-3 py-2 leading-relaxed">
+            این شماره در متغیر محیطی ADMIN_PHONES تعریف شده. نقش و حذفش از اینجا ممکن نیست — فقط با
+            ویرایش همان متغیر در تنظیمات سرور. این عمدی است: یک کلیک اشتباه نباید بتواند آخرین ادمین
+            سامانه را از بین ببرد.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {!user.bootstrap && (
+            <button
+              onClick={() => act(`/users/${id}/role`, { method: 'POST', body: JSON.stringify({ role: user.role === 'admin' ? 'user' : 'admin' }) },
+                user.role === 'admin' ? 'دسترسی ادمین گرفته شد.' : 'دسترسی ادمین داده شد.')}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/5 text-amber-400 hover:bg-amber-500/15 text-[11px] font-bold transition-colors cursor-pointer"
+            >
+              <Shield className="h-3.5 w-3.5" /> {user.role === 'admin' ? 'گرفتن دسترسی ادمین' : 'دادن دسترسی ادمین'}
+            </button>
+          )}
+
+          <DangerAction
+            label="ریست حساب" Icon={RefreshCw} phone={user.phone} confirmLabel="ریست کن"
+            description="همه‌ی معاملات، پیمان‌ها، تعهدها، تحلیل‌ها و پروفایل رفتاری این کاربر پاک می‌شود و موجودی به حالت اول برمی‌گردد. خودِ حساب باقی می‌ماند."
+            onConfirm={() => act(`/users/${id}/reset`, { method: 'POST' }, 'حساب کاربر ریست شد.')}
+          />
+
+          {!user.bootstrap && (
+            <DangerAction
+              label="حذف کاربر" Icon={Trash2} phone={user.phone} confirmLabel="حذف کن"
+              description="کل حساب و همه‌ی داده‌هایش برای همیشه پاک می‌شود. این کار برگشت‌پذیر نیست."
+              onConfirm={async () => { await act(`/users/${id}`, { method: 'DELETE' }, 'کاربر حذف شد.'); onBack(); }}
+            />
+          )}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// اعلان سراسری
+// ══════════════════════════════════════════════
+
+const TONES: { id: string; label: string; ring: string; dot: string }[] = [
+  { id: 'info', label: 'خبر', ring: 'border-sky-500/50 bg-sky-500/10 text-sky-300', dot: 'bg-sky-400' },
+  { id: 'warning', label: 'هشدار', ring: 'border-amber-500/50 bg-amber-500/10 text-amber-300', dot: 'bg-amber-400' },
+  { id: 'success', label: 'قابلیت تازه', ring: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300', dot: 'bg-emerald-400' },
+];
+
+const TITLE_MAX = 80;
+const BODY_MAX = 400;
+
+function Announcements({ api }: { api: Api }) {
+  const { data, error, loading, reload } = useResource<any>(api, '/announcements');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [tone, setTone] = useState('info');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const act = async (fn: () => Promise<any>) => {
+    setBusy(true);
+    try { await fn(); await reload(); }
+    catch (e: any) { setMessage(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const publish = () => act(async () => {
+    await api('/announcements', { method: 'POST', body: JSON.stringify({ title: title.trim(), body: body.trim(), tone }) });
+    setTitle(''); setBody('');
+    setMessage('اعلان منتشر شد و از همین حالا بالای سایت دیده می‌شود.');
+  });
+
+  const activeTone = TONES.find((t) => t.id === tone)!;
+  const canPublish = title.trim().length > 0 && body.trim().length > 0 && !busy;
+
+  return (
+    <div className="space-y-3">
+      <Panel title="اعلان تازه">
+        <p className="text-[11px] text-gray-400 leading-relaxed">
+          این نوار بالای سایت به همه‌ی کاربران نشان داده می‌شود. هر بار فقط یک اعلان فعال است؛
+          با انتشار اعلان تازه، قبلی خودبه‌خود خاموش می‌شود.
+        </p>
+
+        <div className="flex gap-2">
+          {TONES.map((t) => (
+            <button key={t.id} onClick={() => setTone(t.id)}
+              className={`flex-1 py-2 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                tone === t.id ? t.ring : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'
+              }`}>{t.label}</button>
+          ))}
+        </div>
+
+        <div className="space-y-1">
+          <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))} placeholder="عنوان کوتاه"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+          <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, BODY_MAX))} rows={3} placeholder="متن اعلان"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 resize-none placeholder:text-gray-500" />
+          {/* dir=ltr لازم است: در RTL شمارنده وارونه خوانده می‌شود («۴۰۰ / ۰»). */}
+          <p dir="ltr" className="text-[10px] text-gray-400 text-left font-mono">{num(body.length)} / {num(BODY_MAX)}</p>
+        </div>
+
+        {/* پیش‌نمایش دقیقاً همان چیزی است که کاربر می‌بیند — تا اعلان کج‌وکوله منتشر نشود. */}
+        {(title.trim() || body.trim()) && (
+          <div className={`rounded-xl border px-3 py-2.5 ${activeTone.ring}`}>
+            <p className="text-[12px] font-black">{title.trim() || 'عنوان'}</p>
+            <p className="text-[11px] opacity-90 leading-relaxed mt-0.5">{body.trim() || 'متن اعلان'}</p>
+          </div>
+        )}
+
+        <button disabled={!canPublish} onClick={publish}
+          className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
+          {busy ? '…' : 'انتشار برای همه'}
+        </button>
+
+        {message && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+            <p className="text-[11px] text-amber-200">{message}</p>
+            <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-white cursor-pointer"><X className="h-3.5 w-3.5" /></button>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="اعلان‌های پیشین">
+        {!data ? <Loading error={error} loading={loading} /> : data.announcements.length === 0 ? (
+          <p className="text-[11px] text-gray-400">هنوز اعلانی منتشر نشده.</p>
+        ) : (
+          <div className="space-y-2">
+            {data.announcements.map((a: any) => {
+              const t = TONES.find((x) => x.id === a.tone) ?? TONES[0];
+              return (
+                <div key={a.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${a.active ? t.dot : 'bg-gray-600'}`} />
+                      <span className="text-[12px] font-bold text-gray-100 truncate">{a.title}</span>
+                      {a.active && <span className="text-[10px] text-emerald-400 shrink-0">فعال</span>}
+                    </div>
+                    <span className="text-[10px] text-gray-400 shrink-0">{timeLabel(a.createdAt)}</span>
+                  </div>
+                  <p className="text-[11px] text-gray-300 leading-relaxed mt-1">{a.body}</p>
+                  <div className="flex gap-2 mt-2">
+                    <button disabled={busy} onClick={() => act(() => api(`/announcements/${a.id}/toggle`, { method: 'POST' }))}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white disabled:opacity-40 cursor-pointer">
+                      {a.active ? <><EyeOff className="h-3 w-3" /> خاموش کن</> : <><Eye className="h-3 w-3" /> روشن کن</>}
+                    </button>
+                    <button disabled={busy} onClick={() => act(() => api(`/announcements/${a.id}`, { method: 'DELETE' }))}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/30 text-[10px] text-red-400 hover:bg-red-500/10 disabled:opacity-40 cursor-pointer">
+                      <Trash2 className="h-3 w-3" /> حذف
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// سلامت سامانه
+// ══════════════════════════════════════════════
+
+function ConfigRow({ label, ok, hint }: { label: string; ok: boolean; hint: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2 py-1.5">
+      <div className="flex items-center gap-2 min-w-0">
+        {ok ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" /> : <X className="h-3.5 w-3.5 text-red-400 shrink-0" />}
+        <span className="text-[11px] text-gray-200">{label}</span>
+      </div>
+      <span className={`text-[10px] shrink-0 ${ok ? 'text-emerald-400' : 'text-red-400'}`}>{ok ? 'تنظیم شده' : hint}</span>
+    </div>
+  );
+}
+
+function Health({ api }: { api: Api }) {
+  const { data, error, loading, reload } = useResource<any>(api, '/health');
+  const usage = useResource<any>(api, '/ai-usage');
+  if (!data) return <Loading error={error} loading={loading} />;
+
+  return (
+    <div className="space-y-3">
+      <Panel title="اوراکل قیمت" action={
+        <button onClick={reload} className="flex items-center gap-1 text-[10px] text-gray-400 hover:text-white cursor-pointer">
+          <RefreshCw className="h-3 w-3" /> تازه‌سازی
+        </button>
+      }>
+        {data.oracle.stale && (
+          <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
+            <AlertTriangle className="h-3.5 w-3.5 text-red-400 shrink-0" />
+            <p className="text-[11px] text-red-300">قیمت بیش از ۵ دقیقه به‌روز نشده. منبع قیمت را بررسی کن.</p>
+          </div>
+        )}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Stat label="مظنه" value={num(data.oracle.maznePrice)} />
+          <Stat label="هر گرم" value={num(data.oracle.gramPrice)} />
+          <Stat label="اونس جهانی" value={num(data.oracle.globalGoldSpot, 2)} />
+          <Stat label="دلار" value={num(data.oracle.usdIrtPrice)} />
+        </div>
+        <p className="text-[10px] text-gray-400">
+          آخرین به‌روزرسانی: {data.oracle.lastTickTime ? timeLabel(new Date(data.oracle.lastTickTime).toISOString()) : 'هرگز'}
+        </p>
+      </Panel>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="اتصال زنده" value={num(data.websocket.connected)} tone="text-emerald-400" />
+        <Stat label="کندل ذخیره‌شده" value={num(data.tables.candles)} />
+        <Stat label="پیمان ثبت‌شده" value={num(data.tables.plans)} />
+        <Stat label="تعهد ثبت‌شده" value={num(data.tables.commitments)} />
+      </div>
+
+      <Panel title="پیکربندی">
+        {/* ⚠️ فقط «تنظیم شده یا نه» — هیچ‌وقت خودِ مقدار. */}
+        <ConfigRow label="کلید Gemini (مربی هوشمند)" ok={data.config.geminiKey} hint="تنظیم نشده — مربی کار نمی‌کند" />
+        <ConfigRow label="کلید نواسان (قیمت دلار)" ok={data.config.navasanKey} hint="تنظیم نشده — از منابع رایگان" />
+        <ConfigRow label="درگاه پیامک" ok={data.config.smsKey} hint="تنظیم نشده — کد ورود فقط در لاگ" />
+        <ConfigRow label={`شماره‌های ادمین (${num(data.config.adminPhones)})`} ok={data.config.adminPhones > 0} hint="تنظیم نشده" />
+      </Panel>
+
+      <Panel title="مصرف AI در ۳۰ روز گذشته">
+        {!usage.data ? <Loading error={usage.error} loading={usage.loading} /> : (
+          <>
+            <div className="flex items-center gap-2 mb-2">
+              <Brain className="h-3.5 w-3.5 text-purple-300" />
+              <span className="text-[12px] font-mono font-black text-purple-300">{num(usage.data.total)}</span>
+              <span className="text-[11px] text-gray-400">تحلیل — این تنها بخشی است که هزینه‌ی واقعی دارد</span>
+            </div>
+            {usage.data.heaviest.length === 0 ? <p className="text-[11px] text-gray-400">هنوز تحلیلی انجام نشده.</p> : (
+              <div className="space-y-1">
+                {usage.data.heaviest.map((h: any) => (
+                  <div key={h.user.id} className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono text-gray-300">{h.user.phone ?? h.user.id}</span>
+                    <span className="text-purple-300 font-mono">{num(h.count)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// سیاهه
+// ══════════════════════════════════════════════
+
+const ACTION_LABEL: Record<string, string> = {
+  'role.change': 'تغییر نقش',
+  'user.reset': 'ریست حساب',
+  'user.delete': 'حذف کاربر',
+  'announcement.create': 'انتشار اعلان',
+  'announcement.toggle': 'روشن/خاموش کردن اعلان',
+  'announcement.delete': 'حذف اعلان',
+};
+
+const DETAIL_LABEL: Record<string, string> = {
+  from: 'از', to: 'به', role: 'نقش', tradesRemoved: 'معامله‌ی پاک‌شده',
+  title: 'عنوان', tone: 'نوع', active: 'وضعیت', id: 'شناسه',
+};
+
+const VALUE_WORD: Record<string, string> = {
+  admin: 'ادمین', user: 'کاربر', info: 'خبر', warning: 'هشدار', success: 'قابلیت تازه',
+};
+
+function detailValue(v: unknown): string {
+  if (typeof v === 'boolean') return v ? 'روشن' : 'خاموش';
+  if (typeof v === 'number') return num(v);
+  const s = String(v);
+  return VALUE_WORD[s] ?? s;
+}
+
+function AuditLog({ api }: { api: Api }) {
+  const [page, setPage] = useState(1);
+  const { data, error, loading } = useResource<any>(api, `/audit?page=${page}`);
+  if (!data) return <Loading error={error} loading={loading} />;
+
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-gray-400">
+        {num(data.total)} رویداد — هر عملیات تغییردهنده اینجا ثبت می‌شود و پاک‌کردنی نیست.
+      </p>
+      {data.logs.length === 0 ? (
+        <p className="text-[11px] text-gray-400 py-6 text-center">هنوز عملیاتی انجام نشده.</p>
+      ) : (
+        <div className="space-y-2">
+          {data.logs.map((l: any) => (
+            <div key={l.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-gray-100">{ACTION_LABEL[l.action] ?? l.action}</span>
+                <span className="flex items-center gap-1 text-[10px] text-gray-400 shrink-0">
+                  <Clock className="h-3 w-3" />{timeLabel(l.createdAt)}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-400 mt-1">
+                <span className="font-mono">{l.actorPhone}</span>
+                {l.targetPhone && <> ← <span className="font-mono">{l.targetPhone}</span></>}
+              </p>
+              {/* جزئیات به‌صورت زوجِ کلید-مقدار، نه JSON خام: در RTL یک رشته‌ی JSON
+                  که هم لاتین دارد هم فارسی، به‌هم‌ریخته و ناخوانا رندر می‌شود. */}
+              {l.detail && (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
+                  {Object.entries(l.detail as Record<string, unknown>).map(([k, v]) => (
+                    <span key={k} className="text-[10px] text-gray-400">
+                      {DETAIL_LABEL[k] ?? k}: <span className="text-gray-300">{detailValue(v)}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {data.total > 50 && (
+        <div className="flex items-center justify-center gap-2">
+          <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}
+            className="px-3 py-1.5 rounded-lg bg-[#1e222d] border border-[#2a2e39] text-[11px] text-gray-300 disabled:opacity-30 cursor-pointer">قبلی</button>
+          <span className="text-[11px] text-gray-400 font-mono">{num(page)}</span>
+          <button disabled={page * 50 >= data.total} onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1.5 rounded-lg bg-[#1e222d] border border-[#2a2e39] text-[11px] text-gray-300 disabled:opacity-30 cursor-pointer">بعدی</button>
+        </div>
+      )}
+    </div>
+  );
+}
