@@ -25,7 +25,10 @@ import { X } from 'lucide-react';
 
 import type { Candle } from '../types';
 import type { Timeframe } from './candles';
-import { DrawingsPrimitive, POINTS_NEEDED, type Drawing, type ChartPoint } from './drawings';
+import {
+  DrawingsPrimitive, POINTS_NEEDED, buildTimeIndex, logicalToTime,
+  type Drawing, type ChartPoint,
+} from './drawings';
 import type { ChartTool } from './tools';
 import { TOOL_LABEL } from './tools';
 
@@ -52,7 +55,7 @@ function frameRecent(chart: IChartApi | null, total: number) {
 }
 
 export function MazneChart({
-  candles, timeframe, tool, drawings, magnet, onAddDrawing, onRemove, onToolDone, resetSignal, onVisibleCountChange,
+  candles, timeframe, tool, drawings, magnet, onAddDrawing, onUpdate, onRemove, onToolDone, resetSignal, onVisibleCountChange,
 }: {
   candles: Candle[];
   timeframe: Timeframe;
@@ -61,6 +64,8 @@ export function MazneChart({
   /** آهنربا: نشانگر روی قیمت کندل می‌چسبد. */
   magnet: boolean;
   onAddDrawing: (drawing: Drawing) => void;
+  /** جابه‌جایی یا ویرایش یک رسمِ موجود — فقط وقتی کشیدن واقعاً انجام شده صدا زده می‌شود. */
+  onUpdate: (drawing: Drawing) => void;
   onRemove: (id: string) => void;
   /** بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد. */
   onToolDone: () => void;
@@ -75,6 +80,29 @@ export function MazneChart({
   const primitiveRef = useRef<DrawingsPrimitive | null>(null);
   /** نقاطی که تا حالا برای رسمِ در جریان زده شده‌اند. */
   const pendingRef = useRef<ChartPoint[]>([]);
+
+  /**
+   * وضعیت کشیدنِ در جریان.
+   *
+   * pointIndex برابر null یعنی کل شکل گرفته شده، نه یک دستگیره.
+   * تا وقتی moved نشده، رها کردن فقط یک کلیکِ انتخاب حساب می‌شود و هیچ تغییری
+   * ثبت نمی‌شود — وگرنه هر بار انتخاب کردنِ یک خط، یک ذخیره‌ی بی‌مورد می‌ساخت.
+   */
+  const dragRef = useRef<{
+    id: string;
+    pointIndex: number | null;
+    origin: ChartPoint;
+    startPoints: ChartPoint[];
+    points?: ChartPoint[];
+    moved: boolean;
+  } | null>(null);
+
+  // رسم‌ها و تابع به‌روزرسانی در ref هم نگه داشته می‌شوند: هندلرهای موس فقط
+  // یک‌بار ثبت می‌شوند و نباید به مقدارِ لحظه‌ی ثبت گیر کنند.
+  const drawingsRef = useRef<Drawing[]>(drawings);
+  useEffect(() => { drawingsRef.current = drawings; }, [drawings]);
+  const updateRef = useRef(onUpdate);
+  useEffect(() => { updateRef.current = onUpdate; }, [onUpdate]);
   /** تعداد کندل‌های بارگذاری‌شده — هم برای تشخیص «کندل تازه» از «آپدیت همان کندل»، هم برای بریدن محدوده‌ی دید. */
   const loadedCountRef = useRef(0);
 
@@ -90,6 +118,8 @@ export function MazneChart({
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
   /** آیا نشانگر روی یک رسم است؟ فقط برای عوض کردن شکل نشانگر. */
   const [hoveringDrawing, setHoveringDrawing] = useState(false);
+  /** فقط برای شکل نشانگر — منطق کشیدن در dragRef است. */
+  const [dragging, setDragging] = useState(false);
   /** چند نقطه از رسمِ در جریان زده شده — برای راهنمای پایین چارت. */
   const [pendingCount, setPendingCount] = useState(0);
   /** ابزار متن بعد از کلیک منتظر نوشتنِ کاربر می‌ماند. */
@@ -186,7 +216,10 @@ export function MazneChart({
       const logical = chart.timeScale().coordinateToLogical(px.x);
       const price = series.coordinateToPrice(px.y);
       if (logical === null || price === null) return null;
-      return { logical: logical as number, price: price as number };
+      // شماره‌ی منطقی فوراً به زمان تبدیل می‌شود: از این نقطه به بعد هیچ‌جای
+      // برنامه شماره‌ی کندل را نگه نمی‌دارد، چون با رفرش و تعویض تایم‌فریم
+      // بی‌معنا می‌شود.
+      return { time: logicalToTime(logical as number, primitive.timeIndex), price: price as number };
     };
 
     chart.subscribeCrosshairMove((param) => {
@@ -255,11 +288,104 @@ export function MazneChart({
       onToolDone();
     });
 
+    // ══════════════════════════════════════════════
+    // گرفتن و جابه‌جا کردن رسم‌ها
+    // ══════════════════════════════════════════════
+    //
+    // چرا با رویداد خامِ موس و نه subscribeClick: کتابخانه فقط «کلیک» می‌دهد،
+    // یعنی فشردن و رها کردن با هم. برای کشیدن به سه رویداد جدا نیاز است.
+    //
+    // ⚠️ تا وقتی انگشت یا موس پایین است، اسکرول و زوم چارت خاموش می‌شود. بدون
+    // آن، کشیدنِ خط هم‌زمان کل چارت را هم جابه‌جا می‌کند و هیچ‌کدام درست
+    // درنمی‌آید.
+
+    const localPoint = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
+
+    const setChartInteraction = (enabled: boolean) => {
+      chart.applyOptions({
+        handleScroll: enabled,
+        handleScale: enabled,
+      });
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (toolRef.current !== 'none' || e.button !== 0) return;
+      const px = localPoint(e);
+      const grab = primitive.grabAt(px.x, px.y);
+      if (!grab) return;
+
+      const origin = pointFrom(px);
+      const target = drawingsRef.current.find((d) => d.id === grab.id);
+      if (!origin || !target) return;
+
+      dragRef.current = {
+        id: grab.id,
+        pointIndex: grab.pointIndex,
+        origin,
+        startPoints: target.points.map((p) => ({ ...p })),
+        moved: false,
+      };
+      setSelectedId(grab.id);
+      setDragging(true);
+      setChartInteraction(false);
+      container.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const cursor = pointFrom(localPoint(e));
+      if (!cursor) return;
+
+      let points: ChartPoint[];
+      if (drag.pointIndex === null) {
+        // بدنه گرفته شده: همه‌ی نقاط با همان اختلاف جابه‌جا می‌شوند تا شکل حفظ شود
+        const dt = cursor.time - drag.origin.time;
+        const dp = cursor.price - drag.origin.price;
+        points = drag.startPoints.map((p) => ({ time: p.time + dt, price: p.price + dp }));
+      } else {
+        points = drag.startPoints.map((p, i) => (i === drag.pointIndex ? cursor : p));
+      }
+
+      drag.moved = true;
+      drag.points = points;
+      // پیش‌نمایش زنده: تا وقتی رها نشده، وضعیت واقعی دست نمی‌خورد
+      primitive.setPreview({ id: 'drag', kind: drawingsRef.current.find((d) => d.id === drag.id)!.kind, points, text: drawingsRef.current.find((d) => d.id === drag.id)?.text });
+      primitive.setHidden(drag.id);
+    };
+
+    const endDrag = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      setDragging(false);
+      setChartInteraction(true);
+      primitive.setPreview(null);
+      primitive.setHidden(null);
+      if (container.hasPointerCapture(e.pointerId)) container.releasePointerCapture(e.pointerId);
+      if (!drag || !drag.moved || !drag.points) return;
+
+      const original = drawingsRef.current.find((d) => d.id === drag.id);
+      if (original) updateRef.current({ ...original, points: drag.points });
+    };
+
+    container.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerup', endDrag);
+    container.addEventListener('pointercancel', endDrag);
+
     chartRef.current = chart;
     seriesRef.current = series;
     primitiveRef.current = primitive;
 
     return () => {
+      container.removeEventListener('pointerdown', onPointerDown);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerup', endDrag);
+      container.removeEventListener('pointercancel', endDrag);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -280,6 +406,12 @@ export function MazneChart({
   useEffect(() => {
     const series = seriesRef.current;
     if (!series || candles.length === 0) return;
+
+    // جدول زمان قبل از هر چیز به‌روز می‌شود: رسم‌ها بر مبنای زمان لنگر دارند و
+    // تا این جدول تازه نشود، جای درستشان محاسبه نمی‌شود.
+    primitiveRef.current?.setTimeIndex(
+      buildTimeIndex(candles.map((c) => c.time).sort((a, b) => a - b), timeframe * 60)
+    );
 
     // lightweight-charts نیاز دارد داده به‌ترتیب زمان و بدون تکرار باشد
     const sorted = [...candles]
@@ -330,8 +462,13 @@ export function MazneChart({
   const selected = drawings.find((d) => d.id === selectedId) || null;
   const needed = tool !== 'none' ? POINTS_NEEDED[tool] : 0;
 
+  // نشانگر باید بگوید چه کاری ممکن است: روی یک رسم «قابل گرفتن»، و حین کشیدن
+  // «در حال گرفتن». بدون این، کاربر نمی‌فهمد که خط اصلاً جابه‌جا می‌شود.
   return (
-    <div className={`relative w-full h-full ${tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-pointer' : ''}`}>
+    <div className={`relative w-full h-full ${
+      dragging ? '[&_canvas]:cursor-grabbing'
+        : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''
+    }`}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
       {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با نوار ابزار تداخل نکند */}
