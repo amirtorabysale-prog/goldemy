@@ -42,6 +42,10 @@ model User {
   dailyPlans     DailyPlan[]
   commitments    Commitment[]
   chartDrawings  ChartDrawing[]
+
+  // 🎓 سیستم آموزش تعاملی
+  attempts       Attempt[]
+  skillProgress  SkillProgress[]
 }
 
 model UserTradingDNA {
@@ -342,5 +346,284 @@ model UserAchievement {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+}
+// ══════════════════════════════════════════════════════════════════════════
+// 🎓 سیستم آموزش تعاملی — مسیر مهارت و میدان تصمیم
+// ══════════════════════════════════════════════════════════════════════════
+//
+// این بخش هنوز به کاربر نمایش داده نمی‌شود؛ فاز اول فقط اسکلت داده است.
+//
+// ⚠️ مهم‌ترین تصمیم این بخش: معاملاتِ تمرینی در جدول جدا (ScenarioTrade) ذخیره
+// می‌شوند، نه در Trade. دلیلش را در توضیح همان مدل بخوان — نادیده گرفتنش کل
+// سیستم رفتاری فعلی سایت را خراب می‌کند.
+
+/** یک مسیر آموزشی. فعلاً یکی بیشتر لازم نیست، ولی ساختارش از ابتدا چند‌تایی است. */
+model Course {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  description String?
+  order       Int      @default(0)
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  lessons Lesson[]
+
+  @@index([published, order])
+}
+
+/**
+ * یک جلسه = یک مهارت مشخص (خط روند، حد ضرر، FOMO و…).
+ *
+ * skill کلید پایدارِ مهارت است و به SkillProgress وصل می‌شود؛ عنوان می‌تواند
+ * عوض شود ولی این نباید.
+ *
+ * videoUrl فقط شناسه‌ی ویدئوی میزبانی‌شده در بیرون است. Railway یک CDN نیست و
+ * سرو کردن ویدئو از آنجا هم گران است هم برای کاربر ایرانی کند.
+ */
+model Lesson {
+  id        String   @id @default(cuid())
+  courseId  String
+  skill     String
+  title     String
+  summary   String?
+  body      String?  @db.Text
+  videoUrl  String?
+  order     Int      @default(0)
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  course    Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions QuizQuestion[]
+  exercises Exercise[]
+  scenarios Scenario[]
+
+  @@index([courseId, order])
+  @@index([skill])
+}
+
+/** سؤال مفهومی. نمره‌دهی‌اش کاملاً قطعی است و هیچ‌وقت به AI سپرده نمی‌شود. */
+model QuizQuestion {
+  id          String   @id @default(cuid())
+  lessonId    String
+  question    String
+  /** [{ value, label }] */
+  options     Json
+  correct     String
+  explanation String?
+  order       Int      @default(0)
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, order])
+}
+
+/**
+ * تمرین فنی — مثلاً «روی این نمودار خط روند بکش».
+ *
+ * criteria معیارهای *قطعیِ* پذیرش است (حداقل تعداد برخورد، حداکثر عبور از بدنه‌ی
+ * کندل و…). موتور نمره‌دهی از همین می‌خواند، نه از AI.
+ */
+model Exercise {
+  id        String   @id @default(cuid())
+  lessonId  String
+  kind      String
+  title     String
+  prompt    String?
+  datasetId String?
+  criteria  Json
+  order     Int      @default(0)
+
+  lesson  Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  dataset ScenarioDataset? @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+
+  @@index([lessonId, order])
+}
+
+/**
+ * کندل‌های ثابتِ یک سناریو یا تمرین.
+ *
+ * ⚠️ عمداً از MarketCandle جداست. آن جدول سراسری است و pruneCandles قدیمی‌ها را
+ * پاک می‌کند تا از سقف بیشتر نشود؛ داده‌ی سناریو باید تغییرناپذیر بماند.
+ *
+ * candles به‌صورت Json نگه داشته می‌شود نه جدول ردیفی: یک سناریوی ششصد کندلی
+ * حدود سی کیلوبایت است و همیشه یکجا خوانده می‌شود. اگر روزی هزاران سناریو شد،
+ * آن‌وقت مهاجرت — نه حالا.
+ */
+model ScenarioDataset {
+  id        String   @id @default(cuid())
+  title     String
+  /** [{ time, open, high, low, close }] — صعودی بر حسب زمان. */
+  candles   Json
+  timeframe Int      @default(1)
+  startTime Int
+  endTime   Int
+  source    String?
+  createdAt DateTime @default(now())
+
+  scenarios Scenario[]
+  exercises Exercise[]
+}
+
+/**
+ * سناریوی برچسب‌خورده‌ی میدان تصمیم.
+ *
+ * 🛡️ testedBehavior و criticalPoints و acceptableDecisions هرگز نباید در حالت
+ * ارزیابی به مرورگر بروند. اگر کاربر بداند چه چیزی سنجیده می‌شود، دیگر رفتار
+ * طبیعی‌اش سنجیده نمی‌شود و کل ارزش سیستم از بین می‌رود.
+ */
+model Scenario {
+  id                  String   @id @default(cuid())
+  lessonId            String?
+  datasetId           String
+  title               String
+  /** رفتار مورد آزمایش: fomo، revenge، stop-move، early-exit و… */
+  testedBehavior      String
+  /** از کدام کندل شروع شود و تا کجا ادامه یابد (اندیس در آرایه‌ی dataset). */
+  startIndex          Int      @default(0)
+  endIndex            Int
+  /** لحظه‌های حساس سناریو — برای بازپخش و توضیح بعد از پایان. */
+  criticalPoints      Json?
+  /** تصمیم‌هایی که قابل قبول‌اند. عمداً چندتایی: یک جواب صحیح قطعی وجود ندارد. */
+  acceptableDecisions Json?
+  /** تخلف‌های مهم و وزنشان در نمره‌ی کیفیت. */
+  violations          Json?
+  published           Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  lesson   Lesson?         @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  dataset  ScenarioDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  attempts Attempt[]
+
+  @@index([lessonId])
+  @@index([testedBehavior])
+}
+
+/**
+ * یک تلاش کاربر — روی یک تمرین یا یک سناریو.
+ *
+ * ⚠️ cursor سمت سرور نگه داشته می‌شود، نه کلاینت. اگر مرورگر بگوید «الان کندل
+ * صدوبیستم هستم»، تقلب یک خط کد است.
+ *
+ * ⚠️ mode بعد از ساخته شدن تغییرناپذیر است. اجرای اول هر سناریو همیشه assess
+ * است: در آن حالت نه هشداری داده می‌شود، نه مربی دخالت می‌کند، و نه رفتار مورد
+ * آزمایش به کاربر گفته می‌شود.
+ */
+model Attempt {
+  id          String    @id @default(cuid())
+  userId      String
+  scenarioId  String?
+  exerciseId  String?
+  /** assess = ارزیابی بدون دخالت · coach = حالت اصلاح با راهنمایی */
+  mode        String    @default("assess")
+  /** برنامه‌ای که کاربر *پیش از* شروع نوشته — مبنای سنجش پایبندی. */
+  plan        Json?
+  cursor      Int       @default(0)
+  score       Int?
+  /** نتیجه‌ی نمره‌دهی قطعی، تفکیک‌شده. */
+  breakdown   Json?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scenario Scenario?       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  events   AttemptEvent[]
+  trades   ScenarioTrade[]
+
+  @@index([userId, startedAt])
+  @@index([scenarioId])
+}
+
+/**
+ * هر تصمیم کاربر در جریان یک تلاش، با مهر زمانیِ سرور.
+ *
+ * چرا جدول جدا و نه یک Json روی Attempt: بازپخشِ لحظه‌ی تصمیم و تحلیل «چند کندل
+ * شتاب‌دار قبل از ورود دیده بود» فقط با تاریخچه‌ی رویدادِ ترتیبی ممکن است.
+ *
+ * atCursor می‌گوید کاربر در چه لحظه‌ای از سناریو این کار را کرده — و چون سمت
+ * سرور ثبت می‌شود، قابل دستکاری نیست.
+ */
+model AttemptEvent {
+  id        String   @id @default(cuid())
+  attemptId String
+  kind      String
+  atCursor  Int
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, createdAt])
+}
+
+/**
+ * 🔴 معامله‌ی تمرینی — عمداً جدا از جدول Trade.
+ *
+ * این مهم‌ترین تصمیم معماری کل سیستم آموزش است.
+ *
+ * بیست‌وچهار کوئری در پنج فایل (portfolio.js، coachContext.js، user.js،
+ * index.js، admin.js) بدون هیچ فیلتری از جدول Trade می‌خوانند. اگر معامله‌ی
+ * سناریو آنجا بنشیند، کاربری که در تمرینِ FOMO عمداً بد معامله کرده، در Trading
+ * DNA واقعی‌اش برچسب FOMO می‌گیرد، موجودی واقعی‌اش عوض می‌شود، گزارش هفتگی‌اش
+ * خراب می‌شود و آمار پنل ادمین هم دروغ می‌گوید.
+ *
+ * ستونِ context به‌جای جدول جدا هم بررسی شد و رد شد: یعنی باید هر بیست‌وچهار
+ * کوئری را پیدا و فیلتر کنی، و یکی را که فراموش کنی باگی می‌سازد که ماه‌ها دیده
+ * نمی‌شود و وقتی دیده شود، دیگر ردیابی‌اش سخت است.
+ *
+ * شکل ستون‌ها عمداً همان Trade است تا توابع خالصِ portfolio.js (balancesFrom،
+ * positionsFrom، scoreTrade، detectPatterns) بدون هیچ تغییری روی این هم کار کنند.
+ */
+model ScenarioTrade {
+  id         String    @id @default(cuid())
+  attemptId  String
+  type       String
+  goldAmount Float
+  entryPrice Int
+  exitPrice  Int?
+  pnl        Int?
+  status     String    @default("open")
+  takeProfit Int?
+  stopLoss   Int?
+  leverage   Int       @default(1)
+  margin     Int?
+  /** در کدام کندلِ سناریو باز و بسته شده — مبنای بازپخش لحظه‌ی تصمیم. */
+  openCursor Int
+  closeCursor Int?
+  createdAt  DateTime  @default(now())
+  closedAt   DateTime?
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+}
+
+/**
+ * پیشرفت کاربر در هر مهارت آموزشی.
+ *
+ * ⚠️ عمداً از Trading DNA جداست. نقشه‌ی مهارت می‌گوید «چه چیزی را یاد گرفته»؛
+ * Trading DNA می‌گوید «در عمل چطور رفتار می‌کند». این دو یکی نیستند و قاطی
+ * کردنشان هر دو را بی‌معنا می‌کند.
+ *
+ * nextReviewAt پایه‌ی مرور فاصله‌دار است: مهارتی که چند روز تمرین نشده دوباره
+ * پیشنهاد می‌شود.
+ */
+model SkillProgress {
+  id            String    @id @default(cuid())
+  userId        String
+  skill         String
+  score         Int       @default(0)
+  attempts      Int       @default(0)
+  lastPracticed DateTime?
+  nextReviewAt  DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skill])
   @@index([userId])
 }
