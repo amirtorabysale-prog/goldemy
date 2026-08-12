@@ -13,6 +13,7 @@ import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, brea
 const ACCURATE_THRESHOLD = 85;
 import { buildDnaInsights } from '../services/dnaInsights.js';
 import { buildProgress } from '../services/levels.js';
+import { validateBatch, toClient, MAX_PER_USER } from '../services/drawingStore.js';
 import { isValidAvatar, isAvatarUnlocked, avatarsForLevel, DEFAULT_AVATAR } from '../services/avatars.js';
 import prisma from '../config/db.js';
 
@@ -170,6 +171,53 @@ router.get('/dna', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });
   }
+});
+
+// ══════════════════════════════════════════════
+// رسم‌های چارت
+// ══════════════════════════════════════════════
+//
+// 🐛 اول فقط در localStorage بودند و کاربر گزارش داد با خروج و ورود دوباره
+// می‌پرند. حالا به حساب کاربر بسته‌اند، پس بین نشست‌ها و بین دستگاه‌ها می‌مانند.
+//
+// ⚠️ همه‌ی داده اینجا از مرورگر می‌آید و پیش از ذخیره اعتبارسنجی می‌شود
+// (server/services/drawingStore.js).
+
+router.get('/drawings', async (req, res, next) => {
+  try {
+    const rows = await prisma.chartDrawing.findMany({
+      where: { userId: req.user.userId },
+      orderBy: { createdAt: 'asc' },
+      take: MAX_PER_USER,
+    });
+    res.json({ drawings: rows.map(toClient) });
+  } catch (err) { next(err); }
+});
+
+/**
+ * جایگزینیِ کاملِ رسم‌های کاربر.
+ *
+ * چرا کل فهرست و نه تک‌تک: کاربر ممکن است چند رسم را پشت سر هم اضافه، جابه‌جا و
+ * حذف کند. با یک درخواستِ «این است وضعیت نهایی»، هیچ حالتی نمی‌ماند که سرور و
+ * مرورگر با هم اختلاف داشته باشند — و چون تعدادشان کم است، هزینه‌اش ناچیز است.
+ */
+router.put('/drawings', async (req, res, next) => {
+  try {
+    const result = validateBatch(req.body?.drawings);
+    if (!result.ok) return res.status(400).json({ error: result.error });
+
+    const userId = req.user.userId;
+    await prisma.$transaction([
+      prisma.chartDrawing.deleteMany({ where: { userId } }),
+      ...(result.drawings.length > 0
+        ? [prisma.chartDrawing.createMany({
+            data: result.drawings.map((d) => ({ ...d, userId })),
+          })]
+        : []),
+    ]);
+
+    res.json({ ok: true, count: result.drawings.length });
+  } catch (err) { next(err); }
 });
 
 export default router;

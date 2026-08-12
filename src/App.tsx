@@ -80,7 +80,9 @@ import type {
 import { useRoute, type RouteId } from './router';
 import { aggregateCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
 import type { Drawing } from './chart/drawings';
-import { loadDrawings, saveDrawings } from './chart/persistence';
+import {
+  loadCachedDrawings, cacheDrawings, clearCachedDrawings, fetchDrawings, pushDrawings,
+} from './chart/persistence';
 import { Avatar } from './ui/Avatar';
 import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './ui/Loading';
 import { RouteTransition, PageFade } from './ui/LogoTransition';
@@ -170,7 +172,7 @@ function MainApp() {
    * حالا در localStorage می‌مانند (src/chart/persistence.ts) و چون نقاطشان به
    * زمان لنگر دارند نه شماره‌ی کندل، بعد از بازگشت دقیقاً سرِ جای خودشان‌اند.
    */
-  const [drawings, setDrawings] = useState<Drawing[]>(loadDrawings);
+  const [drawings, setDrawings] = useState<Drawing[]>(loadCachedDrawings);
   /** آهنربا پیش‌فرض روشن است: تازه‌کار با آن سطح را دقیق روی کندل می‌گذارد. */
   const [magnet, setMagnet] = useState(true);
   /** با هر افزایش، چارت به نمای پیش‌فرض برمی‌گردد. */
@@ -459,9 +461,46 @@ function MainApp() {
     setDrawings((d) => d.map((x) => (x.id === next.id ? next : x)));
   }, []);
 
-  // هر تغییری در رسم‌ها بلافاصله ذخیره می‌شود. حجمش ناچیز است و تأخیر انداختنش
-  // یعنی ریسکِ از دست رفتنِ همان چند ثانیه‌ی آخر با بستن ناگهانی تب.
-  useEffect(() => { saveDrawings(drawings); }, [drawings]);
+  /**
+   * رسم‌ها روی سرور می‌مانند، پس با خروج و ورود دوباره برمی‌گردند.
+   *
+   * ⚠️ ترتیب اهمیت دارد و ظریف است: تا وقتی نسخه‌ی سرور نیامده، هیچ چیزی به
+   * سرور نوشته نمی‌شود. بدون این قفل، همان چند صدم ثانیه‌ای که وضعیت هنوز خالی
+   * (یا فقط کشِ محلی) است، به‌عنوان «وضعیت نهایی» روی سرور می‌نشست و تحلیل
+   * ذخیره‌شده‌ی کاربر را پاک می‌کرد.
+   */
+  const drawingsLoaded = useRef(false);
+
+  useEffect(() => {
+    if (!isLoggedIn || !authToken) return;
+    let cancelled = false;
+    (async () => {
+      const remote = await fetchDrawings(authToken);
+      if (cancelled) return;
+      // null یعنی سرور در دسترس نبود — کشِ محلی نگه داشته می‌شود، وگرنه یک قطعیِ
+      // لحظه‌ای اینترنت تحلیل کاربر را از جلوی چشمش پاک می‌کرد.
+      if (remote) { setDrawings(remote); cacheDrawings(remote); }
+      drawingsLoaded.current = true;
+    })();
+    return () => { cancelled = true; };
+  }, [isLoggedIn, authToken]);
+
+  /**
+   * کش بلافاصله نوشته می‌شود تا رفرش آنی باشد؛ سرور کمی بعد و بی‌سروصدا.
+   *
+   * 🐛 شرط isLoggedIn حیاتی است. بدون آن، خروج از حساب یک نشتِ حریم خصوصی بود:
+   * doLogout حافظه را پاک می‌کرد، ولی چون authToken عوض می‌شد این افکت دوباره
+   * اجرا می‌شد — و پیش از آنکه صفحه رفرش شود، همان رسم‌هایی که هنوز در state
+   * بودند را دوباره در حافظه می‌نوشت. نتیجه: نفر بعدی که روی همان مرورگر وارد
+   * می‌شد، تحلیل کاربر قبلی را می‌دید.
+   */
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    cacheDrawings(drawings);
+    if (!drawingsLoaded.current || !authToken) return;
+    const timer = setTimeout(() => { pushDrawings(authToken, drawings); }, 600);
+    return () => clearTimeout(timer);
+  }, [drawings, authToken, isLoggedIn]);
 
   // بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد — وگرنه کلیک بعدیِ
   // کاربر که معمولاً برای جابه‌جایی چارت است، ناخواسته یک رسم دیگر می‌سازد.
@@ -968,16 +1007,29 @@ function MainApp() {
     }
   };
 
+  /**
+   * خروج از حساب.
+   *
+   * 🛡️ localStorage.clear() عمدی است و می‌ماند: نفر بعدی که روی همین مرورگر
+   * وارد می‌شود نباید هیچ ردی از کاربر قبلی ببیند — نه توکن، نه تحلیل روی چارت.
+   *
+   * 🐛 پیش‌تر همین پاک‌سازی رسم‌های چارت را هم می‌برد و کاربر بعد از ورود دوباره
+   * می‌دید همه‌چیز پریده. حالا رسم‌ها روی سرور و بسته به حساب کاربرند
+   * (src/chart/persistence.ts)، پس اینجا فقط کشِ محلی پاک می‌شود و نسخه‌ی اصلی
+   * با ورود دوباره برمی‌گردد.
+   */
   const doLogout = () => {
-    localStorage.removeItem('goldemy_auth_token');
-    localStorage.removeItem('goldemy_user_phone');
-    localStorage.removeItem('goldemy_is_logged_in');
-    localStorage.clear(); 
-    
-    setIsLoggedIn(false); 
+    // ترتیب مهم است: اول state خالی می‌شود تا هیچ افکتی نتواند دوباره چیزی را
+    // در حافظه بنویسد، بعد حافظه پاک می‌شود.
+    setDrawings([]);
+    drawingsLoaded.current = false;
+    clearCachedDrawings();
+    localStorage.clear();
+
+    setIsLoggedIn(false);
     setAuthToken('');
     setUserPhone('');
-    
+
     window.location.reload();
   };
 
