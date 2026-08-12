@@ -50,12 +50,20 @@
 
     <link rel="canonical" href="https://goldemy.org/" />
 
-    <!-- 🐛 پیش‌تر اینجا فقط یک لینک به /favicon.ico بود در حالی که چنین فایلی اصلاً
-         در پروژه وجود نداشت (و type هم به‌اشتباه image/png اعلام شده بود). نتیجه:
-         نه تب مرورگر لوگو داشت و نه گوگل می‌توانست آیکون سایت را کنار نتیجه نشان دهد. -->
+    <!-- 🐛 دور اول: اینجا فقط یک لینک به /favicon.ico بود در حالی که چنین فایلی
+         اصلاً در پروژه وجود نداشت (و type هم به‌اشتباه image/png اعلام شده بود).
+         نتیجه: نه تب مرورگر لوگو داشت و نه گوگل می‌توانست آیکون سایت را نشان دهد.
+
+         🐛 دور دوم: فایل‌ها اضافه شدند ولی ۱۶ و ۳۲ پیکسل بودند. گوگل فاوآیکونی را
+         می‌پذیرد که مربع و مضربی از ۴۸ پیکسل باشد (۴۸، ۹۶، ۱۴۴). هرچه کوچک‌تر از
+         آن باشد نادیده گرفته می‌شود و کنار نتیجه‌ی جست‌وجو کره‌ی خاکستری پیش‌فرض
+         می‌نشیند — دقیقاً همان چیزی که چند روز دیده می‌شد. حالا هم فایل‌های ۴۸ و ۹۶
+         و ۱۴۴ هست و هم خودِ favicon.ico پنج اندازه (تا ۱۲۸) دارد. -->
     <meta name="theme-color" content="#0A0A0A" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
