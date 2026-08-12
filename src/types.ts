@@ -213,6 +213,30 @@ export interface DnaProfileState {
   history: { period: string; ready: boolean; scores: DnaScores | null; trades: number }[];
 }
 
+/** تعهدی که کاربر پذیرفته و رفتارش از آن لحظه به بعد نسبت به آن سنجیده می‌شود. */
+export interface Commitment {
+  id: string;
+  patternId: string;
+  rule: string;
+  createdAt: string;
+}
+
+export interface CommitmentEvaluation {
+  patternId: string;
+  label: string;
+  rule: string;
+  days: number;
+  tradesSince: number;
+  rate?: number;
+  status: 'pending' | 'kept' | 'broken';
+  detail: string;
+}
+
+export interface CommitmentState {
+  commitment: Commitment | null;
+  evaluation: CommitmentEvaluation | null;
+}
+
 export interface CompletedTrade {
   id: string;
   type: OrderType;

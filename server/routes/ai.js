@@ -5,7 +5,8 @@ import { authMiddleware } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { buildProfileSummary } from '../services/profileQuestions.js';
 import { describeTrade, describeChartContext, checkQuota } from '../services/tradeAnalysis.js';
-import { detectPatterns, describePatterns } from '../services/patterns.js';
+import { buildCoachContext } from '../services/coachContext.js';
+import { INITIAL_RIAL_BALANCE } from '../services/portfolio.js';
 import { buildProgress } from '../services/levels.js';
 import { levelStatsFor } from './user.js';
 import prisma from '../config/db.js';
@@ -70,11 +71,9 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       });
     }
 
-    const [dna, profileRows, closedTrades] = await Promise.all([
-      MemoryEngine.getUserDNA(userId),
+    const [profileRows, coach] = await Promise.all([
       prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
-      // حافظه‌ی معاملاتی: الگوهای واقعی کاربر، نه حدس مدل.
-      prisma.trade.findMany({ where: { userId, status: 'closed' }, orderBy: { closedAt: 'desc' }, take: 100 }),
+      buildCoachContext(prisma, userId, { initialBalance: INITIAL_RIAL_BALANCE }),
     ]);
 
     const profileSummary = buildProfileSummary(profileRows);
@@ -87,8 +86,7 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       tradeBrief: describeTrade(trade),
       chartBrief: describeChartContext(chartContext),
       profileBrief: profileSummary.length ? profileSummary.map((l) => `- ${l}`).join('\n') : '- چیزی نگفته است.',
-      dnaBrief: `${dna.totalTrades ?? 0} معامله، نرخ برد ${dna.winRate ?? 0}٪، ${dna.fomoTrades ?? 0} معامله‌ی احساسی، ${dna.revengeTrades ?? 0} معامله‌ی انتقام‌جویانه.`,
-      patternsBrief: describePatterns(detectPatterns(closedTrades)),
+      coachBrief: coach.brief,
       question: typeof question === 'string' ? question.trim().slice(0, 300) : null,
     });
     const elapsedMs = Date.now() - startedAt;
@@ -137,10 +135,14 @@ router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
     const userMessage = rawMessage.trim().slice(0, MAX_MESSAGE_LENGTH);
 
     // 🛡️ تاریخچه و پروفایل از دیتابیس خوانده می‌شوند، نه از بدنه‌ی درخواست کلاینت.
-    const [userDNA, historyRows, profileRows] = await Promise.all([
+    const [userDNA, historyRows, profileRows, coach] = await Promise.all([
       MemoryEngine.getUserDNA(userId),
       MemoryEngine.getRecentMessages(userId, HISTORY_TURNS_FOR_PROMPT),
       prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
+      // 🐛 پیش‌تر چت تقریباً هیچ‌چیز نمی‌دانست: نه الگوها، نه نمره‌های DNA، نه
+      // پیمان روزانه، و نه حتی خلاصه‌ی گفتگوهای قبلیِ خودش. حالا همان پرونده‌ای
+      // را می‌گیرد که تحلیل معامله می‌گیرد.
+      buildCoachContext(prisma, userId, { initialBalance: INITIAL_RIAL_BALANCE }),
     ]);
     const chatHistory = historyRows.reverse().map((row) => ({ role: row.role, content: row.content }));
 
@@ -150,7 +152,7 @@ router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
 
     await MemoryEngine.saveMessage(userId, 'user', userMessage);
 
-    const aiResult = await AiMentorService.getResponse({ userId, userMessage, userDNA, chatHistory, userProfile });
+    const aiResult = await AiMentorService.getResponse({ userId, userMessage, userDNA, chatHistory, userProfile, coachBrief: coach.brief });
 
     const ui = aiResult?.uiResponse;
     if (ui?.shortAnswer) {
