@@ -40,6 +40,7 @@ model User {
 
   tradeAnalyses  TradeAnalysis[]
   dailyPlans     DailyPlan[]
+  commitments    Commitment[]
 }
 
 model UserTradingDNA {
@@ -126,13 +127,6 @@ model Trade {
 }
 
 /**
- * تاریخچه‌ی کندل‌های مظنه.
- *
- * پیش‌تر فقط در حافظه‌ی پروسه نگه داشته می‌شد، پس هر ری‌استارت سرور — که در Railway
- * با هر استقرار جدید رخ می‌دهد — کل چارت را پاک می‌کرد و کاربر از صفر شروع می‌کرد.
- * زمان (ثانیه‌ی یونیکس) کلید طبیعی کندل است، پس همان کلید اصلی هم هست.
- */
-/**
  * پیمان روزانه — چیزی که کاربر *پیش از* اولین معامله‌ی روز تعیین می‌کند.
  *
  * گزارش پایان روز ذخیره نمی‌شود؛ هر بار از روی همین پیمان و معاملات واقعی همان
@@ -158,6 +152,38 @@ model DailyPlan {
   @@index([userId, date])
 }
 
+/**
+ * تعهدی که مربی به کاربر داده — و بر اساسش او را پیگیری می‌کند.
+ *
+ * بدون این جدول، سایت قانون می‌داد و فراموشش می‌کرد؛ مربی حتی نمی‌دانست چنین
+ * قانونی وجود دارد، پس هیچ‌وقت نمی‌پرسید «چطور پیش رفت؟». نصیحتِ بدون پیگیری،
+ * کوچینگ نیست.
+ *
+ * patternId می‌گوید تعهد از کدام الگو آمده، و همان تعیین می‌کند رعایتش چطور
+ * سنجیده شود (server/services/commitments.js).
+ */
+model Commitment {
+  id         String    @id @default(cuid())
+  userId     String
+  patternId  String
+  rule       String
+  meta       Json?
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  outcome    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, resolvedAt])
+}
+
+/**
+ * تاریخچه‌ی کندل‌های مظنه.
+ *
+ * پیش‌تر فقط در حافظه‌ی پروسه نگه داشته می‌شد، پس هر ری‌استارت سرور — که در Railway
+ * با هر استقرار جدید رخ می‌دهد — کل چارت را پاک می‌کرد و کاربر از صفر شروع می‌کرد.
+ * زمان (ثانیه‌ی یونیکس) کلید طبیعی کندل است، پس همان کلید اصلی هم هست.
+ */
 model MarketCandle {
   time  Int @id
   open  Int

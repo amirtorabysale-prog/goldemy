@@ -25,7 +25,7 @@ import type {
   OrderType, Toast, AiChatMessage, CompletedTrade, DnaInsights, DnaMetricInsight,
   TradeAccuracy, AccuracyFactor, WeeklyReport, WeeklyReportTrade,
   DayBias, DailyPlan, PlanStatus, DayReview, DailyPlanState, TradePattern, PatternsState,
-  DnaProfile, DnaProfileState, DnaScores,
+  DnaProfile, DnaProfileState, DnaScores, Commitment, CommitmentEvaluation, CommitmentState,
   UserProfile, Mission, ProfileQuestion, ProfileQuizState,
 } from './types';
 import { useRoute, type RouteId } from './router';
@@ -1724,7 +1724,11 @@ function PatternCard({ pattern }: { pattern: TradePattern }) {
   );
 }
 
-function PatternsPanel({ state }: { state: PatternsState }) {
+function PatternsPanel({ state, onAccept, accepting, activePattern }: {
+  state: PatternsState; onAccept?: (patternId: string) => void; accepting?: boolean;
+  /** اگر تعهد فعالی روی همین الگو هست، کارت قانون تکراری می‌شود و نشان داده نمی‌شود. */
+  activePattern?: string | null;
+}) {
   if (!state.ready) {
     return (
       <div className="rounded-xl border border-[#2a2e39] bg-[#1e222d] p-4 text-center space-y-2">
@@ -1752,14 +1756,25 @@ function PatternsPanel({ state }: { state: PatternsState }) {
 
   return (
     <div className="space-y-3">
-      {state.weeklyRule && (
-        <div className="rounded-xl border border-amber-500/35 bg-gradient-to-l from-amber-500/10 to-transparent p-4 space-y-1.5">
+      {state.weeklyRule && state.weeklyRule.from !== activePattern && (
+        <div className="rounded-xl border border-amber-500/35 bg-gradient-to-l from-amber-500/10 to-transparent p-4 space-y-2">
           <div className="flex items-center gap-2 text-amber-400">
             <Target className="h-3.5 w-3.5" />
             <span className="text-[11px] font-black">قانون این هفته‌ات</span>
           </div>
           <p className="text-sm text-gray-100 font-bold leading-relaxed">{state.weeklyRule.rule}</p>
           <p className="text-[11px] text-gray-400">از روی الگوی «{state.weeklyRule.title}» در تاریخچه‌ی خودت</p>
+          {/* پذیرفتن قانون، آن را به تعهدِ سنجیده‌شده تبدیل می‌کند. بدون این دکمه،
+              قانون فقط یک جمله‌ی خواندنی است و هیچ‌کس پیگیرش نمی‌شود. */}
+          {onAccept && (
+            <button
+              onClick={() => onAccept(state.weeklyRule!.from)}
+              disabled={accepting}
+              className="w-full mt-1 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-900 text-[11px] font-black transition-colors cursor-pointer"
+            >
+              {accepting ? 'در حال ثبت…' : 'قبول می‌کنم — پیگیرم باش'}
+            </button>
+          )}
         </div>
       )}
       <div className="space-y-2">
@@ -1973,6 +1988,47 @@ function DnaProfilePanel({ state }: { state: DnaProfileState }) {
           </div>
           <p className="text-[13px] text-gray-100 font-bold leading-relaxed">{p.challenge}</p>
           <p className="text-[11px] text-gray-400">فقط یک عادت. اگر همه‌چیز را هم‌زمان عوض کنی، هیچ‌کدام نمی‌ماند.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ══════════════════════════════════════════════
+// تعهد فعال
+//
+// این کارت چیزی است که «نصیحت» را به «کوچینگ» تبدیل می‌کند: کاربر می‌بیند که
+// قانونی که پذیرفته، دارد شمرده می‌شود — و مربی در گفتگوی بعدی همین را
+// اول از همه پیش می‌کشد.
+// ══════════════════════════════════════════════
+
+const COMMITMENT_TONE = {
+  pending: { border: 'border-amber-500/35',   bg: 'from-amber-500/10',   text: 'text-amber-400',   Icon: Clock,        label: 'در حال سنجش' },
+  kept:    { border: 'border-emerald-500/35', bg: 'from-emerald-500/10', text: 'text-emerald-400', Icon: CheckCircle2, label: 'داری رعایتش می‌کنی' },
+  broken:  { border: 'border-red-500/40',     bg: 'from-red-500/10',     text: 'text-red-400',     Icon: X,            label: 'رعایت نشده' },
+} as const;
+
+function CommitmentCard({ evaluation }: { evaluation: CommitmentEvaluation }) {
+  const tone = COMMITMENT_TONE[evaluation.status];
+  return (
+    <div className={`rounded-xl border ${tone.border} bg-gradient-to-l ${tone.bg} to-transparent p-4 space-y-2`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className={`flex items-center gap-2 ${tone.text}`}>
+          <tone.Icon className="h-3.5 w-3.5" />
+          <span className="text-[11px] font-black">تعهد فعال · {tone.label}</span>
+        </div>
+        <span className="text-[11px] text-gray-400 shrink-0">{num(evaluation.days)} روز پیش</span>
+      </div>
+      <p className="text-[13px] text-gray-100 font-bold leading-relaxed">{evaluation.rule}</p>
+      <p className={`text-[11px] leading-relaxed ${evaluation.status === 'broken' ? 'text-red-300' : 'text-gray-300'}`}>
+        {evaluation.detail}
+      </p>
+      {typeof evaluation.rate === 'number' && (
+        <div className="h-1.5 rounded-full bg-[#2a2e39] overflow-hidden">
+          <motion.div className="h-full rounded-full"
+            style={{ background: evaluation.status === 'kept' ? '#10b981' : evaluation.status === 'broken' ? '#ef4444' : '#f59e0b' }}
+            initial={{ width: 0 }} animate={{ width: `${evaluation.rate}%` }} transition={{ duration: 0.7 }} />
         </div>
       )}
     </div>
@@ -2465,6 +2521,8 @@ function MainApp() {
   const [dailyPlan, setDailyPlan] = useState<DailyPlanState | null>(null);
   const [patterns, setPatterns] = useState<PatternsState | null>(null);
   const [dnaProfile, setDnaProfile] = useState<DnaProfileState | null>(null);
+  const [commitment, setCommitment] = useState<CommitmentState | null>(null);
+  const [acceptingRule, setAcceptingRule] = useState(false);
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showDayReview, setShowDayReview] = useState(false);
   const [planSaving, setPlanSaving] = useState(false);
@@ -2750,6 +2808,37 @@ function MainApp() {
     })();
     return () => { cancelled = true; };
   }, [isLoggedIn, authToken, totalTrades]);
+
+  /** تعهد فعال و وضعیت رعایتش — با هر معامله‌ی تازه دوباره سنجیده می‌شود. */
+  const loadCommitment = useCallback(async () => {
+    if (!authToken) return;
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/user/commitment`, { headers: { Authorization: `Bearer ${authToken}` } });
+      if (res.ok) setCommitment(await res.json());
+    } catch { /* اختیاری است */ }
+  }, [authToken]);
+
+  useEffect(() => { if (isLoggedIn) loadCommitment(); }, [isLoggedIn, loadCommitment, totalTrades]);
+
+  const acceptRule = useCallback(async (patternId: string) => {
+    if (!authToken) return;
+    setAcceptingRule(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/user/commitment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ patternId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'ثبت تعهد ناموفق بود.');
+      await loadCommitment();
+      addToast('تعهدت ثبت شد. از حالا پیگیرش هستم.', 'success');
+    } catch (e: any) {
+      addToast(e.message || 'ثبت تعهد ناموفق بود.', 'error');
+    } finally {
+      setAcceptingRule(false);
+    }
+  }, [authToken, loadCommitment]);
 
   /** حافظه‌ی معاملاتی؛ با هر معامله‌ی تازه دوباره حساب می‌شود. */
   useEffect(() => {
@@ -3907,7 +3996,15 @@ function MainApp() {
                     <Brain className="h-4 w-4 text-purple-400" />
                     <h3 className="text-sm font-bold text-white">مربی درباره‌ی تو چه می‌داند</h3>
                   </div>
-                  <PatternsPanel state={patterns} />
+                  {/* تعهد فعال بالای همه می‌آید: اولین چیزی که مربی در گفتگو
+                      پیش می‌کشد، باید اولین چیزی هم باشد که کاربر می‌بیند. */}
+                  {commitment?.evaluation && <CommitmentCard evaluation={commitment.evaluation} />}
+                  <PatternsPanel
+                    state={patterns}
+                    onAccept={commitment?.commitment ? undefined : acceptRule}
+                    accepting={acceptingRule}
+                    activePattern={commitment?.commitment?.patternId ?? null}
+                  />
                 </div>
               )}
 

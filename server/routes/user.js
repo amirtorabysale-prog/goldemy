@@ -5,6 +5,7 @@ import { scoreTrade } from '../services/accuracy.js';
 import { reportableWeek, buildWeeklyReport } from '../services/weeklyReport.js';
 import { computePortfolio, INITIAL_RIAL_BALANCE } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
+import { evaluateCommitment, KNOWN_COMMITMENTS } from '../services/commitments.js';
 import { buildDnaProfile, monthKey, monthRange, previousMonth } from '../services/dnaProfile.js';
 import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, breachesFor, BIASES } from '../services/dailyPlan.js';
 
@@ -361,3 +362,75 @@ router.get('/dna-profile', async (req, res) => {
     res.status(500).json({ error: 'خطای سرور.' });
   }
 });
+
+// ══════════════════════════════════════════════
+// تعهد و پیگیری
+//
+// وقتی کاربر یک قانون را می‌پذیرد، اینجا ثبت می‌شود و از آن لحظه به بعد
+// رفتارش نسبت به آن سنجیده می‌شود. مربی در هر گفتگو اول همین را پیگیری می‌کند.
+// ══════════════════════════════════════════════
+
+router.get('/commitment', async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const active = await prisma.commitment.findFirst({
+      where: { userId, resolvedAt: null }, orderBy: { createdAt: 'desc' },
+    });
+    if (!active) return res.json({ commitment: null, evaluation: null });
+
+    const [trades, plans] = await Promise.all([
+      prisma.trade.findMany({ where: { userId, status: 'closed' } }),
+      prisma.dailyPlan.findMany({ where: { userId }, orderBy: { date: 'desc' }, take: 30 }),
+    ]);
+    const reviews = await Promise.all(plans.map(async (p) => reviewDay({ plan: p, ...(await tradesOfDay(userId, p.date)) })));
+
+    res.json({ commitment: active, evaluation: evaluateCommitment(active, trades, reviews) });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+router.post('/commitment', async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { patternId } = req.body || {};
+    if (!KNOWN_COMMITMENTS.includes(patternId)) {
+      return res.status(400).json({ error: 'این تعهد شناخته‌شده نیست.' });
+    }
+
+    // ⚠️ متن قانون از کلاینت پذیرفته نمی‌شود. اگر بشود هر متنی فرستاد، کاربر
+    // می‌تواند تعهدی بسازد که هیچ‌وقت شکسته نشود — و سنجش بی‌معنا می‌شود.
+    const trades = await prisma.trade.findMany({
+      where: { userId, status: 'closed' }, orderBy: { closedAt: 'desc' }, take: 100,
+    });
+    const found = detectPatterns(trades).patterns.find((p) => p.id === patternId);
+    if (!found) return res.status(400).json({ error: 'این الگو در تاریخچه‌ی تو دیده نمی‌شود.' });
+
+    // تعهد قبلی بسته می‌شود؛ هر بار فقط یک تعهد فعال است چون تمرکز روی یک
+    // عادت، شرط تغییر کردنش است.
+    const previous = await prisma.commitment.findFirst({ where: { userId, resolvedAt: null }, orderBy: { createdAt: 'desc' } });
+    if (previous) {
+      const evaluation = evaluateCommitment(previous, trades, []);
+      await prisma.commitment.update({
+        where: { id: previous.id },
+        data: { resolvedAt: new Date(), outcome: evaluation?.status ?? 'pending' },
+      });
+    }
+
+    const commitment = await prisma.commitment.create({
+      data: {
+        userId, patternId, rule: found.rule,
+        meta: patternId === 'worst-hour' ? { hour: extractHour(found.detail) } : undefined,
+      },
+    });
+    res.json({ commitment });
+  } catch (err) {
+    res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+/** ساعت را از متن الگوی «ساعت پرخطر» بیرون می‌کشد تا سنجه بداند چه چیزی را بشمارد. */
+function extractHour(detail) {
+  const m = String(detail).match(/ساعت (\d{1,2})/);
+  return m ? Number(m[1]) : null;
+}
