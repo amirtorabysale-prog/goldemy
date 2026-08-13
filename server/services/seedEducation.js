@@ -117,8 +117,15 @@ export function practiceCandles() {
     const dist = Math.min(...PRACTICE_PIVOTS.map((p) => Math.abs(i - p)));
     // موجِ کوچکِ قطعی — تا نمودار مصنوعیِ بیش از حد منظم به نظر نرسد. هیچ‌وقت
     // منفی نمی‌شود، وگرنه کندل زیر خط روند می‌رفت و تمرین خودش را نقض می‌کرد.
+    //
+    // 🐛 موج در نسخه‌ی اول روی *همه‌ی* کندل‌ها اعمال می‌شد، از جمله خودِ کف‌های
+    // کلیدی. نتیجه‌اش این بود که کندلِ کلیدی گاهی از همسایه‌اش بالاتر می‌نشست —
+    // یعنی از کاربر می‌خواستیم کفی را پیدا کند که چشمش آن را کف نمی‌دید. حالا
+    // موج نزدیک کف‌ها محو می‌شود تا کفِ کلیدی دقیقاً روی خط و پایین‌ترین نقطه‌ی
+    // محله‌ی خودش باشد.
     const wiggle = 3 + 2.5 * Math.sin(i * 1.7) + 1.5 * Math.sin(i * 0.6);
-    const offset = Math.min(42, dist * 1.55) + Math.max(0, wiggle);
+    const fade = Math.min(1, dist / 3);
+    const offset = Math.min(42, dist * 1.55) + Math.max(0, wiggle) * fade;
 
     const low = +(line(i) + offset).toFixed(2);
     const range = 9 + 5 * Math.abs(Math.sin(i * 0.9));
@@ -131,12 +138,90 @@ export function practiceCandles() {
   });
 }
 
-/** دوره و درس‌های پایه را اگر نبودند می‌سازد. برگشتی: چه چیزی ساخته شد. */
+/** عنوان دیتاست تمرین — اثر انگشتِ کاشت است، به توضیح ensurePracticeExercise نگاه کن. */
+const PRACTICE_DATASET_TITLE = 'تمرین خط روند — روند صعودی تمیز';
+
+/**
+ * تمرین رسم را اگر نبود می‌سازد.
+ *
+ * 🐛 این کار قبلاً داخل مسیرِ «ساختِ دوره» بود، یعنی فقط وقتی انجام می‌شد که کل
+ * دوره تازه ساخته می‌شد. روی سرور واقعی دوره از قبل وجود داشت (در استقرار
+ * قبلی ساخته شده بود)، پس تابع همان اول برمی‌گشت و تمرین *هیچ‌وقت* ساخته
+ * نمی‌شد. روی محیط توسعه دیده نشد چون دیتابیس آنجا خالی بود.
+ *
+ * درسش این است: کاشت باید برای *هر تکه* جداگانه بررسی کند، نه اینکه وجودِ یک
+ * تکه را نشانه‌ی وجود بقیه بگیرد.
+ *
+ * ⚠️ معیارِ «قبلاً کاشته شده» وجودِ دیتاستِ تمرین است، نه وجودِ خودِ تمرین. اگر
+ * ادمین تمرین را عمداً حذف کرده باشد، دیتاست می‌ماند و ری‌استارت بعدی آن را
+ * دوباره برنمی‌گرداند.
+ */
+async function ensurePracticeExercise(prisma, lesson, logger) {
+  if (!lesson) return false;
+
+  const existingDataset = await prisma.scenarioDataset.findFirst({
+    where: { title: PRACTICE_DATASET_TITLE },
+    select: { id: true },
+  });
+  if (existingDataset) return false;
+
+  const candles = practiceCandles();
+  const dataset = await prisma.scenarioDataset.create({
+    data: {
+      title: PRACTICE_DATASET_TITLE,
+      candles,
+      timeframe: 15,
+      startTime: candles[0].time,
+      endTime: candles[candles.length - 1].time,
+      source: 'داده‌ی نمونه‌ی آموزشی (ساختگی)',
+    },
+  });
+
+  await prisma.exercise.create({
+    data: {
+      lessonId: lesson.id,
+      kind: 'draw-trendline',
+      title: 'خط روند این نمودار را رسم کن',
+      prompt: 'روی چارت دو نقطه بزن تا خط روند صعودی رسم شود. خط باید کف‌های بالارونده را به هم وصل کند و از میان کندل‌ها رد نشود.',
+      datasetId: dataset.id,
+      criteria: {
+        direction: 'up',
+        pivots: PRACTICE_PIVOTS,
+        tolerancePercent: 0.45,
+      },
+      order: 0,
+    },
+  });
+
+  logger.info?.('✏️ تمرین رسم خط روند ساخته شد.');
+  return true;
+}
+
+/**
+ * دوره، درس و تمرین‌های پایه را اگر نبودند می‌سازد.
+ *
+ * ⚠️ هر تکه جدا بررسی می‌شود. هیچ‌چیزی که از قبل هست بازنویسی نمی‌شود، پس اگر
+ * متن درس را از پنل ادمین عوض کنی ری‌استارت بعدی تغییرت را پاک نمی‌کند.
+ */
 export async function seedEducation(prisma, logger = console) {
   const slug = 'trend-basics';
 
-  const existing = await prisma.course.findUnique({ where: { slug } });
-  if (existing) return { created: false, reason: 'از قبل وجود دارد' };
+  const existing = await prisma.course.findUnique({
+    where: { slug },
+    include: { lessons: { orderBy: { order: 'asc' } } },
+  });
+
+  if (existing) {
+    // دوره هست، ولی شاید تمرینش نه — همان چیزی که روی سرور واقعی اتفاق افتاد.
+    const lesson = existing.lessons.find((l) => l.skill === 'trendline') ?? existing.lessons[0];
+    let addedExercise = false;
+    try {
+      addedExercise = await ensurePracticeExercise(prisma, lesson, logger);
+    } catch (err) {
+      logger.warn?.(`⚠️ تمرین رسم ساخته نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
+    }
+    return { created: false, reason: 'دوره از قبل وجود دارد', addedExercise };
+  }
 
   const course = await prisma.course.create({
     data: {
@@ -162,44 +247,17 @@ export async function seedEducation(prisma, logger = console) {
     include: { lessons: true },
   });
 
-  // تمرین رسم، روی داده‌ی تمرینیِ خودش. اگر ساخته نشود درس همچنان کار می‌کند،
-  // پس شکستش نباید کل کاشت را از بین ببرد.
-  const lesson = course.lessons[0];
+  // همان تابعِ مشترک، تا مسیر «دوره‌ی تازه» و مسیر «دوره‌ی موجود» هیچ‌وقت از هم
+  // جدا نیفتند. شکستش نباید کل کاشت را از بین ببرد — درس بدون تمرین هم کار می‌کند.
+  let addedExercise = false;
   try {
-    const candles = practiceCandles();
-    const dataset = await prisma.scenarioDataset.create({
-      data: {
-        title: 'تمرین خط روند — روند صعودی تمیز',
-        candles,
-        timeframe: 15,
-        startTime: candles[0].time,
-        endTime: candles[candles.length - 1].time,
-        source: 'داده‌ی نمونه‌ی آموزشی (ساختگی)',
-      },
-    });
-
-    await prisma.exercise.create({
-      data: {
-        lessonId: lesson.id,
-        kind: 'draw-trendline',
-        title: 'خط روند این نمودار را رسم کن',
-        prompt: 'روی چارت دو نقطه بزن تا خط روند صعودی رسم شود. خط باید کف‌های بالارونده را به هم وصل کند و از میان کندل‌ها رد نشود.',
-        datasetId: dataset.id,
-        criteria: {
-          direction: 'up',
-          pivots: PRACTICE_PIVOTS,
-          tolerancePercent: 0.45,
-        },
-        order: 0,
-      },
-    });
-    logger.info?.('✏️ تمرین رسم خط روند ساخته شد.');
+    addedExercise = await ensurePracticeExercise(prisma, course.lessons[0], logger);
   } catch (err) {
     logger.warn?.(`⚠️ تمرین رسم ساخته نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
   }
 
   logger.info?.(`📚 دوره‌ی پایه ساخته شد: ${course.title} (${course.lessons.length} درس)`);
-  return { created: true, courseId: course.id, lessons: course.lessons.length };
+  return { created: true, courseId: course.id, lessons: course.lessons.length, addedExercise };
 }
 
 export { TRENDLINE_QUESTIONS, TRENDLINE_BODY };
