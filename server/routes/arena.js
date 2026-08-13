@@ -1,0 +1,440 @@
+/**
+ * Goldemy — میدان تصمیم (سمت کاربر)
+ *
+ * سناریوهایی که ادمین می‌سازد تا اینجا هیچ دری به کاربر نداشتند. این فایل آن در
+ * است: شروع تلاش، جلو بردن کندل‌ها، تصمیم گرفتن، و نمره گرفتن.
+ *
+ * ⚠️ سه قاعده‌ای که در scenarioAttempt.js نوشته شده، اینجا *اجرا* می‌شوند:
+ * نشانگر فقط روی سرور جلو می‌رود، هیچ کندلِ آینده‌ای فرستاده نمی‌شود، و راز
+ * سناریو تا پایان بسته می‌ماند. هر مسیری که کندل برمی‌گرداند باید از
+ * attemptPayload رد شود — دور زدنش یعنی لو رفتن آینده.
+ *
+ * ⚠️ معامله‌ها در جدول ScenarioTrade می‌نشینند، نه Trade. این جداسازی *ساختاری*
+ * است نه با فیلتر: کاربری که در تمرینِ FOMO عمداً بد معامله می‌کند نباید در
+ * Trading DNA واقعی‌اش برچسب بخورد یا موجودی واقعی‌اش عوض شود.
+ */
+
+import { Router } from 'express';
+import prisma from '../config/db.js';
+import { authMiddleware } from '../middleware/auth.js';
+import {
+  MODES, EVENT_KINDS, attemptPayload, advanceCursor, isFinished,
+  priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
+} from '../services/scenarioAttempt.js';
+import { scoreAttempt } from '../services/scenarioScore.js';
+
+const router = Router();
+router.use(authMiddleware);
+
+/** سرمایه‌ی تمرینی هر تلاش. ثابت است تا نمره‌ی همه با یک مقیاس سنجیده شود. */
+export const ARENA_BALANCE = 25_000_000;
+
+/** حداکثر اهرم در میدان تصمیم — همان سقف سایت. */
+const MAX_LEVERAGE = 5;
+
+/** تلاشِ کاربر را با سناریو و دیتاستش می‌آورد، یا null. */
+async function loadAttempt(attemptId, userId) {
+  const attempt = await prisma.attempt.findFirst({
+    where: { id: attemptId, userId },
+    include: {
+      scenario: { include: { dataset: true } },
+      trades: { orderBy: { createdAt: 'asc' } },
+    },
+  });
+  if (!attempt?.scenario) return null;
+  return attempt;
+}
+
+/** معامله‌ی باز — در هر لحظه حداکثر یکی. */
+const openTradeOf = (attempt) => attempt.trades.find((t) => t.status === 'open') ?? null;
+
+/** سود و زیان یک معامله‌ی باز در قیمت فعلی. */
+function unrealized(trade, price) {
+  if (!trade || price == null) return 0;
+  const diff = trade.type === 'buy' ? price - trade.entryPrice : trade.entryPrice - price;
+  return Math.round(diff * trade.goldAmount);
+}
+
+const realizedPnl = (trades) =>
+  trades.filter((t) => t.status === 'closed').reduce((s, t) => s + (t.pnl ?? 0), 0);
+
+// ══════════════════════════════════════════════
+// فهرست سناریوها
+// ══════════════════════════════════════════════
+
+/**
+ * سناریوهای منتشرشده.
+ *
+ * ⚠️ فقط عنوان و طول برمی‌گردد. رفتار مورد آزمایش عمداً نیست — اگر کاربر پیش از
+ * شروع بداند FOMO سنجیده می‌شود، دیگر رفتار طبیعی‌اش سنجیده نمی‌شود.
+ */
+router.get('/scenarios', async (req, res, next) => {
+  try {
+    const rows = await prisma.scenario.findMany({
+      where: { published: true },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        dataset: { select: { timeframe: true, source: true } },
+        lesson: { select: { id: true, title: true, skill: true } },
+      },
+    });
+
+    const attempts = await prisma.attempt.findMany({
+      where: { userId: req.user.userId, scenarioId: { in: rows.map((r) => r.id) } },
+      select: { scenarioId: true, score: true, finishedAt: true },
+    });
+
+    const best = attempts.reduce((acc, a) => {
+      if (a.finishedAt == null || a.score == null) return acc;
+      acc[a.scenarioId] = Math.max(acc[a.scenarioId] ?? 0, a.score);
+      return acc;
+    }, {});
+
+    res.json({
+      scenarios: rows.map((s) => ({
+        id: s.id,
+        title: s.title,
+        length: scenarioLength(s),
+        timeframe: s.dataset?.timeframe ?? 1,
+        source: s.dataset?.source ?? null,
+        lesson: s.lesson,
+        bestScore: best[s.id] ?? null,
+        attempted: attempts.some((a) => a.scenarioId === s.id),
+      })),
+      startBalance: ARENA_BALANCE,
+    });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// شروع تلاش
+// ══════════════════════════════════════════════
+
+/**
+ * ⚠️ برنامه *پیش از دیدن هر کندلی* نوشته می‌شود و بعداً قابل تغییر نیست. این
+ * تنها معیاری است که نمی‌شود بعد از دیدن نتیجه بازنویسی‌اش کرد — و به همین دلیل
+ * سنگین‌ترین وزن نمره را دارد.
+ */
+router.post('/attempts', async (req, res, next) => {
+  try {
+    const scenario = await prisma.scenario.findFirst({
+      where: { id: String(req.body?.scenarioId || ''), published: true },
+      include: { dataset: true },
+    });
+    if (!scenario) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+
+    const check = validateAttemptPlan(req.body?.plan);
+    if (!check.ok) return res.status(400).json({ error: check.error });
+
+    // اجرای اول همیشه ارزیابی است. حالت اصلاح فقط بعد از یک‌بار تمام کردن باز
+    // می‌شود، وگرنه کاربر هیچ‌وقت سنجیده نمی‌شود — همیشه راهنمایی می‌گیرد.
+    const previous = await prisma.attempt.count({
+      where: { userId: req.user.userId, scenarioId: scenario.id, finishedAt: { not: null } },
+    });
+    const wantsCoach = req.body?.mode === MODES.COACH;
+    const mode = wantsCoach && previous > 0 ? MODES.COACH : MODES.ASSESS;
+
+    const attempt = await prisma.attempt.create({
+      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0 },
+    });
+    await prisma.attemptEvent.create({
+      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+    });
+
+    res.json({
+      ...attemptPayload({ attempt, scenario, dataset: scenario.dataset }),
+      plan: check.plan,
+      balance: ARENA_BALANCE,
+      trades: [],
+      coachLocked: wantsCoach && previous === 0,
+    });
+  } catch (err) { next(err); }
+});
+
+/** وضعیت فعلی یک تلاش — برای بازگشت به صفحه بعد از رفرش. */
+router.get('/attempts/:id', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+
+    const { scenario } = attempt;
+    const price = priceAtCursor(scenario.dataset, scenario, attempt.cursor);
+    const open = openTradeOf(attempt);
+
+    res.json({
+      ...attemptPayload({ attempt, scenario, dataset: scenario.dataset }),
+      plan: attempt.plan,
+      balance: ARENA_BALANCE + realizedPnl(attempt.trades),
+      unrealized: unrealized(open, price),
+      price,
+      trades: attempt.trades,
+      score: attempt.score,
+      breakdown: attempt.breakdown,
+    });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// جلو بردن زمان
+// ══════════════════════════════════════════════
+
+/**
+ * ⚠️ حد ضرر و حد سود همین‌جا و روی *سایه‌ی* کندل بررسی می‌شوند، نه فقط قیمت
+ * بسته‌شدن. بدون این، حد ضرری که وسط کندل خورده نادیده گرفته می‌شد و تمرین
+ * چیزی را یاد می‌داد که در بازار واقعی درست نیست.
+ */
+router.post('/attempts/:id/advance', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+    if (attempt.finishedAt) return res.status(400).json({ error: 'این تلاش تمام شده است.' });
+
+    const { scenario } = attempt;
+    const from = attempt.cursor;
+    const to = advanceCursor(from, Number(req.body?.by) || 1, scenario);
+
+    // ⚠️ کندل‌به‌کندل جلو می‌رویم، نه یک‌جا: اگر کاربر ده کندل بپرد و حد ضررش در
+    // کندل دوم خورده باشد، باید همان‌جا بسته شود نه با قیمت کندل دهم.
+    let open = openTradeOf(attempt);
+    const candles = scenario.dataset?.candles ?? [];
+    const base = scenario.startIndex ?? 0;
+    let closedBy = null;
+
+    for (let c = from + 1; c <= to && open; c++) {
+      const candle = candles[base + c];
+      if (!candle) break;
+
+      const hitStop = open.stopLoss != null && (
+        open.type === 'buy' ? candle.low <= open.stopLoss : candle.high >= open.stopLoss
+      );
+      const hitTarget = open.takeProfit != null && (
+        open.type === 'buy' ? candle.high >= open.takeProfit : candle.low <= open.takeProfit
+      );
+      if (!hitStop && !hitTarget) continue;
+
+      // اگر هر دو در یک کندل لمس شده‌اند، حد ضرر مقدم است. از روی داده‌ی کندلی
+      // نمی‌شود فهمید کدام زودتر خورده، و فرضِ بدبینانه تنها فرضِ صادقانه است.
+      const exit = hitStop ? open.stopLoss : open.takeProfit;
+      const diff = open.type === 'buy' ? exit - open.entryPrice : open.entryPrice - exit;
+      const pnl = Math.round(diff * open.goldAmount);
+
+      await prisma.scenarioTrade.update({
+        where: { id: open.id },
+        data: { status: 'closed', exitPrice: exit, pnl, closeCursor: c, closedAt: new Date() },
+      });
+      await prisma.attemptEvent.create({
+        data: {
+          attemptId: attempt.id, kind: EVENT_KINDS.CLOSE, atCursor: c,
+          payload: { reason: hitStop ? 'stop' : 'target', exit, pnl },
+        },
+      });
+      closedBy = hitStop ? 'stop' : 'target';
+      open = null;
+    }
+
+    const updated = await prisma.attempt.update({ where: { id: attempt.id }, data: { cursor: to } });
+    await prisma.attemptEvent.create({
+      data: { attemptId: attempt.id, kind: EVENT_KINDS.ADVANCE, atCursor: to, payload: { from } },
+    });
+
+    const fresh = await loadAttempt(attempt.id, req.user.userId);
+    const price = priceAtCursor(scenario.dataset, scenario, to);
+    const stillOpen = openTradeOf(fresh);
+
+    res.json({
+      ...attemptPayload({ attempt: updated, scenario, dataset: scenario.dataset }),
+      balance: ARENA_BALANCE + realizedPnl(fresh.trades),
+      unrealized: unrealized(stillOpen, price),
+      price,
+      trades: fresh.trades,
+      closedBy,
+    });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// تصمیم
+// ══════════════════════════════════════════════
+
+router.post('/attempts/:id/open', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+    if (attempt.finishedAt) return res.status(400).json({ error: 'این تلاش تمام شده است.' });
+    if (openTradeOf(attempt)) {
+      return res.status(400).json({ error: 'یک معامله‌ی باز داری. اول ببندش.' });
+    }
+
+    const { scenario } = attempt;
+    const type = req.body?.type === 'sell' ? 'sell' : req.body?.type === 'buy' ? 'buy' : null;
+    if (!type) return res.status(400).json({ error: 'نوع معامله باید خرید یا فروش باشد.' });
+
+    const price = priceAtCursor(scenario.dataset, scenario, attempt.cursor);
+    if (!price) return res.status(400).json({ error: 'قیمتی برای این لحظه وجود ندارد.' });
+
+    const percent = Number(req.body?.percent);
+    if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
+      return res.status(400).json({ error: 'درصد سرمایه باید بین ۰ و ۱۰۰ باشد.' });
+    }
+    const leverage = Math.min(MAX_LEVERAGE, Math.max(1, Math.floor(Number(req.body?.leverage) || 1)));
+
+    const balance = ARENA_BALANCE + realizedPnl(attempt.trades);
+    const margin = Math.round((percent / 100) * balance);
+    if (margin <= 0) return res.status(400).json({ error: 'سرمایه‌ی کافی برای این حجم نداری.' });
+
+    const goldAmount = (margin * leverage) / price;
+
+    // ⚠️ حد ضرر باید سمت درستِ قیمت باشد. بدون این بررسی، حد ضررِ بالای قیمت در
+    // یک معامله‌ی خرید همان لحظه‌ی بعد فعال می‌شد و کاربر نمی‌فهمید چرا.
+    const stopLoss = req.body?.stopLoss == null ? null : Math.round(Number(req.body.stopLoss));
+    const takeProfit = req.body?.takeProfit == null ? null : Math.round(Number(req.body.takeProfit));
+
+    if (stopLoss != null) {
+      const wrong = type === 'buy' ? stopLoss >= price : stopLoss <= price;
+      if (wrong) return res.status(400).json({ error: 'حد ضرر باید سمت زیان‌ده قیمت باشد.' });
+    }
+    if (takeProfit != null) {
+      const wrong = type === 'buy' ? takeProfit <= price : takeProfit >= price;
+      if (wrong) return res.status(400).json({ error: 'حد سود باید سمت سودده قیمت باشد.' });
+    }
+
+    const trade = await prisma.scenarioTrade.create({
+      data: {
+        attemptId: attempt.id, type, goldAmount, entryPrice: Math.round(price),
+        stopLoss, takeProfit, leverage, margin, openCursor: attempt.cursor, status: 'open',
+      },
+    });
+    await prisma.attemptEvent.create({
+      data: {
+        attemptId: attempt.id, kind: EVENT_KINDS.OPEN, atCursor: attempt.cursor,
+        payload: { type, price: Math.round(price), percent, leverage },
+      },
+    });
+
+    const fresh = await loadAttempt(attempt.id, req.user.userId);
+    res.json({ trade, trades: fresh.trades, balance, price });
+  } catch (err) { next(err); }
+});
+
+router.post('/attempts/:id/close', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+
+    const open = openTradeOf(attempt);
+    if (!open) return res.status(400).json({ error: 'معامله‌ی بازی نداری.' });
+
+    const { scenario } = attempt;
+    const price = priceAtCursor(scenario.dataset, scenario, attempt.cursor);
+    const pnl = unrealized(open, price);
+
+    await prisma.scenarioTrade.update({
+      where: { id: open.id },
+      data: {
+        status: 'closed', exitPrice: Math.round(price), pnl,
+        closeCursor: attempt.cursor, closedAt: new Date(),
+      },
+    });
+    await prisma.attemptEvent.create({
+      data: {
+        attemptId: attempt.id, kind: EVENT_KINDS.CLOSE, atCursor: attempt.cursor,
+        payload: { reason: 'manual', exit: Math.round(price), pnl },
+      },
+    });
+
+    const fresh = await loadAttempt(attempt.id, req.user.userId);
+    res.json({ trades: fresh.trades, balance: ARENA_BALANCE + realizedPnl(fresh.trades), pnl, price });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// پایان و نمره
+// ══════════════════════════════════════════════
+
+/**
+ * ⚠️ نمره فقط یک بار محاسبه و ذخیره می‌شود. اگر هر بار دوباره حساب می‌شد، تغییرِ
+ * فردای فرمول، نمره‌ی دیروزِ کاربر را عوض می‌کرد.
+ */
+router.post('/attempts/:id/finish', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+
+    const { scenario } = attempt;
+
+    if (attempt.finishedAt) {
+      return res.json({
+        score: attempt.score, breakdown: attempt.breakdown,
+        scenario: { testedBehavior: scenario.testedBehavior, title: scenario.title },
+        trades: attempt.trades, alreadyFinished: true,
+      });
+    }
+
+    // معامله‌ی باز در پایان با قیمت آخر بسته می‌شود — رها کردنش یعنی سود و زیانی
+    // که هیچ‌وقت در نمره حساب نمی‌شود.
+    const open = openTradeOf(attempt);
+    const lastPrice = priceAtCursor(scenario.dataset, scenario, attempt.cursor);
+    if (open) {
+      const pnl = unrealized(open, lastPrice);
+      await prisma.scenarioTrade.update({
+        where: { id: open.id },
+        data: {
+          status: 'closed', exitPrice: Math.round(lastPrice), pnl,
+          closeCursor: attempt.cursor, closedAt: new Date(),
+        },
+      });
+    }
+
+    const fresh = await loadAttempt(attempt.id, req.user.userId);
+    const pnl = realizedPnl(fresh.trades);
+
+    const graded = scoreAttempt({
+      plan: attempt.plan,
+      trades: fresh.trades,
+      candles: visibleCandles(scenario.dataset, scenario, scenarioLength(scenario)),
+      startBalance: ARENA_BALANCE,
+      pnl,
+    });
+
+    const saved = await prisma.attempt.update({
+      where: { id: attempt.id },
+      data: {
+        score: graded.score,
+        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes },
+        finishedAt: new Date(),
+        cursor: Math.max(attempt.cursor, scenarioLength(scenario) - 1),
+      },
+    });
+    await prisma.attemptEvent.create({
+      data: { attemptId: attempt.id, kind: EVENT_KINDS.FINISH, atCursor: saved.cursor, payload: { score: graded.score } },
+    });
+
+    // مهارت درسِ مرتبط هم به‌روز می‌شود، اگر سناریو به درسی وصل باشد.
+    if (scenario.lessonId) {
+      const lesson = await prisma.lesson.findUnique({ where: { id: scenario.lessonId }, select: { skill: true } });
+      if (lesson?.skill) {
+        const existing = await prisma.skillProgress.findUnique({
+          where: { userId_skill: { userId: req.user.userId, skill: lesson.skill } },
+        });
+        const best = Math.max(existing?.score ?? 0, graded.score);
+        await prisma.skillProgress.upsert({
+          where: { userId_skill: { userId: req.user.userId, skill: lesson.skill } },
+          update: { score: best, attempts: (existing?.attempts ?? 0) + 1, lastPracticed: new Date() },
+          create: { userId: req.user.userId, skill: lesson.skill, score: graded.score, attempts: 1, lastPracticed: new Date() },
+        });
+      }
+    }
+
+    res.json({
+      score: graded.score,
+      breakdown: graded.breakdown,
+      notes: graded.notes,
+      pnl,
+      trades: fresh.trades,
+      // حالا دیگر گفتنش اشکالی ندارد — تلاش تمام شده.
+      scenario: { title: scenario.title, testedBehavior: scenario.testedBehavior },
+    });
+  } catch (err) { next(err); }
+});
+
+export default router;

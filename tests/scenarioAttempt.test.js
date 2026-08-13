@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   MODES, REVEAL_BUFFER, scenarioLength, advanceCursor, isFinished,
-  visibleCandles, priceAtCursor, publicScenario, fullScenario,
+  visibleCandles, contextCandles, priceAtCursor, publicScenario, fullScenario,
   attemptPayload, coachAllowed, validateAttemptPlan,
 } from '../server/services/scenarioAttempt.js';
 
@@ -75,6 +75,25 @@ test('🔴 در ابتدای سناریو، کل تاریخچه لو نمی‌ر
   const seen = visibleCandles(dataset, scenario, 0);
   assert.equal(seen.length, REVEAL_BUFFER + 1);
   assert.equal(seen[0].time, dataset.candles[20].time, 'از startIndex شروع می‌شود، نه از صفر');
+});
+
+test('🔴 هیچ کندلی جلوتر از نشانگر فرستاده نمی‌شود', () => {
+  // 🐛 بافر ده‌تایی باعث می‌شد چارت ده کندلِ آینده را رسم کند — یعنی کاربر
+  // جواب را می‌دید و بعد تصمیم می‌گرفت. این تست همان را برای همیشه می‌بندد.
+  assert.equal(REVEAL_BUFFER, 0, 'پخش درخواستی است، نه پیوسته؛ بافر فقط آینده را لو می‌داد');
+  for (const cursor of [0, 1, 17, 50]) {
+    const seen = visibleCandles(dataset, scenario, cursor);
+    assert.equal(seen.length, cursor + 1, `در نشانگر ${cursor} باید دقیقاً ${cursor + 1} کندل باشد`);
+    assert.equal(seen[seen.length - 1].time, dataset.candles[20 + cursor].time,
+      'آخرین کندلِ دیده‌شده باید دقیقاً کندلِ نشانگر باشد');
+  }
+});
+
+test('🔴 کندل‌های زمینه گذشته‌اند، نه آینده', () => {
+  const ctx = contextCandles(dataset, scenario);
+  assert.ok(ctx.length > 0, 'کاربر باید تصویری از قبلِ سناریو داشته باشد');
+  assert.ok(ctx.every((c) => c.time < dataset.candles[20].time),
+    'هر کندلِ زمینه باید پیش از شروع سناریو باشد');
 });
 
 test('🔴 بافر هیچ‌وقت از انتهای سناریو جلو نمی‌زند', () => {
