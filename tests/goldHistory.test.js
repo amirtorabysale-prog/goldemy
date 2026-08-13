@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   cleanCandles, validateImportRequest, importHistory, probeSources,
-  INTERVALS, MAX_DATASET_CANDLES, SOURCES,
+  INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES,
 } from '../server/services/goldHistory.js';
 
 /**
@@ -95,7 +95,7 @@ test('خروجی صعودی و بدون تکرار است', () => {
 // ══════════════════════════════════════════════
 
 test('درخواست درست پذیرفته می‌شود', () => {
-  const r = validateImportRequest({ interval: '5m', startTime: NOW, endTime: NOW + 3600 });
+  const r = validateImportRequest({ interval: '5m', startTime: NOW, endTime: NOW + 30 * 300 });
   assert.equal(r.ok, true);
   assert.equal(r.request.step, 300);
 });
@@ -119,15 +119,68 @@ test('🔴 بازه‌ی بیش از حد بزرگ رد می‌شود — با �
 });
 
 // ══════════════════════════════════════════════
+// 🔴 کفِ داده — بن‌بستی که روی سرور واقعی پیش آمد
+// ══════════════════════════════════════════════
+
+test('🔴 بازه‌ی خیلی کوتاه رد می‌شود، پیش از هر تماس شبکه‌ای', async () => {
+  const { fetchImpl, calls } = fakeNet({ 'yahoo': okJson(yahooBody(NOW, 5)) });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 5 * 300, fetchImpl });
+
+  assert.equal(r.ok, false);
+  assert.equal(calls.length, 0, 'وقتی بازه ذاتاً کوچک است، شبکه بی‌خود درگیر نمی‌شود');
+  assert.ok(r.error.includes(String(MIN_SCENARIO_CANDLES)));
+  assert.ok(/بلندتر|کوچک‌تر/.test(r.error), 'باید بگوید چه کار کند');
+});
+
+test('🔴 منبعی که داده‌ی کمی بدهد شکست‌خورده است و بعدی امتحان می‌شود', async () => {
+  // دقیقاً سناریوی واقعی: کوین‌بیس روی جفت کم‌معامله از سی دقیقه فقط هجده
+  // کندل داشت. قبلاً همان هجده‌تا ذخیره می‌شد و بعد هیچ سناریویی از آن ساخته
+  // نمی‌شد — نه از فرم می‌شد بیرون آمد، نه معلوم بود چرا.
+  const { fetchImpl } = fakeNet({
+    'yahoo': okJson({ chart: { result: [] } }),
+    'coinbase': okJson(coinbaseBody(NOW, 18, 60)),
+    'binance': okJson(binanceBody(NOW, 30, 60)),
+  });
+  const r = await importHistory({ interval: '1m', startTime: NOW, endTime: NOW + 30 * 60, fetchImpl });
+
+  assert.equal(r.ok, true);
+  assert.match(r.dataset.source, /Binance/, 'به منبعی رسید که داده‌ی کافی داشت');
+  const thin = r.attempts.find((a) => /Coinbase/.test(a.source));
+  assert.match(thin.error, /18/, 'باید بگوید چند کندل داشت');
+  assert.ok(thin.error.includes(String(MIN_SCENARIO_CANDLES)), 'و اینکه چند تا لازم بود');
+});
+
+test('🔴 وقتی همه‌ی منابع کم‌داده‌اند، دیتاستِ بی‌مصرف ساخته نمی‌شود', async () => {
+  const { fetchImpl } = fakeNet({
+    'yahoo': okJson(yahooBody(NOW, 9, 60)),
+    'coinbase': okJson(coinbaseBody(NOW, 18, 60)),
+    'binance': okJson(binanceBody(NOW, 4, 60)),
+  });
+  const r = await importHistory({ interval: '1m', startTime: NOW, endTime: NOW + 30 * 60, fetchImpl });
+
+  assert.equal(r.ok, false, 'ذخیره‌ی یک دیتاستِ کوتاه فقط بن‌بست را عقب می‌اندازد');
+  assert.equal(r.attempts.length, 3);
+});
+
+test('دقیقاً به اندازه‌ی کف، قابل قبول است', async () => {
+  const { fetchImpl } = fakeNet({ 'yahoo': okJson(yahooBody(NOW, MIN_SCENARIO_CANDLES)) });
+  const r = await importHistory({
+    interval: '5m', startTime: NOW, endTime: NOW + MIN_SCENARIO_CANDLES * 300, fetchImpl,
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.dataset.candles.length, MIN_SCENARIO_CANDLES);
+});
+
+// ══════════════════════════════════════════════
 // 🔴 زنجیره‌ی منابع
 // ══════════════════════════════════════════════
 
 test('منبع اول که جواب بدهد، برنده است', async () => {
-  const { fetchImpl, calls } = fakeNet({ 'yahoo': okJson(yahooBody(NOW, 12)) });
-  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 3600, fetchImpl });
+  const { fetchImpl, calls } = fakeNet({ 'yahoo': okJson(yahooBody(NOW, 24)) });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 24 * 300, fetchImpl });
 
   assert.equal(r.ok, true);
-  assert.equal(r.dataset.candles.length, 12);
+  assert.equal(r.dataset.candles.length, 24);
   assert.match(r.dataset.source, /Yahoo/);
   assert.equal(calls.length, 1, 'وقتی اولی جواب داد، بقیه امتحان نمی‌شوند');
 });
@@ -151,7 +204,7 @@ test('🔴 بایننسِ مسدود (۴۵۱) به منبع بعدی می‌رس
     'coinbase': failStatus(451),
     'binance': failStatus(451),
   });
-  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 3600, fetchImpl });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 30 * 300, fetchImpl });
 
   assert.equal(r.ok, false);
   assert.equal(r.attempts.length, 3, 'هر سه منبع امتحان شدند');
@@ -164,7 +217,7 @@ test('🔴 وقتی همه شکست می‌خورند، دلیلِ هر کدام
     'coinbase': throwNetwork('connect ETIMEDOUT'),
     'binance': failStatus(451),
   });
-  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 3600, fetchImpl });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 30 * 300, fetchImpl });
 
   assert.equal(r.ok, false);
   for (const source of SOURCES) {
@@ -187,9 +240,9 @@ test('منبعی که بازه را پشتیبانی نمی‌کند، رد می
 test('پاسخِ خالی، منبع بعدی را امتحان می‌کند', async () => {
   const { fetchImpl } = fakeNet({
     'yahoo': okJson({ chart: { result: [] } }),
-    'coinbase': okJson(coinbaseBody(NOW, 15)),
+    'coinbase': okJson(coinbaseBody(NOW, 22)),
   });
-  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 4500, fetchImpl });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 22 * 300, fetchImpl });
   assert.equal(r.ok, true);
   assert.match(r.dataset.source, /Coinbase/);
 });
@@ -202,9 +255,12 @@ test('🔴 ترتیب غیرمعمول ستون‌های کوین‌بیس در�
   // [time, low, high, open, close] — نه ترتیب معمول OHLC
   const { fetchImpl } = fakeNet({
     'yahoo': failStatus(500),
-    'coinbase': okJson([[NOW, 4000, 4200, 4050, 4150, 1]]),
+    'coinbase': okJson([
+      [NOW, 4000, 4200, 4050, 4150, 1],
+      ...coinbaseBody(NOW + 300, 24).slice(1),
+    ]),
   });
-  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 300, fetchImpl });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 25 * 300, fetchImpl });
   assert.deepEqual(r.dataset.candles[0], { time: NOW, low: 4000, high: 4200, open: 4050, close: 4150 });
 });
 

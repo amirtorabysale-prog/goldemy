@@ -18,7 +18,7 @@ import { overview, dailySeries, healthReport, tehranDayStart } from '../services
 import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
-import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, SOURCES } from '../services/goldHistory.js';
+import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -252,6 +252,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     res.json({
       intervals: Object.keys(INTERVALS),
       maxCandles: MAX_DATASET_CANDLES,
+      // فرم سناریو باید همین عدد را نشان بدهد، نه یک عدد ثابتِ کپی‌شده که
+      // روزی با سرور اختلاف پیدا کند.
+      minCandles: MIN_SCENARIO_CANDLES,
       sources: SOURCES.map((s) => ({ id: s.id, label: s.label, intervals: Object.keys(s.intervals) })),
     });
   });
@@ -477,8 +480,18 @@ async function validateScenarioInput(input = {}) {
   if (startIndex < 0 || endIndex >= total) {
     return { ok: false, error: `بازه باید بین ۰ و ${total - 1} باشد.` };
   }
-  if (endIndex - startIndex < 20) {
-    return { ok: false, error: 'سناریو باید حداقل ۲۰ کندل داشته باشد تا تصمیم‌گیری معنا پیدا کند.' };
+  if (endIndex < startIndex) return { ok: false, error: 'کندل پایان باید بعد از کندل شروع باشد.' };
+
+  // 🐛 قبلاً شرط `endIndex - startIndex < 20` بود، یعنی فاصله‌ی ایندکس‌ها؛ ولی
+  // پیام می‌گفت «۲۰ کندل». بازه‌ی ۰ تا ۲۰ بیست‌ویک کندل است، پس عملاً یکی
+  // بیشتر از چیزی که نوشته بود لازم می‌شد. حالا خودِ تعداد شمرده می‌شود و
+  // پیام هم می‌گوید همین حالا چند تا انتخاب شده.
+  const selected = endIndex - startIndex + 1;
+  if (selected < MIN_SCENARIO_CANDLES) {
+    return {
+      ok: false,
+      error: `این بازه ${selected} کندل است؛ سناریو دست‌کم ${MIN_SCENARIO_CANDLES} کندل لازم دارد تا تصمیم‌گیری معنا پیدا کند.`,
+    };
   }
 
   return {
