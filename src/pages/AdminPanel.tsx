@@ -14,6 +14,7 @@ import { motion } from 'motion/react';
 import {
   Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
   AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
+  GraduationCap, Download, Database, Flag,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -26,12 +27,13 @@ const dateLabel = (iso: string) =>
 const timeLabel = (iso: string) =>
   new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-type Tab = 'overview' | 'users' | 'announce' | 'health' | 'audit';
+type Tab = 'overview' | 'users' | 'announce' | 'content' | 'health' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'overview', label: 'داشبورد', Icon: Activity },
   { id: 'users', label: 'کاربران', Icon: Users },
   { id: 'announce', label: 'اعلان سراسری', Icon: Megaphone },
+  { id: 'content', label: 'محتوای آموزشی', Icon: GraduationCap },
   { id: 'health', label: 'سلامت سامانه', Icon: Wifi },
   { id: 'audit', label: 'سیاهه', Icon: Shield },
 ];
@@ -82,6 +84,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
           ? <UserDetail api={api} id={selectedUser} onBack={() => setSelectedUser(null)} />
           : <UserList api={api} onOpen={setSelectedUser} />)}
         {tab === 'announce' && <Announcements api={api} />}
+        {tab === 'content' && <Content api={api} />}
         {tab === 'health' && <Health api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}
       </main>
@@ -601,6 +604,298 @@ function Announcements({ api }: { api: Api }) {
         )}
       </Panel>
     </div>
+  );
+}
+
+
+// ══════════════════════════════════════════════
+// 🎓 محتوای آموزشی — دیتاست و سناریو
+// ══════════════════════════════════════════════
+
+/** رفتارهایی که سناریو می‌سنجد — باید با TESTED_BEHAVIORS در سرور یکی بماند. */
+const BEHAVIORS: { id: string; label: string }[] = [
+  { id: 'fomo', label: 'جا ماندن از حرکت (FOMO)' },
+  { id: 'revenge', label: 'معامله‌ی انتقامی' },
+  { id: 'stop-move', label: 'جابه‌جا کردن حد ضرر' },
+  { id: 'early-exit', label: 'خروج زودهنگام' },
+  { id: 'overtrading', label: 'بیش‌معامله‌گری' },
+  { id: 'breakout', label: 'شکست واقعی یا کاذب' },
+  { id: 'pullback', label: 'پولبک به سطح' },
+  { id: 'risk-size', label: 'انتخاب حجم زیر فشار' },
+  { id: 'stay-out', label: 'تصمیم به معامله نکردن' },
+];
+
+/** تاریخ محلی به ثانیه‌ی یونیکس — ورودی datetime-local زمان محلی می‌دهد. */
+const toEpoch = (value: string) => (value ? Math.floor(new Date(value).getTime() / 1000) : NaN);
+const fromEpoch = (sec: number) => new Date(sec * 1000).toLocaleString('fa-IR-u-nu-latn', {
+  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+function Content({ api }: { api: Api }) {
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((n) => n + 1);
+  const datasets = useResource<any>(api, '/datasets', [tick]);
+  const scenarios = useResource<any>(api, '/scenarios', [tick]);
+  const options = useResource<any>(api, '/history/options');
+  const [message, setMessage] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-4">
+        <p className="text-[12px] text-sky-200 font-bold mb-1">منبع فعلی: انس جهانی، نه مظنه</p>
+        <p className="text-[11px] text-gray-300 leading-relaxed">
+          بایگانی مظنه از حالا در حال انباشت است ولی تا پر شدنش ماه‌ها طول می‌کشد. تا آن موقع
+          سناریوها از تاریخچه‌ی رایگان انس ساخته می‌شوند — رفتار FOMO و شکست کاذب و پولبک روی هر
+          نمودار قیمتی یکسان است. منبع هر دیتاست روی خودش برچسب می‌خورد تا هیچ‌وقت با مظنه اشتباه
+          گرفته نشود.
+        </p>
+      </div>
+
+      {message && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+          <p className="text-[11px] text-amber-200">{message}</p>
+          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-white cursor-pointer"><X className="h-3.5 w-3.5" /></button>
+        </div>
+      )}
+
+      <ImportForm api={api} options={options.data} onDone={(m) => { setMessage(m); reload(); }} />
+      <DatasetList data={datasets} api={api} onDone={(m) => { setMessage(m); reload(); }} />
+      <ScenarioForm api={api} datasets={datasets.data?.datasets ?? []} onDone={(m) => { setMessage(m); reload(); }} />
+      <ScenarioList data={scenarios} api={api} onDone={(m) => { setMessage(m); reload(); }} />
+    </div>
+  );
+}
+
+function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: (m: string) => void }) {
+  const [title, setTitle] = useState('');
+  const [interval, setInterval] = useState('5m');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try {
+      const res = await api('/history/import', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(), interval,
+          startTime: toEpoch(from), endTime: toEpoch(to),
+          symbol: options?.defaultSymbol,
+        }),
+      });
+      onDone(`دیتاست «${res.dataset.title}» با ${num(res.dataset.candleCount)} کندل ساخته شد.`);
+      setTitle(''); setFrom(''); setTo('');
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const ready = title.trim() && from && to && !busy;
+
+  return (
+    <Panel title="واردکردن تاریخچه">
+      <p className="text-[11px] text-gray-400 leading-relaxed">
+        یک بازه‌ی تاریخی بگیر و به‌عنوان دیتاست ذخیره کن. حداکثر {num(options?.maxCandles ?? 5000)} کندل
+        در هر دیتاست — برای بازه‌ی بلند، تایم‌فریم بزرگ‌تر انتخاب کن.
+      </p>
+
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان دیتاست — مثلاً: ریزش شدید مهر ۱۴۰۵"
+        className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+
+      <div className="flex flex-wrap gap-1.5">
+        {(options?.intervals ?? ['1m', '5m', '15m', '1h', '4h']).map((iv: string) => (
+          <button key={iv} onClick={() => setInterval(iv)}
+            className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold font-mono transition-colors cursor-pointer ${
+              interval === iv ? 'border-amber-500/50 bg-amber-500/10 text-amber-400' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'
+            }`}>{iv}</button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="space-y-1">
+          <span className="text-[11px] text-gray-400">از</span>
+          <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} dir="ltr"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50" />
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11px] text-gray-400">تا</span>
+          <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} dir="ltr"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50" />
+        </label>
+      </div>
+
+      {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
+
+      <button disabled={!ready} onClick={submit}
+        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
+        <Download className="h-3.5 w-3.5" /> {busy ? 'در حال گرفتن…' : 'واردکردن'}
+      </button>
+    </Panel>
+  );
+}
+
+function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: string) => void }) {
+  const rows = data.data?.datasets ?? [];
+  return (
+    <Panel title="دیتاست‌ها" action={<span className="text-[10px] text-gray-400 font-mono">{num(rows.length)}</span>}>
+      {!data.data ? <Loading error={data.error} loading={data.loading} /> : rows.length === 0 ? (
+        <p className="text-[11px] text-gray-400">هنوز دیتاستی وارد نشده.</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((d: any) => (
+            <div key={d.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Database className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                  <span className="text-[12px] font-bold text-gray-100 truncate">{d.title}</span>
+                </span>
+                <span className="text-[10px] text-gray-400 font-mono shrink-0">{num(d.candleCount)} کندل</span>
+              </div>
+              <p className="text-[10px] text-gray-400 mt-1">{d.source} · {fromEpoch(d.startTime)} تا {fromEpoch(d.endTime)}</p>
+              <div className="flex items-center gap-2 mt-2">
+                <span className="text-[10px] text-gray-400">{num(d.scenarioCount ?? 0)} سناریو</span>
+                <button
+                  onClick={async () => {
+                    try { await api(`/datasets/${d.id}`, { method: 'DELETE' }); onDone('دیتاست حذف شد.'); }
+                    catch (e: any) { onDone(e.message); }
+                  }}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-500/30 text-[10px] text-red-400 hover:bg-red-500/10 cursor-pointer">
+                  <Trash2 className="h-3 w-3" /> حذف
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function ScenarioForm({ api, datasets, onDone }: { api: Api; datasets: any[]; onDone: (m: string) => void }) {
+  const [datasetId, setDatasetId] = useState('');
+  const [title, setTitle] = useState('');
+  const [behavior, setBehavior] = useState('fomo');
+  const [startIndex, setStartIndex] = useState('0');
+  const [endIndex, setEndIndex] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const chosen = datasets.find((d) => d.id === datasetId);
+
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try {
+      await api('/scenarios', {
+        method: 'POST',
+        body: JSON.stringify({
+          datasetId, title: title.trim(), testedBehavior: behavior,
+          startIndex: Number(startIndex), endIndex: Number(endIndex),
+        }),
+      });
+      onDone(`سناریو «${title.trim()}» ساخته شد. تا وقتی منتشر نشده به کاربران نشان داده نمی‌شود.`);
+      setTitle(''); setEndIndex('');
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const ready = datasetId && title.trim() && endIndex && !busy;
+
+  return (
+    <Panel title="سناریوی تازه">
+      {datasets.length === 0 ? (
+        <p className="text-[11px] text-gray-400">اول یک دیتاست وارد کن.</p>
+      ) : (
+        <>
+          <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+            <option value="">— دیتاست را انتخاب کن —</option>
+            {datasets.map((d) => <option key={d.id} value={d.id}>{d.title} ({d.candleCount} کندل)</option>)}
+          </select>
+
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان سناریو"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+
+          <select value={behavior} onChange={(e) => setBehavior(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+            {BEHAVIORS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+          </select>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1">
+              <span className="text-[11px] text-gray-400">از کندل</span>
+              <input type="number" value={startIndex} onChange={(e) => setStartIndex(e.target.value)} dir="ltr"
+                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-gray-400">تا کندل{chosen ? ` (حداکثر ${chosen.candleCount - 1})` : ''}</span>
+              <input type="number" value={endIndex} onChange={(e) => setEndIndex(e.target.value)} dir="ltr"
+                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
+            </label>
+          </div>
+
+          {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
+
+          <button disabled={!ready} onClick={submit}
+            className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
+            {busy ? '…' : 'ساخت سناریو'}
+          </button>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function ScenarioList({ data, api, onDone }: { data: any; api: Api; onDone: (m: string) => void }) {
+  const rows = data.data?.scenarios ?? [];
+  const label = (id: string) => BEHAVIORS.find((b) => b.id === id)?.label ?? id;
+
+  return (
+    <Panel title="سناریوها" action={<span className="text-[10px] text-gray-400 font-mono">{num(rows.length)}</span>}>
+      {!data.data ? <Loading error={data.error} loading={data.loading} /> : rows.length === 0 ? (
+        <p className="text-[11px] text-gray-400">هنوز سناریویی ساخته نشده.</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((sc: any) => (
+            <div key={sc.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Flag className={`h-3.5 w-3.5 shrink-0 ${sc.published ? 'text-emerald-400' : 'text-gray-500'}`} />
+                  <span className="text-[12px] font-bold text-gray-100 truncate">{sc.title}</span>
+                </span>
+                <span className={`text-[10px] shrink-0 ${sc.published ? 'text-emerald-400' : 'text-gray-400'}`}>
+                  {sc.published ? 'منتشرشده' : 'پیش‌نویس'}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-300 mt-1">{label(sc.testedBehavior)}</p>
+              <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                {sc.dataset?.title} · کندل {num(sc.startIndex)} تا {num(sc.endIndex)} ({num(sc.endIndex - sc.startIndex + 1)} کندل)
+              </p>
+              <div className="flex gap-2 mt-2">
+                <button
+                  onClick={async () => {
+                    try {
+                      await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ published: !sc.published }) });
+                      onDone(sc.published ? 'سناریو به پیش‌نویس برگشت.' : 'سناریو منتشر شد.');
+                    } catch (e: any) { onDone(e.message); }
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
+                  {sc.published ? <><EyeOff className="h-3 w-3" /> پیش‌نویس کن</> : <><Eye className="h-3 w-3" /> منتشر کن</>}
+                </button>
+                <button
+                  onClick={async () => {
+                    try { await api(`/scenarios/${sc.id}`, { method: 'DELETE' }); onDone('سناریو حذف شد.'); }
+                    catch (e: any) { onDone(e.message); }
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/30 text-[10px] text-red-400 hover:bg-red-500/10 cursor-pointer">
+                  <Trash2 className="h-3 w-3" /> حذف
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
   );
 }
 

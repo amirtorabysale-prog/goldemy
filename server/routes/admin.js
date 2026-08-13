@@ -18,6 +18,7 @@ import { overview, dailySeries, healthReport, tehranDayStart } from '../services
 import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
+import { importHistory, INTERVALS, MAX_DATASET_CANDLES, DEFAULT_SYMBOL } from '../services/goldHistory.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -239,6 +240,140 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     } catch (err) { next(err); }
   });
 
+  // ══════════════════════════════════════════════
+  // 🎓 داده و سناریوی آموزشی
+  // ══════════════════════════════════════════════
+  //
+  // ⚠️ این مسیرها فقط برای ادمین‌اند و محتوای آموزشی می‌سازند. سناریوها تا وقتی
+  // published نشده‌اند به هیچ کاربری نشان داده نمی‌شوند.
+
+  /** گزینه‌های واردکردن — فرانت‌اند از همین می‌سازد، نه از فهرست هاردکدشده. */
+  router.get('/history/options', (_req, res) => {
+    res.json({
+      intervals: Object.keys(INTERVALS),
+      maxCandles: MAX_DATASET_CANDLES,
+      defaultSymbol: DEFAULT_SYMBOL,
+    });
+  });
+
+  /**
+   * واردکردن یک بازه‌ی تاریخی به‌عنوان دیتاست تازه.
+   *
+   * منبع فعلاً انس جهانی است، نه مظنه. بایگانی مظنه از حالا در حال انباشت است
+   * (CANDLE_RETENTION_DAYS) ولی تا پر شدنش ماه‌ها طول می‌کشد. رفتار FOMO و شکست
+   * کاذب روی هر نمودار قیمتی یکسان است، و منبع در خود دیتاست برچسب می‌خورد تا
+   * هیچ‌وقت وانمود نشود مظنه است.
+   */
+  router.post('/history/import', async (req, res, next) => {
+    try {
+      const title = String(req.body?.title || '').trim();
+      if (!title || title.length > 120) return res.status(400).json({ error: 'عنوان دیتاست لازم است.' });
+
+      const result = await importHistory({
+        symbol: req.body?.symbol,
+        interval: req.body?.interval,
+        startTime: req.body?.startTime,
+        endTime: req.body?.endTime,
+      });
+      if (!result.ok) return res.status(400).json({ error: result.error });
+
+      const dataset = await prisma.scenarioDataset.create({
+        data: { title, ...result.dataset },
+      });
+      await audit(req.admin, 'dataset.import', {
+        detail: { id: dataset.id, title, source: dataset.source, candles: result.dataset.candles.length },
+      });
+
+      res.json({ dataset: describeDataset(dataset) });
+    } catch (err) {
+      // خطای شبکه به‌جای پانصدِ بی‌معنا، پیام قابل‌فهم می‌دهد: ادمین باید بداند
+      // مشکل از منبع بیرونی است نه از سایت.
+      if (err instanceof Error && /منبع تاریخچه/.test(err.message)) {
+        return res.status(502).json({ error: err.message });
+      }
+      next(err);
+    }
+  });
+
+  /** فهرست دیتاست‌ها — بدون خودِ کندل‌ها، که چند صد کیلوبایت‌اند. */
+  router.get('/datasets', async (_req, res, next) => {
+    try {
+      const rows = await prisma.scenarioDataset.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: { _count: { select: { scenarios: true } } },
+      });
+      res.json({ datasets: rows.map(describeDataset) });
+    } catch (err) { next(err); }
+  });
+
+  /** کندل‌های یک دیتاست — برای پیش‌نمایش روی چارت هنگام برچسب‌گذاری. */
+  router.get('/datasets/:id/candles', async (req, res, next) => {
+    try {
+      const row = await prisma.scenarioDataset.findUnique({ where: { id: req.params.id } });
+      if (!row) return res.status(404).json({ error: 'دیتاست یافت نشد.' });
+      res.json({ candles: row.candles, timeframe: row.timeframe });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/datasets/:id', async (req, res, next) => {
+    try {
+      const used = await prisma.scenario.count({ where: { datasetId: req.params.id } });
+      if (used > 0) {
+        return res.status(400).json({ error: `${used} سناریو از این دیتاست استفاده می‌کند. اول آن‌ها را حذف کن.` });
+      }
+      await audit(req.admin, 'dataset.delete', { detail: { id: req.params.id } });
+      await prisma.scenarioDataset.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ── سناریوها ──
+
+  router.get('/scenarios', async (_req, res, next) => {
+    try {
+      const rows = await prisma.scenario.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: { dataset: { select: { title: true, timeframe: true, source: true } } },
+      });
+      res.json({ scenarios: rows });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/scenarios', async (req, res, next) => {
+    try {
+      const check = await validateScenarioInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const scenario = await prisma.scenario.create({ data: check.data });
+      await audit(req.admin, 'scenario.create', {
+        detail: { id: scenario.id, title: scenario.title, behavior: scenario.testedBehavior },
+      });
+      res.json({ scenario });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/scenarios/:id', async (req, res, next) => {
+    try {
+      const existing = await prisma.scenario.findUnique({ where: { id: req.params.id } });
+      if (!existing) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+
+      const check = await validateScenarioInput({ ...existing, ...req.body });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const scenario = await prisma.scenario.update({ where: { id: existing.id }, data: check.data });
+      await audit(req.admin, 'scenario.update', { detail: { id: scenario.id, published: scenario.published } });
+      res.json({ scenario });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/scenarios/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'scenario.delete', { detail: { id: req.params.id } });
+      await prisma.scenario.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
   // ── سیاهه ──
   router.get('/audit', async (req, res, next) => {
     try {
@@ -274,4 +409,74 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   });
 
   return router;
+}
+
+/** خلاصه‌ی دیتاست بدون آرایه‌ی کندل — آن چند صد کیلوبایت است و در فهرست لازم نیست. */
+function describeDataset(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    timeframe: row.timeframe,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    source: row.source,
+    createdAt: row.createdAt,
+    candleCount: Array.isArray(row.candles) ? row.candles.length : null,
+    scenarioCount: row._count?.scenarios ?? undefined,
+  };
+}
+
+/** رفتارهایی که سناریو می‌تواند بسنجد — باید با نقشه‌ی مهارت هم‌راستا بماند. */
+const TESTED_BEHAVIORS = [
+  'fomo', 'revenge', 'stop-move', 'early-exit', 'overtrading',
+  'breakout', 'pullback', 'risk-size', 'stay-out',
+];
+
+/**
+ * اعتبارسنجی سناریو.
+ *
+ * ⚠️ بازه‌ی startIndex..endIndex در برابر طول واقعی دیتاست بررسی می‌شود. بدون
+ * این، سناریویی ساخته می‌شد که وسطش به کندلِ ناموجود می‌رسید و بازپخش می‌ایستاد.
+ */
+async function validateScenarioInput(input = {}) {
+  const title = String(input.title || '').trim();
+  if (!title || title.length > 120) return { ok: false, error: 'عنوان سناریو لازم است.' };
+
+  if (!TESTED_BEHAVIORS.includes(input.testedBehavior)) {
+    return { ok: false, error: `رفتار نامعتبر. مجاز: ${TESTED_BEHAVIORS.join('، ')}` };
+  }
+
+  const dataset = await prisma.scenarioDataset.findUnique({
+    where: { id: String(input.datasetId || '') },
+    select: { id: true, candles: true },
+  });
+  if (!dataset) return { ok: false, error: 'دیتاست یافت نشد.' };
+
+  const total = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
+  const startIndex = Math.floor(Number(input.startIndex) || 0);
+  const endIndex = Math.floor(Number(input.endIndex));
+
+  if (!Number.isFinite(endIndex)) return { ok: false, error: 'کندل پایان مشخص نشده.' };
+  if (startIndex < 0 || endIndex >= total) {
+    return { ok: false, error: `بازه باید بین ۰ و ${total - 1} باشد.` };
+  }
+  if (endIndex - startIndex < 20) {
+    return { ok: false, error: 'سناریو باید حداقل ۲۰ کندل داشته باشد تا تصمیم‌گیری معنا پیدا کند.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      title,
+      datasetId: dataset.id,
+      lessonId: input.lessonId || null,
+      testedBehavior: input.testedBehavior,
+      startIndex,
+      endIndex,
+      criticalPoints: input.criticalPoints ?? null,
+      acceptableDecisions: input.acceptableDecisions ?? null,
+      violations: input.violations ?? null,
+      published: Boolean(input.published),
+    },
+  };
 }
