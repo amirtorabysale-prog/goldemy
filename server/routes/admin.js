@@ -18,6 +18,9 @@ import { overview, dailySeries, healthReport, tehranDayStart } from '../services
 import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
+import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
+import { normalizeOptions } from '../services/lessonQuiz.js';
+import { normalizeCriteria } from '../services/exerciseScore.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -239,6 +242,428 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     } catch (err) { next(err); }
   });
 
+  // ══════════════════════════════════════════════
+  // 🎓 داده و سناریوی آموزشی
+  // ══════════════════════════════════════════════
+  //
+  // ⚠️ این مسیرها فقط برای ادمین‌اند و محتوای آموزشی می‌سازند. سناریوها تا وقتی
+  // published نشده‌اند به هیچ کاربری نشان داده نمی‌شوند.
+
+  /** گزینه‌های واردکردن — فرانت‌اند از همین می‌سازد، نه از فهرست هاردکدشده. */
+  router.get('/history/options', (_req, res) => {
+    res.json({
+      intervals: Object.keys(INTERVALS),
+      maxCandles: MAX_DATASET_CANDLES,
+      // فرم سناریو باید همین عدد را نشان بدهد، نه یک عدد ثابتِ کپی‌شده که
+      // روزی با سرور اختلاف پیدا کند.
+      minCandles: MIN_SCENARIO_CANDLES,
+      sources: SOURCES.map((s) => ({ id: s.id, label: s.label, intervals: Object.keys(s.intervals) })),
+    });
+  });
+
+  /**
+   * آزمایش دسترسی به منابع تاریخچه.
+   *
+   * ⚠️ بدون این، وقتی واردکردن شکست می‌خورد هیچ راهی نیست بفهمی مشکل از کدام
+   * منبع است — شبکه‌ی سرورِ استقرار با شبکه‌ی توسعه فرق دارد و از بیرون قابل
+   * حدس زدن نیست. اولین بار که این قابلیت روی سرور واقعی امتحان شد، فقط پیام
+   * «خطا در ارتباط با سرور» دیده شد و همین نبودِ تشخیص، عیب‌یابی را کور کرد.
+   */
+  router.get('/history/probe', async (_req, res) => {
+    const results = await probeSources();
+    res.json({ sources: results, anyAvailable: results.some((r) => r.ok) });
+  });
+
+  /**
+   * واردکردن یک بازه‌ی تاریخی به‌عنوان دیتاست تازه.
+   *
+   * منبع فعلاً انس جهانی است، نه مظنه. بایگانی مظنه از حالا در حال انباشت است
+   * (CANDLE_RETENTION_DAYS) ولی تا پر شدنش ماه‌ها طول می‌کشد. رفتار FOMO و شکست
+   * کاذب روی هر نمودار قیمتی یکسان است، و منبع در خود دیتاست برچسب می‌خورد تا
+   * هیچ‌وقت وانمود نشود مظنه است.
+   */
+  router.post('/history/import', async (req, res, next) => {
+    try {
+      const title = String(req.body?.title || '').trim();
+      if (!title || title.length > 120) return res.status(400).json({ error: 'عنوان دیتاست لازم است.' });
+
+      const result = await importHistory({
+        interval: req.body?.interval,
+        startTime: req.body?.startTime,
+        endTime: req.body?.endTime,
+      });
+      if (!result.ok) {
+        // ۴۰۰ فقط وقتی ورودی ایراد دارد؛ شکستِ منابع بیرونی ۵۰۲ است تا ادمین
+        // بداند مشکل از سایت نیست. جزئیاتِ هر منبع هم برمی‌گردد.
+        const upstream = Array.isArray(result.attempts) && result.attempts.length > 0;
+        return res.status(upstream ? 502 : 400).json({ error: result.error, attempts: result.attempts });
+      }
+
+      const dataset = await prisma.scenarioDataset.create({
+        data: { title, ...result.dataset },
+      });
+      await audit(req.admin, 'dataset.import', {
+        detail: { id: dataset.id, title, source: dataset.source, candles: result.dataset.candles.length },
+      });
+
+      res.json({ dataset: describeDataset(dataset), source: dataset.source });
+    } catch (err) {
+      // 🐛 هر خطای پیش‌بینی‌نشده اینجا هم باید JSON بدهد. پیش‌تر به هندلر
+      // سراسری می‌رفت و در production فقط «خطای داخلی سرور» می‌گفت — یعنی
+      // ادمین هیچ سرنخی از علت نداشت.
+      res.status(502).json({
+        error: `واردکردن ناموفق بود: ${err?.message || 'خطای نامشخص'}`,
+      });
+    }
+  });
+
+  /** فهرست دیتاست‌ها — بدون خودِ کندل‌ها، که چند صد کیلوبایت‌اند. */
+  router.get('/datasets', async (_req, res, next) => {
+    try {
+      const rows = await prisma.scenarioDataset.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: { _count: { select: { scenarios: true } } },
+      });
+      res.json({ datasets: rows.map(describeDataset) });
+    } catch (err) { next(err); }
+  });
+
+  /** کندل‌های یک دیتاست — برای پیش‌نمایش روی چارت هنگام برچسب‌گذاری. */
+  router.get('/datasets/:id/candles', async (req, res, next) => {
+    try {
+      const row = await prisma.scenarioDataset.findUnique({ where: { id: req.params.id } });
+      if (!row) return res.status(404).json({ error: 'دیتاست یافت نشد.' });
+      res.json({ candles: row.candles, timeframe: row.timeframe });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/datasets/:id', async (req, res, next) => {
+    try {
+      const used = await prisma.scenario.count({ where: { datasetId: req.params.id } });
+      if (used > 0) {
+        return res.status(400).json({ error: `${used} سناریو از این دیتاست استفاده می‌کند. اول آن‌ها را حذف کن.` });
+      }
+      await audit(req.admin, 'dataset.delete', { detail: { id: req.params.id } });
+      await prisma.scenarioDataset.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ── سناریوها ──
+
+  router.get('/scenarios', async (_req, res, next) => {
+    try {
+      const rows = await prisma.scenario.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: { dataset: { select: { title: true, timeframe: true, source: true } } },
+      });
+      res.json({ scenarios: rows });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/scenarios', async (req, res, next) => {
+    try {
+      const check = await validateScenarioInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const scenario = await prisma.scenario.create({ data: check.data });
+      await audit(req.admin, 'scenario.create', {
+        detail: { id: scenario.id, title: scenario.title, behavior: scenario.testedBehavior },
+      });
+      res.json({ scenario });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/scenarios/:id', async (req, res, next) => {
+    try {
+      const existing = await prisma.scenario.findUnique({ where: { id: req.params.id } });
+      if (!existing) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+
+      const check = await validateScenarioInput({ ...existing, ...req.body });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const scenario = await prisma.scenario.update({ where: { id: existing.id }, data: check.data });
+      await audit(req.admin, 'scenario.update', { detail: { id: scenario.id, published: scenario.published } });
+      res.json({ scenario });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/scenarios/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'scenario.delete', { detail: { id: req.params.id } });
+      await prisma.scenario.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ══════════════════════════════════════════════
+  // درس و آزمون
+  // ══════════════════════════════════════════════
+
+  /**
+   * درخت کامل محتوا برای ادمین — با درس‌های منتشرنشده و با پاسخ‌های درست.
+   *
+   * ⚠️ این تنها جایی است که `correct` را برمی‌گرداند و پشت requireAdmin است.
+   * مسیر کاربر (server/routes/education.js) هیچ‌وقت چنین کاری نمی‌کند.
+   */
+  router.get('/courses', async (_req, res, next) => {
+    try {
+      const courses = await prisma.course.findMany({
+        orderBy: { order: 'asc' },
+        include: {
+          lessons: {
+            orderBy: { order: 'asc' },
+            include: {
+              questions: { orderBy: { order: 'asc' } },
+              exercises: { orderBy: { order: 'asc' } },
+              scenarios: { orderBy: { createdAt: 'asc' }, select: { id: true, title: true, published: true } },
+            },
+          },
+        },
+      });
+      res.json({ courses });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/courses', async (req, res, next) => {
+    try {
+      const title = String(req.body?.title || '').trim();
+      const slug = String(req.body?.slug || '').trim().toLowerCase();
+      if (!title) return res.status(400).json({ error: 'عنوان دوره لازم است.' });
+      // اسلاگ در آدرس می‌نشیند، پس فقط حروف لاتین و خط تیره.
+      if (!/^[a-z0-9-]{2,60}$/.test(slug)) {
+        return res.status(400).json({ error: 'شناسه‌ی دوره باید با حروف لاتین کوچک، عدد و خط تیره باشد.' });
+      }
+
+      const exists = await prisma.course.findUnique({ where: { slug } });
+      if (exists) return res.status(400).json({ error: 'دوره‌ای با همین شناسه وجود دارد.' });
+
+      const course = await prisma.course.create({
+        data: {
+          slug, title,
+          description: req.body?.description || null,
+          order: Math.floor(Number(req.body?.order) || 0),
+          published: Boolean(req.body?.published),
+        },
+      });
+      await audit(req.admin, 'course.create', { detail: { id: course.id, slug } });
+      res.json({ course });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/courses/:id', async (req, res, next) => {
+    try {
+      const course = await prisma.course.update({
+        where: { id: req.params.id },
+        data: {
+          ...(req.body?.title !== undefined ? { title: String(req.body.title).trim() } : {}),
+          ...(req.body?.description !== undefined ? { description: req.body.description || null } : {}),
+          ...(req.body?.order !== undefined ? { order: Math.floor(Number(req.body.order) || 0) } : {}),
+          ...(req.body?.published !== undefined ? { published: Boolean(req.body.published) } : {}),
+        },
+      });
+      await audit(req.admin, 'course.update', { detail: { id: course.id, published: course.published } });
+      res.json({ course });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/courses/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'course.delete', { detail: { id: req.params.id } });
+      await prisma.course.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  /** مهارت‌هایی که درس می‌تواند به آن‌ها وصل شود — با نقشه‌ی سناریو هم‌راستا. */
+  const SKILLS = ['trendline', 'support-resistance', 'breakout', 'pullback', 'risk-size', 'stop-loss', 'psychology'];
+  router.get('/skills', (_req, res) => res.json({ skills: SKILLS }));
+
+  function validateLessonInput(input = {}, { partial = false } = {}) {
+    const out = {};
+
+    if (input.title !== undefined || !partial) {
+      const title = String(input.title || '').trim();
+      if (!title || title.length > 160) return { ok: false, error: 'عنوان درس لازم است.' };
+      out.title = title;
+    }
+    if (input.skill !== undefined || !partial) {
+      if (!SKILLS.includes(input.skill)) {
+        return { ok: false, error: `مهارت نامعتبر. مجاز: ${SKILLS.join('، ')}` };
+      }
+      out.skill = input.skill;
+    }
+    if (input.summary !== undefined) out.summary = input.summary || null;
+    if (input.body !== undefined) out.body = input.body || null;
+    if (input.videoUrl !== undefined) out.videoUrl = input.videoUrl || null;
+    if (input.videoUrl) {
+      try { if (new URL(input.videoUrl).protocol !== 'https:') return { ok: false, error: 'آدرس ویدئو باید HTTPS باشد.' }; }
+      catch { return { ok: false, error: 'آدرس ویدئو معتبر نیست.' }; }
+    }
+    if (input.objectives !== undefined) out.objectives = Array.isArray(input.objectives) ? input.objectives.map(String).filter(Boolean).slice(0, 12) : [];
+    if (input.contentBlocks !== undefined) out.contentBlocks = Array.isArray(input.contentBlocks) ? input.contentBlocks.slice(0, 100) : null;
+    for (const [key, fallback] of [['estimatedMinutes', 10], ['quizPassScore', 80], ['exercisePassScore', 70], ['arenaPassScore', 70]]) {
+      if (input[key] !== undefined) out[key] = Math.max(1, Math.min(key === 'estimatedMinutes' ? 600 : 100, Math.round(Number(input[key]) || fallback)));
+    }
+    if (input.exerciseRequired !== undefined) out.exerciseRequired = Boolean(input.exerciseRequired);
+    if (input.arenaRequired !== undefined) out.arenaRequired = Boolean(input.arenaRequired);
+    if (input.order !== undefined) out.order = Math.floor(Number(input.order) || 0);
+    if (input.published !== undefined) out.published = Boolean(input.published);
+
+    return { ok: true, data: out };
+  }
+
+  router.post('/lessons', async (req, res, next) => {
+    try {
+      const course = await prisma.course.findUnique({ where: { id: String(req.body?.courseId || '') } });
+      if (!course) return res.status(400).json({ error: 'دوره یافت نشد.' });
+
+      const check = validateLessonInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const lesson = await prisma.lesson.create({ data: { courseId: course.id, ...check.data } });
+      await audit(req.admin, 'lesson.create', { detail: { id: lesson.id, title: lesson.title } });
+      res.json({ lesson });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/lessons/:id', async (req, res, next) => {
+    try {
+      const check = validateLessonInput(req.body, { partial: true });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      if (req.body?.published === true) {
+        const counts = await prisma.lesson.findUnique({ where: { id: req.params.id }, include: { _count: { select: { questions: true, exercises: true, scenarios: true } } } });
+        if (!counts?._count.questions) return res.status(400).json({ error: 'درس بدون آزمون قابل انتشار نیست.' });
+        if (counts.exerciseRequired && !counts._count.exercises) return res.status(400).json({ error: 'تمرین الزامی است اما تمرینی به درس وصل نشده.' });
+        if (counts.arenaRequired && !counts._count.scenarios) return res.status(400).json({ error: 'میدان تصمیم الزامی است اما سناریویی به درس وصل نشده.' });
+      }
+      const lesson = await prisma.lesson.update({ where: { id: req.params.id }, data: check.data });
+      await audit(req.admin, 'lesson.update', { detail: { id: lesson.id, published: lesson.published } });
+      res.json({ lesson });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/lessons/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'lesson.delete', { detail: { id: req.params.id } });
+      await prisma.lesson.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ⚠️ سؤال باید دست‌کم دو گزینه داشته باشد و پاسخ درست باید *یکی از همان
+   * گزینه‌ها* باشد. بدون این بررسی، سؤالی ساخته می‌شد که هیچ جوابش درست نبود و
+   * کاربر هرچه می‌زد صفر می‌گرفت — و هیچ پیامی هم توضیحش نمی‌داد.
+   */
+  function validateQuestionInput(input = {}) {
+    const question = String(input.question || '').trim();
+    if (!question) return { ok: false, error: 'صورت سؤال لازم است.' };
+
+    const options = normalizeOptions(input.options);
+    if (options.length < 2) return { ok: false, error: 'سؤال باید دست‌کم دو گزینه داشته باشد.' };
+
+    const values = options.map((o) => o.value);
+    if (new Set(values).size !== values.length) {
+      return { ok: false, error: 'گزینه‌ها نباید مقدار تکراری داشته باشند.' };
+    }
+
+    const correct = String(input.correct ?? '');
+    if (!values.includes(correct)) {
+      return { ok: false, error: 'پاسخ درست باید یکی از همین گزینه‌ها باشد.' };
+    }
+
+    return {
+      ok: true,
+      data: {
+        question, options, correct,
+        explanation: input.explanation || null,
+        order: Math.floor(Number(input.order) || 0),
+      },
+    };
+  }
+
+  router.post('/lessons/:id/questions', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id } });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+
+      const check = validateQuestionInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data } });
+      await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
+      res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ساخت تمرین رسم.
+   *
+   * ⚠️ نقاط کلیدی باید واقعاً درون دیتاست باشند. بدون این بررسی، تمرینی ساخته
+   * می‌شد که نقطه‌اش به کندلِ ناموجود اشاره می‌کرد و کاربر هرچه می‌کشید آن نقطه
+   * را «جامانده» می‌دید — بدون اینکه هیچ‌کس بفهمد چرا.
+   */
+  router.post('/lessons/:id/exercises', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id } });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+
+      const title = String(req.body?.title || '').trim();
+      if (!title) return res.status(400).json({ error: 'عنوان تمرین لازم است.' });
+
+      const dataset = await prisma.scenarioDataset.findUnique({
+        where: { id: String(req.body?.datasetId || '') },
+        select: { id: true, candles: true },
+      });
+      if (!dataset) return res.status(400).json({ error: 'دیتاست تمرین یافت نشد.' });
+
+      const count = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
+      const criteria = normalizeCriteria(req.body?.criteria);
+
+      if (criteria.pivots.length < 2) {
+        return res.status(400).json({ error: 'دست‌کم دو نقطه‌ی کلیدی لازم است — با یک نقطه خط تعریف نمی‌شود.' });
+      }
+      const outside = criteria.pivots.filter((p) => p >= count);
+      if (outside.length > 0) {
+        return res.status(400).json({ error: `این نقطه‌ها بیرون از دیتاست‌اند: ${outside.join('، ')}. دیتاست ${count} کندل دارد.` });
+      }
+
+      const exercise = await prisma.exercise.create({
+        data: {
+          lessonId: lesson.id,
+          kind: 'draw-trendline',
+          title,
+          prompt: req.body?.prompt || null,
+          datasetId: dataset.id,
+          criteria,
+          order: Math.floor(Number(req.body?.order) || 0),
+          required: req.body?.required !== false,
+          published: req.body?.published !== false,
+        },
+      });
+      await audit(req.admin, 'exercise.create', { detail: { id: exercise.id, lessonId: lesson.id } });
+      res.json({ exercise });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/exercises/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'exercise.delete', { detail: { id: req.params.id } });
+      await prisma.exercise.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/questions/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'question.delete', { detail: { id: req.params.id } });
+      await prisma.quizQuestion.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
   // ── سیاهه ──
   router.get('/audit', async (req, res, next) => {
     try {
@@ -274,4 +699,84 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   });
 
   return router;
+}
+
+/** خلاصه‌ی دیتاست بدون آرایه‌ی کندل — آن چند صد کیلوبایت است و در فهرست لازم نیست. */
+function describeDataset(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    timeframe: row.timeframe,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    source: row.source,
+    createdAt: row.createdAt,
+    candleCount: Array.isArray(row.candles) ? row.candles.length : null,
+    scenarioCount: row._count?.scenarios ?? undefined,
+  };
+}
+
+/** رفتارهایی که سناریو می‌تواند بسنجد — باید با نقشه‌ی مهارت هم‌راستا بماند. */
+const TESTED_BEHAVIORS = [
+  'fomo', 'revenge', 'stop-move', 'early-exit', 'overtrading',
+  'breakout', 'pullback', 'risk-size', 'stay-out',
+];
+
+/**
+ * اعتبارسنجی سناریو.
+ *
+ * ⚠️ بازه‌ی startIndex..endIndex در برابر طول واقعی دیتاست بررسی می‌شود. بدون
+ * این، سناریویی ساخته می‌شد که وسطش به کندلِ ناموجود می‌رسید و بازپخش می‌ایستاد.
+ */
+async function validateScenarioInput(input = {}) {
+  const title = String(input.title || '').trim();
+  if (!title || title.length > 120) return { ok: false, error: 'عنوان سناریو لازم است.' };
+
+  if (!TESTED_BEHAVIORS.includes(input.testedBehavior)) {
+    return { ok: false, error: `رفتار نامعتبر. مجاز: ${TESTED_BEHAVIORS.join('، ')}` };
+  }
+
+  const dataset = await prisma.scenarioDataset.findUnique({
+    where: { id: String(input.datasetId || '') },
+    select: { id: true, candles: true },
+  });
+  if (!dataset) return { ok: false, error: 'دیتاست یافت نشد.' };
+
+  const total = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
+  const startIndex = Math.floor(Number(input.startIndex) || 0);
+  const endIndex = Math.floor(Number(input.endIndex));
+
+  if (!Number.isFinite(endIndex)) return { ok: false, error: 'کندل پایان مشخص نشده.' };
+  if (startIndex < 0 || endIndex >= total) {
+    return { ok: false, error: `بازه باید بین ۰ و ${total - 1} باشد.` };
+  }
+  if (endIndex < startIndex) return { ok: false, error: 'کندل پایان باید بعد از کندل شروع باشد.' };
+
+  // 🐛 قبلاً شرط `endIndex - startIndex < 20` بود، یعنی فاصله‌ی ایندکس‌ها؛ ولی
+  // پیام می‌گفت «۲۰ کندل». بازه‌ی ۰ تا ۲۰ بیست‌ویک کندل است، پس عملاً یکی
+  // بیشتر از چیزی که نوشته بود لازم می‌شد. حالا خودِ تعداد شمرده می‌شود و
+  // پیام هم می‌گوید همین حالا چند تا انتخاب شده.
+  const selected = endIndex - startIndex + 1;
+  if (selected < MIN_SCENARIO_CANDLES) {
+    return {
+      ok: false,
+      error: `این بازه ${selected} کندل است؛ سناریو دست‌کم ${MIN_SCENARIO_CANDLES} کندل لازم دارد تا تصمیم‌گیری معنا پیدا کند.`,
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      title,
+      datasetId: dataset.id,
+      lessonId: input.lessonId || null,
+      testedBehavior: input.testedBehavior,
+      startIndex,
+      endIndex,
+      criticalPoints: input.criticalPoints ?? null,
+      acceptableDecisions: input.acceptableDecisions ?? null,
+      violations: input.violations ?? null,
+      published: Boolean(input.published),
+    },
+  };
 }

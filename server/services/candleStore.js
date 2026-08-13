@@ -11,7 +11,7 @@
  * چارت زنده نباید متوقف شود — بدترین حالت این است که یک کندل ذخیره نشود.
  */
 
-import { MAX_CANDLES } from '../types.js';
+import { MAX_CANDLES, CANDLE_RETENTION_DAYS } from '../types.js';
 
 /** هر چند کندل یک‌بار، ردیف‌های قدیمی هرس می‌شوند (نه در هر نوشتن). */
 const PRUNE_EVERY = 50;
@@ -85,15 +85,18 @@ export async function saveCandle(prisma, candle) {
   }
 }
 
-/** فقط MAX_CANDLES کندل آخر نگه داشته می‌شود تا جدول بی‌نهایت رشد نکند. */
-export async function pruneCandles(prisma, keep = MAX_CANDLES) {
-  const cutoff = await prisma.marketCandle.findMany({
-    orderBy: { time: 'desc' },
-    skip: keep,
-    take: 1,
-    select: { time: true },
-  });
-  if (cutoff.length === 0) return 0;
-  const { count } = await prisma.marketCandle.deleteMany({ where: { time: { lte: cutoff[0].time } } });
+/**
+ * هرس بایگانی — بر مبنای *سن*، نه تعداد ردیف.
+ *
+ * 🐛 پیش‌تر فقط MAX_CANDLES (سه هزار) ردیف نگه داشته می‌شد، یعنی حدود دو روز.
+ * برای چارت کافی بود ولی معنایش این بود که هیچ تاریخچه‌ای انباشته نمی‌شود — و
+ * سناریوهای آموزشی دقیقاً به همان تاریخچه‌ی واقعی مظنه نیاز دارند.
+ *
+ * حالا چارت و بایگانی از هم جدا شده‌اند: موتور بازار همان MAX_CANDLES آخر را در
+ * حافظه دارد، ولی دیتابیس یک سال نگه می‌دارد.
+ */
+export async function pruneCandles(prisma, retentionDays = CANDLE_RETENTION_DAYS) {
+  const cutoff = Math.floor(Date.now() / 1000) - retentionDays * 24 * 60 * 60;
+  const { count } = await prisma.marketCandle.deleteMany({ where: { time: { lt: cutoff } } });
   return count;
 }

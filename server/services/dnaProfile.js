@@ -236,6 +236,15 @@ export function buildDnaProfile({ trades, reviews = [], initialBalance, previous
   const style = styleVector(trades);
   const { strengths, leaks } = strengthsAndLeaks(trades, reviews);
 
+  // «اطمینان» اینجا احتمال آماری نیست؛ میزان پوشش داده‌ای است که تحلیل روی آن
+  // ایستاده. تعداد نمونه ۷۰٪ وزن دارد و کامل بودن اطلاعات تصمیم (حد ضرر/سود)
+  // ۳۰٪. سقف ۹۵ عمداً می‌گوید هیچ تحلیل رفتاری قطعیت صددرصد ندارد.
+  const sampleCoverage = Math.min(trades.length / (MIN_TRADES_FOR_DNA * 2), 1);
+  const decisionCoverage = trades.length
+    ? trades.filter((t) => t.stopLoss != null || t.takeProfit != null).length / trades.length
+    : 0;
+  const confidence = Math.min(95, clamp(sampleCoverage * 70 + decisionCoverage * 30));
+
   const rules = leaks.map((l) => RULE_FOR_LEAK[l.id]).filter(Boolean).slice(0, 3);
   const challenge = leaks.length ? CHALLENGE_FOR_LEAK[leaks[0].id] ?? null : null;
 
@@ -257,6 +266,7 @@ export function buildDnaProfile({ trades, reviews = [], initialBalance, previous
     delta,
     style,
     styleTitle: styleTitle(style, scores, leaks),
+    confidence,
     strengths,
     leaks,
     rules,

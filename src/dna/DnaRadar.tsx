@@ -19,9 +19,9 @@ export const TONE_COLORS: Record<string, { text: string; bar: string; ring: stri
  * ریسک می‌تواند بالای ۱۰۰٪ باشد، پس برای رسم کراندار می‌شود (عدد واقعی جدا نمایش داده می‌شود).
  */
 export function DnaRadar({ metrics }: { metrics: DnaMetricInsight[] }) {
-  const size = 240;
+  const size = 310;
   const center = size / 2;
-  const maxRadius = 82;
+  const maxRadius = 98;
   const rings = [0.25, 0.5, 0.75, 1];
 
   const pointAt = (index: number, ratio: number) => {
@@ -31,37 +31,42 @@ export function DnaRadar({ metrics }: { metrics: DnaMetricInsight[] }) {
 
   // متریکی که به حد نصاب نرسیده عددش جانشین است — رسمش، یک اندازه‌گیریِ ناموجود را واقعی جلوه می‌دهد.
   const ratioOf = (m: DnaMetricInsight) => (m.ready ? Math.min(Math.max(m.value, 0), 100) / 100 : 0);
+  const allReady = metrics.every((m) => m.ready);
   const polygon = metrics.map((m, i) => pointAt(i, ratioOf(m)).join(',')).join(' ');
 
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[240px] mx-auto" role="img" aria-label="نمودار رادار پروفایل رفتاری">
+    <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[320px] mx-auto" role="img" aria-label="نمودار رادار پروفایل رفتاری">
       {rings.map((r) => (
         <polygon
           key={r}
           points={metrics.map((_, i) => pointAt(i, r).join(',')).join(' ')}
-          fill="none" stroke="#2a2e39" strokeWidth="1"
+          fill="none" stroke="#4b5563" strokeOpacity="0.65" strokeWidth="1"
         />
       ))}
       {metrics.map((_, i) => {
         const [x, y] = pointAt(i, 1);
-        return <line key={i} x1={center} y1={center} x2={x} y2={y} stroke="#2a2e39" strokeWidth="1" />;
+        return <line key={i} x1={center} y1={center} x2={x} y2={y} stroke="#4b5563" strokeOpacity="0.65" strokeWidth="1" />;
       })}
 
-      <polygon points={polygon} fill="rgba(168,85,247,0.22)" stroke="#a855f7" strokeWidth="2" strokeLinejoin="round" />
+      {/* وقتی حتی یک محور داده ندارد، چندضلعی رسم نمی‌کنیم؛ نقطه‌ی مرکز نباید
+          به اشتباه «امتیاز صفر» دیده شود. کارت‌های عددی پایین، داده‌های آماده را
+          جداگانه و صادقانه نشان می‌دهند. */}
+      {allReady && <polygon points={polygon} fill="rgba(168,85,247,0.30)" stroke="#c084fc" strokeWidth="2.5" strokeLinejoin="round" />}
       {metrics.map((m, i) => {
+        if (!m.ready) return null;
         const [x, y] = pointAt(i, ratioOf(m));
-        return <circle key={m.key} cx={x} cy={y} r="3.5" fill={m.ready ? '#a855f7' : '#4b5563'} />;
+        return <circle key={m.key} cx={x} cy={y} r="4" fill="#c084fc" />;
       })}
 
       {metrics.map((m, i) => {
         const [x, y] = pointAt(i, 1.32);
         return (
-          <text key={m.key} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fill="#9ba3b2" fontSize="10" fontWeight="700">
-            {m.short || m.title}
+          <text key={m.key} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fill={m.ready ? '#e5e7eb' : '#9ca3af'} fontSize="11" fontWeight="700">
+            <tspan x={x}>{m.short || m.title}</tspan>
+            <tspan x={x} dy="14" fill={m.ready ? '#c084fc' : '#9ca3af'} fontSize="10">{m.ready ? m.display : 'داده ناکافی'}</tspan>
           </text>
         );
       })}
     </svg>
   );
 }
-

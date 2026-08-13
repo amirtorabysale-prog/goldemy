@@ -201,6 +201,8 @@ export interface DnaProfile {
   delta?: { execution: number | null; discipline: number | null; risk: number | null } | null;
   style?: DnaStyleVector;
   styleTitle?: string | null;
+  /** میزان پوشش داده‌ی تحلیل؛ احتمال آماری یا تضمین صحت نیست. */
+  confidence?: number;
   strengths?: { id: string; text: string }[];
   leaks?: { id: string; text: string }[];
   rules?: string[];
@@ -338,6 +340,7 @@ export interface DnaMetricInsight {
 export interface DnaInsights {
   ready: boolean;
   tradesNeeded: number;
+  confidence: number | null;
   metrics: DnaMetricInsight[];
   headline: string;
 }

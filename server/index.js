@@ -35,6 +35,10 @@ import authRoutes from './routes/auth.js';
 import aiRoutes from './routes/ai.js';
 import userRoutes from './routes/user.js';
 import profileQuizRoutes from './routes/profile.js';
+import educationRoutes from './routes/education.js';
+import arenaRoutes from './routes/arena.js';
+import { seedEducation } from './services/seedEducation.js';
+import { backfillEducationProgress } from './services/backfillEducationProgress.js';
 import { createMarketRoutes } from './routes/market.js';
 import { createAdminRoutes } from './routes/admin.js';
 
@@ -744,6 +748,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api', aiRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api', profileQuizRoutes);
+app.use('/api/education', educationRoutes);
+app.use('/api/arena', arenaRoutes);
 
 // ✅ بدون این، مسیرهای ناشناخته‌ی /api به catch-all پایین می‌رسیدند و
 // به‌جای ۴۰۴ صفحه‌ی HTML برمی‌گرداندند (که در فرانت‌اند خطای parse می‌داد).
@@ -757,6 +763,13 @@ app.use(errorHandler);
 
 server.listen(PORT, '0.0.0.0', () => {
   Logger.info(`🚀 Goldemy Enterprise Backend running on port ${PORT}`);
+
+  // ⚠️ کاشت درس‌های پایه بعد از بالا آمدن سرور انجام می‌شود و شکستش هم فقط
+  // هشدار است. یک درسِ نکاشته نباید مانع بالا آمدن کل سایت شود.
+  seedEducation(prisma, Logger).then(() => backfillEducationProgress(prisma, Logger)).catch((err) => {
+    // پیام Prisma با خط خالی شروع می‌شود؛ بدون trim، لاگ فقط یک سطر خالی است.
+    Logger.warn(`⚠️ کاشت درس‌های پایه انجام نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
+  });
 });
 
 // ══════════════════════════════════════════════

@@ -1,0 +1,330 @@
+/**
+ * Goldemy — مسیر آموزش مهارت (سمت کاربر)
+ *
+ * تا پیش از این، همه‌ی سیستم آموزش فقط سمت ادمین وجود داشت: می‌شد درس و سناریو
+ * ساخت ولی هیچ دری به آن باز نبود. این فایل همان در است.
+ *
+ * ⚠️ هیچ چیزِ منتشرنشده از اینجا بیرون نمی‌رود، و پاسخِ درستِ آزمون فقط *پس از*
+ * ارسال کاربر برمی‌گردد. هر دو قاعده در server/services/lessonQuiz.js اجرا
+ * می‌شوند تا در یک جا متمرکز بمانند.
+ */
+
+import { Router } from 'express';
+import prisma from '../config/db.js';
+import { authMiddleware } from '../middleware/auth.js';
+import {
+  publicLesson, publicQuestion, gradeQuiz, mergeProgress, PASS_THRESHOLD,
+} from '../services/lessonQuiz.js';
+import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
+import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
+
+const router = Router();
+router.use(authMiddleware);
+
+/** پیشرفت کاربر، به‌صورت نقشه‌ی مهارت → وضعیت. */
+async function progressMap(userId) {
+  const rows = await prisma.skillProgress.findMany({ where: { userId } });
+  return rows.reduce((acc, r) => { acc[r.skill] = r; return acc; }, {});
+}
+
+const lessonProgressMap = async (userId) => (await prisma.lessonProgress.findMany({ where: { userId } }))
+  .reduce((acc, row) => { acc[row.lessonId] = row; return acc; }, {});
+
+const availableOf = (lesson) => ({
+  theory: (lesson._count?.questions ?? lesson.questions?.length ?? 0) > 0,
+  practice: (lesson._count?.exercises ?? lesson.exercises?.length ?? 0) > 0,
+  arena: (lesson._count?.scenarios ?? lesson.scenarios?.length ?? 0) > 0,
+});
+
+async function refreshCompletion(userId, lesson, progress) {
+  const available = availableOf(lesson);
+  const update = completionUpdate(progress, lesson, available);
+  return prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: update });
+}
+
+/**
+ * کل مسیر: دوره‌ها، درس‌ها، و اینکه کاربر کجای کار است.
+ *
+ * درس‌های منتشرنشده اصلاً کوئری نمی‌شوند — نه اینکه گرفته و بعد فیلتر شوند.
+ */
+router.get('/path', async (req, res, next) => {
+  try {
+    const userId = req.user.userId;
+
+    const courses = await prisma.course.findMany({
+      where: { published: true },
+      orderBy: { order: 'asc' },
+      include: {
+        lessons: {
+          where: { published: true },
+          orderBy: { order: 'asc' },
+          include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+        },
+      },
+    });
+
+    const progress = await progressMap(userId);
+    const lessonProgress = await lessonProgressMap(userId);
+
+    const shaped = courses.map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      description: c.description,
+      lessons: c.lessons.map((l, index, lessons) => {
+        const previous = index === 0 ? null : lessonProgress[lessons[index - 1].id];
+        const detailed = lessonProgress[l.id] ?? null;
+        const available = availableOf(l);
+        const state = lessonState({ progress: detailed ?? {}, lesson: l, hasQuiz: available.theory, hasPractice: available.practice, hasArena: available.arena, previousCompleted: index === 0 || Boolean(previous?.completedAt) });
+        return ({
+        ...publicLesson({ ...l, questions: [] }, { progress: progress[l.skill] ?? null }),
+        // body در فهرست فرستاده نمی‌شود؛ متن کامل درس می‌تواند چند کیلوبایت باشد
+        // و در این صفحه فقط عنوان و خلاصه دیده می‌شود.
+        body: null,
+        questionCount: l._count.questions,
+        exerciseCount: l._count.exercises,
+        scenarioCount: l._count.scenarios,
+        estimatedMinutes: l.estimatedMinutes,
+        lessonProgress: detailed,
+        state,
+      }); }),
+    }));
+
+    const allLessons = shaped.flatMap((c) => c.lessons);
+    const due = allLessons.filter((l) => l.state.due);
+
+    res.json({
+      courses: shaped,
+      dueLessonIds: due.map((l) => l.id),
+      passThreshold: PASS_THRESHOLD,
+      summary: {
+        totalLessons: allLessons.length,
+        completedLessons: allLessons.filter((l) => l.state.complete).length,
+        remainingStages: allLessons.reduce((n, l) => n + ['content','theory','practice','arena'].filter((s) => l.state.required?.[s] !== false && !l.state.passed?.[s]).length, 0),
+        dueReviews: due.length,
+        lastActivityAt: Object.values(lessonProgress).map((p) => p.lastActivityAt).filter(Boolean).sort().at(-1) ?? null,
+        continueLessonId: allLessons.find((l) => !l.state.locked && !l.state.complete)?.id ?? allLessons[0]?.id ?? null,
+      },
+    });
+  } catch (err) { next(err); }
+});
+
+/** یک درس با متن کامل و سؤال‌های بی‌پاسخ. */
+router.get('/lessons/:id', async (req, res, next) => {
+  try {
+    const lesson = await prisma.lesson.findFirst({
+      where: { id: req.params.id, published: true, course: { published: true } },
+      include: {
+        questions: { orderBy: { order: 'asc' } },
+        exercises: { where: { published: true }, orderBy: { order: 'asc' } },
+        scenarios: { where: { published: true }, orderBy: { createdAt: 'asc' }, select: { id: true, title: true } },
+        _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+      },
+    });
+    if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+
+    const progress = await prisma.skillProgress.findUnique({
+      where: { userId_skill: { userId: req.user.userId, skill: lesson.skill } },
+    });
+
+    const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
+    const previous = await prisma.lesson.findFirst({ where: { courseId: lesson.courseId, published: true, order: { lt: lesson.order } }, orderBy: { order: 'desc' }, select: { id: true } });
+    const previousProgress = previous ? await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: previous.id } } }) : null;
+    const available = availableOf(lesson);
+    const state = lessonState({ progress: detailed ?? {}, lesson, hasQuiz: available.theory, hasPractice: available.practice, hasArena: available.arena, previousCompleted: !previous || Boolean(previousProgress?.completedAt) });
+    if (state.locked) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
+
+    res.json({
+      lesson: publicLesson(lesson, { progress }),
+      lessonProgress: detailed,
+      state,
+      thresholds: { theory: lesson.quizPassScore, practice: lesson.exercisePassScore, arena: lesson.arenaPassScore },
+      questions: lesson.questions.map(publicQuestion),
+      // ⚠️ فقط شناسه و عنوان. معیارها (که نقاط کلیدی داخلشان است) اینجا نمی‌آیند
+      // و حتی در مسیر خودِ تمرین هم فیلتر می‌شوند.
+      exercises: lesson.exercises.map((e) => ({ id: e.id, kind: e.kind, title: e.title, required: e.required })),
+      scenarios: lesson.scenarios,
+    });
+  } catch (err) { next(err); }
+});
+
+/** اعلام صریح مطالعه محتوا؛ تا قبل از آن آزمون باز نمی‌شود. */
+router.post('/lessons/:id/read', async (req, res, next) => {
+  try {
+    const lesson = await prisma.lesson.findFirst({ where: { id: req.params.id, published: true, course: { published: true } } });
+    if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+    const now = new Date();
+    const progress = await prisma.lessonProgress.upsert({
+      where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
+      create: { userId: req.user.userId, lessonId: lesson.id, contentCompletedAt: now, lastActivityAt: now },
+      update: { contentCompletedAt: now, lastActivityAt: now },
+    });
+    res.json({ progress });
+  } catch (err) { next(err); }
+});
+
+/**
+ * ارسال پاسخ‌های آزمون.
+ *
+ * ⚠️ نمره‌دهی روی سرور انجام می‌شود و پاسخ‌های درست از دیتابیس خوانده می‌شوند،
+ * نه از چیزی که کلاینت فرستاده. این تنها جایی است که `correct` بیرون می‌رود و
+ * همین‌جا هم فقط *بعد از* ثبت پاسخ.
+ */
+router.post('/lessons/:id/quiz', async (req, res, next) => {
+  try {
+    const lesson = await prisma.lesson.findFirst({
+      where: { id: req.params.id, published: true, course: { published: true } },
+      include: {
+        questions: { orderBy: { order: 'asc' } },
+        _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+      },
+    });
+    if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+    if (lesson.questions.length === 0) {
+      return res.status(400).json({ error: 'این درس هنوز آزمونی ندارد.' });
+    }
+
+    const answers = req.body?.answers;
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) {
+      return res.status(400).json({ error: 'پاسخ‌ها فرستاده نشد.' });
+    }
+
+    const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
+    if (!detailed?.contentCompletedAt) return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
+    const graded = gradeQuiz(lesson.questions, answers, lesson.quizPassScore);
+    const userId = req.user.userId;
+    const now = new Date();
+    await prisma.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed } });
+    const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
+    let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
+    savedDetailed = await refreshCompletion(userId, lesson, savedDetailed);
+
+    const existing = await prisma.skillProgress.findUnique({
+      where: { userId_skill: { userId, skill: lesson.skill } },
+    });
+    const next_ = mergeProgress(existing, graded.score);
+
+    const saved = await prisma.skillProgress.upsert({
+      where: { userId_skill: { userId, skill: lesson.skill } },
+      update: next_,
+      create: { userId, skill: lesson.skill, ...next_ },
+    });
+
+    res.json({
+      score: graded.score,
+      correctCount: graded.correctCount,
+      total: graded.total,
+      passed: graded.passed,
+      passThreshold: lesson.quizPassScore,
+      results: graded.results,
+      progress: {
+        score: saved.score,
+        attempts: saved.attempts,
+        nextReviewAt: saved.nextReviewAt,
+        // 🐛 «رکورد شخصی» جدا از نمره‌ی همین بار گزارش می‌شود، وگرنه کاربری که
+        // این بار ضعیف بوده ولی رکوردش بالاست فکر می‌کند نمره‌اش عوض نشده.
+        improved: graded.score >= saved.score,
+      },
+      lessonProgress: savedDetailed,
+    });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// تمرین رسم
+// ══════════════════════════════════════════════
+
+/**
+ * تمرین با داده‌ی چارتش.
+ *
+ * ⚠️ `criteria` هرگز کامل فرستاده نمی‌شود. داخلش `pivots` است — یعنی دقیقاً
+ * همان کف‌هایی که کاربر باید خودش پیدا کند. فرستادنش مثل چاپ کردن جواب روی
+ * ورقه‌ی امتحان بود. فقط جهت و تلورانس بیرون می‌روند، که راهنمایی‌اند نه جواب.
+ */
+router.get('/exercises/:id', async (req, res, next) => {
+  try {
+    const exercise = await prisma.exercise.findFirst({
+      where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
+      include: { dataset: true, lesson: { select: { id: true, skill: true, title: true, quizPassScore: true, exercisePassScore: true } } },
+    });
+    if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+    const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
+    if (!progress?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
+
+    const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
+    const c = normalizeCriteria(exercise.criteria);
+
+    res.json({
+      exercise: {
+        id: exercise.id,
+        kind: exercise.kind,
+        title: exercise.title,
+        prompt: exercise.prompt,
+        lesson: exercise.lesson,
+        direction: c.direction,
+        tolerancePercent: c.tolerancePercent,
+        // تعداد نقاط گفته می‌شود، نه خودشان: «سه کف را وصل کن» راهنمایی است،
+        // «کف‌ها در کندل ۸ و ۳۴ و ۶۲ هستند» جواب است.
+        pivotCount: c.pivots.length,
+      },
+      candles,
+      source: exercise.dataset?.source ?? 'داده نمونه آموزشی',
+      progress: { best: progress.practiceBest, last: progress.practiceLast, attempts: progress.practiceAttempts },
+    });
+  } catch (err) { next(err); }
+});
+
+/**
+ * ثبت رسم و گرفتن نمره.
+ *
+ * ⚠️ نمره‌دهی کامل روی سرور است و معیارها از دیتابیس خوانده می‌شوند، نه از چیزی
+ * که کلاینت فرستاده.
+ */
+router.post('/exercises/:id/submit', async (req, res, next) => {
+  try {
+    const exercise = await prisma.exercise.findFirst({
+      where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
+      include: {
+        dataset: true,
+        lesson: { include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
+      },
+    });
+    if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+    const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
+    if (!detailed?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
+
+    const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
+    const check = validateLine(req.body?.line, candles.length);
+    if (!check.ok) return res.status(400).json({ error: check.error });
+
+    const graded = scoreDrawing({ line: check.line, candles, criteria: exercise.criteria });
+    const exercisePassed = graded.score >= exercise.lesson.exercisePassScore;
+    const attempt = await prisma.attempt.create({ data: { userId: req.user.userId, exerciseId: exercise.id, score: graded.score, breakdown: { ...graded.breakdown, feedback: graded.feedback, line: check.line }, finishedAt: new Date() } });
+    let savedDetailed = await prisma.lessonProgress.update({
+      where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } },
+      data: mergeStage(detailed, 'practice', graded.score, exercise.lesson.exercisePassScore),
+    });
+    savedDetailed = await refreshCompletion(req.user.userId, exercise.lesson, savedDetailed);
+
+    // مهارت درس هم به‌روز می‌شود — تمرین رسم و آزمون مفهومی هر دو همان مهارت را
+    // می‌سنجند، پس نباید دو جای جدا شمرده شوند.
+    let progress = null;
+    if (exercise.lesson?.skill) {
+      const userId = req.user.userId;
+      const existing = await prisma.skillProgress.findUnique({
+        where: { userId_skill: { userId, skill: exercise.lesson.skill } },
+      });
+      const next_ = mergeProgress(existing, graded.score);
+      const saved = await prisma.skillProgress.upsert({
+        where: { userId_skill: { userId, skill: exercise.lesson.skill } },
+        update: next_,
+        create: { userId, skill: exercise.lesson.skill, ...next_ },
+      });
+      progress = { score: saved.score, attempts: saved.attempts, nextReviewAt: saved.nextReviewAt };
+    }
+
+    res.json({ ...graded, passed: exercisePassed, passThreshold: exercise.lesson.exercisePassScore, attemptId: attempt.id, progress, lessonProgress: savedDetailed });
+  } catch (err) { next(err); }
+});
+
+export default router;

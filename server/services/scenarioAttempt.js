@@ -28,13 +28,17 @@ export const MODES = {
 /**
  * چند کندل جلوتر از نشانگر به مرورگر داده می‌شود.
  *
- * ⚠️ این یک سازش آگاهانه است، نه غفلت. پخش روان به بافر نیاز دارد، و هر چیزی که
- * برای نمایش به مرورگر برود قابل خواندن است. کوچک نگه داشتنش یعنی سقفِ تقلب هم
- * کوچک می‌ماند. گلدِمی یک مسابقه نیست؛ کسی که به خودش تقلب کند فقط آموزش خودش
- * را خراب کرده. اگر روزی رتبه‌بندی عمومی اضافه شد، این عدد باید صفر شود و پخش
- * به ازای هر کندل انجام گیرد.
+ * 🐛 این عدد ده بود، با این استدلال که «پخش روان به بافر نیاز دارد و سقفِ تقلب
+ * کوچک می‌ماند». وقتی رابط کاربری ساخته شد معلوم شد آن استدلال از پایه غلط
+ * بوده: پخش اینجا اصلاً پیوسته نیست — کاربر دکمه می‌زند و سرور جواب می‌دهد. پس
+ * بافر هیچ روانی‌ای نمی‌خرید و در عوض چارت ده کندلِ آینده را *مستقیم رسم
+ * می‌کرد*. یعنی کاربر جواب را می‌دید و بعد تصمیم می‌گرفت.
+ *
+ * حالا صفر است. اگر روزی پخش خودکار اضافه شد، بافر می‌تواند برگردد — ولی آن
+ * موقع باید همراهش کلاینت هم کندل‌های بافر را *پنهان* کند، نه اینکه فقط
+ * بگیردشان.
  */
-export const REVEAL_BUFFER = 10;
+export const REVEAL_BUFFER = 0;
 
 /** انواع رویدادی که در جریان یک تلاش ثبت می‌شوند. */
 export const EVENT_KINDS = {
@@ -87,6 +91,33 @@ export function visibleCandles(dataset, scenario, cursor) {
     Math.max(0, Math.floor(cursor)) + REVEAL_BUFFER,
   );
   return all.slice(start, limit + 1);
+}
+
+/**
+ * چند کندلِ *پیش از* شروع سناریو به‌عنوان زمینه نشان داده می‌شود.
+ *
+ * 🐛 نسخه‌ی اول این را نداشت و کاربر در کندل اول فقط یازده کندل می‌دید — یعنی
+ * از او خواسته می‌شد بدون هیچ تصویری از بازار تصمیم بگیرد. آن دیگر تمرینِ
+ * تصمیم‌گیری نیست، حدس زدن است.
+ *
+ * ⚠️ این کندل‌ها *گذشته*اند، نه آینده. هر چیزی که پیش از startIndex باشد
+ * اطلاعاتی درباره‌ی ادامه‌ی سناریو نمی‌دهد، پس نشان دادنش هیچ رازی را لو
+ * نمی‌دهد.
+ */
+export const CONTEXT_BARS = 60;
+
+/**
+ * کندل‌های زمینه — پیش از شروع سناریو.
+ *
+ * ⚠️ عمداً از visibleCandles جدا برگردانده می‌شود و با آن یکی نمی‌شود. نمره‌دهی
+ * با شماره‌ی کندلِ سناریو کار می‌کند (openCursor)، و اگر زمینه به همان آرایه
+ * چسبانده می‌شد، همه‌ی آن شماره‌ها به اندازه‌ی طول زمینه جابه‌جا می‌شدند و
+ * تشخیص FOMO روی کندل اشتباهی انجام می‌گرفت.
+ */
+export function contextCandles(dataset, scenario) {
+  const all = Array.isArray(dataset?.candles) ? dataset.candles : [];
+  const start = Math.max(0, scenario.startIndex ?? 0);
+  return all.slice(Math.max(0, start - CONTEXT_BARS), start);
 }
 
 /** قیمتی که یک سفارش در این لحظه با آن اجرا می‌شود — بسته‌شدنِ کندلِ نشانگر. */
@@ -145,6 +176,9 @@ export function attemptPayload({ attempt, scenario, dataset }) {
     cursor: attempt.cursor,
     finished,
     scenario: reveal ? fullScenario(scenario) : publicScenario(scenario),
+    // زمینه و کندل‌های سناریو جدا می‌مانند: چارت هر دو را می‌کشد، ولی هر جای
+    // دیگری که با شماره‌ی کندل کار می‌کند فقط دومی را می‌بیند.
+    context: contextCandles(dataset, scenario),
     candles: visibleCandles(dataset, scenario, attempt.cursor),
   };
 }
@@ -171,8 +205,8 @@ export function validateAttemptPlan(input = {}) {
   if (!bias) return { ok: false, error: 'جهت برنامه نامعتبر است.' };
 
   const maxRiskPercent = Number(input.maxRiskPercent);
-  if (!Number.isFinite(maxRiskPercent) || maxRiskPercent <= 0 || maxRiskPercent > 100) {
-    return { ok: false, error: 'سقف ریسک باید بین ۰ و ۱۰۰ درصد باشد.' };
+  if (!Number.isFinite(maxRiskPercent) || maxRiskPercent <= 0 || maxRiskPercent > 20) {
+    return { ok: false, error: 'سقف ریسک واقعی باید بین ۰ و ۲۰ درصد باشد.' };
   }
 
   const maxTrades = Number(input.maxTrades);
