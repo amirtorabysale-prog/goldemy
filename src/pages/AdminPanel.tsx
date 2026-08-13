@@ -14,7 +14,7 @@ import { motion } from 'motion/react';
 import {
   Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
   AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
-  GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown,
+  GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown, PenLine,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -646,6 +646,7 @@ function Lessons({ api }: { api: Api }) {
   const reload = () => setTick((n) => n + 1);
   const courses = useResource<any>(api, '/courses', [tick]);
   const skills = useResource<any>(api, '/skills');
+  const datasets = useResource<any>(api, '/datasets', [tick]);
   const [message, setMessage] = useState<string | null>(null);
   const done = (m: string) => { setMessage(m); reload(); };
 
@@ -673,7 +674,8 @@ function Lessons({ api }: { api: Api }) {
       {!courses.data ? <Loading error={courses.error} loading={courses.loading} /> : rows.length === 0 ? (
         <Panel title="دوره‌ها"><p className="text-[11px] text-gray-400">هنوز دوره‌ای ساخته نشده.</p></Panel>
       ) : rows.map((c: any) => (
-        <CourseBlock key={c.id} course={c} api={api} skills={skills.data?.skills ?? []} onDone={done} />
+        <CourseBlock key={c.id} course={c} api={api} skills={skills.data?.skills ?? []}
+          datasets={datasets.data?.datasets ?? []} onDone={done} />
       ))}
     </div>
   );
@@ -713,7 +715,7 @@ function CourseForm({ api, onDone }: { api: Api; onDone: (m: string) => void }) 
   );
 }
 
-function CourseBlock({ course, api, skills, onDone }: { course: any; api: Api; skills: string[]; onDone: (m: string) => void }) {
+function CourseBlock({ course, api, skills, datasets, onDone }: { course: any; api: Api; skills: string[]; datasets: any[]; onDone: (m: string) => void }) {
   const [open, setOpen] = useState(false);
 
   const togglePublish = async () => {
@@ -745,7 +747,7 @@ function CourseBlock({ course, api, skills, onDone }: { course: any; api: Api; s
 
       <div className="space-y-2">
         {(course.lessons ?? []).map((l: any) => (
-          <LessonBlock key={l.id} lesson={l} api={api} onDone={onDone} />
+          <LessonBlock key={l.id} lesson={l} api={api} datasets={datasets} onDone={onDone} />
         ))}
         {(course.lessons ?? []).length === 0 && (
           <p className="text-[11px] text-gray-400">این دوره هنوز درسی ندارد.</p>
@@ -808,9 +810,11 @@ function LessonForm({ api, courseId, skills, onDone }: { api: Api; courseId: str
   );
 }
 
-function LessonBlock({ lesson, api, onDone }: { lesson: any; api: Api; onDone: (m: string) => void }) {
+function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api; datasets: any[]; onDone: (m: string) => void }) {
   const [open, setOpen] = useState(false);
+  const [openEx, setOpenEx] = useState(false);
   const questions = lesson.questions ?? [];
+  const exercises = lesson.exercises ?? [];
 
   const togglePublish = async () => {
     try {
@@ -829,7 +833,9 @@ function LessonBlock({ lesson, api, onDone }: { lesson: any; api: Api; onDone: (
         <span className="text-[10px] text-gray-400 shrink-0 font-mono" dir="ltr">{lesson.skill}</span>
       </div>
 
-      <p className="text-[10px] text-gray-400">{num(questions.length)} سؤال · {lesson.published ? 'منتشرشده' : 'پیش‌نویس'}</p>
+      <p className="text-[10px] text-gray-400">
+        {num(questions.length)} سؤال · {num(exercises.length)} تمرین · {lesson.published ? 'منتشرشده' : 'پیش‌نویس'}
+      </p>
 
       {/* ⚠️ درسِ بدون سؤال منتشرشدنی است ولی برای کاربر بن‌بست است: متن را
           می‌خواند و هیچ راهی برای سنجش ندارد. پس هشدار می‌دهیم. */}
@@ -850,6 +856,10 @@ function LessonBlock({ lesson, api, onDone }: { lesson: any; api: Api; onDone: (
         <button onClick={() => setOpen((o) => !o)}
           className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
           <Plus className="h-3 w-3" /> سؤال‌ها
+        </button>
+        <button onClick={() => setOpenEx((o) => !o)}
+          className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
+          <PenLine className="h-3 w-3" /> تمرین‌ها
         </button>
         <button
           onClick={async () => {
@@ -883,6 +893,116 @@ function LessonBlock({ lesson, api, onDone }: { lesson: any; api: Api; onDone: (
           ))}
           <QuestionForm api={api} lessonId={lesson.id} nextOrder={questions.length} onDone={onDone} />
         </div>
+      )}
+
+      {openEx && (
+        <div className="space-y-2 pt-1 border-t border-[#2a2e39]">
+          {exercises.map((ex: any) => (
+            <div key={ex.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-1">
+              <p className="text-[11px] text-gray-100">{ex.title}</p>
+              <p className="text-[10px] text-gray-400 font-mono" dir="ltr">
+                {ex.criteria?.direction} · pivots: {(ex.criteria?.pivots ?? []).join(', ')} · ±{ex.criteria?.tolerancePercent}%
+              </p>
+              <button
+                onClick={async () => {
+                  try { await api(`/exercises/${ex.id}`, { method: 'DELETE' }); onDone('تمرین حذف شد.'); }
+                  catch (e: any) { onDone(e.message); }
+                }}
+                className="text-[10px] text-red-400 hover:underline cursor-pointer">حذف تمرین</button>
+            </div>
+          ))}
+          <ExerciseForm api={api} lessonId={lesson.id} datasets={datasets} nextOrder={exercises.length} onDone={onDone} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * ساخت تمرین رسم.
+ *
+ * ⚠️ نقاط کلیدی همان جواب تمرین‌اند. اینجا نوشته می‌شوند و هیچ‌وقت به کاربر
+ * فرستاده نمی‌شوند — مسیر کاربر فقط تعدادشان را می‌گوید.
+ */
+function ExerciseForm({ api, lessonId, datasets, nextOrder, onDone }: { api: Api; lessonId: string; datasets: any[]; nextOrder: number; onDone: (m: string) => void }) {
+  const [title, setTitle] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [datasetId, setDatasetId] = useState('');
+  const [direction, setDirection] = useState('up');
+  const [pivots, setPivots] = useState('');
+  const [tolerance, setTolerance] = useState('0.45');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const chosen = datasets.find((d) => d.id === datasetId);
+  const parsed = pivots.split(/[,،\s]+/).map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 0);
+  const outside = chosen ? parsed.filter((p) => p >= (chosen.candleCount ?? 0)) : [];
+
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try {
+      await api(`/lessons/${lessonId}/exercises`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(), prompt, datasetId, order: nextOrder,
+          criteria: { direction, pivots: parsed, tolerancePercent: Number(tolerance) },
+        }),
+      });
+      onDone('تمرین اضافه شد.');
+      setTitle(''); setPrompt(''); setPivots('');
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-2">
+      <p className="text-[11px] font-bold text-gray-200">تمرین رسم تازه</p>
+
+      {datasets.length === 0 ? (
+        <p className="text-[11px] text-gray-400">اول در تب «سناریو و داده» یک دیتاست وارد کن.</p>
+      ) : (
+        <>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان تمرین"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="توضیح تمرین برای کاربر"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
+
+          <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+            <option value="">— دیتاست تمرین —</option>
+            {datasets.map((d) => <option key={d.id} value={d.id}>{d.title} ({d.candleCount} کندل)</option>)}
+          </select>
+
+          <div className="grid grid-cols-2 gap-2">
+            <select value={direction} onChange={(e) => setDirection(e.target.value)}
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+              <option value="up">روند صعودی (کف‌ها)</option>
+              <option value="down">روند نزولی (سقف‌ها)</option>
+            </select>
+            <label className="space-y-1">
+              <input value={tolerance} onChange={(e) => setTolerance(e.target.value)} dir="ltr" placeholder="تلورانس ٪"
+                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
+            </label>
+          </div>
+
+          <input value={pivots} onChange={(e) => setPivots(e.target.value)} dir="ltr" placeholder="شماره‌ی کندل‌های کلیدی — مثلاً: 8, 34, 62"
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+
+          <p className="text-[10px] text-gray-500 leading-relaxed">
+            این‌ها کف‌ها (یا سقف‌های) کلیدی‌اند که خط کاربر باید لمسشان کند. جواب تمرین‌اند و هیچ‌وقت به کاربر
+            نشان داده نمی‌شوند — او فقط می‌بیند چند تا هستند.
+          </p>
+
+          {outside.length > 0 && (
+            <p className="text-[11px] text-red-400">این شماره‌ها بیرون از دیتاست‌اند: {outside.join('، ')}</p>
+          )}
+          {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
+
+          <button disabled={!title.trim() || !datasetId || parsed.length < 2 || outside.length > 0 || busy} onClick={submit}
+            className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
+            {busy ? '…' : parsed.length < 2 ? 'دست‌کم دو نقطه‌ی کلیدی بنویس' : 'افزودن تمرین'}
+          </button>
+        </>
       )}
     </div>
   );

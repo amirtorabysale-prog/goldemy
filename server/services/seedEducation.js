@@ -87,6 +87,50 @@ const TRENDLINE_QUESTIONS = [
   },
 ];
 
+// ══════════════════════════════════════════════
+// داده‌ی تمرین رسم
+// ══════════════════════════════════════════════
+
+/** کف‌هایی که خط روند تمرین باید از آن‌ها بگذرد. */
+const PRACTICE_PIVOTS = [8, 34, 62];
+const PRACTICE_BASE = 4000;
+const PRACTICE_SLOPE = 0.9;
+const PRACTICE_BARS = 90;
+
+/**
+ * داده‌ی تمرین رسم — ساختگی و عمداً تمیز.
+ *
+ * ⚠️ چرا ساختگی و نه بازار واقعی: برای *یاد گرفتنِ رسم*، یک روند تمیز با سه کف
+ * روشن بهتر از داده‌ی واقعیِ پرنویز است. کاربر اول باید مفهوم را در حالت خالص
+ * ببیند. سناریوهای «میدان تصمیم» با داده‌ی واقعی کار می‌کنند؛ اینجا هدف فرق
+ * دارد.
+ *
+ * ⚠️ منبع این دیتاست صراحتاً «ساختگی» برچسب می‌خورد تا هیچ‌وقت با داده‌ی بازار
+ * اشتباه گرفته نشود — همان قاعده‌ای که برای انس در برابر مظنه گذاشتیم.
+ */
+export function practiceCandles() {
+  const line = (i) => PRACTICE_BASE + PRACTICE_SLOPE * i;
+
+  return Array.from({ length: PRACTICE_BARS }, (_, i) => {
+    // فاصله تا نزدیک‌ترین کفِ کلیدی: روی خودِ کف صفر است، پس کندل خط را لمس
+    // می‌کند؛ هرچه دورتر، کف کندل بالاتر از خط می‌نشیند.
+    const dist = Math.min(...PRACTICE_PIVOTS.map((p) => Math.abs(i - p)));
+    // موجِ کوچکِ قطعی — تا نمودار مصنوعیِ بیش از حد منظم به نظر نرسد. هیچ‌وقت
+    // منفی نمی‌شود، وگرنه کندل زیر خط روند می‌رفت و تمرین خودش را نقض می‌کرد.
+    const wiggle = 3 + 2.5 * Math.sin(i * 1.7) + 1.5 * Math.sin(i * 0.6);
+    const offset = Math.min(42, dist * 1.55) + Math.max(0, wiggle);
+
+    const low = +(line(i) + offset).toFixed(2);
+    const range = 9 + 5 * Math.abs(Math.sin(i * 0.9));
+    const high = +(low + range).toFixed(2);
+    const up = Math.sin(i * 1.3) > -0.2;
+    const open = +(low + range * (up ? 0.2 : 0.75)).toFixed(2);
+    const close = +(low + range * (up ? 0.78 : 0.25)).toFixed(2);
+
+    return { time: 1780000000 + i * 900, open, high, low, close };
+  });
+}
+
 /** دوره و درس‌های پایه را اگر نبودند می‌سازد. برگشتی: چه چیزی ساخته شد. */
 export async function seedEducation(prisma, logger = console) {
   const slug = 'trend-basics';
@@ -117,6 +161,42 @@ export async function seedEducation(prisma, logger = console) {
     },
     include: { lessons: true },
   });
+
+  // تمرین رسم، روی داده‌ی تمرینیِ خودش. اگر ساخته نشود درس همچنان کار می‌کند،
+  // پس شکستش نباید کل کاشت را از بین ببرد.
+  const lesson = course.lessons[0];
+  try {
+    const candles = practiceCandles();
+    const dataset = await prisma.scenarioDataset.create({
+      data: {
+        title: 'تمرین خط روند — روند صعودی تمیز',
+        candles,
+        timeframe: 15,
+        startTime: candles[0].time,
+        endTime: candles[candles.length - 1].time,
+        source: 'داده‌ی نمونه‌ی آموزشی (ساختگی)',
+      },
+    });
+
+    await prisma.exercise.create({
+      data: {
+        lessonId: lesson.id,
+        kind: 'draw-trendline',
+        title: 'خط روند این نمودار را رسم کن',
+        prompt: 'روی چارت دو نقطه بزن تا خط روند صعودی رسم شود. خط باید کف‌های بالارونده را به هم وصل کند و از میان کندل‌ها رد نشود.',
+        datasetId: dataset.id,
+        criteria: {
+          direction: 'up',
+          pivots: PRACTICE_PIVOTS,
+          tolerancePercent: 0.45,
+        },
+        order: 0,
+      },
+    });
+    logger.info?.('✏️ تمرین رسم خط روند ساخته شد.');
+  } catch (err) {
+    logger.warn?.(`⚠️ تمرین رسم ساخته نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
+  }
 
   logger.info?.(`📚 دوره‌ی پایه ساخته شد: ${course.title} (${course.lessons.length} درس)`);
   return { created: true, courseId: course.id, lessons: course.lessons.length };

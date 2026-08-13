@@ -17,10 +17,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
-  RefreshCw, BookOpen, Lightbulb,
+  RefreshCw, BookOpen, Lightbulb, PenLine,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
+import { DrawChart, type Line } from '../practice/DrawChart';
 
 type Progress = {
   score: number;
@@ -184,6 +185,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<QuizResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openExercise, setOpenExercise] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,7 +208,12 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const retry = () => { setResult(null); setAnswers({}); };
 
   const questions = data?.questions ?? [];
+  const exercises = data?.exercises ?? [];
   const answeredAll = questions.length > 0 && questions.every((q: any) => answers[q.id] != null);
+
+  if (openExercise) {
+    return <ExerciseView exerciseId={openExercise} api={api} onBack={() => setOpenExercise(null)} />;
+  }
 
   return (
     <div className="space-y-5 max-w-3xl mx-auto">
@@ -278,8 +285,151 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
               </button>
             </section>
           )}
+
+          {exercises.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-[14px] font-bold text-white flex items-center gap-2">
+                <PenLine className="h-4 w-4 text-sky-400" /> تمرین عملی
+              </h3>
+              <p className="text-[11px] text-gray-400 leading-relaxed">
+                خواندن کافی نیست. اینجا همان چیزی که خواندی را روی نمودار رسم می‌کنی و نمره‌ی هندسی می‌گیری.
+              </p>
+              {exercises.map((ex: any) => (
+                <button key={ex.id} onClick={() => setOpenExercise(ex.id)}
+                  className="w-full text-right bg-[#1e222d] border border-[#2a2e39] hover:border-sky-500/40 rounded-2xl p-4 transition-colors cursor-pointer">
+                  <span className="text-[13px] font-bold text-white">{ex.title}</span>
+                </button>
+              ))}
+            </section>
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// تمرین رسم
+// ══════════════════════════════════════════════
+
+function ExerciseView({ exerciseId, api, onBack }: { exerciseId: string; api: (p: string, i?: RequestInit) => Promise<any>; onBack: () => void }) {
+  const [data, setData] = useState<any>(null);
+  const [line, setLine] = useState<Line | null>(null);
+  const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api(`/exercises/${exerciseId}`)
+      .then((d) => { if (!cancelled) setData(d); })
+      .catch((e) => { if (!cancelled) setError(e.message); });
+    return () => { cancelled = true; };
+  }, [api, exerciseId]);
+
+  const submit = async () => {
+    if (!line) return;
+    setBusy(true); setError(null);
+    try {
+      setResult(await api(`/exercises/${exerciseId}/submit`, { method: 'POST', body: JSON.stringify({ line }) }));
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const retry = () => { setResult(null); setLine(null); };
+
+  const ex = data?.exercise;
+
+  return (
+    <div className="space-y-4 max-w-4xl mx-auto">
+      <button onClick={onBack} className="flex items-center gap-1 text-[12px] text-gray-400 hover:text-white transition-colors cursor-pointer">
+        <ChevronLeft className="h-4 w-4" /> بازگشت به درس
+      </button>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
+          <p className="text-[12px] text-red-300 leading-relaxed">{error}</p>
+        </div>
+      )}
+
+      {!data && !error && <p className="text-[12px] text-gray-400">در حال بارگذاری…</p>}
+
+      {data && (
+        <>
+          <div>
+            <h2 className="text-lg font-bold text-white">{ex.title}</h2>
+            {ex.prompt && <p className="text-[13px] text-gray-300 mt-2 leading-6">{ex.prompt}</p>}
+            {ex.pivotCount > 0 && (
+              <p className="text-[12px] text-sky-300 mt-2">
+                خطت باید {num(ex.pivotCount)} نقطه‌ی کلیدی را لمس کند.
+              </p>
+            )}
+            {data.source && <p className="text-[10px] text-gray-500 mt-1">منبع داده: {data.source}</p>}
+          </div>
+
+          <DrawChart
+            candles={data.candles}
+            line={line}
+            onDraw={(l) => { setLine(l); setResult(null); }}
+            highlight={result ? { hits: result.breakdown?.hits, misses: result.breakdown?.misses } : undefined}
+          />
+
+          {result ? (
+            <div className="space-y-3">
+              <div className={`rounded-2xl border p-5 text-center ${
+                result.passed ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'
+              }`}>
+                <p className={`text-3xl font-black font-mono ${result.passed ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {num(result.score)}
+                </p>
+                <p className={`text-[12px] font-bold mt-2 ${result.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {result.passed ? 'خط قابل دفاعی است.' : 'هنوز درست نیست — بازخورد را بخوان و دوباره بکش.'}
+                </p>
+                <p className="text-[10px] text-gray-400 mt-2">
+                  آبی: نقطه‌هایی که خطت گرفت · نارنجی: نقطه‌هایی که جا ماند
+                </p>
+              </div>
+
+              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
+                <ScoreBar label="گرفتن نقاط کلیدی" value={result.breakdown?.coverage ?? 0} />
+                <ScoreBar label="رد نشدن از میان قیمت" value={result.breakdown?.cleanliness ?? 0} />
+                <ScoreBar label="جهت درست" value={result.breakdown?.direction ?? 0} />
+              </div>
+
+              {(result.feedback ?? []).map((f: string, i: number) => (
+                <div key={i} className="rounded-xl border border-[#2a2e39] bg-[#1e222d] px-4 py-3">
+                  <p className="text-[12px] text-gray-200 leading-6">{f}</p>
+                </div>
+              ))}
+
+              <button onClick={retry}
+                className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
+                <RefreshCw className="h-3.5 w-3.5" /> دوباره بکش
+              </button>
+            </div>
+          ) : (
+            <button disabled={!line || busy} onClick={submit}
+              className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
+              {busy ? 'در حال بررسی…' : line ? 'ثبت خط' : 'روی چارت دو نقطه بزن'}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ScoreBar({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[11px]">
+        <span className="text-gray-300">{label}</span>
+        <span className="font-mono text-white">{num(value)}</span>
+      </div>
+      <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
+        <div className={`h-full rounded-full ${value >= 70 ? 'bg-emerald-500' : value >= 40 ? 'bg-amber-500' : 'bg-red-500'}`}
+          style={{ width: `${Math.max(2, Math.min(100, value))}%` }} />
+      </div>
     </div>
   );
 }
