@@ -15,6 +15,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import {
   publicLesson, publicQuestion, gradeQuiz, mergeProgress, dueForReview, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
+import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -78,7 +79,10 @@ router.get('/lessons/:id', async (req, res, next) => {
   try {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
-      include: { questions: { orderBy: { order: 'asc' } } },
+      include: {
+        questions: { orderBy: { order: 'asc' } },
+        exercises: { orderBy: { order: 'asc' } },
+      },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
 
@@ -89,6 +93,9 @@ router.get('/lessons/:id', async (req, res, next) => {
     res.json({
       lesson: publicLesson(lesson, { progress }),
       questions: lesson.questions.map(publicQuestion),
+      // ⚠️ فقط شناسه و عنوان. معیارها (که نقاط کلیدی داخلشان است) اینجا نمی‌آیند
+      // و حتی در مسیر خودِ تمرین هم فیلتر می‌شوند.
+      exercises: lesson.exercises.map((e) => ({ id: e.id, kind: e.kind, title: e.title })),
     });
   } catch (err) { next(err); }
 });
@@ -146,6 +153,88 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
         improved: graded.score >= saved.score,
       },
     });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// تمرین رسم
+// ══════════════════════════════════════════════
+
+/**
+ * تمرین با داده‌ی چارتش.
+ *
+ * ⚠️ `criteria` هرگز کامل فرستاده نمی‌شود. داخلش `pivots` است — یعنی دقیقاً
+ * همان کف‌هایی که کاربر باید خودش پیدا کند. فرستادنش مثل چاپ کردن جواب روی
+ * ورقه‌ی امتحان بود. فقط جهت و تلورانس بیرون می‌روند، که راهنمایی‌اند نه جواب.
+ */
+router.get('/exercises/:id', async (req, res, next) => {
+  try {
+    const exercise = await prisma.exercise.findFirst({
+      where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
+      include: { dataset: true, lesson: { select: { id: true, skill: true, title: true } } },
+    });
+    if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+
+    const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
+    const c = normalizeCriteria(exercise.criteria);
+
+    res.json({
+      exercise: {
+        id: exercise.id,
+        kind: exercise.kind,
+        title: exercise.title,
+        prompt: exercise.prompt,
+        lesson: exercise.lesson,
+        direction: c.direction,
+        tolerancePercent: c.tolerancePercent,
+        // تعداد نقاط گفته می‌شود، نه خودشان: «سه کف را وصل کن» راهنمایی است،
+        // «کف‌ها در کندل ۸ و ۳۴ و ۶۲ هستند» جواب است.
+        pivotCount: c.pivots.length,
+      },
+      candles,
+      source: exercise.dataset?.source ?? null,
+    });
+  } catch (err) { next(err); }
+});
+
+/**
+ * ثبت رسم و گرفتن نمره.
+ *
+ * ⚠️ نمره‌دهی کامل روی سرور است و معیارها از دیتابیس خوانده می‌شوند، نه از چیزی
+ * که کلاینت فرستاده.
+ */
+router.post('/exercises/:id/submit', async (req, res, next) => {
+  try {
+    const exercise = await prisma.exercise.findFirst({
+      where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
+      include: { dataset: true, lesson: { select: { skill: true } } },
+    });
+    if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+
+    const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
+    const check = validateLine(req.body?.line, candles.length);
+    if (!check.ok) return res.status(400).json({ error: check.error });
+
+    const graded = scoreDrawing({ line: check.line, candles, criteria: exercise.criteria });
+
+    // مهارت درس هم به‌روز می‌شود — تمرین رسم و آزمون مفهومی هر دو همان مهارت را
+    // می‌سنجند، پس نباید دو جای جدا شمرده شوند.
+    let progress = null;
+    if (exercise.lesson?.skill) {
+      const userId = req.user.userId;
+      const existing = await prisma.skillProgress.findUnique({
+        where: { userId_skill: { userId, skill: exercise.lesson.skill } },
+      });
+      const next_ = mergeProgress(existing, graded.score);
+      const saved = await prisma.skillProgress.upsert({
+        where: { userId_skill: { userId, skill: exercise.lesson.skill } },
+        update: next_,
+        create: { userId, skill: exercise.lesson.skill, ...next_ },
+      });
+      progress = { score: saved.score, attempts: saved.attempts, nextReviewAt: saved.nextReviewAt };
+    }
+
+    res.json({ ...graded, progress });
   } catch (err) { next(err); }
 });
 

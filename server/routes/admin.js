@@ -20,6 +20,7 @@ import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
 import { normalizeOptions } from '../services/lessonQuiz.js';
+import { normalizeCriteria } from '../services/exerciseScore.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -412,7 +413,10 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         include: {
           lessons: {
             orderBy: { order: 'asc' },
-            include: { questions: { orderBy: { order: 'asc' } } },
+            include: {
+              questions: { orderBy: { order: 'asc' } },
+              exercises: { orderBy: { order: 'asc' } },
+            },
           },
         },
       });
@@ -573,6 +577,62 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data } });
       await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
       res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ساخت تمرین رسم.
+   *
+   * ⚠️ نقاط کلیدی باید واقعاً درون دیتاست باشند. بدون این بررسی، تمرینی ساخته
+   * می‌شد که نقطه‌اش به کندلِ ناموجود اشاره می‌کرد و کاربر هرچه می‌کشید آن نقطه
+   * را «جامانده» می‌دید — بدون اینکه هیچ‌کس بفهمد چرا.
+   */
+  router.post('/lessons/:id/exercises', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id } });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+
+      const title = String(req.body?.title || '').trim();
+      if (!title) return res.status(400).json({ error: 'عنوان تمرین لازم است.' });
+
+      const dataset = await prisma.scenarioDataset.findUnique({
+        where: { id: String(req.body?.datasetId || '') },
+        select: { id: true, candles: true },
+      });
+      if (!dataset) return res.status(400).json({ error: 'دیتاست تمرین یافت نشد.' });
+
+      const count = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
+      const criteria = normalizeCriteria(req.body?.criteria);
+
+      if (criteria.pivots.length < 2) {
+        return res.status(400).json({ error: 'دست‌کم دو نقطه‌ی کلیدی لازم است — با یک نقطه خط تعریف نمی‌شود.' });
+      }
+      const outside = criteria.pivots.filter((p) => p >= count);
+      if (outside.length > 0) {
+        return res.status(400).json({ error: `این نقطه‌ها بیرون از دیتاست‌اند: ${outside.join('، ')}. دیتاست ${count} کندل دارد.` });
+      }
+
+      const exercise = await prisma.exercise.create({
+        data: {
+          lessonId: lesson.id,
+          kind: 'draw-trendline',
+          title,
+          prompt: req.body?.prompt || null,
+          datasetId: dataset.id,
+          criteria,
+          order: Math.floor(Number(req.body?.order) || 0),
+        },
+      });
+      await audit(req.admin, 'exercise.create', { detail: { id: exercise.id, lessonId: lesson.id } });
+      res.json({ exercise });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/exercises/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'exercise.delete', { detail: { id: req.params.id } });
+      await prisma.exercise.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
     } catch (err) { next(err); }
   });
 
