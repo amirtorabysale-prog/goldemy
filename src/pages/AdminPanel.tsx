@@ -662,7 +662,8 @@ function Content({ api }: { api: Api }) {
 
       <ImportForm api={api} options={options.data} onDone={(m) => { setMessage(m); reload(); }} />
       <DatasetList data={datasets} api={api} onDone={(m) => { setMessage(m); reload(); }} />
-      <ScenarioForm api={api} datasets={datasets.data?.datasets ?? []} onDone={(m) => { setMessage(m); reload(); }} />
+      <ScenarioForm api={api} datasets={datasets.data?.datasets ?? []} options={options.data}
+        onDone={(m) => { setMessage(m); reload(); }} />
       <ScenarioList data={scenarios} api={api} onDone={(m) => { setMessage(m); reload(); }} />
     </div>
   );
@@ -708,8 +709,9 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
   return (
     <Panel title="واردکردن تاریخچه">
       <p className="text-[11px] text-gray-400 leading-relaxed">
-        یک بازه‌ی تاریخی بگیر و به‌عنوان دیتاست ذخیره کن. حداکثر {num(options?.maxCandles ?? 5000)} کندل
-        در هر دیتاست — برای بازه‌ی بلند، تایم‌فریم بزرگ‌تر انتخاب کن.
+        یک بازه‌ی تاریخی بگیر و به‌عنوان دیتاست ذخیره کن. بین {num(options?.minCandles ?? 20)} تا{' '}
+        {num(options?.maxCandles ?? 5000)} کندل در هر دیتاست — برای بازه‌ی بلند تایم‌فریم بزرگ‌تر بگیر،
+        و بازه را دست‌کم چند برابرِ کف انتخاب کن چون منابع در تایم‌فریم‌های ریز حفره دارند.
       </p>
 
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان دیتاست — مثلاً: ریزش شدید مهر ۱۴۰۵"
@@ -821,7 +823,7 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
   );
 }
 
-function ScenarioForm({ api, datasets, onDone }: { api: Api; datasets: any[]; onDone: (m: string) => void }) {
+function ScenarioForm({ api, datasets, options, onDone }: { api: Api; datasets: any[]; options: any; onDone: (m: string) => void }) {
   const [datasetId, setDatasetId] = useState('');
   const [title, setTitle] = useState('');
   const [behavior, setBehavior] = useState('fomo');
@@ -830,7 +832,26 @@ function ScenarioForm({ api, datasets, onDone }: { api: Api; datasets: any[]; on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const min = options?.minCandles ?? 20;
   const chosen = datasets.find((d) => d.id === datasetId);
+  const usable = datasets.filter((d) => (d.candleCount ?? 0) >= min);
+
+  /**
+   * 🐛 وقتی دیتاست عوض می‌شود «تا کندل» باید خودش پر شود.
+   * قبلاً خالی می‌ماند و ادمین باید حدس می‌زد چه عددی مجاز است — همان جایی که
+   * «حداکثر ۱۷» و «حداقل ۲۰» روبه‌روی هم قرار می‌گرفتند و کار قفل می‌شد.
+   */
+  const pickDataset = (id: string) => {
+    setDatasetId(id);
+    setError(null);
+    const d = datasets.find((x) => x.id === id);
+    setStartIndex('0');
+    setEndIndex(d?.candleCount ? String(d.candleCount - 1) : '');
+  };
+
+  // شمارش همان‌طور که سرور می‌شمارد: هر دو سر بازه داخل حساب‌اند.
+  const selected = chosen && endIndex !== '' ? Number(endIndex) - Number(startIndex) + 1 : 0;
+  const tooShort = Boolean(chosen) && endIndex !== '' && selected < min;
 
   const submit = async () => {
     setBusy(true); setError(null);
@@ -848,18 +869,29 @@ function ScenarioForm({ api, datasets, onDone }: { api: Api; datasets: any[]; on
     finally { setBusy(false); }
   };
 
-  const ready = datasetId && title.trim() && endIndex && !busy;
+  const ready = datasetId && title.trim() && endIndex && !tooShort && !busy;
 
   return (
     <Panel title="سناریوی تازه">
       {datasets.length === 0 ? (
         <p className="text-[11px] text-gray-400">اول یک دیتاست وارد کن.</p>
+      ) : usable.length === 0 ? (
+        <p className="text-[11px] text-gray-400 leading-relaxed">
+          هیچ‌کدام از دیتاست‌های موجود به {num(min)} کندل نمی‌رسند، پس نمی‌شود از آن‌ها سناریو ساخت.
+          یک بازه‌ی بلندتر وارد کن و دیتاست‌های کوتاه را حذف کن.
+        </p>
       ) : (
         <>
-          <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)}
+          <select value={datasetId} onChange={(e) => pickDataset(e.target.value)}
             className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
             <option value="">— دیتاست را انتخاب کن —</option>
-            {datasets.map((d) => <option key={d.id} value={d.id}>{d.title} ({d.candleCount} کندل)</option>)}
+            {/* دیتاست کوتاه پنهان نمی‌شود، غیرفعال می‌شود: اگر ناپدید شود ادمین
+                فکر می‌کند واردکردن انجام نشده و دوباره امتحان می‌کند. */}
+            {datasets.map((d) => (
+              <option key={d.id} value={d.id} disabled={(d.candleCount ?? 0) < min}>
+                {d.title} ({d.candleCount} کندل){(d.candleCount ?? 0) < min ? ' — کوتاه‌تر از حد لازم' : ''}
+              </option>
+            ))}
           </select>
 
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان سناریو"
@@ -882,6 +914,15 @@ function ScenarioForm({ api, datasets, onDone }: { api: Api; datasets: any[]; on
                 className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
             </label>
           </div>
+
+          {/* شمارنده‌ی زنده — تا ادمین پیش از زدنِ دکمه بداند چند کندل انتخاب کرده. */}
+          {chosen && endIndex !== '' && (
+            <p className={`text-[11px] ${tooShort ? 'text-red-400' : 'text-gray-400'}`}>
+              {tooShort
+                ? `${num(selected)} کندل انتخاب شده؛ دست‌کم ${num(min)} کندل لازم است.`
+                : `${num(selected)} کندل انتخاب شده.`}
+            </p>
+          )}
 
           {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
 

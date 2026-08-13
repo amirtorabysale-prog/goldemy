@@ -19,6 +19,20 @@
 /** سقف کندلِ یک سناریو. بیشتر از این نه خوانده می‌شود نه کسی تا آخرش می‌رود. */
 export const MAX_DATASET_CANDLES = 5000;
 
+/**
+ * کفِ کندلِ یک سناریو.
+ *
+ * 🐛 این عدد قبلاً فقط داخل اعتبارسنجی سناریو بود و واردکردن از آن خبر نداشت.
+ * نتیجه‌اش یک بن‌بست تمام‌عیار بود: ادمین بازه‌ای می‌گرفت که فقط ۱۸ کندل داده
+ * داشت، دیتاست با موفقیت ساخته می‌شد، و بعد فرم سناریو می‌گفت «حداکثر ۱۷» و
+ * همزمان «حداقل ۲۰ لازم است» — دو عددی که هیچ‌وقت با هم جمع نمی‌شدند و هیچ
+ * راهی هم برای بیرون آمدن از آن صفحه وجود نداشت.
+ *
+ * حالا همین عدد هر دو سر ماجرا را می‌بندد: منبعی که کمتر از این بدهد اصلاً
+ * قبول نمی‌شود و سراغ منبع بعدی می‌رویم.
+ */
+export const MIN_SCENARIO_CANDLES = 20;
+
 /** بازه‌های قابل انتخاب و طولشان بر حسب ثانیه. */
 export const INTERVALS = {
   '1m': 60,
@@ -221,6 +235,14 @@ export function validateImportRequest({ interval, startTime, endTime }) {
       error: `این بازه حدود ${expected} کندل می‌شود؛ حداکثر ${MAX_DATASET_CANDLES} کندل قابل واردکردن است. بازه را کوتاه‌تر کن یا تایم‌فریم را بزرگ‌تر.`,
     };
   }
+  // پیش از خرج کردن چند تماس شبکه: بازه‌ای که ذاتاً کوچک است هیچ‌وقت به سناریو
+  // نمی‌رسد، پس همین‌جا با راهنمایی مشخص رد می‌شود.
+  if (expected < MIN_SCENARIO_CANDLES) {
+    return {
+      ok: false,
+      error: `این بازه فقط حدود ${expected} کندل می‌شود؛ یک سناریو دست‌کم ${MIN_SCENARIO_CANDLES} کندل لازم دارد. بازه را بلندتر بگیر یا تایم‌فریم را کوچک‌تر.`,
+    };
+  }
 
   return { ok: true, request: { interval, step, from, to, expected } };
 }
@@ -253,6 +275,17 @@ export async function importHistory(options) {
         attempts.push({ source: source.label, error: 'برای این بازه داده‌ای نداشت' });
         continue;
       }
+      // ⚠️ «کم بودنِ داده» شکستِ همین منبع است، نه شکستِ کل عملیات. یک جفتِ
+      // کم‌معامله در تایم‌فریم یک‌دقیقه‌ای حفره دارد و مثلاً از سی دقیقه فقط
+      // هجده کندل می‌دهد، در حالی که منبع بعدی ممکن است همان بازه را کامل
+      // داشته باشد. پس رد می‌شویم و بعدی را امتحان می‌کنیم.
+      if (candles.length < MIN_SCENARIO_CANDLES) {
+        attempts.push({
+          source: source.label,
+          error: `فقط ${candles.length} کندل داشت (کمتر از ${MIN_SCENARIO_CANDLES} کندلِ لازم)`,
+        });
+        continue;
+      }
 
       return {
         ok: true,
@@ -273,7 +306,7 @@ export async function importHistory(options) {
   return {
     ok: false,
     attempts,
-    error: `هیچ‌کدام از منابع جواب ندادند:\n${attempts.map((a) => `• ${a.source}: ${a.error}`).join('\n')}`,
+    error: `هیچ منبعی داده‌ی قابل استفاده برای این بازه نداشت:\n${attempts.map((a) => `• ${a.source}: ${a.error}`).join('\n')}`,
   };
 }
 
