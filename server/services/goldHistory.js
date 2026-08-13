@@ -10,20 +10,16 @@
  * نماد دقیقاً مظنه باشد. رفتار FOMO، شکست کاذب و پولبک روی هر نمودار قیمتی
  * یکسان‌اند. سناریو با منبعش برچسب می‌خورد تا هیچ‌وقت وانمود نشود مظنه است.
  *
- * منبع: کندل‌های PAXG/USDT از بایننس. PAX Gold یک توکن پشتوانه‌دار است که هر
- * واحدش یک اونس تروآی طلاست، پس قیمتش عملاً همان انس جهانی است. دلیل انتخابش:
- * رایگان، بدون کلید، کندل یک‌دقیقه‌ای، و تاریخچه‌ی عمیق.
+ * 🐛 نسخه‌ی اول فقط بایننس را داشت و روی Railway کار نکرد: بایننس آی‌پی‌های
+ * آمریکا را مسدود می‌کند (کد ۴۵۱) و سرور آنجاست. حالا چند منبع پشت سر هم امتحان
+ * می‌شوند — همان الگویی که گزارش‌گر قیمت (src/lib/priceReporter.ts) از قبل
+ * داشت، چون دقیقاً همین مشکل را داشت.
  */
-
-const BINANCE_KLINES = 'https://api.binance.com/api/v3/klines';
-
-/** بایننس در هر درخواست حداکثر همین تعداد کندل می‌دهد. */
-const PAGE_LIMIT = 1000;
 
 /** سقف کندلِ یک سناریو. بیشتر از این نه خوانده می‌شود نه کسی تا آخرش می‌رود. */
 export const MAX_DATASET_CANDLES = 5000;
 
-/** بازه‌های پشتیبانی‌شده و طولشان بر حسب ثانیه. */
+/** بازه‌های قابل انتخاب و طولشان بر حسب ثانیه. */
 export const INTERVALS = {
   '1m': 60,
   '5m': 300,
@@ -32,65 +28,180 @@ export const INTERVALS = {
   '4h': 14400,
 };
 
-export const DEFAULT_SYMBOL = 'PAXGUSDT';
+/** مهلت هر تماس. بدون این، منبعِ در دسترس‌نبودن می‌تواند درخواست را تا ابد نگه دارد. */
+const REQUEST_TIMEOUT_MS = 20_000;
 
-/**
- * تبدیل پاسخ خام بایننس به شکل کندلِ داخلی.
- *
- * هر ردیف بایننس یک آرایه است:
- *   [openTime(ms), open, high, low, close, volume, closeTime, ...]
- *
- * تابع خالص است تا بشود بدون شبکه تستش کرد — همان الگویی که بقیه‌ی سرویس‌ها
- * دارند.
- */
-export function normalizeKlines(rows) {
-  if (!Array.isArray(rows)) return [];
+const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
-  const out = [];
-  for (const row of rows) {
-    if (!Array.isArray(row) || row.length < 5) continue;
-
-    const time = Math.floor(Number(row[0]) / 1000);
-    const open = Number(row[1]);
-    const high = Number(row[2]);
-    const low = Number(row[3]);
-    const close = Number(row[4]);
-
-    // ردیف خراب بی‌صدا کنار گذاشته می‌شود؛ یک کندل ناقص نباید کل واردکردن را
-    // بشکند، ولی نباید هم وارد داده‌ی سناریو شود.
-    if (![time, open, high, low, close].every(Number.isFinite)) continue;
-    // 🐛 شرط «مثبت بودنِ زمان» لازم است، نه فقط عددی بودنش: Number(null) برابر
-    // صفر است، پس ردیفی که اصلاً زمان ندارد به‌عنوان کندلِ سال ۱۹۷۰ پذیرفته
-    // می‌شد و بی‌سروصدا وارد داده‌ی سناریو می‌شد.
-    if (time <= 0) continue;
-    if (open <= 0 || high <= 0 || low <= 0 || close <= 0) continue;
-    if (high < low) continue;
-
-    out.push({ time, open, high, low, close });
-  }
-
-  // بایننس ترتیب صعودی می‌دهد، ولی به آن تکیه نمی‌کنیم: چارت و تبدیلِ
-  // زمان‌به‌اندیس هر دو به ترتیب صعودی و بدون تکرار نیاز دارند.
-  out.sort((a, b) => a.time - b.time);
-  return dedupeByTime(out);
+/** یک کندل معتبر است یا نه — نگهبان مشترک همه‌ی منابع. */
+function sane(candle) {
+  const { time, open, high, low, close } = candle;
+  if (![time, open, high, low, close].every(isFiniteNumber)) return false;
+  // 🐛 شرط «مثبت بودنِ زمان» لازم است، نه فقط عددی بودنش: Number(null) برابر
+  // صفر است، پس ردیفی که اصلاً زمان ندارد به‌عنوان کندلِ سال ۱۹۷۰ پذیرفته
+  // می‌شد و بی‌سروصدا وارد داده‌ی سناریو می‌شد.
+  if (time <= 0) return false;
+  if (open <= 0 || high <= 0 || low <= 0 || close <= 0) return false;
+  return high >= low;
 }
 
-/** حذف کندل‌های هم‌زمان — آخرینِ هر زمان برنده است. */
-export function dedupeByTime(candles) {
+/** مرتب‌سازی صعودی و حذف هم‌زمان‌ها — چارت و تبدیل زمان‌به‌اندیس هر دو لازمش دارند. */
+export function cleanCandles(list) {
+  const valid = list.filter(sane).sort((a, b) => a.time - b.time);
   const out = [];
-  for (const c of candles) {
+  for (const c of valid) {
     if (out.length > 0 && out[out.length - 1].time === c.time) out[out.length - 1] = c;
     else out.push(c);
   }
   return out;
 }
 
+/** fetch با مهلت — منبعِ کند نباید کل درخواست ادمین را قفل کند. */
+async function getJson(url, fetchImpl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal });
+    if (!res.ok) {
+      const err = new Error(`کد ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ══════════════════════════════════════════════
+// منابع
+// ══════════════════════════════════════════════
+//
+// هر منبع می‌گوید چه بازه‌هایی را پشتیبانی می‌کند و چطور یک بازه را می‌گیرد.
+// همه به یک شکل خروجی می‌دهند تا بقیه‌ی کد نداند داده از کجا آمده.
+
 /**
- * بررسی درخواست واردکردن، پیش از هر تماس شبکه‌ای.
+ * Yahoo Finance — قرارداد آتی طلا.
  *
- * جدا و خالص است تا مسیر ادمین بتواند بدون رفتن به اینترنت خطا برگرداند.
+ * اول امتحان می‌شود چون هیچ محدودیت جغرافیایی ندارد و کل بازه را در یک تماس
+ * می‌دهد. محدودیتش: کندل یک‌دقیقه‌ای فقط برای هفت روز اخیر در دسترس است.
  */
-export function validateImportRequest({ symbol, interval, startTime, endTime }) {
+const yahoo = {
+  id: 'yahoo',
+  label: 'Yahoo Finance (GC=F)',
+  symbol: 'GC=F',
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '60m' },
+
+  async fetchRange({ interval, from, to, fetchImpl }) {
+    const iv = this.intervals[interval];
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(this.symbol)}`
+      + `?interval=${iv}&period1=${from}&period2=${to}`;
+
+    const data = await getJson(url, fetchImpl);
+    const result = data?.chart?.result?.[0];
+    const times = result?.timestamp;
+    const q = result?.indicators?.quote?.[0];
+    if (!Array.isArray(times) || !q) return [];
+
+    return times.map((t, i) => ({
+      time: Math.floor(Number(t)),
+      open: Number(q.open?.[i]),
+      high: Number(q.high?.[i]),
+      low: Number(q.low?.[i]),
+      close: Number(q.close?.[i]),
+    }));
+  },
+};
+
+/**
+ * Coinbase — PAX Gold به دلار.
+ *
+ * PAXG یک توکن پشتوانه‌دار است که هر واحدش یک اونس تروآی طلاست، پس قیمتش عملاً
+ * انس جهانی است. کوین‌بیس از آمریکا در دسترس است ولی هر تماس حداکثر سیصد کندل
+ * می‌دهد، پس بازه‌های بلند چند تماس لازم دارند.
+ */
+const coinbase = {
+  id: 'coinbase',
+  label: 'Coinbase (PAXG-USD)',
+  intervals: { '1m': 60, '5m': 300, '15m': 900, '1h': 3600 },
+  pageSize: 300,
+
+  async fetchRange({ interval, from, to, fetchImpl }) {
+    const granularity = this.intervals[interval];
+    const span = granularity * this.pageSize;
+    const out = [];
+
+    for (let start = from; start < to; start += span) {
+      const end = Math.min(to, start + span);
+      const url = 'https://api.exchange.coinbase.com/products/PAXG-USD/candles'
+        + `?granularity=${granularity}&start=${new Date(start * 1000).toISOString()}`
+        + `&end=${new Date(end * 1000).toISOString()}`;
+
+      const rows = await getJson(url, fetchImpl);
+      if (!Array.isArray(rows)) break;
+      // ⚠️ ترتیب ستون‌های کوین‌بیس غیرمعمول است: [time, low, high, open, close, volume]
+      for (const r of rows) {
+        if (!Array.isArray(r) || r.length < 5) continue;
+        out.push({ time: Number(r[0]), low: Number(r[1]), high: Number(r[2]), open: Number(r[3]), close: Number(r[4]) });
+      }
+      if (out.length > MAX_DATASET_CANDLES) break;
+    }
+    return out;
+  },
+};
+
+/**
+ * Binance — PAXG/USDT.
+ *
+ * ⚠️ از آی‌پی آمریکا کد ۴۵۱ می‌دهد، پس روی Railway معمولاً کار نمی‌کند و آخر
+ * صف است. برای استقرارهای خارج از آمریکا بهترین منبع است: تنها منبعی که چهار
+ * ساعته دارد و تاریخچه‌اش از همه عمیق‌تر است.
+ */
+const binance = {
+  id: 'binance',
+  label: 'Binance (PAXGUSDT)',
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h' },
+  pageSize: 1000,
+
+  async fetchRange({ interval, from, to, step, fetchImpl }) {
+    const out = [];
+    let cursor = from;
+    const maxPages = Math.ceil(MAX_DATASET_CANDLES / this.pageSize) + 2;
+
+    for (let page = 0; page < maxPages && cursor < to; page++) {
+      const url = 'https://api.binance.com/api/v3/klines'
+        + `?symbol=PAXGUSDT&interval=${this.intervals[interval]}`
+        + `&startTime=${cursor * 1000}&endTime=${to * 1000}&limit=${this.pageSize}`;
+
+      const rows = await getJson(url, fetchImpl);
+      if (!Array.isArray(rows) || rows.length === 0) break;
+
+      const batch = rows
+        .filter((r) => Array.isArray(r) && r.length >= 5)
+        .map((r) => ({
+          time: Math.floor(Number(r[0]) / 1000),
+          open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]),
+        }));
+      if (batch.length === 0) break;
+
+      out.push(...batch);
+      const last = batch[batch.length - 1].time;
+      // هیچ پیشرفتی نشد — منبع همان صفحه را برمی‌گرداند
+      if (last <= cursor) break;
+      cursor = last + step;
+    }
+    return out;
+  },
+};
+
+/** ترتیب امتحان: از در دسترس‌ترین به محدودترین. */
+export const SOURCES = [yahoo, coinbase, binance];
+
+// ══════════════════════════════════════════════
+// اعتبارسنجی و واردکردن
+// ══════════════════════════════════════════════
+
+export function validateImportRequest({ interval, startTime, endTime }) {
   const step = INTERVALS[interval];
   if (!step) {
     return { ok: false, error: `بازه نامعتبر است. مجاز: ${Object.keys(INTERVALS).join('، ')}` };
@@ -111,70 +222,91 @@ export function validateImportRequest({ symbol, interval, startTime, endTime }) 
     };
   }
 
-  const clean = String(symbol || DEFAULT_SYMBOL).toUpperCase();
-  if (!/^[A-Z0-9]{5,20}$/.test(clean)) return { ok: false, error: 'نماد نامعتبر است.' };
-
-  return { ok: true, request: { symbol: clean, interval, step, from, to, expected } };
+  return { ok: true, request: { interval, step, from, to, expected } };
 }
 
 /**
- * واکشی یک صفحه از بایننس.
+ * واردکردن یک بازه — اولین منبعی که جواب بدهد برنده است.
  *
- * جدا نگه داشته شده تا در تست بشود جایش تابع ساختگی گذاشت.
- */
-async function fetchPage({ symbol, interval, from, to, fetchImpl }) {
-  const url = `${BINANCE_KLINES}?symbol=${symbol}&interval=${interval}`
-    + `&startTime=${from * 1000}&endTime=${to * 1000}&limit=${PAGE_LIMIT}`;
-
-  const res = await fetchImpl(url);
-  if (!res.ok) throw new Error(`منبع تاریخچه پاسخ نداد (کد ${res.status}).`);
-  return res.json();
-}
-
-/**
- * واردکردن کامل یک بازه، با صفحه‌بندی.
- *
- * بایننس در هر تماس حداکثر هزار کندل می‌دهد، پس بازه‌های بلندتر چند تماس لازم
- * دارند. حلقه با «زمانِ آخرین کندلِ گرفته‌شده» جلو می‌رود، نه با شمارنده — اگر
- * بازار در بخشی از بازه کندل نداشته باشد، شمارنده گیر می‌کرد.
+ * ⚠️ دلیلِ شکستِ هر منبع نگه داشته می‌شود و در خطای نهایی برمی‌گردد. بدون آن،
+ * ادمین فقط «خطا در ارتباط با سرور» می‌دید و هیچ راهی برای فهمیدن اینکه کدام
+ * منبع و چرا شکست خورده نداشت — دقیقاً اتفاقی که در اولین استفاده افتاد.
  */
 export async function importHistory(options) {
   const check = validateImportRequest(options);
   if (!check.ok) return check;
 
-  const { symbol, interval, step, from, to } = check.request;
+  const { interval, step, from, to } = check.request;
   const fetchImpl = options.fetchImpl || fetch;
+  const attempts = [];
 
-  const candles = [];
-  let cursor = from;
-  // سقف تعداد تماس: هر صفحه حداقل یک کندل جلو می‌برد، ولی حلقه‌ی بی‌پایان
-  // در برابر پاسخ غیرمنتظره باید غیرممکن باشد.
-  const maxPages = Math.ceil(MAX_DATASET_CANDLES / PAGE_LIMIT) + 2;
+  for (const source of SOURCES) {
+    if (!source.intervals[interval]) {
+      attempts.push({ source: source.label, error: `بازه‌ی ${interval} را پشتیبانی نمی‌کند` });
+      continue;
+    }
 
-  for (let page = 0; page < maxPages && cursor < to; page++) {
-    const rows = await fetchPage({ symbol, interval, from: cursor, to, fetchImpl });
-    const batch = normalizeKlines(rows);
-    if (batch.length === 0) break;
+    try {
+      const raw = await source.fetchRange({ interval, from, to, step, fetchImpl });
+      const candles = cleanCandles(raw).slice(0, MAX_DATASET_CANDLES);
+      if (candles.length === 0) {
+        attempts.push({ source: source.label, error: 'برای این بازه داده‌ای نداشت' });
+        continue;
+      }
 
-    candles.push(...batch);
-    const last = batch[batch.length - 1].time;
-    if (last <= cursor) break;   // هیچ پیشرفتی نشد — منبع همان صفحه را برمی‌گرداند
-    cursor = last + step;
-  }
-
-  const merged = dedupeByTime(candles).slice(0, MAX_DATASET_CANDLES);
-  if (merged.length === 0) {
-    return { ok: false, error: 'برای این بازه هیچ کندلی پیدا نشد.' };
+      return {
+        ok: true,
+        attempts,
+        dataset: {
+          candles,
+          timeframe: Math.round(step / 60),
+          startTime: candles[0].time,
+          endTime: candles[candles.length - 1].time,
+          source: `${source.label} · ${interval}`,
+        },
+      };
+    } catch (err) {
+      attempts.push({ source: source.label, error: describeFailure(err) });
+    }
   }
 
   return {
-    ok: true,
-    dataset: {
-      candles: merged,
-      timeframe: Math.round(step / 60),
-      startTime: merged[0].time,
-      endTime: merged[merged.length - 1].time,
-      source: `Binance ${symbol} (${interval})`,
-    },
+    ok: false,
+    attempts,
+    error: `هیچ‌کدام از منابع جواب ندادند:\n${attempts.map((a) => `• ${a.source}: ${a.error}`).join('\n')}`,
   };
+}
+
+/** ترجمه‌ی خطای شبکه به چیزی که ادمین بتواند بر اساسش تصمیم بگیرد. */
+function describeFailure(err) {
+  if (err?.name === 'AbortError') return 'جواب نداد (مهلت تمام شد)';
+  if (err?.status === 451) return 'از این سرور مسدود است (کد ۴۵۱ — محدودیت جغرافیایی)';
+  if (err?.status === 429) return 'محدودیت تعداد درخواست (کد ۴۲۹) — کمی بعد دوباره امتحان کن';
+  if (err?.status) return `کد ${err.status}`;
+  return err?.message || 'خطای نامشخص شبکه';
+}
+
+/**
+ * آزمایش دسترسی به منابع — بدون ساختن دیتاست.
+ *
+ * وجودش لازم است چون شبکه‌ی سرورِ استقرار با شبکه‌ی توسعه فرق دارد و از بیرون
+ * قابل حدس زدن نیست. با این، ادمین در چند ثانیه می‌فهمد کدام منبع از سرورِ
+ * خودش کار می‌کند.
+ */
+export async function probeSources(fetchImpl = fetch) {
+  const to = Math.floor(Date.now() / 1000) - 3600;
+  const from = to - 3600;
+
+  return Promise.all(SOURCES.map(async (source) => {
+    if (!source.intervals['5m']) return { id: source.id, label: source.label, ok: false, reason: 'بازه‌ی آزمایشی را ندارد' };
+    try {
+      const raw = await source.fetchRange({ interval: '5m', from, to, step: 300, fetchImpl });
+      const candles = cleanCandles(raw);
+      return candles.length > 0
+        ? { id: source.id, label: source.label, ok: true, sample: candles.length }
+        : { id: source.id, label: source.label, ok: false, reason: 'پاسخ داد ولی داده‌ای نداشت' };
+    } catch (err) {
+      return { id: source.id, label: source.label, ok: false, reason: describeFailure(err) };
+    }
+  }));
 }
