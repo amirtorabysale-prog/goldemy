@@ -21,6 +21,7 @@ export const ROUTES = {
   terminal: '/terminal',
   'ai-mentor': '/mentor',
   profile: '/dna',
+  academy: '/academy',
   account: '/account',
   admin: '/admin',
 } as const;
@@ -33,6 +34,7 @@ const TITLES: Record<RouteId, string> = {
   terminal: 'ترمینال معاملاتی',
   'ai-mentor': 'مربی هوشمند',
   profile: 'ترید دی‌ان‌ای',
+  academy: 'مسیر آموزش مهارت',
   account: 'حساب کاربری',
   admin: 'پنل مدیریت',
 };

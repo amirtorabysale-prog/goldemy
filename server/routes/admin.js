@@ -19,6 +19,7 @@ import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
+import { normalizeOptions } from '../services/lessonQuiz.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -390,6 +391,195 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     try {
       await audit(req.admin, 'scenario.delete', { detail: { id: req.params.id } });
       await prisma.scenario.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ══════════════════════════════════════════════
+  // درس و آزمون
+  // ══════════════════════════════════════════════
+
+  /**
+   * درخت کامل محتوا برای ادمین — با درس‌های منتشرنشده و با پاسخ‌های درست.
+   *
+   * ⚠️ این تنها جایی است که `correct` را برمی‌گرداند و پشت requireAdmin است.
+   * مسیر کاربر (server/routes/education.js) هیچ‌وقت چنین کاری نمی‌کند.
+   */
+  router.get('/courses', async (_req, res, next) => {
+    try {
+      const courses = await prisma.course.findMany({
+        orderBy: { order: 'asc' },
+        include: {
+          lessons: {
+            orderBy: { order: 'asc' },
+            include: { questions: { orderBy: { order: 'asc' } } },
+          },
+        },
+      });
+      res.json({ courses });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/courses', async (req, res, next) => {
+    try {
+      const title = String(req.body?.title || '').trim();
+      const slug = String(req.body?.slug || '').trim().toLowerCase();
+      if (!title) return res.status(400).json({ error: 'عنوان دوره لازم است.' });
+      // اسلاگ در آدرس می‌نشیند، پس فقط حروف لاتین و خط تیره.
+      if (!/^[a-z0-9-]{2,60}$/.test(slug)) {
+        return res.status(400).json({ error: 'شناسه‌ی دوره باید با حروف لاتین کوچک، عدد و خط تیره باشد.' });
+      }
+
+      const exists = await prisma.course.findUnique({ where: { slug } });
+      if (exists) return res.status(400).json({ error: 'دوره‌ای با همین شناسه وجود دارد.' });
+
+      const course = await prisma.course.create({
+        data: {
+          slug, title,
+          description: req.body?.description || null,
+          order: Math.floor(Number(req.body?.order) || 0),
+          published: Boolean(req.body?.published),
+        },
+      });
+      await audit(req.admin, 'course.create', { detail: { id: course.id, slug } });
+      res.json({ course });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/courses/:id', async (req, res, next) => {
+    try {
+      const course = await prisma.course.update({
+        where: { id: req.params.id },
+        data: {
+          ...(req.body?.title !== undefined ? { title: String(req.body.title).trim() } : {}),
+          ...(req.body?.description !== undefined ? { description: req.body.description || null } : {}),
+          ...(req.body?.order !== undefined ? { order: Math.floor(Number(req.body.order) || 0) } : {}),
+          ...(req.body?.published !== undefined ? { published: Boolean(req.body.published) } : {}),
+        },
+      });
+      await audit(req.admin, 'course.update', { detail: { id: course.id, published: course.published } });
+      res.json({ course });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/courses/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'course.delete', { detail: { id: req.params.id } });
+      await prisma.course.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  /** مهارت‌هایی که درس می‌تواند به آن‌ها وصل شود — با نقشه‌ی سناریو هم‌راستا. */
+  const SKILLS = ['trendline', 'support-resistance', 'breakout', 'pullback', 'risk-size', 'stop-loss', 'psychology'];
+  router.get('/skills', (_req, res) => res.json({ skills: SKILLS }));
+
+  function validateLessonInput(input = {}, { partial = false } = {}) {
+    const out = {};
+
+    if (input.title !== undefined || !partial) {
+      const title = String(input.title || '').trim();
+      if (!title || title.length > 160) return { ok: false, error: 'عنوان درس لازم است.' };
+      out.title = title;
+    }
+    if (input.skill !== undefined || !partial) {
+      if (!SKILLS.includes(input.skill)) {
+        return { ok: false, error: `مهارت نامعتبر. مجاز: ${SKILLS.join('، ')}` };
+      }
+      out.skill = input.skill;
+    }
+    if (input.summary !== undefined) out.summary = input.summary || null;
+    if (input.body !== undefined) out.body = input.body || null;
+    if (input.videoUrl !== undefined) out.videoUrl = input.videoUrl || null;
+    if (input.order !== undefined) out.order = Math.floor(Number(input.order) || 0);
+    if (input.published !== undefined) out.published = Boolean(input.published);
+
+    return { ok: true, data: out };
+  }
+
+  router.post('/lessons', async (req, res, next) => {
+    try {
+      const course = await prisma.course.findUnique({ where: { id: String(req.body?.courseId || '') } });
+      if (!course) return res.status(400).json({ error: 'دوره یافت نشد.' });
+
+      const check = validateLessonInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const lesson = await prisma.lesson.create({ data: { courseId: course.id, ...check.data } });
+      await audit(req.admin, 'lesson.create', { detail: { id: lesson.id, title: lesson.title } });
+      res.json({ lesson });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/lessons/:id', async (req, res, next) => {
+    try {
+      const check = validateLessonInput(req.body, { partial: true });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const lesson = await prisma.lesson.update({ where: { id: req.params.id }, data: check.data });
+      await audit(req.admin, 'lesson.update', { detail: { id: lesson.id, published: lesson.published } });
+      res.json({ lesson });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/lessons/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'lesson.delete', { detail: { id: req.params.id } });
+      await prisma.lesson.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ⚠️ سؤال باید دست‌کم دو گزینه داشته باشد و پاسخ درست باید *یکی از همان
+   * گزینه‌ها* باشد. بدون این بررسی، سؤالی ساخته می‌شد که هیچ جوابش درست نبود و
+   * کاربر هرچه می‌زد صفر می‌گرفت — و هیچ پیامی هم توضیحش نمی‌داد.
+   */
+  function validateQuestionInput(input = {}) {
+    const question = String(input.question || '').trim();
+    if (!question) return { ok: false, error: 'صورت سؤال لازم است.' };
+
+    const options = normalizeOptions(input.options);
+    if (options.length < 2) return { ok: false, error: 'سؤال باید دست‌کم دو گزینه داشته باشد.' };
+
+    const values = options.map((o) => o.value);
+    if (new Set(values).size !== values.length) {
+      return { ok: false, error: 'گزینه‌ها نباید مقدار تکراری داشته باشند.' };
+    }
+
+    const correct = String(input.correct ?? '');
+    if (!values.includes(correct)) {
+      return { ok: false, error: 'پاسخ درست باید یکی از همین گزینه‌ها باشد.' };
+    }
+
+    return {
+      ok: true,
+      data: {
+        question, options, correct,
+        explanation: input.explanation || null,
+        order: Math.floor(Number(input.order) || 0),
+      },
+    };
+  }
+
+  router.post('/lessons/:id/questions', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id } });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+
+      const check = validateQuestionInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+
+      const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data } });
+      await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
+      res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  router.delete('/questions/:id', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'question.delete', { detail: { id: req.params.id } });
+      await prisma.quizQuestion.delete({ where: { id: req.params.id } });
       res.json({ ok: true });
     } catch (err) { next(err); }
   });
