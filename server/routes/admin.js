@@ -18,7 +18,7 @@ import { overview, dailySeries, healthReport, tehranDayStart } from '../services
 import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
-import { importHistory, INTERVALS, MAX_DATASET_CANDLES, DEFAULT_SYMBOL } from '../services/goldHistory.js';
+import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, SOURCES } from '../services/goldHistory.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -252,8 +252,21 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     res.json({
       intervals: Object.keys(INTERVALS),
       maxCandles: MAX_DATASET_CANDLES,
-      defaultSymbol: DEFAULT_SYMBOL,
+      sources: SOURCES.map((s) => ({ id: s.id, label: s.label, intervals: Object.keys(s.intervals) })),
     });
+  });
+
+  /**
+   * آزمایش دسترسی به منابع تاریخچه.
+   *
+   * ⚠️ بدون این، وقتی واردکردن شکست می‌خورد هیچ راهی نیست بفهمی مشکل از کدام
+   * منبع است — شبکه‌ی سرورِ استقرار با شبکه‌ی توسعه فرق دارد و از بیرون قابل
+   * حدس زدن نیست. اولین بار که این قابلیت روی سرور واقعی امتحان شد، فقط پیام
+   * «خطا در ارتباط با سرور» دیده شد و همین نبودِ تشخیص، عیب‌یابی را کور کرد.
+   */
+  router.get('/history/probe', async (_req, res) => {
+    const results = await probeSources();
+    res.json({ sources: results, anyAvailable: results.some((r) => r.ok) });
   });
 
   /**
@@ -270,12 +283,16 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       if (!title || title.length > 120) return res.status(400).json({ error: 'عنوان دیتاست لازم است.' });
 
       const result = await importHistory({
-        symbol: req.body?.symbol,
         interval: req.body?.interval,
         startTime: req.body?.startTime,
         endTime: req.body?.endTime,
       });
-      if (!result.ok) return res.status(400).json({ error: result.error });
+      if (!result.ok) {
+        // ۴۰۰ فقط وقتی ورودی ایراد دارد؛ شکستِ منابع بیرونی ۵۰۲ است تا ادمین
+        // بداند مشکل از سایت نیست. جزئیاتِ هر منبع هم برمی‌گردد.
+        const upstream = Array.isArray(result.attempts) && result.attempts.length > 0;
+        return res.status(upstream ? 502 : 400).json({ error: result.error, attempts: result.attempts });
+      }
 
       const dataset = await prisma.scenarioDataset.create({
         data: { title, ...result.dataset },
@@ -284,14 +301,14 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         detail: { id: dataset.id, title, source: dataset.source, candles: result.dataset.candles.length },
       });
 
-      res.json({ dataset: describeDataset(dataset) });
+      res.json({ dataset: describeDataset(dataset), source: dataset.source });
     } catch (err) {
-      // خطای شبکه به‌جای پانصدِ بی‌معنا، پیام قابل‌فهم می‌دهد: ادمین باید بداند
-      // مشکل از منبع بیرونی است نه از سایت.
-      if (err instanceof Error && /منبع تاریخچه/.test(err.message)) {
-        return res.status(502).json({ error: err.message });
-      }
-      next(err);
+      // 🐛 هر خطای پیش‌بینی‌نشده اینجا هم باید JSON بدهد. پیش‌تر به هندلر
+      // سراسری می‌رفت و در production فقط «خطای داخلی سرور» می‌گفت — یعنی
+      // ادمین هیچ سرنخی از علت نداشت.
+      res.status(502).json({
+        error: `واردکردن ناموفق بود: ${err?.message || 'خطای نامشخص'}`,
+      });
     }
   });
 

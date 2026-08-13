@@ -47,8 +47,10 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
       ...init,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init?.headers || {}) },
     });
+    // 🐛 پیش‌تر هر پاسخِ بدونِ فیلد error فقط «خطا در ارتباط با سرور» می‌شد و
+    // هیچ سرنخی نمی‌داد. کد وضعیت حداقل می‌گوید مشکل از کجاست.
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'خطا در ارتباط با سرور.');
+    if (!res.ok) throw new Error(data.error || `پاسخ نامنتظره از سرور (کد ${res.status}).`);
     return data;
   }, [token]);
 
@@ -673,6 +675,17 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<any[] | null>(null);
+  const [probing, setProbing] = useState(false);
+
+  const runProbe = async () => {
+    setProbing(true); setError(null);
+    try {
+      const res = await api('/history/probe');
+      setProbe(res.sources);
+    } catch (e: any) { setError(e.message); }
+    finally { setProbing(false); }
+  };
 
   const submit = async () => {
     setBusy(true); setError(null);
@@ -682,10 +695,9 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
         body: JSON.stringify({
           title: title.trim(), interval,
           startTime: toEpoch(from), endTime: toEpoch(to),
-          symbol: options?.defaultSymbol,
         }),
       });
-      onDone(`دیتاست «${res.dataset.title}» با ${num(res.dataset.candleCount)} کندل ساخته شد.`);
+      onDone(`دیتاست «${res.dataset.title}» با ${num(res.dataset.candleCount)} کندل از ${res.source} ساخته شد.`);
       setTitle(''); setFrom(''); setTo('');
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
@@ -725,12 +737,49 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
         </label>
       </div>
 
-      {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
+      {/* پیام خطا با حفظ خط‌های جدید — دلیلِ شکستِ هر منبع در سطر خودش می‌آید */}
+      {error && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2.5">
+          <p className="text-[11px] text-red-300 leading-relaxed whitespace-pre-line">{error}</p>
+        </div>
+      )}
 
       <button disabled={!ready} onClick={submit}
         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
         <Download className="h-3.5 w-3.5" /> {busy ? 'در حال گرفتن…' : 'واردکردن'}
       </button>
+
+      {/* ⚠️ شبکه‌ی سرور با شبکه‌ی مرورگر فرق دارد و از بیرون قابل حدس زدن نیست.
+          این دکمه تنها راهی است که بشود فهمید کدام منبع از خودِ سرور کار می‌کند. */}
+      <div className="pt-1 border-t border-[#2a2e39] space-y-2">
+        <button onClick={runProbe} disabled={probing}
+          className="flex items-center gap-1.5 text-[11px] text-gray-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40">
+          <Wifi className="h-3.5 w-3.5" /> {probing ? 'در حال آزمایش…' : 'آزمایش دسترسی به منابع'}
+        </button>
+
+        {probe && (
+          <div className="space-y-1">
+            {probe.map((s: any) => (
+              <div key={s.id} className="flex items-start justify-between gap-2 text-[11px]">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {s.ok
+                    ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    : <X className="h-3.5 w-3.5 text-red-400 shrink-0 mt-0.5" />}
+                  <span className="text-gray-200">{s.label}</span>
+                </span>
+                <span className={`shrink-0 text-[10px] ${s.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {s.ok ? `کار می‌کند (${num(s.sample)} کندل)` : s.reason}
+                </span>
+              </div>
+            ))}
+            {probe.every((s: any) => !s.ok) && (
+              <p className="text-[10px] text-amber-300 leading-relaxed pt-1">
+                هیچ منبعی از این سرور در دسترس نیست. این را به من بگو تا منبع دیگری اضافه کنم.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }
