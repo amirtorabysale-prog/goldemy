@@ -23,7 +23,7 @@ import { num } from '../lib/format';
 export const SCORE_META: { key: keyof DnaScores; label: string; hint: string; color: string }[] = [
   { key: 'execution',  label: 'اجرا',    hint: 'چقدر معاملاتت با فرآیند درست انجام شده',        color: '#f59e0b' },
   { key: 'discipline', label: 'انضباط',  hint: 'حد ضرر گذاشتن، و سر پیمان روزانه ماندن',        color: '#10b981' },
-  { key: 'risk',       label: 'ریسک',    hint: 'اندازه‌ی پوزیشن‌ها نسبت به سرمایه — بالاتر یعنی کنترل‌شده‌تر', color: '#60a5fa' },
+  { key: 'risk',       label: 'کنترل ریسک', hint: 'کنترل اندازه‌ی پوزیشن — امتیاز بالاتر یعنی کنترل بهتر', color: '#60a5fa' },
 ];
 
 export const MONTH_LABEL = (period: string) => {
@@ -66,7 +66,7 @@ export function ScoreDial({ label, hint, value, delta, color }: {
           </span>
         ) : <span className="block text-[11px] text-gray-400 mt-1">بدون تغییر</span>}
       </div>
-      <p className="text-[11px] text-gray-400 leading-relaxed">{hint}</p>
+      <p className="text-sm text-gray-300 leading-6">{hint}</p>
     </div>
   );
 }
@@ -117,13 +117,23 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
   const p = state.profile;
 
   if (!p.ready) {
+    const target = p.trades + p.needed;
+    const percent = target > 0 ? Math.min(100, Math.round((p.trades / target) * 100)) : 0;
     return (
-      <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center space-y-2">
-        <Sparkles className="h-7 w-7 text-gray-500 mx-auto" />
-        <p className="text-[12px] font-bold text-gray-200">DNA این ماه هنوز ساخته نشده</p>
+      <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-black text-gray-100">DNA {p.period ? MONTH_LABEL(p.period) : 'این ماه'} در حال تکمیل است</p>
+            <p className="text-sm text-gray-300 mt-1">{num(p.trades)} از {num(target)} معامله ثبت شده</p>
+          </div>
+          <Sparkles className="h-7 w-7 text-purple-400 shrink-0" />
+        </div>
+        <div className="h-2.5 rounded-full bg-[#0d0f14] overflow-hidden" role="progressbar" aria-valuenow={p.trades} aria-valuemin={0} aria-valuemax={target}>
+          <motion.div className="h-full rounded-full bg-gradient-to-l from-purple-400 to-violet-600" initial={{ width: 0 }} animate={{ width: `${percent}%` }} />
+        </div>
         {/* ⚠️ صادقانه: DNA از رفتار واقعی می‌آید، پس تا رفتار کافی نباشد عددی
             هم وجود ندارد. عددِ بی‌پشتوانه بدتر از نبودِ عدد است. */}
-        <p className="text-[11px] text-gray-400 leading-relaxed max-w-sm mx-auto">
+        <p className="text-sm text-gray-300 leading-6">
           {num(p.needed)} معامله‌ی بسته‌شده‌ی دیگر در این ماه لازم است.
           DNA از رفتار واقعی‌ات ساخته می‌شود، نه از یک آزمون — پس تا داده‌ی کافی نباشد، عددی هم نمی‌سازیم.
         </p>
@@ -135,12 +145,15 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
     <div className="space-y-4">
       {/* عنوان سبک — یک خط که کل پروفایل را می‌گوید */}
       <div className="rounded-xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 to-transparent p-5 space-y-2">
-        <p className="text-[11px] text-amber-400 font-bold">سبک واقعی تو در {MONTH_LABEL(p.period!)}</p>
-        <h3 className="text-lg font-black text-white leading-tight">{p.styleTitle}</h3>
-        <p className="text-[12px] text-gray-300 leading-relaxed">{p.narrative}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-amber-400 font-bold">DNA {MONTH_LABEL(p.period!)} · براساس {num(p.trades)} معامله</p>
+          {p.confidence != null && <span className="text-xs text-gray-200 bg-white/5 border border-white/10 rounded-full px-3 py-1">پوشش داده: {num(p.confidence)}٪</span>}
+        </div>
+        <h3 className="text-xl font-black text-white leading-tight">{p.styleTitle}</h3>
+        <p className="text-sm text-gray-200 leading-7">{p.narrative}</p>
       </div>
 
-      <div className="flex gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {SCORE_META.map((m) => (
           <ScoreDial key={m.key} label={m.label} hint={m.hint} color={m.color}
             value={p.scores![m.key]} delta={p.delta?.[m.key]} />
@@ -220,4 +233,3 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
     </div>
   );
 }
-

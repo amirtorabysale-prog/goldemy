@@ -1922,28 +1922,59 @@ function MainApp() {
 
           {/* ════ PROFILE (DNA) PAGE ════ */}
           {route === 'profile' && (
-            <div className="space-y-6 max-w-4xl mx-auto">
+            <div className="space-y-6 max-w-5xl mx-auto">
               <div>
                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><Brain className="h-6 w-6 text-purple-400" /> ترید دی‌ان‌ای (Trade DNA)</h2>
-                <p className="text-xs text-gray-400 mt-2">تحلیل رفتار معاملاتی شما، محاسبه‌شده از روی تاریخچه‌ی واقعی معاملاتتان.</p>
+                <p className="text-sm text-gray-300 mt-2 leading-6">تحلیل رفتار معاملاتی شما، محاسبه‌شده از روی تاریخچه‌ی واقعی معاملاتتان.</p>
               </div>
 
               {tDna ? (
                 <>
-                  {/* جمع‌بندی — مهم‌ترین چیزی که کاربر باید همین حالا بداند */}
-                  {/* پروفایل پویا اول می‌آید: عددهایی که ماه به ماه عوض می‌شوند
-                      و دلیل برگشتن کاربرند. رادار و متریک‌های ثابت پایین‌ترند. */}
+                  {/* DNA کلی از همه‌ی معاملات بسته‌شده می‌آید و با DNA ماه جاری
+                      یکی نیست. جدا نشان دادن این دو، تناقض «ماه آماده نیست ولی
+                      نمودار دارم» را از بین می‌برد. */}
+                  <section className="rounded-2xl border border-purple-500/35 bg-gradient-to-l from-purple-500/15 via-[#1e222d] to-[#1e222d] p-6 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-purple-300">DNA کلی شما · براساس {num(tDna.totalTrades)} معامله بسته‌شده</p>
+                      {dnaInsights?.confidence != null && (
+                        <span className="text-xs text-gray-200 bg-black/20 border border-white/10 rounded-full px-3 py-1.5">
+                          پوشش داده: {num(dnaInsights.confidence)}٪
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-300 mb-1">تیپ معاملاتی فعلی شما</p>
+                      <h3 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+                        {tDna.dominantTrait || 'در حال شکل‌گیری'}
+                      </h3>
+                    </div>
+                    <p className="text-sm sm:text-base text-gray-200 leading-7 max-w-3xl">
+                      {dnaInsights?.headline || 'با ادامه‌ی معاملات، تصویر دقیق‌تری از رفتار معاملاتی شما ساخته می‌شود.'}
+                    </p>
+                    <p className="text-xs text-gray-400 leading-5">پوشش داده، میزان کامل بودن نمونه است؛ پیش‌بینی سود یا تضمین صحت تحلیل نیست.</p>
+                  </section>
+
+                  {/* وضعیت مستقل DNA ماه جاری و روند ماهانه */}
                   {dnaProfile && <DnaProfilePanel state={dnaProfile} />}
 
                   <div className="bg-gradient-to-l from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-5 flex gap-4">
                     <div className="bg-purple-500/20 p-3 rounded-full h-fit shrink-0"><Bot className="h-5 w-5 text-purple-400" /></div>
-                    <div className="space-y-2">
-                      <h3 className="text-sm font-bold text-white">تحلیل حاج مهدی</h3>
-                      <p className="text-xs text-gray-300 leading-relaxed">
+                    <div className="space-y-3 flex-1">
+                      <div>
+                        <h3 className="text-base font-bold text-white">مهم‌ترین بینش این هفته</h3>
+                        <p className="text-xs text-gray-400 mt-1">تحلیل مربی هوشمند Goldemy</p>
+                      </div>
+                      <p className="text-sm text-gray-200 leading-7">
                         {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری شما...'}
                       </p>
-                      <button onClick={() => navigate('ai-mentor')} className="text-[11px] text-purple-300 hover:text-purple-200 font-bold cursor-pointer flex items-center gap-1">
-                        <MessageCircle className="h-3.5 w-3.5" /> درباره‌ی این تحلیل با من حرف بزن
+                      <details className="text-sm text-gray-300">
+                        <summary className="text-purple-300 hover:text-purple-200 font-bold cursor-pointer">این نتیجه چطور محاسبه شده؟</summary>
+                        <p className="mt-2 leading-6 text-gray-300 bg-black/15 border border-white/5 rounded-xl p-3">
+                          این نتیجه از {num(tDna.totalTrades)} معامله‌ی بسته‌شده ساخته شده است. ورود نزدیک سقف، معامله بعد از ضرر، مدت نگهداری، حد ضرر و اندازه‌ی پوزیشن در محاسبه بررسی می‌شوند؛ سود به‌تنهایی امتیاز نمی‌سازد.
+                        </p>
+                      </details>
+                      <button onClick={() => navigate('ai-mentor')} className="inline-flex items-center justify-center gap-2 bg-purple-500 hover:bg-purple-400 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-colors cursor-pointer">
+                        <MessageCircle className="h-4 w-4" /> درباره‌ی این نتیجه با مربی صحبت کن
                       </button>
                     </div>
                   </div>
@@ -1951,18 +1982,18 @@ function MainApp() {
                   {/* رادار + تفسیر هر متریک */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                      <h3 className="text-sm font-bold text-white mb-1">پروفایل رفتاری</h3>
-                      <p className="text-[11px] text-gray-400 mb-4">هرچه شکل به بیرون نزدیک‌تر باشد، آن ویژگی در شما قوی‌تر است.</p>
-                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-56 flex items-center justify-center text-gray-400 text-xs">در حال محاسبه...</div>}
+                      <h3 className="text-base font-bold text-white mb-1">پروفایل رفتاری کلی</h3>
+                      <p className="text-sm text-gray-300 leading-6 mb-4">عدد هر محور کنار آن نوشته شده است. اگر داده کافی نباشد، به‌جای صفر عبارت «داده ناکافی» می‌بینید.</p>
+                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-64 flex items-center justify-center text-gray-400 text-sm">در حال محاسبه...</div>}
                       <div className="mt-4 pt-4 border-t border-[#2a2e39] flex justify-between items-center text-xs">
-                        <span className="text-gray-400">گرایش غالب</span>
+                        <span className="text-sm text-gray-300">گرایش غالب DNA کلی</span>
                         <span className="text-purple-300 font-bold bg-purple-500/10 border border-purple-500/20 rounded-full px-2.5 py-1">{tDna.dominantTrait}</span>
                       </div>
                     </div>
 
                     <div className="space-y-3">
                       {!dnaInsights?.ready && (
-                        <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-4 text-[11px] text-amber-200/90 leading-relaxed">
+                        <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-4 text-sm text-amber-100 leading-6">
                           {dnaInsights
                             ? `برای تحلیل معنادار رفتار، حداقل ${dnaInsights.tradesNeeded} معامله‌ی دیگر باز و بسته کن. تا آن موقع این اعداد فقط مقدار خنثی‌اند، نه واقعیت رفتار تو.`
                             : 'در حال خواندن داده‌ها...'}
@@ -1973,17 +2004,17 @@ function MainApp() {
                         return (
                           <div key={m.key} className={`bg-[#1e222d] border rounded-xl p-4 ${tone.ring} ${m.ready ? '' : 'opacity-60'}`}>
                             <div className="flex justify-between items-center mb-2">
-                              <span className="text-xs font-bold text-white">{m.title}</span>
+                              <span className="text-sm font-bold text-white">{m.title}</span>
                               <span className="flex items-center gap-2">
-                                <span className={`text-[11px] font-bold ${tone.text}`}>{m.label}</span>
+                                <span className={`text-xs font-bold ${tone.text}`}>{m.label}</span>
                                 {/* عددِ متریکِ بدون حد نصاب یک مقدار جانشین است، نه اندازه‌گیری — نشانش نمی‌دهیم */}
-                                {m.ready && <span className="text-xs font-mono text-white">{m.display}</span>}
+                                {m.ready ? <span className="text-sm font-mono text-white">{m.display}</span> : <span className="text-xs text-gray-300">داده ناکافی</span>}
                               </span>
                             </div>
                             <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
                               <div className={`h-full ${tone.bar} rounded-full transition-all`} style={{ width: m.ready ? `${Math.min(Math.max(m.value, 0), 100)}%` : '0%' }} />
                             </div>
-                            {m.advice && <p className="text-[11px] text-gray-400 leading-relaxed mt-2.5">{m.advice}</p>}
+                            {m.advice && <p className="text-sm text-gray-300 leading-6 mt-2.5">{m.advice}</p>}
                           </div>
                         );
                       })}

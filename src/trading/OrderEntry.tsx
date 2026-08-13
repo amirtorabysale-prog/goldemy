@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 
 import type { OrderType } from '../types';
+import { priceAtPercent } from './tpSl';
+
+const PROFIT_PRESETS = [1, 2, 3, 5];
+const LOSS_PRESETS = [0.5, 1, 2, 3];
 
 export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice, breaches, planHeader }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
@@ -29,8 +33,8 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
   const [amount, setAmount] = useState('');
   const [limitPrice, setLimitPrice] = useState(safeCurrentPrice.toString());
   const [showTpSl, setShowTpSl] = useState(false);
-  const [takeProfit, setTakeProfit] = useState('');
-  const [stopLoss, setStopLoss] = useState('');
+  const [takeProfitPercent, setTakeProfitPercent] = useState('');
+  const [stopLossPercent, setStopLossPercent] = useState('');
   const [leverage, setLeverage] = useState(1);
   const [confirmLeverage, setConfirmLeverage] = useState(false);
   const [confirmBreach, setConfirmBreach] = useState(false);
@@ -50,6 +54,12 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
   const liqPrice = leverage > 1
     ? Math.round(safeCurrentPrice * (orderSide === 'BUY' ? 1 - 0.9 / leverage : 1 + 0.9 / leverage))
     : null;
+  // سفارش بازار و سفارش «با سقف قیمت» هر دو همین حالا با قیمت بازار اجرا می‌شوند؛
+  // پس مبنای درصدها قیمت زنده است، نه عددِ نگهبانِ سفارش شرطی.
+  const tpPercent = parseFloat(takeProfitPercent);
+  const slPercent = parseFloat(stopLossPercent);
+  const calculatedTakeProfit = priceAtPercent(safeCurrentPrice, tpPercent, orderSide, 'profit');
+  const calculatedStopLoss = priceAtPercent(safeCurrentPrice, slPercent, orderSide, 'loss');
 
   const submit = () => {
     const amt = parseFloat(amount);
@@ -58,10 +68,10 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
     // در حالت شرطی، عدد کاربر فقط «بدترین قیمت قابل قبول» است، نه قیمت اجرا.
     const guard = orderMode === 'LIMIT' ? parseInt(limitPrice) : undefined;
     if (orderMode === 'LIMIT' && (!guard || guard <= 0)) return;
-    const tp = showTpSl && takeProfit ? parseInt(takeProfit) : undefined;
-    const sl = showTpSl && stopLoss ? parseInt(stopLoss) : undefined;
+    const tp = showTpSl ? calculatedTakeProfit : undefined;
+    const sl = showTpSl ? calculatedStopLoss : undefined;
     onPlaceOrder(orderSide, amt, guard, tp, sl, leverage);
-    setAmount(''); setTakeProfit(''); setStopLoss('');
+    setAmount(''); setTakeProfitPercent(''); setStopLossPercent('');
     setConfirmLeverage(false);
     setConfirmBreach(false);
   };
@@ -160,17 +170,41 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           {showTpSl ? '− پنهان کردن حد سود/ضرر' : '+ افزودن حد سود / حد ضرر (اختیاری)'}
         </button>
         {showTpSl && (
-          <div className="space-y-2">
-            <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-emerald-500/50 transition-colors">
-              <span className="text-emerald-400 text-[11px] w-16">حد سود</span>
-              <input type="number" dir="ltr" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-lg bg-[#131722]/70 border border-[#2a2e39]/60 px-3 py-2 text-[11px]">
+              <span className="text-gray-400">قیمت پایه (الان)</span>
+              <span className="font-mono text-white">{safeCurrentPrice.toLocaleString('fa-IR-u-nu-latn')}</span>
             </div>
-            <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-red-500/50 transition-colors">
-              <span className="text-red-400 text-[11px] w-16">حد ضرر</span>
-              <input type="number" dir="ltr" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="اختیاری" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
+
+            <div className="space-y-1.5">
+              <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-2.5 focus-within:border-emerald-500/50 transition-colors">
+                <span className="text-emerald-400 text-[11px] w-16">حد سود</span>
+                <input type="number" dir="ltr" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
+                <span className="text-gray-400 text-[11px] mr-2">٪</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {PROFIT_PRESETS.map((p) => (
+                  <button key={p} type="button" onClick={() => setTakeProfitPercent(String(p))} className={`rounded-lg border py-1.5 text-[11px] transition-colors cursor-pointer ${takeProfitPercent === String(p) ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>+{p}٪</button>
+                ))}
+              </div>
+              {calculatedTakeProfit && <p className="text-[11px] text-emerald-300 px-1">قیمت خروج: <span className="font-mono">{calculatedTakeProfit.toLocaleString('fa-IR-u-nu-latn')}</span></p>}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-2.5 focus-within:border-red-500/50 transition-colors">
+                <span className="text-red-400 text-[11px] w-16">حد ضرر</span>
+                <input type="number" dir="ltr" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />
+                <span className="text-gray-400 text-[11px] mr-2">٪</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {LOSS_PRESETS.map((p) => (
+                  <button key={p} type="button" onClick={() => setStopLossPercent(String(p))} className={`rounded-lg border py-1.5 text-[11px] transition-colors cursor-pointer ${stopLossPercent === String(p) ? 'border-red-500/60 bg-red-500/15 text-red-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>−{p}٪</button>
+                ))}
+              </div>
+              {calculatedStopLoss && <p className="text-[11px] text-red-300 px-1">قیمت خروج: <span className="font-mono">{calculatedStopLoss.toLocaleString('fa-IR-u-nu-latn')}</span></p>}
             </div>
             <p className="text-[11px] text-gray-400 leading-relaxed px-1">
-              وقتی قیمت به یکی از این سطوح برسد، پوزیشن به‌طور خودکار (حتی اگر آفلاین باشید) تسویه می‌شود.
+              درصد را از قیمت زنده انتخاب کنید؛ برای فروش، جهت سود و ضرر خودکار برعکس می‌شود. با رسیدن قیمت به سطح، پوزیشن حتی در حالت آفلاین تسویه می‌شود.
             </p>
           </div>
         )}
@@ -261,4 +295,3 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
     </div>
   );
 }
-
