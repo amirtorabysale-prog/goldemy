@@ -22,6 +22,7 @@ export const ROUTES = {
   'ai-mentor': '/mentor',
   profile: '/dna',
   academy: '/academy',
+  arena: '/arena',
   account: '/account',
   admin: '/admin',
 } as const;
@@ -35,6 +36,7 @@ const TITLES: Record<RouteId, string> = {
   'ai-mentor': 'مربی هوشمند',
   profile: 'ترید دی‌ان‌ای',
   academy: 'مسیر آموزش مهارت',
+  arena: 'میدان تصمیم',
   account: 'حساب کاربری',
   admin: 'پنل مدیریت',
 };

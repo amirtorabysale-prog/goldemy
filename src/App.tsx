@@ -46,6 +46,7 @@ import {
   Send,
   Brain,
   GraduationCap,
+  Swords,
   Bot,
   Volume2,
   VolumeX,
@@ -90,6 +91,7 @@ import { RouteTransition, PageFade } from './ui/LogoTransition';
 import { AdminPanel } from './pages/AdminPanel';
 import { AccountPage } from './pages/AccountPage';
 import { SkillPath } from './pages/SkillPath';
+import { Arena } from './pages/Arena';
 import { LandingPage } from './pages/LandingPage';
 
 // ── ماژول‌های موضوعی ──
@@ -1103,6 +1105,7 @@ function MainApp() {
     { id: 'ai-mentor', label: 'مربی هوشمند', icon: MessageCircle },
     { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
     { id: 'academy', label: 'مسیر آموزش مهارت', icon: GraduationCap },
+    { id: 'arena', label: 'میدان تصمیم', icon: Swords },
   ];
 
   // نام کوتاه و حرف اول، برای آواتار هدر
@@ -1922,6 +1925,9 @@ function MainApp() {
               </div>
             </div>
           )}
+
+          {/* ════ ARENA (DECISION FIELD) PAGE ════ */}
+          {route === 'arena' && <Arena token={authToken} />}
 
           {/* ════ ACADEMY (SKILL PATH) PAGE ════ */}
           {route === 'academy' && <SkillPath token={authToken} />}
