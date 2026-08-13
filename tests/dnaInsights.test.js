@@ -94,3 +94,10 @@ test('حساب خالی بدون خطا کار می‌کند و مقادیر خ�
   assert.equal(insights.metrics.length, 4);
   assert.equal(metric(insights, 'greed').value, 50);
 });
+
+test('پوشش داده با تعداد معامله بیشتر می‌شود و هرگز قطعیت صددرصد نشان نمی‌دهد', () => {
+  const small = buildDnaInsights({ totalTrades: 3, winRate: 100 });
+  const large = buildDnaInsights({ totalTrades: 100, winRate: 100 });
+  assert.ok(small.confidence < large.confidence);
+  assert.equal(large.confidence, 95);
+});

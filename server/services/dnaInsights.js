@@ -32,9 +32,9 @@ const BANDS = {
     { max: 100, tone: 'good', label: 'منضبط', advice: 'کمتر معامله‌ی احساسی داری. این بزرگ‌ترین مزیت یک معامله‌گر بلندمدت است.' },
   ],
   risk: [
-    { max: 20, tone: 'good', label: 'محافظه‌کار', advice: 'حجم معاملاتت نسبت به سرمایه کم است. ریسک کنترل‌شده خوب است، ولی رشد هم کند می‌شود.' },
-    { max: 50, tone: 'good', label: 'متعادل', advice: 'نسبت حجم به سرمایه‌ات در محدوده‌ی سالم است.' },
-    { max: 1000, tone: 'bad', label: 'پرریسک', advice: 'در هر معامله سهم بزرگی از سرمایه‌ات را وارد می‌کنی. چند ضرر پشت‌سرهم می‌تواند حسابت را تمام کند.' },
+    { max: 20, tone: 'good', label: 'حجم کم', advice: 'میانگین حجم معامله‌ات نسبت به سرمایه کم است. این عدد «درصد زیان احتمالی» نیست.' },
+    { max: 50, tone: 'good', label: 'حجم متعادل', advice: 'میانگین سهم سرمایه‌ای که وارد هر معامله می‌کنی در محدوده‌ی متعادل است.' },
+    { max: 1000, tone: 'bad', label: 'حجم سنگین', advice: 'در هر معامله سهم بزرگی از سرمایه‌ات را درگیر می‌کنی. این با درصد زیان احتمالی تفاوت دارد، اما همچنان فشار حساب را بالا می‌برد.' },
   ],
 };
 
@@ -61,7 +61,7 @@ export function buildDnaInsights(dna = {}) {
     { key: 'greed', title: 'طمع', short: 'طمع', value: dna.greedLevel ?? 50, display: String(dna.greedLevel ?? 50), needs: 'winners' },
     { key: 'fear', title: 'ترس', short: 'ترس', value: dna.fearLevel ?? 50, display: String(dna.fearLevel ?? 50), needs: 'winners' },
     { key: 'discipline', title: 'انضباط', short: 'انضباط', value: dna.disciplineScore ?? 50, display: String(dna.disciplineScore ?? 50), needs: 'trades' },
-    { key: 'risk', title: 'ریسک هر معامله', short: 'ریسک', value: riskPercent, display: `${riskPercent}٪`, needs: 'trades' },
+    { key: 'risk', title: 'سهم سرمایه در معامله', short: 'حجم', value: riskPercent, display: `${riskPercent}٪`, needs: 'trades' },
   ].map(({ needs, ...m }) => {
     const metricReady = needs === 'winners' ? winnersReady : ready;
     const band = metricReady ? bandFor(m.key, m.value) : null;
@@ -81,6 +81,8 @@ export function buildDnaInsights(dna = {}) {
   return {
     ready,
     tradesNeeded: Math.max(MIN_TRADES_FOR_INSIGHT - totalTrades, 0),
+    // پوشش نمونه‌ی تحلیل کلی؛ «احتمال برد» یا تضمین صحت نیست.
+    confidence: ready ? Math.min(95, 45 + Math.min(totalTrades, 50)) : null,
     metrics,
     headline: buildHeadline(dna, ready, winnersReady),
   };

@@ -219,6 +219,13 @@ test('عنوان سبک، سبک واقعی و ویژگی رفتاری را کن
   assert.match(p.styleTitle, /نوسان‌گیری روزانه|اسکالپ|چندروزه/);
 });
 
+test('میزان پوشش داده با نمونه و اطلاعات کامل بیشتر می‌شود و از ۹۵ بالاتر نمی‌رود', () => {
+  const minimum = profile(many(MIN_TRADES_FOR_DNA, { stopLoss: null, takeProfit: null }));
+  const rich = profile(many(MIN_TRADES_FOR_DNA * 3));
+  assert.ok(minimum.confidence < rich.confidence);
+  assert.equal(rich.confidence, 95);
+});
+
 // ══════════════════════════════════════════════
 // مرزهای ماه — به وقت تهران
 // ══════════════════════════════════════════════
