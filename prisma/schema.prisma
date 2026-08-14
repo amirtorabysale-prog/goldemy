@@ -48,6 +48,7 @@ model User {
   skillProgress  SkillProgress[]
   lessonProgress LessonProgress[]
   quizAttempts   QuizAttempt[]
+  quizSessions   QuizSession[]
 }
 
 model UserTradingDNA {
@@ -406,6 +407,7 @@ model Lesson {
   scenarios    Scenario[]
   progress     LessonProgress[]
   quizAttempts QuizAttempt[]
+  quizSessions QuizSession[]
 
   @@index([courseId, order])
   @@index([skill])
@@ -424,11 +426,20 @@ model QuizQuestion {
   options     Json
   correct     String
   explanation String?
+  skill       String?
+  topic       String?
+  difficulty  String   @default("medium")
+  type        String   @default("single-choice")
+  status      String   @default("published")
+  source      String?
+  reviewedAt  DateTime?
+  version     Int      @default(1)
   order       Int     @default(0)
 
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([lessonId, order])
+  @@index([status, skill, topic])
 }
 
 /**
@@ -580,6 +591,21 @@ model QuizAttempt {
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([userId, lessonId, createdAt])
+}
+
+model QuizSession {
+  id           String    @id @default(cuid())
+  userId       String
+  lessonId     String
+  questionIds  Json
+  optionOrders Json
+  seed         String
+  status       String    @default("active")
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  @@index([userId, lessonId, status])
 }
 
 /**

@@ -670,6 +670,7 @@ function Lessons({ api }: { api: Api }) {
       )}
 
       <CourseForm api={api} onDone={done} />
+      <QuestionBank api={api} tick={tick} onDone={done} />
 
       {!courses.data ? <Loading error={courses.error} loading={courses.loading} /> : rows.length === 0 ? (
         <Panel title="دوره‌ها"><p className="text-[11px] text-gray-400">هنوز دوره‌ای ساخته نشده.</p></Panel>
@@ -679,6 +680,18 @@ function Lessons({ api }: { api: Api }) {
       ))}
     </div>
   );
+}
+
+function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (m: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const bank = useResource<any>(api, `/questions?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}`, [tick, query, status]);
+  const rows = bank.data?.questions ?? [];
+  return <Panel title="بانک سؤال" action={<button disabled={!selected.length} onClick={async () => { await api('/questions/bulk-publish', { method: 'POST', body: JSON.stringify({ ids: selected }) }); setSelected([]); onDone('سؤال‌های انتخابی منتشر شدند.'); }} className="text-[10px] text-emerald-300 disabled:opacity-30">انتشار گروهی ({num(selected.length)})</button>}>
+    <div className="grid sm:grid-cols-2 gap-2"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی صورت سؤال" className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" /><select value={status} onChange={(e) => setStatus(e.target.value)} className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white"><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="published">منتشرشده</option><option value="archived">آرشیو</option></select></div>
+    {!bank.data ? <Loading error={bank.error} loading={bank.loading} /> : <div className="space-y-2">{rows.map((q: any) => <div key={q.id} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-3 text-xs"><div className="flex gap-2"><input type="checkbox" checked={selected.includes(q.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, q.id] : ids.filter((id) => id !== q.id))} /><p className="flex-1 text-gray-100">{q.question}</p><span className="text-gray-500">v{q.version}</span></div><p className="mt-1 text-gray-500">{q.skill ?? q.lesson?.skill} · {q.topic ?? 'بدون موضوع'} · {q.difficulty} · {q.status}</p><div className="mt-2 flex gap-2"><button onClick={() => alert(`${q.question}\n\n${q.options.map((o: any) => o.label).join('\n')}\n\nپاسخ: ${q.correct}\n${q.explanation ?? ''}`)} className="text-sky-300">پیش‌نمایش</button><button onClick={async () => { await api(`/questions/${q.id}/copy`, { method: 'POST' }); onDone('کپی پیش‌نویس ساخته شد.'); }} className="text-amber-300">کپی</button><button onClick={async () => { await api(`/questions/${q.id}`, { method: 'PUT', body: JSON.stringify({ status: 'archived' }) }); onDone('سؤال آرشیو شد.'); }} className="text-red-300">آرشیو</button></div></div>)}</div>}
+  </Panel>;
 }
 
 function CourseForm({ api, onDone }: { api: Api; onDone: (m: string) => void }) {
@@ -1106,6 +1119,7 @@ function Content({ api }: { api: Api }) {
   const reload = () => setTick((n) => n + 1);
   const datasets = useResource<any>(api, '/datasets', [tick]);
   const scenarios = useResource<any>(api, '/scenarios', [tick]);
+  const courses = useResource<any>(api, '/courses', [tick]);
   const options = useResource<any>(api, '/history/options');
   const [message, setMessage] = useState<string | null>(null);
 
@@ -1130,9 +1144,9 @@ function Content({ api }: { api: Api }) {
 
       <ImportForm api={api} options={options.data} onDone={(m) => { setMessage(m); reload(); }} />
       <DatasetList data={datasets} api={api} onDone={(m) => { setMessage(m); reload(); }} />
-      <ScenarioForm api={api} datasets={datasets.data?.datasets ?? []} options={options.data}
+      <ScenarioForm api={api} datasets={datasets.data?.datasets ?? []} lessons={(courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? [])} options={options.data}
         onDone={(m) => { setMessage(m); reload(); }} />
-      <ScenarioList data={scenarios} api={api} onDone={(m) => { setMessage(m); reload(); }} />
+      <ScenarioList data={scenarios} lessons={(courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? [])} api={api} onDone={(m) => { setMessage(m); reload(); }} />
     </div>
   );
 }
@@ -1291,10 +1305,11 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
   );
 }
 
-function ScenarioForm({ api, datasets, options, onDone }: { api: Api; datasets: any[]; options: any; onDone: (m: string) => void }) {
+function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; datasets: any[]; lessons: any[]; options: any; onDone: (m: string) => void }) {
   const [datasetId, setDatasetId] = useState('');
   const [title, setTitle] = useState('');
   const [behavior, setBehavior] = useState('fomo');
+  const [lessonId, setLessonId] = useState('');
   const [startIndex, setStartIndex] = useState('0');
   const [endIndex, setEndIndex] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1327,7 +1342,7 @@ function ScenarioForm({ api, datasets, options, onDone }: { api: Api; datasets: 
       await api('/scenarios', {
         method: 'POST',
         body: JSON.stringify({
-          datasetId, title: title.trim(), testedBehavior: behavior,
+          datasetId, lessonId: lessonId || null, title: title.trim(), testedBehavior: behavior,
           startIndex: Number(startIndex), endIndex: Number(endIndex),
         }),
       });
@@ -1370,6 +1385,12 @@ function ScenarioForm({ api, datasets, options, onDone }: { api: Api; datasets: 
             {BEHAVIORS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
 
+          <select value={lessonId} onChange={(e) => setLessonId(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+            <option value="">— بدون درس (سناریوی مستقل) —</option>
+            {lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+          </select>
+
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
               <span className="text-[11px] text-gray-400">از کندل</span>
@@ -1404,7 +1425,7 @@ function ScenarioForm({ api, datasets, options, onDone }: { api: Api; datasets: 
   );
 }
 
-function ScenarioList({ data, api, onDone }: { data: any; api: Api; onDone: (m: string) => void }) {
+function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[]; api: Api; onDone: (m: string) => void }) {
   const rows = data.data?.scenarios ?? [];
   const label = (id: string) => BEHAVIORS.find((b) => b.id === id)?.label ?? id;
 
@@ -1426,6 +1447,13 @@ function ScenarioList({ data, api, onDone }: { data: any; api: Api; onDone: (m: 
                 </span>
               </div>
               <p className="text-[11px] text-gray-300 mt-1">{label(sc.testedBehavior)}</p>
+              <select value={sc.lessonId ?? ''} onChange={async (e) => {
+                try { await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ lessonId: e.target.value || null }) }); onDone('درس سناریو به‌روز شد.'); }
+                catch (error: any) { onDone(error.message); }
+              }} className="mt-2 w-full bg-[#0f131c] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[10px] text-white">
+                <option value="">بدون درس</option>
+                {lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+              </select>
               <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
                 {sc.dataset?.title} · کندل {num(sc.startIndex)} تا {num(sc.endIndex)} ({num(sc.endIndex - sc.startIndex + 1)} کندل)
               </p>
