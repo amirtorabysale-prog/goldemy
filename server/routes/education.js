@@ -16,7 +16,7 @@ import {
   publicLesson, publicQuestion, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
-import { lessonState, mergeStage, completionUpdate, canRepairContentProgress, practiceContinuation } from '../services/educationProgress.js';
+import { lessonState, mergeStage, completionUpdate, canRepairContentProgress } from '../services/educationProgress.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -301,17 +301,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
       include: {
         dataset: true,
-        lesson: {
-          include: {
-            scenarios: {
-              where: { published: true },
-              orderBy: { createdAt: 'asc' },
-              take: 1,
-              select: { id: true, title: true },
-            },
-            _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
-          },
-        },
+        lesson: { include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
       },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
@@ -348,19 +338,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       progress = { score: saved.score, attempts: saved.attempts, nextReviewAt: saved.nextReviewAt };
     }
 
-    const nextScenario = exercise.lesson.scenarios[0] ?? null;
-    res.json({
-      ...graded,
-      passed: exercisePassed,
-      passThreshold: exercise.lesson.exercisePassScore,
-      attemptId: attempt.id,
-      progress,
-      lessonProgress: savedDetailed,
-      // ادامه‌ی مسیر باید از پاسخ همین ثبت بیاید، نه از snapshot قدیمی صفحه‌ی
-      // درس. اگر سناریویی به درس وصل نباشد، قبولی تمرین پایان درس است و CTA
-      // باید کاربر را به مسیر آموزش برگرداند، نه اینکه کامل ناپدید شود.
-      continuation: practiceContinuation(exercisePassed, nextScenario),
-    });
+    res.json({ ...graded, passed: exercisePassed, passThreshold: exercise.lesson.exercisePassScore, attemptId: attempt.id, progress, lessonProgress: savedDetailed });
   } catch (err) { next(err); }
 });
 

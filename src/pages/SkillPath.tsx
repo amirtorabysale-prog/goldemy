@@ -472,15 +472,8 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
                 <RefreshCw className="h-3.5 w-3.5" /> دوباره بکش
               </button>
-              {result.passed && (() => {
-                // پاسخ submit تازه‌تر از داده‌ای است که هنگام بازشدن درس گرفته
-                // شد. fallback برای یک استقرار rolling است که هنوز پاسخ جدید
-                // API را نمی‌فرستد ولی سناریوی قدیمی در snapshot صفحه وجود دارد.
-                const nextScenario = result.continuation
-                  ? result.continuation.type === 'arena' ? result.continuation.scenario : null
-                  : scenario;
-                return nextScenario ? (
-                  <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(nextScenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
+              {result.passed && (scenario ? (
+                  <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
                     <Swords className="h-4 w-4" /> ورود به میدان تصمیم
                   </button>
@@ -489,8 +482,7 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-emerald-300">
                     <CheckCircle2 className="h-4 w-4" /> تکمیل درس و ادامه مسیر
                   </button>
-                );
-              })()}
+                ))}
             </div>
           ) : (
             <button disabled={!line || busy} onClick={submit}

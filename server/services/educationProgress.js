@@ -8,12 +8,6 @@ const finiteScore = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math
 export const canRepairContentProgress = (progress, contentCompleted) =>
   !progress?.contentCompletedAt && contentCompleted === true;
 
-/** مقصد قطعی بعد از ثبت تمرین؛ CTA هیچ‌وقت بعد از قبولی ناپدید نمی‌شود. */
-export const practiceContinuation = (passed, scenario = null) => {
-  if (!passed) return null;
-  return scenario ? { type: 'arena', scenario } : { type: 'academy' };
-};
-
 /** میانگین وزن‌دار؛ وزن مرحله‌های ناموجود میان مرحله‌های موجود پخش می‌شود. */
 export function overallLessonScore(scores, available, weights = DEFAULT_WEIGHTS) {
   const stages = ['theory', 'practice', 'arena'].filter((s) => available[s] && finiteScore(scores[s]) !== null);

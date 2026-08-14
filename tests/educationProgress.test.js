@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overallLessonScore, lessonState, mergeStage, reviewDate, canRepairContentProgress, practiceContinuation } from '../server/services/educationProgress.js';
+import { overallLessonScore, lessonState, mergeStage, reviewDate, canRepairContentProgress } from '../server/services/educationProgress.js';
 
 const lesson = { quizPassScore: 80, exercisePassScore: 70, arenaPassScore: 70, exerciseRequired: true, arenaRequired: true };
 
@@ -35,10 +35,4 @@ test('تأیید صریح کلاینت می‌تواند رکورد مطالعه
 });
 test('پیشرفت ثبت‌شده هرگز دوباره ترمیم نمی‌شود', () => {
   assert.equal(canRepairContentProgress({ contentCompletedAt: new Date() }, true), false);
-});
-test('بعد از قبولی تمرین همیشه مقصد مرحله بعد برمی‌گردد', () => {
-  const scenario = { id: 'scenario-1', title: 'میدان تصمیم' };
-  assert.deepEqual(practiceContinuation(true, scenario), { type: 'arena', scenario });
-  assert.deepEqual(practiceContinuation(true), { type: 'academy' });
-  assert.equal(practiceContinuation(false, scenario), null);
 });
