@@ -424,11 +424,20 @@ model QuizQuestion {
   options     Json
   correct     String
   explanation String?
+  skill       String?
+  topic       String?
+  difficulty  String   @default("medium")
+  type        String   @default("single-choice")
+  status      String   @default("published")
+  source      String?
+  reviewedAt  DateTime?
+  version     Int      @default(1)
   order       Int     @default(0)
 
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([lessonId, order])
+  @@index([status, skill, topic])
 }
 
 /**

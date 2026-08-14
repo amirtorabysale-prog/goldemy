@@ -4,6 +4,10 @@ const DAY_MS = 86_400_000;
 
 const finiteScore = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.min(100, Math.round(Number(value)))) : null;
 
+/** فقط تأیید صریح مرحله‌ی بازشده اجازه‌ی ترمیم پیشرفت گمشده را می‌دهد. */
+export const canRepairContentProgress = (progress, contentCompleted) =>
+  !progress?.contentCompletedAt && contentCompleted === true;
+
 /** میانگین وزن‌دار؛ وزن مرحله‌های ناموجود میان مرحله‌های موجود پخش می‌شود. */
 export function overallLessonScore(scores, available, weights = DEFAULT_WEIGHTS) {
   const stages = ['theory', 'practice', 'arena'].filter((s) => available[s] && finiteScore(scores[s]) !== null);

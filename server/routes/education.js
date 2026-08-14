@@ -16,7 +16,7 @@ import {
   publicLesson, publicQuestion, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
-import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
+import { lessonState, mergeStage, completionUpdate, canRepairContentProgress } from '../services/educationProgress.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -58,7 +58,7 @@ router.get('/path', async (req, res, next) => {
         lessons: {
           where: { published: true },
           orderBy: { order: 'asc' },
-          include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+          include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
         },
       },
     });
@@ -115,10 +115,10 @@ router.get('/lessons/:id', async (req, res, next) => {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
       include: {
-        questions: { orderBy: { order: 'asc' } },
+        questions: { where: { status: 'published' }, orderBy: { order: 'asc' } },
         exercises: { where: { published: true }, orderBy: { order: 'asc' } },
         scenarios: { where: { published: true }, orderBy: { createdAt: 'asc' }, select: { id: true, title: true } },
-        _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+        _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
@@ -175,8 +175,8 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
       include: {
-        questions: { orderBy: { order: 'asc' } },
-        _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+        questions: { where: { status: 'published' }, orderBy: { order: 'asc' } },
+        _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
@@ -189,8 +189,23 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       return res.status(400).json({ error: 'پاسخ‌ها فرستاده نشد.' });
     }
 
-    const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
-    if (!detailed?.contentCompletedAt) return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
+    let detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
+    if (!detailed?.contentCompletedAt) {
+      // کلاینت تنها بعد از پاسخ موفق /read آزمون را نمایش می‌دهد. با این حال در
+      // بعضی استقرارهای مهاجرت‌کرده رکوردی که همان پاسخ به UI برگردانده بود در
+      // درخواست بعدی دیده نمی‌شد و کاربر، با وجود باز بودن آزمون، 423 می‌گرفت.
+      // تأیید سرور-مبنا را با درخواست آزمون حمل می‌کنیم و رکورد گمشده را به‌شکل
+      // idempotent ترمیم می‌کنیم؛ درخواست مستقیم بدون این تأیید همچنان قفل است.
+      if (!canRepairContentProgress(detailed, req.body?.contentCompleted)) {
+        return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
+      }
+      const now = new Date();
+      detailed = await prisma.lessonProgress.upsert({
+        where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
+        create: { userId: req.user.userId, lessonId: lesson.id, contentCompletedAt: now, lastActivityAt: now },
+        update: { contentCompletedAt: now, lastActivityAt: now },
+      });
+    }
     const graded = gradeQuiz(lesson.questions, answers, lesson.quizPassScore);
     const userId = req.user.userId;
     const now = new Date();
@@ -286,7 +301,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
       include: {
         dataset: true,
-        lesson: { include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
+        lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
       },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });

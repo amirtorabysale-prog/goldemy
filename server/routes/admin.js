@@ -355,7 +355,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     try {
       const rows = await prisma.scenario.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { dataset: { select: { title: true, timeframe: true, source: true } } },
+        include: { dataset: { select: { title: true, timeframe: true, source: true } }, lesson: { select: { id: true, title: true } } },
       });
       res.json({ scenarios: rows });
     } catch (err) { next(err); }
@@ -579,6 +579,13 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       data: {
         question, options, correct,
         explanation: input.explanation || null,
+        skill: input.skill ? String(input.skill).trim() : null,
+        topic: input.topic ? String(input.topic).trim() : null,
+        difficulty: ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium',
+        type: ['single-choice', 'multiple-choice', 'true-false'].includes(input.type) ? input.type : 'single-choice',
+        status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'published',
+        source: input.source ? String(input.source).trim() : null,
+        reviewedAt: input.reviewedAt ? new Date(input.reviewedAt) : null,
         order: Math.floor(Number(input.order) || 0),
       },
     };
@@ -595,6 +602,52 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data } });
       await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
       res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  router.get('/questions', async (req, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const where = {
+        ...(req.query.status ? { status: String(req.query.status) } : {}),
+        ...(req.query.skill ? { skill: String(req.query.skill) } : {}),
+        ...(req.query.topic ? { topic: String(req.query.topic) } : {}),
+        ...(req.query.q ? { question: { contains: String(req.query.q), mode: 'insensitive' } } : {}),
+      };
+      const [total, questions] = await Promise.all([
+        prisma.quizQuestion.count({ where }),
+        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * 50, take: 50, include: { lesson: { select: { id: true, title: true, skill: true } } } }),
+      ]);
+      res.json({ total, page, questions });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/questions/:id', async (req, res, next) => {
+    try {
+      const existing = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
+      if (!existing) return res.status(404).json({ error: 'سؤال یافت نشد.' });
+      const check = validateQuestionInput({ ...existing, ...req.body });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+      const question = await prisma.quizQuestion.update({ where: { id: existing.id }, data: { ...check.data, version: existing.version + 1 } });
+      res.json({ question });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/questions/:id/copy', async (req, res, next) => {
+    try {
+      const q = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
+      if (!q) return res.status(404).json({ error: 'سؤال یافت نشد.' });
+      const { id, createdAt, ...data } = q;
+      const question = await prisma.quizQuestion.create({ data: { ...data, question: `${q.question} (کپی)`, status: 'draft', version: 1 } });
+      res.json({ question });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/questions/bulk-publish', async (req, res, next) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 500) : [];
+      const result = await prisma.quizQuestion.updateMany({ where: { id: { in: ids }, status: { not: 'archived' } }, data: { status: 'published', reviewedAt: new Date() } });
+      res.json({ updated: result.count });
     } catch (err) { next(err); }
   });
 
@@ -741,6 +794,10 @@ async function validateScenarioInput(input = {}) {
     select: { id: true, candles: true },
   });
   if (!dataset) return { ok: false, error: 'دیتاست یافت نشد.' };
+  if (input.lessonId) {
+    const lesson = await prisma.lesson.findUnique({ where: { id: String(input.lessonId) }, select: { id: true } });
+    if (!lesson) return { ok: false, error: 'درس انتخاب‌شده یافت نشد.' };
+  }
 
   const total = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
   const startIndex = Math.floor(Number(input.startIndex) || 0);
