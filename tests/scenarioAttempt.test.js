@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   MODES, REVEAL_BUFFER, scenarioLength, advanceCursor, isFinished,
   visibleCandles, contextCandles, priceAtCursor, publicScenario, fullScenario,
-  attemptPayload, coachAllowed, validateAttemptPlan,
+  attemptPayload, coachAllowed, validateAttemptPlan, canFinishAttempt, arenaPassThreshold,
 } from '../server/services/scenarioAttempt.js';
 
 /**
@@ -16,7 +16,7 @@ import {
  */
 
 const candle = (i) => ({ time: 1_800_000_000 + i * 60, open: 100 + i, high: 105 + i, low: 95 + i, close: 100 + i });
-const dataset = { candles: Array.from({ length: 200 }, (_, i) => candle(i)) };
+const dataset = { candles: Array.from({ length: 200 }, (_, i) => candle(i)), timeframe: 15 };
 const scenario = {
   id: 's1', title: 'پولبک به خط روند',
   startIndex: 20, endIndex: 119,
@@ -119,8 +119,8 @@ test('قیمت اجرا، بسته‌شدنِ کندلِ نشانگر است', (
 // 🔴 سناریو رازش را در حالت ارزیابی نمی‌گوید
 // ══════════════════════════════════════════════
 
-test('🔴 شکل عمومی هیچ اطلاعاتی از رفتار مورد آزمایش ندارد', () => {
-  const pub = publicScenario(scenario);
+test('🔴 شکل عمومی timeframe را فقط از دیتاست می‌خواند و اطلاعات حساس ندارد', () => {
+  const pub = publicScenario({ ...scenario, timeframe: 999 }, dataset);
   const serialized = JSON.stringify(pub);
 
   assert.equal('testedBehavior' in pub, false);
@@ -129,18 +129,19 @@ test('🔴 شکل عمومی هیچ اطلاعاتی از رفتار مورد آ
   assert.equal('violations' in pub, false);
   assert.ok(!serialized.includes('fomo'), 'حتی نام رفتار هم نباید در خروجی باشد');
   assert.ok(!serialized.includes('شتاب صعودی'));
+  assert.equal(pub.timeframe, 15);
 });
 
 test('🔴 ستون تازه‌ی Scenario خودبه‌خود لو نمی‌رود', () => {
   // فردا اگر فیلدی مثل «پاسخ درست» اضافه شود، نباید ناخواسته به مرورگر برود
   const withSecret = { ...scenario, correctAnswer: 'وارد نشو', internalNote: 'راز' };
-  const serialized = JSON.stringify(publicScenario(withSecret));
+  const serialized = JSON.stringify(publicScenario(withSecret, dataset));
   assert.ok(!serialized.includes('وارد نشو'));
   assert.ok(!serialized.includes('راز'));
 });
 
 test('شکل کامل همه‌چیز را دارد — برای بعد از پایان', () => {
-  const full = fullScenario(scenario);
+  const full = fullScenario(scenario, dataset);
   assert.equal(full.testedBehavior, 'fomo');
   assert.deepEqual(full.criticalPoints, scenario.criticalPoints);
 });
@@ -156,15 +157,25 @@ test('🔴 در حالت ارزیابی و وسط سناریو، راز باز �
   assert.ok(!JSON.stringify(payload.scenario).includes('fomo'));
 });
 
-test('پس از پایان تلاش، راز باز می‌شود', () => {
+test('🔴 رسیدن به کندل آخر، پیش از finish رسمی راز را باز نمی‌کند', () => {
   const payload = attemptPayload({ attempt: attempt({ cursor: 99 }), scenario, dataset });
+  assert.equal(payload.reachedEnd, true);
+  assert.equal(payload.finished, false);
+  assert.equal('criticalPoints' in payload.scenario, false);
+  assert.equal('acceptableDecisions' in payload.scenario, false);
+  assert.equal('violations' in payload.scenario, false);
+});
+
+test('فقط پس از finish رسمی راز باز می‌شود', () => {
+  const payload = attemptPayload({ attempt: attempt({ cursor: 99, finishedAt: new Date() }), scenario, dataset });
   assert.equal(payload.finished, true);
   assert.equal(payload.scenario.testedBehavior, 'fomo');
 });
 
-test('در حالت اصلاح، راز از ابتدا باز است', () => {
+test('🔴 حالت اصلاح نیز پیش از finish رسمی راز را باز نمی‌کند', () => {
   const payload = attemptPayload({ attempt: attempt({ mode: MODES.COACH, cursor: 5 }), scenario, dataset });
-  assert.equal(payload.scenario.testedBehavior, 'fomo', 'حالت اصلاح یعنی همه‌چیز رو است');
+  assert.equal('testedBehavior' in payload.scenario, false);
+  assert.equal('violations' in payload.scenario, false);
 });
 
 test('بسته‌ی وضعیت، کندل‌ها را از همان تابع محدودکننده می‌گیرد', () => {
@@ -182,12 +193,23 @@ test('🔴 وسط ارزیابی، مربی رد می‌شود', () => {
   assert.equal(coachAllowed(attempt({ cursor: 98 }), scenario), false);
 });
 
-test('پس از پایان، مربی اجازه دارد', () => {
-  assert.equal(coachAllowed(attempt({ cursor: 99 }), scenario), true);
+test('پس از پایان رسمی، مربی اجازه دارد', () => {
+  assert.equal(coachAllowed(attempt({ cursor: 99, finishedAt: new Date() }), scenario), true);
 });
 
-test('در حالت اصلاح، مربی از ابتدا اجازه دارد', () => {
-  assert.equal(coachAllowed(attempt({ mode: MODES.COACH, cursor: 0 }), scenario), true);
+test('در حالت اصلاح نیز مربی پیش از پایان رسمی اجازه ندارد', () => {
+  assert.equal(coachAllowed(attempt({ mode: MODES.COACH, cursor: 0 }), scenario), false);
+});
+
+test('🔴 finish زودهنگام فقط با تنظیم صریح سناریو مجاز است', () => {
+  assert.equal(canFinishAttempt(attempt({ cursor: 50 }), scenario), false);
+  assert.equal(canFinishAttempt(attempt({ cursor: 50 }), { ...scenario, allowEarlyFinish: true }), true);
+  assert.equal(canFinishAttempt(attempt({ cursor: 99 }), scenario), true);
+});
+
+test('حد قبولی میدان از تنظیم همان درس خوانده می‌شود', () => {
+  assert.equal(arenaPassThreshold({ arenaPassScore: 83 }), 83);
+  assert.equal(arenaPassThreshold(null), 70);
 });
 
 // ══════════════════════════════════════════════

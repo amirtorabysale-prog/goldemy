@@ -580,6 +580,7 @@ model Scenario {
    * تخلف‌های مهم و وزنشان در نمره‌ی کیفیت.
    */
   violations          Json?
+  allowEarlyFinish    Boolean  @default(false)
   published           Boolean  @default(false)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt

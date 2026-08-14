@@ -1336,6 +1336,7 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
   const [lessonId, setLessonId] = useState('');
   const [startIndex, setStartIndex] = useState('0');
   const [endIndex, setEndIndex] = useState('');
+  const [allowEarlyFinish, setAllowEarlyFinish] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1368,6 +1369,7 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
         body: JSON.stringify({
           datasetId, lessonId: lessonId || null, title: title.trim(), testedBehavior: behavior,
           startIndex: Number(startIndex), endIndex: Number(endIndex),
+          allowEarlyFinish,
         }),
       });
       onDone(`سناریو «${title.trim()}» ساخته شد. تا وقتی منتشر نشده به کاربران نشان داده نمی‌شود.`);
@@ -1428,6 +1430,11 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
             </label>
           </div>
 
+          <label className="flex items-start gap-2 rounded-lg border border-[#2a2e39] bg-[#131722] p-3 cursor-pointer">
+            <input type="checkbox" checked={allowEarlyFinish} onChange={(e) => setAllowEarlyFinish(e.target.checked)} className="mt-0.5" />
+            <span className="text-[11px] text-gray-300 leading-5">اجازه‌ی پایان زودهنگام (فقط برای سناریویی که خروج زودتر بخشی از طراحی آن است)</span>
+          </label>
+
           {/* شمارنده‌ی زنده — تا ادمین پیش از زدنِ دکمه بداند چند کندل انتخاب کرده. */}
           {chosen && endIndex !== '' && (
             <p className={`text-[11px] ${tooShort ? 'text-red-400' : 'text-gray-400'}`}>
@@ -1481,6 +1488,13 @@ function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[
               <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
                 {sc.dataset?.title} · کندل {num(sc.startIndex)} تا {num(sc.endIndex)} ({num(sc.endIndex - sc.startIndex + 1)} کندل)
               </p>
+              <label className="mt-2 flex items-center gap-2 text-[10px] text-gray-300 cursor-pointer">
+                <input type="checkbox" checked={Boolean(sc.allowEarlyFinish)} onChange={async (e) => {
+                  try { await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ allowEarlyFinish: e.target.checked }) }); onDone('تنظیم پایان زودهنگام به‌روز شد.'); }
+                  catch (error: any) { onDone(error.message); }
+                }} />
+                پایان زودهنگام مجاز است
+              </label>
               <div className="flex gap-2 mt-2">
                 <button
                   onClick={async () => {
