@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
-  RefreshCw, BookOpen, Lightbulb, PenLine, Lock, Swords, Play,
+  RefreshCw, BookOpen, Lightbulb, PenLine, Lock, Swords, Save, ArrowLeft,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
@@ -65,6 +65,7 @@ export function SkillPath({ token }: { token: string }) {
   const [dueIds, setDueIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('lesson'));
+  const [todayOnly, setTodayOnly] = useState(false);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(`/api/education${path}`, {
@@ -115,8 +116,13 @@ export function SkillPath({ token }: { token: string }) {
             <PathStat label="مرور سررسیدشده" value={num(summary.dueReviews)} />
           </div>
           {summary.continueLessonId && <button onClick={() => { setOpenId(summary.continueLessonId); window.history.pushState({}, '', `/academy?lesson=${summary.continueLessonId}`); }} className="w-full sm:w-auto px-5 py-3 rounded-xl bg-amber-500 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">ادامه از آخرین مرحله</button>}
+          <button onClick={() => setTodayOnly((value) => !value)} className="w-full sm:w-auto sm:mr-2 px-5 py-3 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-200 text-sm font-black focus:outline-none focus:ring-2 focus:ring-sky-300">
+            {todayOnly ? 'نمایش همه درس‌ها' : `مرورهای امروز · ${num(summary.dueReviews)}`}
+          </button>
         </section>
       )}
+
+      {todayOnly && <section className="rounded-2xl border border-sky-500/25 bg-[#1e222d] p-5"><h3 className="font-black text-white">مرورهای امروز</h3><p className="mt-1 text-xs leading-6 text-gray-400">از قدیمی‌ترین موعد شروع کن؛ سؤال‌های ضعیف با نمونه‌ای تازه برمی‌گردند.</p>{dueIds.length === 0 && <p className="mt-5 rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-200">مرور امروز تمام شد؛ کارت عالی بود.</p>}</section>}
 
       {error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
@@ -138,7 +144,7 @@ export function SkillPath({ token }: { token: string }) {
         </div>
       )}
 
-      {(courses ?? []).map((course) => (
+      {(courses ?? []).map((course) => ({ ...course, lessons: todayOnly ? course.lessons.filter((lesson) => dueIds.includes(lesson.id)) : course.lessons })).filter((course) => course.lessons.length > 0).map((course) => (
         <section key={course.id} className="space-y-3">
           <div>
             <h3 className="text-[15px] font-bold text-white">{course.title}</h3>
@@ -195,6 +201,7 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
             بهترین نمره {num(p.score)}
           </span>
         )}
+        {lesson.lessonProgress?.overallScore != null && <span className="rounded-lg bg-white/5 px-2 py-1 text-[10px] font-black text-white">نمره کل {num(lesson.lessonProgress.overallScore)} <span className="font-normal text-gray-400">· نظری ۲۵٪ · تمرین ۳۵٪ · میدان ۴۰٪</span></span>}
 
         {due && (
           <span className="flex items-center gap-1 text-[10px] text-sky-300 bg-sky-500/10 border border-sky-500/25 rounded-lg px-1.5 py-0.5">
@@ -217,6 +224,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [busy, setBusy] = useState(false);
   const [openExercise, setOpenExercise] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const storageKey = `goldemy:quiz:${lessonId}:${data?.quizSessionId ?? 'loading'}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -225,6 +233,15 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
       .catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [api, lessonId]);
+
+  useEffect(() => {
+    if (!data?.quizSessionId) return;
+    try { const saved = localStorage.getItem(`goldemy:quiz:${lessonId}:${data.quizSessionId}`); if (saved) setAnswers(JSON.parse(saved)); } catch { /* ذخیره محلی اختیاری است */ }
+  }, [data?.quizSessionId, lessonId]);
+  useEffect(() => {
+    if (!data?.quizSessionId) return;
+    try { localStorage.setItem(storageKey, JSON.stringify(answers)); } catch { /* حالت private ممکن است quota نداشته باشد */ }
+  }, [answers, data?.quizSessionId, storageKey]);
 
   const submit = async () => {
     setBusy(true); setError(null);
@@ -314,40 +331,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
           ) : questions.length === 0 ? (
             <p className="text-[12px] text-gray-400">این درس هنوز آزمونی ندارد.</p>
           ) : (
-            <section className="space-y-4">
-              <h3 className="text-[14px] font-bold text-white flex items-center gap-2">
-                <Lightbulb className="h-4 w-4 text-amber-400" /> آزمون کوتاه
-              </h3>
-
-              {questions.map((q: any, i: number) => (
-                <div key={q.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2.5">
-                  <p className="text-[13px] text-gray-100 leading-6">
-                    <span className="text-gray-500 font-mono ml-1.5">{num(i + 1)}.</span>{q.question}
-                  </p>
-                  <div className="space-y-1.5">
-                    {q.options.map((o: any) => {
-                      const chosen = answers[q.id] === o.value;
-                      return (
-                        <button key={o.value}
-                          onClick={() => setAnswers((a) => ({ ...a, [q.id]: o.value }))}
-                          className={`w-full text-right px-3 py-2.5 rounded-xl border text-[12px] leading-6 transition-colors cursor-pointer ${
-                            chosen
-                              ? 'border-sky-500/50 bg-sky-500/10 text-white'
-                              : 'border-[#2a2e39] bg-[#131722] text-gray-300 hover:border-[#3a3f4b]'
-                          }`}>
-                          {o.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-
-              <button onClick={submit} disabled={!answeredAll || busy}
-                className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
-                {busy ? 'در حال بررسی…' : answeredAll ? 'ثبت پاسخ‌ها' : `به همه‌ی ${num(questions.length)} سؤال جواب بده`}
-              </button>
-            </section>
+            <QuizExperience questions={questions} answers={answers} setAnswers={setAnswers} submit={submit} answeredAll={answeredAll} busy={busy} />
           ))}
 
           {exercises.length > 0 && data.state.passed.theory && !result && (
@@ -622,6 +606,30 @@ function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; o
       </div>
     </section>
   );
+}
+
+function QuizExperience({ questions, answers, setAnswers, submit, answeredAll, busy }: {
+  questions: any[]; answers: Record<string, string>; setAnswers: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  submit: () => void; answeredAll: boolean; busy: boolean;
+}) {
+  const [current, setCurrent] = useState(0);
+  const q = questions[current];
+  const answered = Object.keys(answers).filter((id) => questions.some((item) => item.id === id)).length;
+  const go = (index: number) => setCurrent(Math.max(0, Math.min(questions.length - 1, index)));
+  if (!q) return null;
+  return <section className="space-y-4" aria-label="آزمون کوتاه">
+    <header className="sticky top-2 z-10 rounded-2xl border border-sky-500/20 bg-[#171b25]/95 p-3 shadow-xl backdrop-blur">
+      <div className="flex items-center justify-between gap-3 text-xs"><h3 className="flex items-center gap-2 font-black text-white"><Lightbulb className="h-4 w-4 text-amber-400" /> سؤال {num(current + 1)} از {num(questions.length)}</h3><span className="flex items-center gap-1 text-emerald-300"><Save className="h-3.5 w-3.5" /> پاسخ‌ها ذخیره شد</span></div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-valuenow={answered} aria-valuemax={questions.length}><div className="h-full rounded-full bg-gradient-to-l from-sky-400 to-emerald-400 transition-[width] duration-300" style={{ width: `${answered / questions.length * 100}%` }} /></div>
+      <div className="mt-3 flex gap-1 overflow-x-auto pb-1" aria-label="وضعیت سؤال‌ها">{questions.map((item, index) => <button key={item.id} onClick={() => go(index)} aria-label={`سؤال ${index + 1}${answers[item.id] ? ' پاسخ داده شده' : ''}`} className={`h-8 min-w-8 rounded-lg border text-xs font-bold ${index === current ? 'border-sky-300 bg-sky-500 text-slate-950' : answers[item.id] ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 text-gray-400'}`}>{num(index + 1)}</button>)}</div>
+    </header>
+    <motion.div key={q.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: .18 }} className="rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-4 sm:p-6">
+      <p className="text-base font-bold leading-8 text-gray-100">{q.question}</p>
+      <div className="mt-5 space-y-2">{q.options.map((o: any) => { const chosen = answers[q.id] === o.value; return <button key={o.value} onClick={() => setAnswers((old) => ({ ...old, [q.id]: o.value }))} aria-pressed={chosen} className={`w-full rounded-xl border px-4 py-3 text-right text-sm leading-6 transition-colors ${chosen ? 'border-sky-400 bg-sky-500/15 text-white' : 'border-[#343946] bg-[#131722] text-gray-300 hover:border-sky-500/40'}`}>{o.label}</button>; })}</div>
+    </motion.div>
+    <div className="grid grid-cols-2 gap-2"><button disabled={current === 0} onClick={() => go(current - 1)} className="rounded-xl border border-slate-700 py-3 text-sm font-bold text-gray-200 disabled:opacity-30">سؤال قبل</button>{current < questions.length - 1 ? <button onClick={() => go(current + 1)} className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 py-3 text-sm font-black text-slate-950">سؤال بعد <ArrowLeft className="h-4 w-4" /></button> : <button onClick={submit} disabled={!answeredAll || busy} className="rounded-xl bg-emerald-500 py-3 text-sm font-black text-slate-950 disabled:opacity-30">{busy ? 'در حال بررسی…' : answeredAll ? 'پایان و دیدن نتیجه' : `${num(questions.length - answered)} پاسخ باقی است`}</button>}</div>
+    <p className="text-center text-xs text-gray-500">پاسخ درست و توضیح فقط پس از پایان آزمون نمایش داده می‌شود.</p>
+  </section>;
 }
 
 function PathStat({ label, value }: { label: string; value: string }) {

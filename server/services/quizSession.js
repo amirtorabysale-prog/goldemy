@@ -4,9 +4,11 @@ const hash = (text) => [...String(text)].reduce((n, c) => Math.imul(n ^ c.charCo
 const rngOf = (seed) => { let a = hash(seed); return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 const shuffle = (items, rng) => { const out = [...items]; for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; };
 
-export function selectQuizQuestions(questions, seenIds = [], seed = '0', size = 10) {
+export function selectQuizQuestions(questions, seenIds = [], seed = '0', size = 10, weakTopics = []) {
   const rng = rngOf(seed); const seen = new Set(seenIds); const wanted = Math.min(size, questions.length);
-  const unseen = questions.filter((q) => !seen.has(q.id));
+  const weak = new Set(weakTopics.filter(Boolean));
+  const topicRank = (q) => weak.has(q.topic) ? 0 : 1;
+  const unseen = questions.filter((q) => !seen.has(q.id)).sort((a, b) => topicRank(a) - topicRank(b));
   // Unseen questions always have priority. When fewer than ten remain, they are
   // all consumed before previously seen questions are used to fill the session.
   const unseenPool = shuffle(unseen, rng);

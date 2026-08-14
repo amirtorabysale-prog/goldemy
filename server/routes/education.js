@@ -16,7 +16,7 @@ import {
   publicLesson, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
-import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
+import { lessonState, mergeStage, completionUpdate, spacedReview } from '../services/educationProgress.js';
 import { randomUUID } from 'node:crypto';
 import { selectQuizQuestions, optionOrders, sessionPayload } from '../services/quizSession.js';
 
@@ -123,6 +123,17 @@ router.get('/path', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** مرورهای سررسیدشده‌ی امروز؛ سؤال درست قبل از پایان همچنان افشا نمی‌شود. */
+router.get('/reviews/today', async (req, res, next) => {
+  try {
+    const rows = await prisma.lessonProgress.findMany({
+      where: { userId: req.user.userId, completedAt: { not: null }, nextReviewAt: { lte: new Date() }, lesson: { published: true, course: { published: true } } },
+      orderBy: { nextReviewAt: 'asc' }, include: { lesson: { select: { id: true, title: true, summary: true, estimatedMinutes: true } } },
+    });
+    res.json({ reviews: rows.map((row) => ({ lesson: row.lesson, dueAt: row.nextReviewAt, score: row.overallScore })) });
+  } catch (err) { next(err); }
+});
+
 /** یک درس با متن کامل و سؤال‌های بی‌پاسخ. */
 router.get('/lessons/:id', async (req, res, next) => {
   try {
@@ -155,7 +166,10 @@ router.get('/lessons/:id', async (req, res, next) => {
         const completed = await prisma.quizSession.findMany({ where: { userId: req.user.userId, lessonId: lesson.id, status: 'completed' }, select: { questionIds: true } });
         const seen = completed.flatMap((s) => Array.isArray(s.questionIds) ? s.questionIds : []);
         const seed = randomUUID();
-        sessionQuestions = selectQuizQuestions(lesson.questions, seen, seed);
+        const attempts = await prisma.quizAttempt.findMany({ where: { userId: req.user.userId, lessonId: lesson.id }, orderBy: { createdAt: 'desc' }, take: 3 });
+        const questionById = new Map(lesson.questions.map((q) => [q.id, q]));
+        const weakTopics = attempts.flatMap((attempt) => Object.entries(attempt.answers || {}).filter(([id, answer]) => questionById.get(id)?.correct !== answer).map(([id]) => questionById.get(id)?.topic)).filter(Boolean);
+        sessionQuestions = selectQuizQuestions(lesson.questions, seen, seed, 10, weakTopics);
         quizSession = await prisma.quizSession.create({ data: { userId: req.user.userId, lessonId: lesson.id, seed, questionIds: sessionQuestions.map((q) => q.id), optionOrders: optionOrders(sessionQuestions, seed) } });
       } else {
         const ids = Array.isArray(quizSession.questionIds) ? quizSession.questionIds : [];
@@ -239,6 +253,11 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
     let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
     savedDetailed = await refreshCompletion(userId, lesson, savedDetailed);
+    if (savedDetailed.completedAt) {
+      const errors = graded.results.filter((r) => !r.isCorrect).map((r) => ({ difficulty: byId.get(r.id)?.difficulty }));
+      const schedule = spacedReview({ score: graded.score, errors, successfulReviews: Math.max(0, (detailed.theoryAttempts ?? 0) - 1), attempts: (detailed.theoryAttempts ?? 0) + 1, now });
+      savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: { nextReviewAt: schedule.nextReviewAt } });
+    }
 
     const existing = await prisma.skillProgress.findUnique({
       where: { userId_skill: { userId, skill: lesson.skill } },

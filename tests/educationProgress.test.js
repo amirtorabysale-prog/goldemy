@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overallLessonScore, lessonState, mergeStage, reviewDate } from '../server/services/educationProgress.js';
+import { overallLessonScore, lessonState, mergeStage, reviewDate, spacedReview } from '../server/services/educationProgress.js';
 
 const lesson = { quizPassScore: 80, exercisePassScore: 70, arenaPassScore: 70, exerciseRequired: true, arenaRequired: true };
 
@@ -30,4 +30,15 @@ test('مرور نمره بالا دیرتر از نمره مرزی است', () =
 test('وضعیت درس فقط پیشرفت ثبت‌شده در سرور را معتبر می‌داند', () => {
   assert.equal(lessonState({ progress: { contentCompleted: true }, lesson, hasQuiz: true, hasPractice: true, hasArena: true }).nextStage, 'content');
   assert.equal(lessonState({ progress: { contentCompletedAt: new Date() }, lesson, hasQuiz: true, hasPractice: true, hasArena: true }).nextStage, 'quiz');
+});
+test('خطاهای بیشتر و سخت‌تر مرور را نزدیک‌تر می‌کنند', () => {
+  const now = new Date('2026-08-13T00:00:00Z');
+  const clean = spacedReview({ score: 85, errors: [], successfulReviews: 2, now });
+  const weak = spacedReview({ score: 85, errors: [{ difficulty: 'hard' }, { difficulty: 'medium' }], successfulReviews: 2, now });
+  assert.ok(weak.days < clean.days);
+});
+test('سابقه موفق فاصله مرور را بیشتر می‌کند و موعد از ۶۰ روز عبور نمی‌کند', () => {
+  const novice = spacedReview({ score: 95, successfulReviews: 0 });
+  const experienced = spacedReview({ score: 95, successfulReviews: 8, attempts: 12 });
+  assert.ok(experienced.days > novice.days); assert.ok(experienced.days <= 60);
 });

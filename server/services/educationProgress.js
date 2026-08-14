@@ -16,6 +16,23 @@ export function reviewDate(score, now = new Date()) {
   return new Date(now.getTime() + days * DAY_MS);
 }
 
+/**
+ * فاصله‌ی مرور تطبیقی. کیفیت پاسخ، تعداد خطا، سختی سؤال‌های غلط و سابقه‌ی
+ * موفق کاربر هم‌زمان اثر می‌گذارند؛ بنابراین دو نمره‌ی مساوی الزاماً موعد
+ * یکسانی ندارند. خروجی خالص و قطعی است تا هم route و هم تست یک قانون داشته باشند.
+ */
+export function spacedReview({ score, errors = [], successfulReviews = 0, attempts = 1, now = new Date() }) {
+  const value = finiteScore(score) ?? 0;
+  const difficulty = { easy: 1, medium: 1.35, hard: 1.75 };
+  const errorLoad = errors.reduce((sum, error) => sum + (difficulty[error.difficulty] ?? difficulty.medium), 0);
+  const quality = Math.max(0.35, value / 80);
+  const history = 1 + Math.min(1.5, Math.max(0, successfulReviews) * 0.18);
+  const experience = 1 + Math.min(0.25, Math.max(0, attempts - 1) * 0.03);
+  const penalty = 1 + errorLoad * 0.42;
+  const days = Math.max(1, Math.min(60, Math.round(3 * quality * quality * history * experience / penalty)));
+  return { days, nextReviewAt: new Date(now.getTime() + days * DAY_MS), errorLoad: Number(errorLoad.toFixed(2)) };
+}
+
 /** وضعیت مرحله‌ها و CTA بعدی؛ هم API و هم تست‌ها از یک قانون استفاده می‌کنند. */
 export function lessonState({ progress = {}, lesson, hasQuiz, hasPractice, hasArena, previousCompleted = true, now = new Date() }) {
   const locked = !previousCompleted && !progress.completedAt;
