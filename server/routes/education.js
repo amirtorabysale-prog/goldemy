@@ -58,7 +58,7 @@ router.get('/path', async (req, res, next) => {
         lessons: {
           where: { published: true },
           orderBy: { order: 'asc' },
-          include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+          include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
         },
       },
     });
@@ -115,10 +115,10 @@ router.get('/lessons/:id', async (req, res, next) => {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
       include: {
-        questions: { orderBy: { order: 'asc' } },
+        questions: { where: { status: 'published' }, orderBy: { order: 'asc' } },
         exercises: { where: { published: true }, orderBy: { order: 'asc' } },
         scenarios: { where: { published: true }, orderBy: { createdAt: 'asc' }, select: { id: true, title: true } },
-        _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+        _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
@@ -175,8 +175,8 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
       include: {
-        questions: { orderBy: { order: 'asc' } },
-        _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+        questions: { where: { status: 'published' }, orderBy: { order: 'asc' } },
+        _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
@@ -301,7 +301,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
       include: {
         dataset: true,
-        lesson: { include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
+        lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
       },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });

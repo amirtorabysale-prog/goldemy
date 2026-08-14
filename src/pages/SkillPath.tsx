@@ -368,6 +368,13 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
               ))}
             </section>
           )}
+
+          {data.state.passed.practice && data.scenarios?.[0] && (
+            <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(data.scenarios[0].id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
+              <Swords className="h-4 w-4" /> شروع یا ادامه میدان تصمیم
+            </button>
+          )}
         </>
       )}
     </div>
