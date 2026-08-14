@@ -20,6 +20,7 @@ import { PRACTICE_KINDS, scoreRubric } from '../services/practiceRubric.js';
 import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
 import { randomUUID } from 'node:crypto';
 import { selectQuizQuestions, optionOrders, sessionPayload, extractWeaknesses } from '../services/quizSession.js';
+import { dominantDifficulty, spacedReviewSchedule } from '../services/spacedReview.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -120,6 +121,26 @@ router.get('/path', async (req, res, next) => {
         lastActivityAt: Object.values(lessonProgress).map((p) => p.lastActivityAt).filter(Boolean).sort().at(-1) ?? null,
         continueLessonId: allLessons.find((l) => !l.state.locked && !l.state.complete)?.id ?? allLessons[0]?.id ?? null,
       },
+    });
+  } catch (err) { next(err); }
+});
+
+/** مرورهای سررسیدشده؛ سؤال‌ها همچنان بدون پاسخ درست ارسال می‌شوند. */
+router.get('/reviews/today', async (req, res, next) => {
+  try {
+    const now = new Date();
+    const rows = await prisma.lessonProgress.findMany({
+      where: { userId: req.user.userId, completedAt: { not: null }, nextReviewAt: { lte: now } },
+      orderBy: { nextReviewAt: 'asc' },
+      include: { lesson: { include: { course: { select: { title: true } } } } },
+    });
+    res.json({
+      generatedAt: now,
+      reviews: rows.map((row) => ({
+        lessonId: row.lessonId, title: row.lesson.title, courseTitle: row.lesson.course.title,
+        dueAt: row.nextReviewAt, score: row.overallScore,
+        weakStage: [['theory', row.theoryLast], ['practice', row.practiceLast], ['arena', row.arenaLast]].filter(([, score]) => score != null).sort((a, b) => a[1] - b[1])[0]?.[0] ?? 'theory',
+      })),
     });
   } catch (err) { next(err); }
 });
@@ -243,6 +264,15 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
     let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
     savedDetailed = await refreshCompletion(userId, lesson, savedDetailed);
+    const review = spacedReviewSchedule({
+      score: graded.score,
+      mistakes: graded.total - graded.correctCount,
+      difficulty: dominantDifficulty(sessionQuestions),
+      successfulReviews: Math.max(0, (detailed?.theoryAttempts ?? 0) - 1),
+      attempts: (detailed?.theoryAttempts ?? 0) + 1,
+      now,
+    });
+    savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: { nextReviewAt: review.nextReviewAt } });
 
     const existing = await prisma.skillProgress.findUnique({
       where: { userId_skill: { userId, skill: lesson.skill } },
@@ -263,12 +293,13 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       passThreshold: lesson.quizPassScore,
       results: graded.results,
       weaknesses,
+      review: { intervalDays: review.intervalDays, nextReviewAt: review.nextReviewAt },
       progress: {
         score: saved.score,
         bestScore: savedDetailed.theoryBest,
         lastScore: savedDetailed.theoryLast,
         attempts: saved.attempts,
-        nextReviewAt: saved.nextReviewAt,
+        nextReviewAt: savedDetailed.nextReviewAt,
         // 🐛 «رکورد شخصی» جدا از نمره‌ی همین بار گزارش می‌شود، وگرنه کاربری که
         // این بار ضعیف بوده ولی رکوردش بالاست فکر می‌کند نمره‌اش عوض نشده.
         improved: graded.score >= saved.score,
