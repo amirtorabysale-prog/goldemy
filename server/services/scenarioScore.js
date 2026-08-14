@@ -14,12 +14,11 @@
  */
 
 export const WEIGHTS = { skill: 35, discipline: 30, risk: 25, outcome: 10 };
+export const LEGACY_WEIGHTS = { discipline: 0.45, risk: 0.35, outcome: 0.20 };
+export const WEIGHT_KEYS = Object.freeze(['skill', 'discipline', 'risk', 'outcome']);
 
 export function validateScoringWeights(input = WEIGHTS) {
-  const weights = {
-    skill: Number(input?.skill), discipline: Number(input?.discipline),
-    risk: Number(input?.risk), outcome: Number(input?.outcome),
-  };
+  const weights = Object.fromEntries(WEIGHT_KEYS.map((key) => [key, Number(input?.[key])]));
   const valid = Object.values(weights).every((n) => Number.isFinite(n) && n >= 0)
     && Object.values(weights).reduce((a, b) => a + b, 0) === 100;
   return valid ? { ok: true, weights } : { ok: false, error: 'مجموع وزن‌های نمره‌دهی باید دقیقاً ۱۰۰ باشد.' };
@@ -185,7 +184,7 @@ export function exceedsRiskCap(trade, maxRiskPercent, startBalance) {
   return risk.percent != null && risk.percent > Number(maxRiskPercent) * 1.01;
 }
 
-const normType = (value) => String(value ?? '').toUpperCase().replace('BUY', 'BUY').replace('SELL', 'SELL');
+const normType = (value) => String(value ?? '').trim().toUpperCase();
 const between = (value, range) => {
   if (!range) return true;
   const min = Number(range.min ?? range.from ?? range[0]);
@@ -328,14 +327,14 @@ export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pn
   const outcome = outcomeScore({ pnl, startBalance });
 
   const score = clamp(
-    discipline * 0.45 + risk * 0.35 + outcome * 0.20,
+    discipline * LEGACY_WEIGHTS.discipline + risk * LEGACY_WEIGHTS.risk + outcome * LEGACY_WEIGHTS.outcome,
   );
 
   return {
     score,
     breakdown: {
       discipline, risk, outcome,
-      weights: { discipline: 0.45, risk: 0.35, outcome: 0.20 },
+      weights: LEGACY_WEIGHTS,
       tradeCount: trades.length,
       pnl: Number.isFinite(pnl) ? pnl : 0,
       risks: trades.map((t) => ({ tradeId: t.id, ...actualRiskOf(t, startBalance) })),

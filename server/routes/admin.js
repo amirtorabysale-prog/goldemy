@@ -23,6 +23,7 @@ import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
 import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
+import { validateScoringWeights, WEIGHTS } from '../services/scenarioScore.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -903,11 +904,8 @@ async function validateScenarioInput(input = {}) {
     };
   }
 
-  const scoringWeights = input.scoringWeights ?? { skill: 35, discipline: 30, risk: 25, outcome: 10 };
-  const weightValues = ['skill', 'discipline', 'risk', 'outcome'].map((key) => Number(scoringWeights?.[key]));
-  if (!weightValues.every((n) => Number.isFinite(n) && n >= 0) || weightValues.reduce((a, b) => a + b, 0) !== 100) {
-    return { ok: false, error: 'مجموع وزن‌های نمره‌دهی باید دقیقاً ۱۰۰ باشد.' };
-  }
+  const checkedWeights = validateScoringWeights(input.scoringWeights ?? WEIGHTS);
+  if (!checkedWeights.ok) return checkedWeights;
 
   return {
     ok: true,
@@ -921,7 +919,7 @@ async function validateScenarioInput(input = {}) {
       criticalPoints: input.criticalPoints ?? null,
       acceptableDecisions: input.acceptableDecisions ?? null,
       violations: input.violations ?? null,
-      scoringWeights: Object.fromEntries(['skill', 'discipline', 'risk', 'outcome'].map((key, i) => [key, weightValues[i]])),
+      scoringWeights: checkedWeights.weights,
       allowEarlyFinish: Boolean(input.allowEarlyFinish),
       published: Boolean(input.published),
     },
