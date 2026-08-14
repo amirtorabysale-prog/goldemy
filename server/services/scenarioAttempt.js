@@ -111,6 +111,11 @@ export function visibleCandles(dataset, scenario, cursor) {
  */
 export const CONTEXT_BARS = 60;
 
+export function normalizedContextBars(scenario) {
+  return Number.isFinite(scenario?.contextBars)
+    ? Math.max(0, Math.floor(scenario.contextBars)) : CONTEXT_BARS;
+}
+
 /**
  * کندل‌های زمینه — پیش از شروع سناریو.
  *
@@ -122,8 +127,7 @@ export const CONTEXT_BARS = 60;
 export function contextCandles(dataset, scenario) {
   const all = Array.isArray(dataset?.candles) ? dataset.candles : [];
   const start = Math.min(all.length, Math.max(0, Math.floor(scenario.startIndex ?? 0)));
-  const requested = Number.isFinite(scenario.contextBars)
-    ? Math.max(0, Math.floor(scenario.contextBars)) : CONTEXT_BARS;
+  const requested = normalizedContextBars(scenario);
   return all.slice(Math.max(0, start - requested), start);
 }
 
@@ -148,7 +152,7 @@ export function publicScenario(scenario, dataset) {
     title: scenario.title,
     length: scenarioLength(scenario),
     timeframe: dataset?.timeframe ?? 1,
-    contextBars: Number.isFinite(scenario.contextBars) ? Math.max(0, Math.floor(scenario.contextBars)) : CONTEXT_BARS,
+    contextBars: normalizedContextBars(scenario),
   };
 }
 

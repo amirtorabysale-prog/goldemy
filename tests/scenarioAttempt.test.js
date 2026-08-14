@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   MODES, ATTEMPT_STATUS, canLockPlan, canAct, REVEAL_BUFFER, scenarioLength, advanceCursor, isFinished,
-  visibleCandles, contextCandles, priceAtCursor, publicScenario, fullScenario,
+  visibleCandles, contextCandles, normalizedContextBars, priceAtCursor, publicScenario, fullScenario,
   attemptPayload, coachAllowed, validateAttemptPlan, canFinishAttempt, arenaPassThreshold, decisionDurationMs,
 } from '../server/services/scenarioAttempt.js';
 
@@ -100,6 +100,13 @@ test('contextBars سفارشی از مرز دیتاست و startIndex بیرون
   assert.equal(contextCandles(dataset, { ...scenario, startIndex: 3, contextBars: 60 }).length, 3);
   assert.deepEqual(contextCandles(dataset, { ...scenario, contextBars: 7 }), dataset.candles.slice(13, 20));
   assert.deepEqual(contextCandles(dataset, { ...scenario, contextBars: 0 }), []);
+});
+
+test('مقدار پیش‌فرض و نرمال‌سازی contextBars در API و برش داده یکسان است', () => {
+  assert.equal(normalizedContextBars({}), 60);
+  assert.equal(normalizedContextBars({ contextBars: 7.9 }), 7);
+  assert.equal(normalizedContextBars({ contextBars: -10 }), 0);
+  assert.equal(publicScenario({ ...scenario, contextBars: 7.9 }, dataset).contextBars, 7);
 });
 
 test('🔴 بافر هیچ‌وقت از انتهای سناریو جلو نمی‌زند', () => {

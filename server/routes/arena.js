@@ -179,11 +179,15 @@ router.post('/attempts', async (req, res, next) => {
     const wantsCoach = req.body?.mode === MODES.COACH;
     const mode = wantsCoach && previous > 0 ? MODES.COACH : MODES.ASSESS;
 
-    const attempt = await prisma.attempt.create({
-      data: { userId: req.user.userId, scenarioId: scenario.id, mode, status: ATTEMPT_STATUS.PLANNING, cursor: 0 },
-    });
-    await prisma.attemptEvent.create({
-      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: { status: ATTEMPT_STATUS.PLANNING } },
+    // ساخت Attempt و رویداد آغاز یک عملیات واحد است؛ رکورد نیمه‌کاره باقی نمی‌ماند.
+    const attempt = await prisma.$transaction(async (tx) => {
+      const created = await tx.attempt.create({
+        data: { userId: req.user.userId, scenarioId: scenario.id, mode, status: ATTEMPT_STATUS.PLANNING, cursor: 0 },
+      });
+      await tx.attemptEvent.create({
+        data: { attemptId: created.id, kind: EVENT_KINDS.START, atCursor: 0, payload: { status: ATTEMPT_STATUS.PLANNING } },
+      });
+      return created;
     });
 
     res.json({
