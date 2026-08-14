@@ -22,7 +22,7 @@ import {
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
   canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
-import { scoreRuleBasedAttempt, scoringSnapshot } from '../services/scenarioRuleScore.js';
+import { scoreAttempt } from '../services/scenarioScore.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
 
 const router = Router();
@@ -41,7 +41,6 @@ async function loadAttempt(attemptId, userId) {
     include: {
       scenario: { include: { dataset: true, lesson: { select: { arenaPassScore: true } } } },
       trades: { orderBy: { createdAt: 'asc' } },
-      events: { where: { kind: EVENT_KINDS.START }, take: 1 },
     },
   });
   if (!attempt?.scenario) return null;
@@ -187,7 +186,7 @@ router.post('/attempts', async (req, res, next) => {
       data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0 },
     });
     await prisma.attemptEvent.create({
-      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: { plan: check.plan, scoringSnapshot: scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson)) } },
+      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
     });
 
     res.json({
@@ -435,14 +434,12 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
     const fresh = await loadAttempt(attempt.id, req.user.userId);
     const pnl = realizedPnl(fresh.trades);
 
-    const frozenRules = fresh.events.find((event) => event.kind === EVENT_KINDS.START)?.payload?.scoringSnapshot;
-    const graded = scoreRuleBasedAttempt({
+    const graded = scoreAttempt({
       plan: attempt.plan,
       trades: fresh.trades,
       candles: visibleCandles(scenario.dataset, scenario, scenarioLength(scenario)),
       startBalance: ARENA_BALANCE,
       pnl,
-      snapshot: frozenRules ?? scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson)),
     });
 
     const saved = await prisma.attempt.update({
