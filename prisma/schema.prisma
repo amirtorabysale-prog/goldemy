@@ -48,6 +48,8 @@ model User {
   skillProgress  SkillProgress[]
   lessonProgress LessonProgress[]
   quizAttempts   QuizAttempt[]
+  quizSessions   QuizSession[]
+  exerciseProgress ExerciseProgress[]
 }
 
 model UserTradingDNA {
@@ -406,6 +408,7 @@ model Lesson {
   scenarios    Scenario[]
   progress     LessonProgress[]
   quizAttempts QuizAttempt[]
+  quizSessions QuizSession[]
 
   @@index([courseId, order])
   @@index([skill])
@@ -424,11 +427,20 @@ model QuizQuestion {
   options     Json
   correct     String
   explanation String?
+  skill       String?
+  topic       String?
+  difficulty  String   @default("medium")
+  type        String   @default("single-choice")
+  status      String   @default("published")
+  source      String?
+  reviewedAt  DateTime?
+  version     Int      @default(1)
   order       Int     @default(0)
 
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([lessonId, order])
+  @@index([status, skill, topic])
 }
 
 /**
@@ -451,6 +463,7 @@ model Exercise {
   lesson   Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   dataset  ScenarioDataset? @relation(fields: [datasetId], references: [id], onDelete: SetNull)
   attempts Attempt[]
+  progress ExerciseProgress[]
 
   @@index([lessonId, order])
 }
@@ -574,12 +587,43 @@ model QuizAttempt {
   answers   Json
   score     Int
   passed    Boolean
+  topicScores Json?
   createdAt DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([userId, lessonId, createdAt])
+}
+
+model ExerciseProgress {
+  id         String   @id @default(cuid())
+  userId     String
+  exerciseId String
+  bestScore  Int      @default(0)
+  lastScore  Int      @default(0)
+  attempts   Int      @default(0)
+  passedAt   DateTime?
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  @@unique([userId, exerciseId])
+  @@index([userId, passedAt])
+}
+
+model QuizSession {
+  id           String    @id @default(cuid())
+  userId       String
+  lessonId     String
+  questionIds  Json
+  optionOrders Json
+  seed         String
+  status       String    @default("active")
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  @@index([userId, lessonId, status])
 }
 
 /**

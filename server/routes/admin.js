@@ -21,6 +21,7 @@ import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
 import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
+import { EXERCISE_KINDS } from '../services/exerciseRubrics.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -355,7 +356,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     try {
       const rows = await prisma.scenario.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { dataset: { select: { title: true, timeframe: true, source: true } } },
+        include: { dataset: { select: { title: true, timeframe: true, source: true } }, lesson: { select: { id: true, title: true } } },
       });
       res.json({ scenarios: rows });
     } catch (err) { next(err); }
@@ -579,6 +580,13 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       data: {
         question, options, correct,
         explanation: input.explanation || null,
+        skill: input.skill ? String(input.skill).trim() : null,
+        topic: input.topic ? String(input.topic).trim() : null,
+        difficulty: ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium',
+        type: ['single-choice', 'multiple-choice', 'true-false'].includes(input.type) ? input.type : 'single-choice',
+        status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'published',
+        source: input.source ? String(input.source).trim() : null,
+        reviewedAt: input.reviewedAt ? new Date(input.reviewedAt) : null,
         order: Math.floor(Number(input.order) || 0),
       },
     };
@@ -595,6 +603,81 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data } });
       await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
       res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  router.get('/questions', async (req, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const where = {
+        ...(req.query.status ? { status: String(req.query.status) } : {}),
+        ...(req.query.skill ? { skill: String(req.query.skill) } : {}),
+        ...(req.query.topic ? { topic: String(req.query.topic) } : {}),
+        ...(req.query.q ? { question: { contains: String(req.query.q), mode: 'insensitive' } } : {}),
+      };
+      const [total, questions] = await Promise.all([
+        prisma.quizQuestion.count({ where }),
+        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * 50, take: 50, include: { lesson: { select: { id: true, title: true, skill: true } } } }),
+      ]);
+      const duplicates = new Map();
+      for (const q of questions) { const key = q.question.trim().toLocaleLowerCase('fa'); duplicates.set(key, (duplicates.get(key) ?? 0) + 1); }
+      const staleBefore = new Date(Date.now() - 180 * 86_400_000);
+      res.json({ total, page, questions: questions.map((q) => ({ ...q, qualityFlags: [...(!q.source ? ['missing-source'] : []), ...(!q.explanation ? ['missing-explanation'] : []), ...(!q.reviewedAt ? ['unreviewed'] : q.reviewedAt < staleBefore ? ['stale'] : []), ...((duplicates.get(q.question.trim().toLocaleLowerCase('fa')) ?? 0) > 1 ? ['duplicate'] : [])] })) });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/questions/:id', async (req, res, next) => {
+    try {
+      const existing = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
+      if (!existing) return res.status(404).json({ error: 'سؤال یافت نشد.' });
+      const check = validateQuestionInput({ ...existing, ...req.body });
+      if (!check.ok) return res.status(400).json({ error: check.error });
+      if (check.data.status === 'published' && (!check.data.source || !check.data.explanation)) return res.status(400).json({ error: 'انتشار نیازمند منبع و توضیح آموزشی پاسخ است.' });
+      const question = await prisma.quizQuestion.update({ where: { id: existing.id }, data: { ...check.data, version: existing.version + 1, ...(check.data.status === 'published' ? { reviewedAt: new Date() } : {}) } });
+      res.json({ question });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/questions/:id/copy', async (req, res, next) => {
+    try {
+      const q = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
+      if (!q) return res.status(404).json({ error: 'سؤال یافت نشد.' });
+      const { id, createdAt, ...data } = q;
+      const question = await prisma.quizQuestion.create({ data: { ...data, question: `${q.question} (کپی)`, status: 'draft', version: 1 } });
+      res.json({ question });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/questions/bulk-publish', async (req, res, next) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 500) : [];
+      const result = await prisma.quizQuestion.updateMany({ where: { id: { in: ids }, status: { not: 'archived' }, source: { not: null }, explanation: { not: null } }, data: { status: 'published', reviewedAt: new Date() } });
+      res.json({ updated: result.count });
+    } catch (err) { next(err); }
+  });
+
+  router.get('/questions/export', async (req, res, next) => {
+    try {
+      const rows = await prisma.quizQuestion.findMany({ orderBy: { id: 'asc' } });
+      if (req.query.format !== 'csv') return res.json({ schemaVersion: 1, questions: rows });
+      const quote = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
+      const headers = ['lessonId','question','options','correct','explanation','skill','topic','difficulty','type','status','source','reviewedAt','version'];
+      res.type('text/csv').send([headers.join(','), ...rows.map((q) => headers.map((h) => quote(['options'].includes(h) ? JSON.stringify(q[h]) : q[h] instanceof Date ? q[h].toISOString() : q[h])).join(','))].join('\n'));
+    } catch (err) { next(err); }
+  });
+
+  router.post('/questions/import', async (req, res, next) => {
+    try {
+      const rows = Array.isArray(req.body?.questions) ? req.body.questions : [];
+      if (!rows.length || rows.length > 1000) return res.status(400).json({ error: 'فایل باید بین ۱ تا ۱۰۰۰ سؤال داشته باشد.' });
+      let created = 0;
+      for (const row of rows) {
+        const lesson = await prisma.lesson.findUnique({ where: { id: String(row.lessonId || '') }, select: { id: true } });
+        const check = validateQuestionInput({ ...row, status: 'draft' });
+        if (!lesson || !check.ok) continue;
+        await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data, status: 'draft', reviewedAt: null, version: 1 } }); created++;
+      }
+      res.json({ created, status: 'draft' });
     } catch (err) { next(err); }
   });
 
@@ -620,12 +703,13 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       if (!dataset) return res.status(400).json({ error: 'دیتاست تمرین یافت نشد.' });
 
       const count = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
-      const criteria = normalizeCriteria(req.body?.criteria);
+      const kind = EXERCISE_KINDS.includes(req.body?.kind) ? req.body.kind : 'draw-trendline';
+      const criteria = kind === 'draw-trendline' ? normalizeCriteria(req.body?.criteria) : req.body?.criteria;
 
-      if (criteria.pivots.length < 2) {
+      if (kind === 'draw-trendline' && criteria.pivots.length < 2) {
         return res.status(400).json({ error: 'دست‌کم دو نقطه‌ی کلیدی لازم است — با یک نقطه خط تعریف نمی‌شود.' });
       }
-      const outside = criteria.pivots.filter((p) => p >= count);
+      const outside = kind === 'draw-trendline' ? criteria.pivots.filter((p) => p >= count) : [];
       if (outside.length > 0) {
         return res.status(400).json({ error: `این نقطه‌ها بیرون از دیتاست‌اند: ${outside.join('، ')}. دیتاست ${count} کندل دارد.` });
       }
@@ -633,7 +717,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const exercise = await prisma.exercise.create({
         data: {
           lessonId: lesson.id,
-          kind: 'draw-trendline',
+          kind,
           title,
           prompt: req.body?.prompt || null,
           datasetId: dataset.id,
@@ -741,6 +825,10 @@ async function validateScenarioInput(input = {}) {
     select: { id: true, candles: true },
   });
   if (!dataset) return { ok: false, error: 'دیتاست یافت نشد.' };
+  if (input.lessonId) {
+    const lesson = await prisma.lesson.findUnique({ where: { id: String(input.lessonId) }, select: { id: true } });
+    if (!lesson) return { ok: false, error: 'درس انتخاب‌شده یافت نشد.' };
+  }
 
   const total = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
   const startIndex = Math.floor(Number(input.startIndex) || 0);

@@ -121,9 +121,15 @@ router.post('/attempts', async (req, res, next) => {
   try {
     const scenario = await prisma.scenario.findFirst({
       where: { id: String(req.body?.scenarioId || ''), published: true },
-      include: { dataset: true },
+      include: { dataset: true, lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } } },
     });
     if (!scenario) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+    if (scenario.lesson) {
+      const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: scenario.lesson.id } } });
+      if (!progress?.contentCompletedAt) return res.status(423).json({ error: 'ابتدا محتوای درس را کامل کن.' });
+      if (scenario.lesson._count.questions > 0 && !progress.theoryPassedAt) return res.status(423).json({ error: 'ابتدا آزمون درس را قبول شو.' });
+      if (scenario.lesson._count.exercises > 0 && scenario.lesson.exerciseRequired !== false && !progress.practicePassedAt) return res.status(423).json({ error: 'ابتدا تمرین عملی درس را قبول شو.' });
+    }
 
     const active = await prisma.attempt.findFirst({
       where: { userId: req.user.userId, scenarioId: scenario.id, finishedAt: null },
@@ -423,7 +429,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
     if (scenario.lessonId) {
       const lesson = await prisma.lesson.findUnique({
         where: { id: scenario.lessonId },
-        include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+        include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
       });
       if (lesson?.skill) {
         const detailed = await prisma.lessonProgress.upsert({

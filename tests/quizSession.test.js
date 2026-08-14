@@ -1,0 +1,8 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { selectQuizQuestions, optionOrders, sessionPayload, weaknessSummary } from '../server/services/quizSession.js';
+const questions = Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, question: `Q${i}`, difficulty: i < 6 ? 'easy' : i < 16 ? 'medium' : 'hard', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], correct: 'a' }));
+test('ترکیب ده‌تایی ۳ آسان، ۵ متوسط و ۲ سخت است', () => { const q = selectQuizQuestions(questions, [], 'seed'); assert.deepEqual(q.reduce((a,x)=>(a[x.difficulty]=(a[x.difficulty]||0)+1,a),{}), { easy:3, medium:5, hard:2 }); });
+test('seed یکسان سؤال و گزینه یکسان می‌دهد و پاسخ لو نمی‌رود', () => { const q = selectQuizQuestions(questions, [], 'x'); const session={ optionOrders: optionOrders(q,'x') }; assert.deepEqual(selectQuizQuestions(questions, [], 'x').map(x=>x.id),q.map(x=>x.id)); assert.ok(sessionPayload(session,q).every(x=>!('correct' in x))); });
+test('تا کفایت بانک سؤال تکراری انتخاب نمی‌شود', () => assert.ok(selectQuizQuestions(questions, questions.slice(0,10).map(x=>x.id), 'z').every(x=>!x.id.match(/^q[0-9]$/) || !questions.slice(0,10).some(s=>s.id===x.id))));
+test('ضعف موضوعی شفاف از پاسخ‌ها استخراج می‌شود', () => { const q = [{ ...questions[0], topic:'روند' }, { ...questions[1], topic:'روند' }]; assert.equal(weaknessSummary(q, { q0:'a', q1:'b' }).روند.weakness, .5); });
+test('موضوع ضعیف در آزمون بعدی سهم بیشتری می‌گیرد', () => { const bank = Array.from({length:30},(_,i)=>({ ...questions[i%20], id:`a${i}`, topic:i<15?'ضعیف':'قوی', difficulty:['easy','medium','hard'][i%3] })); const picked=selectQuizQuestions(bank,[],'adaptive',10,{ضعیف:1,قوی:0}); assert.ok(picked.filter(q=>q.topic==='ضعیف').length >= 6); });

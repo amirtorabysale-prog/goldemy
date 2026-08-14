@@ -54,6 +54,7 @@ type QuizResult = {
   passed: boolean;
   results: { id: string; question: string; chosen: string | null; correct: string; chosenLabel: string | null; correctLabel: string; isCorrect: boolean; explanation: string | null }[];
   progress: { score: number; attempts: number; nextReviewAt: string | null; improved: boolean };
+  weaknesses?: Record<string, { skill: string | null; topic: string | null; correct: number; total: number; weakness: number }>;
 };
 
 const dayLabel = (iso: string | null) =>
@@ -229,14 +230,25 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await api(`/lessons/${lessonId}/quiz`, { method: 'POST', body: JSON.stringify({ answers }) });
+      // همراه پاسخ‌ها تأیید مرحله‌ی مطالعه را هم می‌فرستیم. این مقدار فقط وقتی
+      // true است که پاسخ تازه‌ی خود سرور مرحله را باز کرده باشد؛ در نتیجه اگر
+      // ثبت LessonProgress در استقرارهای قدیمی/هنگام مهاجرت جا افتاده باشد،
+      // سرور می‌تواند همان رکورد را ترمیم کند و کاربر پشت خطای ۴۲۳ نماند.
+      const r = await api(`/lessons/${lessonId}/quiz`, {
+        method: 'POST',
+        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId, contentCompleted: data?.state?.passed?.content === true }),
+      });
       setResult(r);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   };
 
-  const retry = () => { setResult(null); setAnswers({}); };
+  const retry = async () => {
+    setBusy(true); setError(null);
+    try { setData(await api(`/lessons/${lessonId}`)); setResult(null); setAnswers({}); }
+    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
   const markRead = async () => {
     setReading(true); setError(null);
     try { await api(`/lessons/${lessonId}/read`, { method: 'POST' }); setData(await api(`/lessons/${lessonId}`)); }
@@ -361,6 +373,13 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
               ))}
             </section>
           )}
+
+          {data.state.passed.practice && data.scenarios?.[0] && (
+            <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(data.scenarios[0].id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
+              <Swords className="h-4 w-4" /> شروع یا ادامه میدان تصمیم
+            </button>
+          )}
         </>
       )}
     </div>
@@ -465,12 +484,17 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
                 <RefreshCw className="h-3.5 w-3.5" /> دوباره بکش
               </button>
-              {result.passed && scenario && (
-                <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
-                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
-                  <Swords className="h-4 w-4" /> ورود به میدان تصمیم
-                </button>
-              )}
+              {result.passed && (scenario ? (
+                  <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
+                    <Swords className="h-4 w-4" /> ورود به میدان تصمیم
+                  </button>
+                ) : (
+                  <button onClick={() => { window.location.href = '/academy'; }}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" /> تکمیل درس و ادامه مسیر
+                  </button>
+                ))}
             </div>
           ) : (
             <button disabled={!line || busy} onClick={submit}
@@ -575,6 +599,7 @@ function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; o
         )}
       </div>
 
+      {!result.passed && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"><h3 className="font-bold text-amber-200">مرور اشتباه‌ها</h3><p className="mt-1 text-xs text-gray-300">توضیح سؤال‌های زیر را مرور کن؛ آزمون بعدی روی موضوع‌های ضعیف‌تر تمرکز می‌کند.</p>{Object.values(result.weaknesses ?? {}).filter((w) => w.weakness > 0).map((w, i) => <p key={i} className="mt-1 text-xs text-amber-300">{w.topic ?? w.skill ?? 'عمومی'}: {num(w.correct)} از {num(w.total)} درست</p>)}</div>}
       {/* توضیح هر سؤال — مهم‌ترین بخش. نمره بدون توضیح چیزی یاد نمی‌دهد. */}
       <div className="space-y-2.5">
         {result.results.map((r) => (
