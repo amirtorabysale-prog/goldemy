@@ -21,11 +21,13 @@ import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
 import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
+import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
 
 const USER_PAGE_SIZE = 25;
 
 export function createAdminRoutes({ getTick, getWsClientCount }) {
   const router = express.Router();
+  router.use(express.text({ type: ['text/csv', 'application/csv'], limit: '2mb' }));
   router.use(authMiddleware, requireAdmin);
 
   /** آیا کاربر جاری ادمین است — فرانت‌اند با این تصمیم می‌گیرد منو را نشان بدهد. */
@@ -583,7 +585,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         topic: input.topic ? String(input.topic).trim() : null,
         difficulty: ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium',
         type: ['single-choice', 'multiple-choice', 'true-false'].includes(input.type) ? input.type : 'single-choice',
-        status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'published',
+        status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'draft',
         source: input.source ? String(input.source).trim() : null,
         reviewedAt: input.reviewedAt ? new Date(input.reviewedAt) : null,
         order: Math.floor(Number(input.order) || 0),
@@ -599,7 +601,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const check = validateQuestionInput(req.body);
       if (!check.ok) return res.status(400).json({ error: check.error });
 
-      const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data } });
+      // Creation is deliberately a draft-only operation. Publishing is a
+      // separate, audited admin review step (also applies to AI callers).
+      const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data, status: 'draft', reviewedAt: null } });
       await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
       res.json({ question: q });
     } catch (err) { next(err); }
@@ -614,14 +618,13 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         ...(req.query.topic ? { topic: String(req.query.topic) } : {}),
         ...(req.query.q ? { question: { contains: String(req.query.q), mode: 'insensitive' } } : {}),
       };
-      const [total, questions] = await Promise.all([
+      const [total, questions, questionTexts] = await Promise.all([
         prisma.quizQuestion.count({ where }),
         prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * 50, take: 50, include: { lesson: { select: { id: true, title: true, skill: true } } } }),
+        prisma.quizQuestion.findMany({ select: { question: true } }),
       ]);
-      const duplicates = new Map();
-      for (const q of questions) { const key = q.question.trim().toLocaleLowerCase('fa'); duplicates.set(key, (duplicates.get(key) ?? 0) + 1); }
-      const staleBefore = new Date(Date.now() - 180 * 86_400_000);
-      res.json({ total, page, questions: questions.map((q) => ({ ...q, qualityFlags: [...(!q.source ? ['missing-source'] : []), ...(!q.explanation ? ['missing-explanation'] : []), ...(!q.reviewedAt ? ['unreviewed'] : q.reviewedAt < staleBefore ? ['stale'] : []), ...((duplicates.get(q.question.trim().toLocaleLowerCase('fa')) ?? 0) > 1 ? ['duplicate'] : [])] })) });
+      const duplicates = duplicateQuestionKeys(questionTexts);
+      res.json({ total, page, questions: questions.map((q) => ({ ...q, qualityFlags: questionQualityFlags(q, duplicates) })) });
     } catch (err) { next(err); }
   });
 
@@ -667,7 +670,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
   router.post('/questions/import', async (req, res, next) => {
     try {
-      const rows = Array.isArray(req.body?.questions) ? req.body.questions : [];
+      let rows;
+      try { rows = typeof req.body === 'string' ? parseQuestionCsv(req.body) : Array.isArray(req.body?.questions) ? req.body.questions : []; }
+      catch (error) { return res.status(400).json({ error: error.message }); }
       if (!rows.length || rows.length > 1000) return res.status(400).json({ error: 'فایل باید بین ۱ تا ۱۰۰۰ سؤال داشته باشد.' });
       let created = 0;
       for (const row of rows) {
