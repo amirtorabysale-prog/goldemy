@@ -563,7 +563,7 @@ model Scenario {
   difficulty          String         @default("medium")
   passThreshold       Int            @default(70)
   maxBars             Int?
-  contextBars         Int            @default(0)
+  contextBars         Int            @default(60)
   /**
    * رفتار مورد آزمایش: fomo، revenge، stop-move، early-exit و…
    */
@@ -623,6 +623,10 @@ model Attempt {
    * برنامه‌ای که کاربر *پیش از* شروع نوشته — مبنای سنجش پایبندی.
    */
   plan       Json?
+  /** PLANNING تا زمان قفل Pre-plan؛ سپس ACTIVE. */
+  status     String    @default("PLANNING")
+  /** مبدأ واقعی سنجش زمان تصمیم‌گیری. */
+  activatedAt DateTime?
   cursor     Int       @default(0)
   score      Int?
   /**

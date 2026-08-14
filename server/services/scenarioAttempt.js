@@ -117,7 +117,10 @@ export const CONTEXT_BARS = 60;
 export function contextCandles(dataset, scenario) {
   const all = Array.isArray(dataset?.candles) ? dataset.candles : [];
   const start = Math.max(0, scenario.startIndex ?? 0);
-  return all.slice(Math.max(0, start - CONTEXT_BARS), start);
+  const requested = Number.isFinite(scenario.contextBars)
+    ? Math.max(0, Math.floor(scenario.contextBars))
+    : CONTEXT_BARS;
+  return all.slice(Math.max(0, start - requested), Math.min(start, all.length));
 }
 
 /** قیمتی که یک سفارش در این لحظه با آن اجرا می‌شود — بسته‌شدنِ کندلِ نشانگر. */
@@ -165,6 +168,7 @@ export function fullScenario(scenario, dataset) {
  * تنها تابعی که هر دو تصمیم را با هم می‌گیرد: چه کندل‌هایی، و چقدر از سناریو.
  */
 export function attemptPayload({ attempt, scenario, dataset }) {
+  const planning = attempt.status !== 'ACTIVE' && !attempt.finishedAt;
   const reachedEnd = isFinished(attempt.cursor, scenario);
   // رسیدن نشانگر به کندل آخر با پایان رسمی تلاش یکی نیست. تا وقتی finishedAt ثبت
   // نشده، حتی در حالت مربی نیز هیچ پاسخ یا نشانه‌ی آینده‌ای افشا نمی‌شود.
@@ -172,6 +176,8 @@ export function attemptPayload({ attempt, scenario, dataset }) {
 
   return {
     attemptId: attempt.id,
+    status: planning ? 'PLANNING' : (attempt.finishedAt ? 'FINISHED' : 'ACTIVE'),
+    activatedAt: attempt.activatedAt ?? null,
     mode: attempt.mode,
     cursor: attempt.cursor,
     finished,
@@ -181,7 +187,7 @@ export function attemptPayload({ attempt, scenario, dataset }) {
     // زمینه و کندل‌های سناریو جدا می‌مانند: چارت هر دو را می‌کشد، ولی هر جای
     // دیگری که با شماره‌ی کندل کار می‌کند فقط دومی را می‌بیند.
     context: contextCandles(dataset, scenario),
-    candles: visibleCandles(dataset, scenario, attempt.cursor),
+    candles: planning ? [] : visibleCandles(dataset, scenario, attempt.cursor),
   };
 }
 
@@ -212,7 +218,7 @@ export function coachAllowed(attempt, scenario) {
  * ریسک، تعداد ورود. یاد گرفتنِ دو مفهوم متفاوت برای یک کار، بی‌دلیل است.
  */
 export function validateAttemptPlan(input = {}) {
-  const bias = ['up', 'down', 'neutral', 'stay-out'].includes(input.bias) ? input.bias : null;
+  const bias = ['up', 'down', 'neutral'].includes(input.bias) ? input.bias : null;
   if (!bias) return { ok: false, error: 'جهت برنامه نامعتبر است.' };
 
   const maxRiskPercent = Number(input.maxRiskPercent);
@@ -221,9 +227,14 @@ export function validateAttemptPlan(input = {}) {
   }
 
   const maxTrades = Number(input.maxTrades);
-  if (!Number.isInteger(maxTrades) || maxTrades < 0 || maxTrades > 50) {
+  if (!Number.isInteger(maxTrades) || maxTrades < 1 || maxTrades > 50) {
     return { ok: false, error: 'تعداد ورود مجاز نامعتبر است.' };
   }
+
+  const entryConditions = typeof input.entryConditions === 'string' ? input.entryConditions.trim() : '';
+  const invalidationConditions = typeof input.invalidationConditions === 'string' ? input.invalidationConditions.trim() : '';
+  if (!entryConditions || entryConditions.length > 1000) return { ok: false, error: 'شرایط ورود را کامل وارد کن.' };
+  if (!invalidationConditions || invalidationConditions.length > 1000) return { ok: false, error: 'شرایط ابطال تحلیل را کامل وارد کن.' };
 
   return {
     ok: true,
@@ -231,6 +242,8 @@ export function validateAttemptPlan(input = {}) {
       bias,
       maxRiskPercent,
       maxTrades,
+      entryConditions,
+      invalidationConditions,
       note: typeof input.note === 'string' ? input.note.slice(0, 300) : '',
     },
   };

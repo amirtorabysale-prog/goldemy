@@ -12,7 +12,7 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  createChart, CandlestickSeries, ColorType,
+  createChart, createSeriesMarkers, CandlestickSeries, ColorType,
   type IChartApi, type ISeriesApi, type IPriceLine,
 } from 'lightweight-charts';
 
@@ -25,11 +25,12 @@ export type PriceMarks = {
   side?: 'buy' | 'sell' | null;
 };
 
-export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: PriceMarks }) {
+export function ArenaChart({ candles, marks, contextCount = 0, planning = false }: { candles: ArenaCandle[]; marks: PriceMarks; contextCount?: number; planning?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
+  const markersRef = useRef<ReturnType<typeof createSeriesMarkers> | null>(null);
   const fittedRef = useRef(false);
 
   useEffect(() => {
@@ -72,6 +73,11 @@ export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: 
       time: c.time as never, open: c.open, high: c.high, low: c.low, close: c.close,
     })));
 
+    const decision = !planning && contextCount < clean.length ? clean[contextCount] : null;
+    const markers = decision ? [{ time: decision.time as never, position: 'aboveBar' as const, color: '#f59e0b', shape: 'arrowDown' as const, text: 'شروع میدان تصمیم' }] : [];
+    if (!markersRef.current) markersRef.current = createSeriesMarkers(series, markers);
+    else markersRef.current.setMarkers(markers);
+
     // فقط بار اول قاب تنظیم می‌شود. اگر با هر کندل تازه دوباره fit می‌شد، زوم
     // کاربر مدام پرت می‌شد — همان چیزی که خواندن حرکت را غیرممکن می‌کند.
     if (!fittedRef.current && clean.length > 0) {
@@ -80,7 +86,7 @@ export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: 
     } else {
       chartRef.current?.timeScale().scrollToRealTime();
     }
-  }, [candles]);
+  }, [candles, contextCount, planning]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -99,5 +105,8 @@ export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: 
     if (marks.takeProfit != null) add(marks.takeProfit, '#10b981', 'حد سود');
   }, [marks.entry, marks.stopLoss, marks.takeProfit, marks.side]);
 
-  return <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-[#2a2e39]" />;
+  return <div className="relative">
+    <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-[#2a2e39]" />
+    {planning && <div className="pointer-events-none absolute inset-y-0 left-0 border-l-2 border-dashed border-amber-400"><span className="absolute left-2 top-3 whitespace-nowrap rounded bg-amber-500 px-2 py-1 text-[10px] font-bold text-slate-900">شروع میدان تصمیم</span></div>}
+  </div>;
 }
