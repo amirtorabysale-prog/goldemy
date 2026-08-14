@@ -13,12 +13,12 @@
  * نمی‌فرستد و اینجا هم جایی برای نگه‌داشتنش نیست — نمره‌دهی کامل سمت سرور است.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
   RefreshCw, BookOpen, Lightbulb, PenLine, Lock, Swords, Play,
-  CalendarCheck, Save, ArrowRight,
+  CalendarCheck, Save, ArrowRight, Flag, X,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
@@ -242,8 +242,10 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [openExercise, setOpenExercise] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
-  const openedAt = useRef<Record<string, number>>({});
-  const responseTimes = useRef<Record<string, number>>({});
+  const [reportQuestion, setReportQuestion] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('ambiguous');
+  const [reportDetail, setReportDetail] = useState('');
+  const [reporting, setReporting] = useState(false);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -262,7 +264,6 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   useEffect(() => {
     const question = data?.questions?.[questionIndex];
     if (!question || !data?.quizSessionId || result) return;
-    openedAt.current[question.id] ??= Date.now();
     api(`/quiz-sessions/${data.quizSessionId}/questions/${question.id}/view`, { method: 'POST' }).catch(() => {});
   }, [api, data?.quizSessionId, data?.questions, questionIndex, result]);
 
@@ -273,7 +274,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
       // خوانده می‌شود و کلاینت اجازه ندارد تکمیل مطالعه را ادعا کند.
       const r = await api(`/lessons/${lessonId}/quiz`, {
         method: 'POST',
-        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId, responseTimes: responseTimes.current }),
+        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId }),
       });
       setResult(r);
       localStorage.removeItem(quizDraftKey(data?.quizSessionId));
@@ -301,6 +302,15 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const questions = data?.questions ?? [];
   const exercises = data?.exercises ?? [];
   const answeredAll = questions.length > 0 && questions.every((q: any) => answers[q.id] != null);
+  const sendReport = async () => {
+    if (!reportQuestion) return;
+    setReporting(true); setError(null);
+    try {
+      await api(`/questions/${reportQuestion}/report`, { method: 'POST', body: JSON.stringify({ reason: reportReason, detail: reportDetail }) });
+      setReportQuestion(null); setReportDetail('');
+    } catch (e: any) { setError(e.message); }
+    finally { setReporting(false); }
+  };
 
   if (openExercise) {
     return <ExerciseView exerciseId={openExercise} scenario={data?.scenarios?.[0]} lessonId={lessonId} api={api} onBack={() => setOpenExercise(null)} />;
@@ -375,6 +385,17 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
                   <p className="text-[13px] text-gray-100 leading-6">
                     <span className="text-gray-500 font-mono ml-1.5">{num(questionIndex + 1)}.</span>{questions[questionIndex].question}
                   </p>
+                  <button type="button" onClick={() => setReportQuestion(questions[questionIndex].id)} className="flex items-center gap-1 text-[11px] text-gray-500 hover:text-amber-300">
+                    <Flag className="h-3.5 w-3.5" /> گزارش سؤال
+                  </button>
+                  {reportQuestion === questions[questionIndex].id && <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-2">
+                    <div className="flex items-center justify-between"><span className="text-xs font-bold text-amber-200">مشکل این سؤال چیست؟</span><button type="button" onClick={() => setReportQuestion(null)} aria-label="بستن"><X className="h-4 w-4" /></button></div>
+                    <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-xs">
+                      <option value="ambiguous">مبهم است</option><option value="incorrect">پاسخ یا متن اشتباه است</option><option value="outdated">قدیمی است</option><option value="other">مشکل دیگر</option>
+                    </select>
+                    <textarea maxLength={500} value={reportDetail} onChange={(e) => setReportDetail(e.target.value)} placeholder="توضیح اختیاری…" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-xs" />
+                    <button type="button" disabled={reporting} onClick={sendReport} className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-900 disabled:opacity-50">{reporting ? 'در حال ارسال…' : 'ارسال گزارش'}</button>
+                  </div>}
                   <div className="space-y-1.5">
                     {questions[questionIndex].options.map((o: any) => {
                       const chosen = answers[questions[questionIndex].id] === o.value;
@@ -382,7 +403,6 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
                         <button key={o.value}
                           onClick={() => {
                             const id = questions[questionIndex].id;
-                            responseTimes.current[id] = Math.max(responseTimes.current[id] ?? 0, Date.now() - (openedAt.current[id] ?? Date.now()));
                             setAnswers((a) => ({ ...a, [id]: o.value }));
                           }}
                           className={`w-full text-right px-3 py-2.5 rounded-xl border text-[12px] leading-6 transition-colors cursor-pointer ${

@@ -280,38 +280,34 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const userId = req.user.userId;
     const now = new Date();
     const weaknesses = extractWeaknesses(sessionQuestions, graded.results);
-    const responseTimes = req.body?.responseTimes && typeof req.body.responseTimes === 'object' ? req.body.responseTimes : {};
-    const claimed = await prisma.quizSession.updateMany({ where: { id: quizSession.id, status: 'active' }, data: { status: 'completed', completedAt: now } });
-    if (claimed.count !== 1) return res.status(409).json({ error: 'این آزمون قبلاً ثبت شده است.' });
-    await prisma.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed, weaknesses } });
-    await Promise.all(graded.results.map((r) => prisma.questionExposure.upsert({
-      where: { sessionId_questionId: { sessionId: quizSession.id, questionId: r.id } },
-      create: { sessionId: quizSession.id, questionId: r.id, userId, answeredAt: now, isCorrect: r.isCorrect, responseMs: Math.min(3_600_000, Math.max(0, Number(responseTimes[r.id]) || 0)) },
-      update: { answeredAt: now, isCorrect: r.isCorrect, responseMs: Math.min(3_600_000, Math.max(0, Number(responseTimes[r.id]) || 0)) },
-    })));
-    const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
-    let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
-    savedDetailed = await refreshCompletion(userId, lesson, savedDetailed);
     const review = spacedReviewSchedule({
-      score: graded.score,
-      mistakes: graded.total - graded.correctCount,
-      difficulty: dominantDifficulty(sessionQuestions),
-      successfulReviews: Math.max(0, (detailed?.theoryAttempts ?? 0) - 1),
-      attempts: (detailed?.theoryAttempts ?? 0) + 1,
-      now,
+      score: graded.score, mistakes: graded.total - graded.correctCount,
+      difficulty: dominantDifficulty(sessionQuestions), successfulReviews: Math.max(0, (detailed?.theoryAttempts ?? 0) - 1),
+      attempts: (detailed?.theoryAttempts ?? 0) + 1, now,
     });
-    savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: { nextReviewAt: review.nextReviewAt } });
-
-    const existing = await prisma.skillProgress.findUnique({
-      where: { userId_skill: { userId, skill: lesson.skill } },
+    const committed = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.quizSession.updateMany({ where: { id: quizSession.id, status: 'active' }, data: { status: 'completed', completedAt: now } });
+      if (claimed.count !== 1) { const error = new Error('این آزمون قبلاً ثبت شده است.'); error.statusCode = 409; throw error; }
+      await tx.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed, weaknesses } });
+      const exposures = await tx.questionExposure.findMany({ where: { sessionId: quizSession.id }, select: { questionId: true, viewedAt: true } });
+      const viewedAt = new Map(exposures.map((x) => [x.questionId, x.viewedAt]));
+      await Promise.all(graded.results.map((r) => {
+        // زمان مرجع فقط ساعت دیتابیس/سرور است؛ عدد ارسالی مرورگر عمداً نادیده گرفته می‌شود.
+        const responseMs = Math.min(3_600_000, Math.max(0, now.getTime() - (viewedAt.get(r.id)?.getTime() ?? now.getTime())));
+        return tx.questionExposure.upsert({
+          where: { sessionId_questionId: { sessionId: quizSession.id, questionId: r.id } },
+          create: { sessionId: quizSession.id, questionId: r.id, userId, viewedAt: now, answeredAt: now, isCorrect: r.isCorrect, responseMs },
+          update: { answeredAt: now, isCorrect: r.isCorrect, responseMs },
+        });
+      }));
+      let savedDetailed = await tx.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: { ...mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now), nextReviewAt: review.nextReviewAt } });
+      savedDetailed = await tx.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: completionUpdate(savedDetailed, lesson, availableOf(lesson)) });
+      const existing = await tx.skillProgress.findUnique({ where: { userId_skill: { userId, skill: lesson.skill } } });
+      const next_ = mergeProgress(existing, graded.score);
+      const saved = await tx.skillProgress.upsert({ where: { userId_skill: { userId, skill: lesson.skill } }, update: next_, create: { userId, skill: lesson.skill, ...next_ } });
+      return { savedDetailed, saved };
     });
-    const next_ = mergeProgress(existing, graded.score);
-
-    const saved = await prisma.skillProgress.upsert({
-      where: { userId_skill: { userId, skill: lesson.skill } },
-      update: next_,
-      create: { userId, skill: lesson.skill, ...next_ },
-    });
+    const { savedDetailed, saved } = committed;
 
     res.json({
       score: graded.score,
