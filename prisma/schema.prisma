@@ -580,10 +580,6 @@ model Scenario {
    * تخلف‌های مهم و وزنشان در نمره‌ی کیفیت.
    */
   violations          Json?
-  /**
-   * وزن چهار مؤلفه‌ی نمره؛ مجموع باید دقیقاً صد باشد.
-   */
-  scoringWeights      Json?
   allowEarlyFinish    Boolean  @default(false)
   published           Boolean  @default(false)
   createdAt           DateTime @default(now())
@@ -606,30 +602,26 @@ model Scenario {
  * آزمایش به کاربر گفته می‌شود.
  */
 model Attempt {
-  id              String    @id @default(cuid())
-  userId          String
-  scenarioId      String?
-  exerciseId      String?
+  id         String    @id @default(cuid())
+  userId     String
+  scenarioId String?
+  exerciseId String?
   /**
    * assess = ارزیابی بدون دخالت · coach = حالت اصلاح با راهنمایی
    */
-  mode            String    @default("assess")
+  mode       String    @default("assess")
   /**
    * برنامه‌ای که کاربر *پیش از* شروع نوشته — مبنای سنجش پایبندی.
    */
-  plan            Json?
-  cursor          Int       @default(0)
-  score           Int?
+  plan       Json?
+  cursor     Int       @default(0)
+  score      Int?
   /**
    * نتیجه‌ی نمره‌دهی قطعی، تفکیک‌شده.
    */
-  breakdown       Json?
-  /**
-   * قوانین تغییرناپذیر سناریو در لحظه‌ی شروع تلاش.
-   */
-  scoringSnapshot Json?
-  startedAt       DateTime  @default(now())
-  finishedAt      DateTime?
+  breakdown  Json?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   scenario Scenario?       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)

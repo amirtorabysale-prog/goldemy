@@ -22,7 +22,7 @@ import {
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
   canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
-import { scoreAttempt, scoringSnapshot } from '../services/scenarioScore.js';
+import { scoreRuleBasedAttempt, scoringSnapshot } from '../services/scenarioRuleScore.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
 
 const router = Router();
@@ -41,6 +41,7 @@ async function loadAttempt(attemptId, userId) {
     include: {
       scenario: { include: { dataset: true, lesson: { select: { arenaPassScore: true } } } },
       trades: { orderBy: { createdAt: 'asc' } },
+      events: { where: { kind: EVENT_KINDS.START }, take: 1 },
     },
   });
   if (!attempt?.scenario) return null;
@@ -182,12 +183,11 @@ router.post('/attempts', async (req, res, next) => {
     const wantsCoach = req.body?.mode === MODES.COACH;
     const mode = wantsCoach && previous > 0 ? MODES.COACH : MODES.ASSESS;
 
-    const frozenRules = scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson));
     const attempt = await prisma.attempt.create({
-      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0, scoringSnapshot: frozenRules },
+      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0 },
     });
     await prisma.attemptEvent.create({
-      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: { plan: check.plan, scoringSnapshot: scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson)) } },
     });
 
     res.json({
@@ -435,15 +435,14 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
     const fresh = await loadAttempt(attempt.id, req.user.userId);
     const pnl = realizedPnl(fresh.trades);
 
-    const graded = scoreAttempt({
+    const frozenRules = fresh.events.find((event) => event.kind === EVENT_KINDS.START)?.payload?.scoringSnapshot;
+    const graded = scoreRuleBasedAttempt({
       plan: attempt.plan,
       trades: fresh.trades,
       candles: visibleCandles(scenario.dataset, scenario, scenarioLength(scenario)),
       startBalance: ARENA_BALANCE,
       pnl,
-      // تلاش‌های جدید همیشه از کپی زمان شروع نمره می‌گیرند. fallback فقط برای
-      // تلاش نیمه‌تمام قدیمی است که پیش از اضافه‌شدن snapshot ساخته شده است.
-      snapshot: attempt.scoringSnapshot ?? scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson)),
+      snapshot: frozenRules ?? scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson)),
     });
 
     const saved = await prisma.attempt.update({

@@ -156,7 +156,6 @@ export function fullScenario(scenario, dataset) {
     criticalPoints: scenario.criticalPoints ?? null,
     acceptableDecisions: scenario.acceptableDecisions ?? null,
     violations: scenario.violations ?? null,
-    scoringWeights: scenario.scoringWeights ?? null,
   };
 }
 

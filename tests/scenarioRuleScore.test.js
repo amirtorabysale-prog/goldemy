@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreAttempt, scoringSnapshot, validateScoringWeights } from '../server/services/scenarioScore.js';
+import { scoreRuleBasedAttempt as scoreAttempt, scoringSnapshot, validateScoringWeights } from '../server/services/scenarioRuleScore.js';
 
 const BALANCE = 1_000_000;
 const plan = { bias: 'up', maxRiskPercent: 2, maxTrades: 1 };

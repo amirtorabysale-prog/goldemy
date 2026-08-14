@@ -23,7 +23,6 @@ import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
 import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
-import { validateScoringWeights, WEIGHTS } from '../services/scenarioScore.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -904,9 +903,6 @@ async function validateScenarioInput(input = {}) {
     };
   }
 
-  const checkedWeights = validateScoringWeights(input.scoringWeights ?? WEIGHTS);
-  if (!checkedWeights.ok) return checkedWeights;
-
   return {
     ok: true,
     data: {
@@ -919,7 +915,6 @@ async function validateScenarioInput(input = {}) {
       criticalPoints: input.criticalPoints ?? null,
       acceptableDecisions: input.acceptableDecisions ?? null,
       violations: input.violations ?? null,
-      scoringWeights: checkedWeights.weights,
       allowEarlyFinish: Boolean(input.allowEarlyFinish),
       published: Boolean(input.published),
     },
