@@ -568,6 +568,7 @@ model Scenario {
    */
   startIndex          Int      @default(0)
   endIndex            Int
+  contextBars         Int      @default(60)
   /**
    * لحظه‌های حساس سناریو — برای بازپخش و توضیح بعد از پایان.
    */
@@ -614,6 +615,7 @@ model Attempt {
    * برنامه‌ای که کاربر *پیش از* شروع نوشته — مبنای سنجش پایبندی.
    */
   plan       Json?
+  status     String    @default("PLANNING")
   cursor     Int       @default(0)
   score      Int?
   /**
@@ -621,6 +623,7 @@ model Attempt {
    */
   breakdown  Json?
   startedAt  DateTime  @default(now())
+  activatedAt DateTime?
   finishedAt DateTime?
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)

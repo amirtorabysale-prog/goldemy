@@ -3,20 +3,15 @@
  *
  * سناریوهایی که در پنل ادمین ساخته می‌شوند، اینجا قابل بازی می‌شوند.
  *
- * جریان کار سه مرحله است و ترتیبش عمدی است:
- *   ۱. برنامه — پیش از دیدنِ *هیچ* کندلی نوشته می‌شود
- *   ۲. بازی — کندل‌ها جلو می‌روند و کاربر تصمیم می‌گیرد
- *   ۳. نتیجه — نمره، تفکیکش، و رفتاری که سنجیده می‌شد
+ * جریان کار چهار مرحله است: دیدن گذشته، قفل برنامه، میدان تصمیم و نتیجه.
  *
- * ⚠️ چرا برنامه اول: تنها معیاری که کاربر نمی‌تواند بعد از دیدن نتیجه
- * بازنویسی‌اش کند، همان چیزی است که پیش از شروع نوشته. اگر بعداً قابل تغییر
- * بود، «پایبندی به برنامه» بی‌معنا می‌شد.
+ * برنامه پس از دیدنِ زمینه، اما پیش از دریافت اولین کندل تصمیم قفل می‌شود.
  *
  * ⚠️ نشانگر زمان اینجا نگه‌داری نمی‌شود. هر بار سرور می‌گوید کجاییم و چه
  * کندل‌هایی حق دیدن داریم. این صفحه فقط درخواست «یک قدم جلو» می‌دهد.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Swords, ChevronLeft, Play, TrendingUp, TrendingDown, Hand, Lock,
@@ -42,7 +37,6 @@ const BIAS = [
   { id: 'up', label: 'صعودی — دنبال خرید هستم' },
   { id: 'down', label: 'نزولی — دنبال فروش هستم' },
   { id: 'neutral', label: 'مطمئن نیستم — بسته به شرایط' },
-  { id: 'stay-out', label: 'بیرون می‌مانم — شرایط مناسب نیست' },
 ];
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
@@ -146,27 +140,24 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   const [bias, setBias] = useState('up');
   const [maxRiskPercent, setMaxRiskPercent] = useState('1');
   const [maxTrades, setMaxTrades] = useState('2');
+  const [entryConditions, setEntryConditions] = useState('');
+  const [invalidationConditions, setInvalidationConditions] = useState('');
   const [note, setNote] = useState('');
+  const creating = useRef(false);
 
   useEffect(() => {
     if (!initialAttemptId) return;
     api(`/attempts/${initialAttemptId}`).then(setState).catch((e) => setError(e.message));
   }, [api, initialAttemptId]);
 
-  const start = async () => {
+  const createAttempt = useCallback(async () => {
+    if (creating.current) return;
+    creating.current = true;
     setBusy(true); setError(null);
     try {
       const data = await api('/attempts', {
         method: 'POST',
-        body: JSON.stringify({
-          scenarioId,
-          plan: {
-            bias,
-            maxRiskPercent: Number(maxRiskPercent),
-            maxTrades: Number(maxTrades),
-            note,
-          },
-        }),
+        body: JSON.stringify({ scenarioId }),
       });
       setState(data);
     } catch (e: any) {
@@ -175,6 +166,21 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
       }
       setError(e.message);
     }
+    finally { setBusy(false); creating.current = false; }
+  }, [api, scenarioId]);
+
+  useEffect(() => { if (!initialAttemptId && !state) void createAttempt(); }, [createAttempt, initialAttemptId, state]);
+
+  const lockPlan = async () => {
+    if (!state) return;
+    setBusy(true); setError(null);
+    try {
+      const data = await api(`/attempts/${state.attemptId}/plan`, { method: 'POST', body: JSON.stringify({ plan: {
+        bias, maxRiskPercent: Number(maxRiskPercent), maxTrades: Number(maxTrades),
+        entryConditions, invalidationConditions, note,
+      } }) });
+      setState(data);
+    } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   };
 
@@ -203,22 +209,23 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   // ── مرحله ۳: نتیجه ──
   if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} />;
 
-  // ── مرحله ۱: برنامه ──
+  // Attempt پیش از نمایش بازار روی سرور ساخته می‌شود تا refresh نمونه‌ی تکراری نسازد.
   if (!state) {
+    return <div className="max-w-2xl mx-auto space-y-4"><BackLink onClick={onExit} />{error && <ErrorBox text={error} />}<p className="text-center text-sm text-gray-300">در حال آماده‌کردن بازار…</p></div>;
+  }
+
+  if (state.status === 'PLANNING') {
+    const context: ArenaCandle[] = state.context ?? [];
     return (
-      <div className="space-y-5 max-w-2xl mx-auto">
+      <div className="space-y-4 max-w-5xl mx-auto" dir="rtl">
         <BackLink onClick={onExit} />
-        <div>
-          <h2 className="text-lg font-bold text-white">اول برنامه‌ات را بنویس</h2>
-          <p className="text-[13px] text-gray-300 mt-2 leading-6">
-            هنوز هیچ کندلی ندیده‌ای — و همین نکته‌ی اصلی است. برنامه‌ای که الان می‌نویسی بعداً قابل
-            تغییر نیست، پس تنها چیزی است که می‌شود پایبندی‌ات را با آن سنجید.
-          </p>
-        </div>
-
+        <Stepper current={1} />
+        <div className="space-y-1"><h2 className="text-lg font-bold text-white">گذشته‌ی بازار را ببین، بعد برنامه‌ات را قفل کن</h2>
+          <p className="text-sm text-gray-300 leading-7">این کندل‌ها همگی پیش از میدان تصمیم‌اند. هیچ کندلی از آینده هنوز دریافت نشده است.</p></div>
+        <ArenaChart candles={context} marks={{}} />
+        <div className="rounded-xl border border-dashed border-amber-500/50 bg-amber-500/5 px-4 py-3 text-sm text-amber-200">مرز پایان گذشته — میدان تصمیم پس از قفل برنامه از کندل بعدی آغاز می‌شود.</div>
         {error && <ErrorBox text={error} />}
-
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-4">
           <div className="space-y-1.5">
             <p className="text-[11px] text-gray-400">دیدگاهت چیست؟</p>
             {BIAS.map((b) => (
@@ -242,20 +249,27 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
             </label>
           </div>
 
+          <label className="space-y-1 block"><span className="text-xs text-gray-300">شرایط ورود</span>
+            <textarea value={entryConditions} onChange={(e) => setEntryConditions(e.target.value)} rows={3} placeholder="دقیقاً در چه شرایطی وارد می‌شوی؟"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-7" /></label>
+          <label className="space-y-1 block"><span className="text-xs text-gray-300">شرایط ابطال تحلیل</span>
+            <textarea value={invalidationConditions} onChange={(e) => setInvalidationConditions(e.target.value)} rows={3} placeholder="چه رخدادی تحلیل تو را باطل می‌کند؟"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-7" /></label>
+
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2}
             placeholder="چرا این دیدگاه را داری؟ (اختیاری — ولی بعداً خواندنش به خودت کمک می‌کند)"
             className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
 
-          <button disabled={busy} onClick={start}
+          <button disabled={busy} onClick={lockPlan}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
-            <Play className="h-4 w-4" /> {busy ? '…' : 'شروع سناریو'}
+            <Lock className="h-4 w-4" /> {busy ? '…' : 'تأیید، قفل برنامه و شروع میدان'}
           </button>
         </div>
       </div>
     );
   }
 
-  // ── مرحله ۲: بازی ──
+  // ── میدان تصمیم ──
   return (
     <Playing
       state={state} busy={busy} error={error}
@@ -299,6 +313,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <BackLink onClick={onExit} label="خروج از سناریو" />
+      <Stepper current={2} />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[#1e222d] border border-[#2a2e39] rounded-2xl px-4 py-3">
         <Stat label="کندل" value={`${num(state.cursor + 1)} / ${num(state.scenario?.length ?? 0)}`} />
@@ -320,7 +335,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
       {error && <ErrorBox text={error} />}
 
-      <ArenaChart candles={candles} marks={{
+      <ArenaChart candles={candles} boundaryTime={state.candles?.[0]?.time} marks={{
         entry: open?.entryPrice ?? null,
         stopLoss: open?.stopLoss ?? null,
         takeProfit: open?.takeProfit ?? null,
@@ -436,6 +451,7 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
+      <Stepper current={3} />
       <div className={`rounded-2xl border p-6 text-center ${
         good ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'
       }`}>
@@ -508,6 +524,15 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
 // ══════════════════════════════════════════════
 // اجزای کوچک
 // ══════════════════════════════════════════════
+
+function Stepper({ current }: { current: number }) {
+  const steps = ['مشاهده بازار', 'ثبت برنامه', 'میدان تصمیم', 'نتیجه'];
+  return <ol className="grid grid-cols-4 gap-1" aria-label="مراحل سناریو">
+    {steps.map((label, i) => <li key={label} className={`rounded-lg px-1 py-2 text-center text-[10px] sm:text-xs border ${i <= current ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-[#2a2e39] text-gray-500'}`}>
+      <span className="font-mono">{num(i + 1)}</span><span className="block mt-1 leading-5">{label}</span>
+    </li>)}
+  </ol>;
+}
 
 function BackLink({ onClick, label = 'بازگشت به میدان' }: { onClick: () => void; label?: string }) {
   return (

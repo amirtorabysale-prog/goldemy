@@ -12,7 +12,7 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  createChart, CandlestickSeries, ColorType,
+  createChart, createSeriesMarkers, CandlestickSeries, ColorType,
   type IChartApi, type ISeriesApi, type IPriceLine,
 } from 'lightweight-charts';
 
@@ -25,7 +25,7 @@ export type PriceMarks = {
   side?: 'buy' | 'sell' | null;
 };
 
-export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: PriceMarks }) {
+export function ArenaChart({ candles, marks, boundaryTime }: { candles: ArenaCandle[]; marks: PriceMarks; boundaryTime?: number }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -71,6 +71,9 @@ export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: 
     series.setData(clean.map((c) => ({
       time: c.time as never, open: c.open, high: c.high, low: c.low, close: c.close,
     })));
+    createSeriesMarkers(series, boundaryTime ? [{
+      time: boundaryTime as never, position: 'belowBar', color: '#f59e0b', shape: 'arrowUp', text: 'شروع میدان تصمیم',
+    }] : []);
 
     // فقط بار اول قاب تنظیم می‌شود. اگر با هر کندل تازه دوباره fit می‌شد، زوم
     // کاربر مدام پرت می‌شد — همان چیزی که خواندن حرکت را غیرممکن می‌کند.
@@ -80,7 +83,7 @@ export function ArenaChart({ candles, marks }: { candles: ArenaCandle[]; marks: 
     } else {
       chartRef.current?.timeScale().scrollToRealTime();
     }
-  }, [candles]);
+  }, [candles, boundaryTime]);
 
   useEffect(() => {
     const series = seriesRef.current;

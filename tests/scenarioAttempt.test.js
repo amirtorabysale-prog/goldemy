@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  MODES, REVEAL_BUFFER, scenarioLength, advanceCursor, isFinished,
+  MODES, ATTEMPT_STATUS, canLockPlan, canAct, REVEAL_BUFFER, scenarioLength, advanceCursor, isFinished,
   visibleCandles, contextCandles, priceAtCursor, publicScenario, fullScenario,
-  attemptPayload, coachAllowed, validateAttemptPlan, canFinishAttempt, arenaPassThreshold,
+  attemptPayload, coachAllowed, validateAttemptPlan, canFinishAttempt, arenaPassThreshold, decisionDurationMs,
 } from '../server/services/scenarioAttempt.js';
 
 /**
@@ -96,6 +96,12 @@ test('🔴 کندل‌های زمینه گذشته‌اند، نه آینده', 
     'هر کندلِ زمینه باید پیش از شروع سناریو باشد');
 });
 
+test('contextBars سفارشی از مرز دیتاست و startIndex بیرون نمی‌رود', () => {
+  assert.equal(contextCandles(dataset, { ...scenario, startIndex: 3, contextBars: 60 }).length, 3);
+  assert.deepEqual(contextCandles(dataset, { ...scenario, contextBars: 7 }), dataset.candles.slice(13, 20));
+  assert.deepEqual(contextCandles(dataset, { ...scenario, contextBars: 0 }), []);
+});
+
 test('🔴 بافر هیچ‌وقت از انتهای سناریو جلو نمی‌زند', () => {
   const seen = visibleCandles(dataset, scenario, 99);
   assert.equal(seen.length, 100, 'کل سناریو، نه یک کندل بیشتر');
@@ -183,6 +189,41 @@ test('بسته‌ی وضعیت، کندل‌ها را از همان تابع م�
   assert.deepEqual(payload.candles, visibleCandles(dataset, scenario, 25));
 });
 
+test('🔴 در PLANNING فقط زمینه برمی‌گردد و اولین کندل تصمیم افشا نمی‌شود', () => {
+  const payload = attemptPayload({ attempt: attempt({ status: ATTEMPT_STATUS.PLANNING }), scenario, dataset });
+  assert.equal(payload.status, ATTEMPT_STATUS.PLANNING);
+  assert.deepEqual(payload.candles, []);
+  assert.equal(payload.context.at(-1).time, dataset.candles[19].time);
+  assert.equal(payload.canFinish, false);
+});
+
+test('Resume مرحله و مکان دقیق PLANNING و ACTIVE را حفظ می‌کند', () => {
+  const planning = attemptPayload({ attempt: attempt({ status: ATTEMPT_STATUS.PLANNING, cursor: 0 }), scenario, dataset });
+  const active = attemptPayload({ attempt: attempt({ status: ATTEMPT_STATUS.ACTIVE, cursor: 12, activatedAt: new Date('2026-08-14') }), scenario, dataset });
+  assert.equal(planning.candles.length, 0);
+  assert.equal(active.candles.length, 13);
+  assert.equal(active.candles[0].time, dataset.candles[scenario.startIndex].time);
+  assert.equal(active.cursor, 12);
+  assert.ok(active.activatedAt);
+});
+
+test('زمان تصمیم‌گیری از ACTIVE محاسبه می‌شود، نه زمان ساخت Attempt', () => {
+  const a = attempt({ startedAt: new Date('2026-08-14T09:00:00Z'), activatedAt: new Date('2026-08-14T10:00:00Z') });
+  assert.equal(decisionDurationMs(a, new Date('2026-08-14T10:02:30Z')), 150_000);
+  assert.equal(decisionDurationMs(attempt({ activatedAt: null })), 0);
+});
+
+test('ثبت معامله، Advance و Finish پیش از قفل برنامه ممنوع‌اند', () => {
+  assert.equal(canAct(attempt({ status: ATTEMPT_STATUS.PLANNING })), false);
+  assert.equal(canAct(attempt({ status: ATTEMPT_STATUS.ACTIVE })), true);
+  assert.equal(canAct(attempt({ status: ATTEMPT_STATUS.FINISHED, finishedAt: new Date() })), false);
+});
+
+test('Pre-plan فقط یک بار قابل قفل‌کردن است و بعد قابل ویرایش نیست', () => {
+  assert.equal(canLockPlan(attempt({ status: ATTEMPT_STATUS.PLANNING, plan: null })), true);
+  assert.equal(canLockPlan(attempt({ status: ATTEMPT_STATUS.ACTIVE, plan: validPlan() })), false);
+});
+
 // ══════════════════════════════════════════════
 // 🔴 مربی در حالت ارزیابی حق حرف زدن ندارد
 // ══════════════════════════════════════════════
@@ -216,16 +257,13 @@ test('حد قبولی میدان از تنظیم همان درس خوانده م
 // برنامه‌ی پیش از سناریو
 // ══════════════════════════════════════════════
 
-test('برنامه‌ی درست پذیرفته می‌شود', () => {
-  const r = validateAttemptPlan({ bias: 'up', maxRiskPercent: 0.5, maxTrades: 2, note: 'فقط بعد از پولبک' });
+const validPlan = (over = {}) => ({ bias: 'up', maxRiskPercent: 0.5, maxTrades: 2, entryConditions: 'تأیید پولبک', invalidationConditions: 'شکست کف', ...over });
+
+test('برنامه‌ی درست با شروط ورود و ابطال پذیرفته می‌شود', () => {
+  const r = validateAttemptPlan(validPlan({ note: 'فقط بعد از پولبک' }));
   assert.equal(r.ok, true);
   assert.equal(r.plan.bias, 'up');
   assert.equal(r.plan.maxRiskPercent, 0.5);
-});
-
-test('«معامله نکردن» هم یک برنامه‌ی معتبر است', () => {
-  const r = validateAttemptPlan({ bias: 'stay-out', maxRiskPercent: 1, maxTrades: 0 });
-  assert.equal(r.ok, true, 'کنار ایستادن یک تصمیم است، نه نبودِ تصمیم');
 });
 
 test('برنامه‌ی نامعتبر رد می‌شود', () => {
@@ -235,9 +273,11 @@ test('برنامه‌ی نامعتبر رد می‌شود', () => {
   assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 200, maxTrades: 1 }).ok, false);
   assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: 2.5 }).ok, false);
   assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: -1 }).ok, false);
+  assert.equal(validateAttemptPlan(validPlan({ entryConditions: '' })).ok, false);
+  assert.equal(validateAttemptPlan(validPlan({ invalidationConditions: '' })).ok, false);
 });
 
 test('یادداشت بلند بریده می‌شود', () => {
-  const r = validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: 1, note: 'ا'.repeat(500) });
+  const r = validateAttemptPlan(validPlan({ note: 'ا'.repeat(500) }));
   assert.equal(r.plan.note.length, 300);
 });

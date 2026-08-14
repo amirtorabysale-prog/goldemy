@@ -1336,6 +1336,7 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
   const [lessonId, setLessonId] = useState('');
   const [startIndex, setStartIndex] = useState('0');
   const [endIndex, setEndIndex] = useState('');
+  const [contextBars, setContextBars] = useState('60');
   const [allowEarlyFinish, setAllowEarlyFinish] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1369,6 +1370,7 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
         body: JSON.stringify({
           datasetId, lessonId: lessonId || null, title: title.trim(), testedBehavior: behavior,
           startIndex: Number(startIndex), endIndex: Number(endIndex),
+          contextBars: Number(contextBars),
           allowEarlyFinish,
         }),
       });
@@ -1430,6 +1432,12 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
             </label>
           </div>
 
+          <label className="space-y-1 block">
+            <span className="text-[11px] text-gray-400">تعداد کندل زمینه (پیش‌فرض ۶۰)</span>
+            <input type="number" min="0" max="500" value={contextBars} onChange={(e) => setContextBars(e.target.value)} dir="ltr"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
+          </label>
+
           <label className="flex items-start gap-2 rounded-lg border border-[#2a2e39] bg-[#131722] p-3 cursor-pointer">
             <input type="checkbox" checked={allowEarlyFinish} onChange={(e) => setAllowEarlyFinish(e.target.checked)} className="mt-0.5" />
             <span className="text-[11px] text-gray-300 leading-5">اجازه‌ی پایان زودهنگام (فقط برای سناریویی که خروج زودتر بخشی از طراحی آن است)</span>
@@ -1487,6 +1495,7 @@ function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[
               </select>
               <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
                 {sc.dataset?.title} · کندل {num(sc.startIndex)} تا {num(sc.endIndex)} ({num(sc.endIndex - sc.startIndex + 1)} کندل)
+                {' · '}{num(sc.contextBars ?? 60)} کندل زمینه
               </p>
               <label className="mt-2 flex items-center gap-2 text-[10px] text-gray-300 cursor-pointer">
                 <input type="checkbox" checked={Boolean(sc.allowEarlyFinish)} onChange={async (e) => {

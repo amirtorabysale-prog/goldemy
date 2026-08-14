@@ -884,8 +884,12 @@ async function validateScenarioInput(input = {}) {
   const total = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
   const startIndex = Math.floor(Number(input.startIndex) || 0);
   const endIndex = Math.floor(Number(input.endIndex));
+  const contextBars = input.contextBars == null ? 60 : Math.floor(Number(input.contextBars));
 
   if (!Number.isFinite(endIndex)) return { ok: false, error: 'کندل پایان مشخص نشده.' };
+  if (!Number.isFinite(contextBars) || contextBars < 0 || contextBars > 500) {
+    return { ok: false, error: 'تعداد کندل‌های زمینه باید بین ۰ و ۵۰۰ باشد.' };
+  }
   if (startIndex < 0 || endIndex >= total) {
     return { ok: false, error: `بازه باید بین ۰ و ${total - 1} باشد.` };
   }
@@ -912,6 +916,7 @@ async function validateScenarioInput(input = {}) {
       testedBehavior: input.testedBehavior,
       startIndex,
       endIndex,
+      contextBars,
       criticalPoints: input.criticalPoints ?? null,
       acceptableDecisions: input.acceptableDecisions ?? null,
       violations: input.violations ?? null,

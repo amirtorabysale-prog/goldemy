@@ -18,9 +18,9 @@ import { Router } from 'express';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import {
-  MODES, EVENT_KINDS, attemptPayload, advanceCursor,
+  MODES, ATTEMPT_STATUS, EVENT_KINDS, attemptPayload, advanceCursor, canLockPlan, canAct,
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
-  canFinishAttempt, arenaPassThreshold,
+  canFinishAttempt, arenaPassThreshold, decisionDurationMs,
 } from '../services/scenarioAttempt.js';
 import { scoreAttempt } from '../services/scenarioScore.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
@@ -171,9 +171,6 @@ router.post('/attempts', async (req, res, next) => {
       return res.status(409).json({ error: 'یک تلاش نیمه‌تمام داری.', activeAttemptId: active.id });
     }
 
-    const check = validateAttemptPlan(req.body?.plan);
-    if (!check.ok) return res.status(400).json({ error: check.error });
-
     // اجرای اول همیشه ارزیابی است. حالت اصلاح فقط بعد از یک‌بار تمام کردن باز
     // می‌شود، وگرنه کاربر هیچ‌وقت سنجیده نمی‌شود — همیشه راهنمایی می‌گیرد.
     const previous = await prisma.attempt.count({
@@ -183,18 +180,47 @@ router.post('/attempts', async (req, res, next) => {
     const mode = wantsCoach && previous > 0 ? MODES.COACH : MODES.ASSESS;
 
     const attempt = await prisma.attempt.create({
-      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0 },
+      data: { userId: req.user.userId, scenarioId: scenario.id, mode, status: ATTEMPT_STATUS.PLANNING, cursor: 0 },
     });
     await prisma.attemptEvent.create({
-      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: { status: ATTEMPT_STATUS.PLANNING } },
     });
 
     res.json({
       ...attemptPayload({ attempt, scenario, dataset: scenario.dataset }),
-      plan: check.plan,
+      plan: null,
       balance: ARENA_BALANCE,
       trades: [],
       coachLocked: wantsCoach && previous === 0,
+    });
+  } catch (err) { next(err); }
+});
+
+/** ثبت و قفل اتمیک برنامه؛ تنها گذرگاه PLANNING به ACTIVE. */
+router.post('/attempts/:id/plan', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!canLockPlan(attempt)) {
+      return res.status(409).json({ error: 'این برنامه قبلاً تأیید و قفل شده است.' });
+    }
+    const check = validateAttemptPlan(req.body?.plan);
+    if (!check.ok) return res.status(400).json({ error: check.error });
+    const activatedAt = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.attempt.updateMany({
+        where: { id: attempt.id, userId: req.user.userId, status: ATTEMPT_STATUS.PLANNING },
+        data: { plan: check.plan, status: ATTEMPT_STATUS.ACTIVE, activatedAt, cursor: 0 },
+      });
+      if (claimed.count !== 1) return null;
+      await tx.attemptEvent.create({ data: { attemptId: attempt.id, kind: EVENT_KINDS.PLAN_LOCK, atCursor: 0, payload: check.plan } });
+      return tx.attempt.findUnique({ where: { id: attempt.id } });
+    });
+    if (!updated) return res.status(409).json({ error: 'این برنامه قبلاً تأیید و قفل شده است.' });
+    res.json({
+      ...attemptPayload({ attempt: updated, scenario: attempt.scenario, dataset: attempt.scenario.dataset }),
+      plan: check.plan, balance: ARENA_BALANCE, trades: [],
+      price: priceAtCursor(attempt.scenario.dataset, attempt.scenario, 0),
     });
   } catch (err) { next(err); }
 });
@@ -206,7 +232,7 @@ router.get('/attempts/:id', async (req, res, next) => {
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
 
     const { scenario } = attempt;
-    const price = priceAtCursor(scenario.dataset, scenario, attempt.cursor);
+    const price = attempt.status === ATTEMPT_STATUS.PLANNING ? null : priceAtCursor(scenario.dataset, scenario, attempt.cursor);
     const open = openTradeOf(attempt);
 
     res.json({
@@ -235,6 +261,7 @@ router.post('/attempts/:id/advance', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!canAct(attempt)) return res.status(409).json({ error: 'ابتدا برنامه را ثبت و قفل کن.' });
     if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
 
     const { scenario } = attempt;
@@ -308,6 +335,7 @@ router.post('/attempts/:id/open', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!canAct(attempt)) return res.status(409).json({ error: 'ابتدا برنامه را ثبت و قفل کن.' });
     if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
     if (openTradeOf(attempt)) {
       return res.status(400).json({ error: 'یک معامله‌ی باز داری. اول ببندش.' });
@@ -368,6 +396,7 @@ router.post('/attempts/:id/close', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!canAct(attempt)) return res.status(409).json({ error: 'ابتدا برنامه را ثبت و قفل کن.' });
     if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
 
     const open = openTradeOf(attempt);
@@ -408,6 +437,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!canAct(attempt)) return res.status(409).json({ error: 'ابتدا برنامه را ثبت و قفل کن.' });
 
     const { scenario } = attempt;
 
@@ -442,12 +472,15 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       pnl,
     });
 
+    const finishedAt = new Date();
+    const durationMs = decisionDurationMs(attempt, finishedAt);
     const saved = await prisma.attempt.update({
       where: { id: attempt.id },
       data: {
         score: graded.score,
-        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes },
-        finishedAt: new Date(),
+        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes, decisionDurationMs: durationMs },
+        finishedAt,
+        status: ATTEMPT_STATUS.FINISHED,
         cursor: Math.max(attempt.cursor, scenarioLength(scenario) - 1),
       },
     });
@@ -490,6 +523,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
     res.json({
       score: graded.score,
       breakdown: graded.breakdown,
+      decisionDurationMs: durationMs,
       notes: graded.notes,
       pnl,
       trades: fresh.trades,
