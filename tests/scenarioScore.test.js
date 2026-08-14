@@ -75,9 +75,9 @@ test('🔴 معامله‌گرِ منضبطِ زیان‌ده از بی‌انض
   assert.ok(reckless.flags.includes(FLAGS.NO_STOP));
 });
 
-test('وزن‌ها روی هم یک می‌شوند و نتیجه کمترین سهم را دارد', () => {
-  const sum = WEIGHTS.discipline + WEIGHTS.risk + WEIGHTS.outcome;
-  assert.ok(Math.abs(sum - 1) < 1e-9);
+test('وزن‌های پیش‌فرض روی هم صد می‌شوند و نتیجه کمترین سهم را دارد', () => {
+  const sum = WEIGHTS.skill + WEIGHTS.discipline + WEIGHTS.risk + WEIGHTS.outcome;
+  assert.equal(sum, 100);
   assert.ok(WEIGHTS.outcome < WEIGHTS.discipline && WEIGHTS.outcome < WEIGHTS.risk);
 });
 

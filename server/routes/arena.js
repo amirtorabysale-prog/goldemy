@@ -22,7 +22,7 @@ import {
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
   canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
-import { scoreAttempt } from '../services/scenarioScore.js';
+import { scoreAttempt, scoringSnapshot } from '../services/scenarioScore.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
 
 const router = Router();
@@ -182,8 +182,9 @@ router.post('/attempts', async (req, res, next) => {
     const wantsCoach = req.body?.mode === MODES.COACH;
     const mode = wantsCoach && previous > 0 ? MODES.COACH : MODES.ASSESS;
 
+    const frozenRules = scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson));
     const attempt = await prisma.attempt.create({
-      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0 },
+      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0, scoringSnapshot: frozenRules },
     });
     await prisma.attemptEvent.create({
       data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
@@ -440,6 +441,9 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       candles: visibleCandles(scenario.dataset, scenario, scenarioLength(scenario)),
       startBalance: ARENA_BALANCE,
       pnl,
+      // تلاش‌های جدید همیشه از کپی زمان شروع نمره می‌گیرند. fallback فقط برای
+      // تلاش نیمه‌تمام قدیمی است که پیش از اضافه‌شدن snapshot ساخته شده است.
+      snapshot: attempt.scoringSnapshot ?? scoringSnapshot(scenario, arenaPassThreshold(scenario.lesson)),
     });
 
     const saved = await prisma.attempt.update({
