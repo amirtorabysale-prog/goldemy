@@ -229,13 +229,11 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      // همراه پاسخ‌ها تأیید مرحله‌ی مطالعه را هم می‌فرستیم. این مقدار فقط وقتی
-      // true است که پاسخ تازه‌ی خود سرور مرحله را باز کرده باشد؛ در نتیجه اگر
-      // ثبت LessonProgress در استقرارهای قدیمی/هنگام مهاجرت جا افتاده باشد،
-      // سرور می‌تواند همان رکورد را ترمیم کند و کاربر پشت خطای ۴۲۳ نماند.
+      // شناسه‌ی جلسه و پاسخ‌ها کافی‌اند؛ وضعیت پیش‌نیاز فقط از دیتابیس سرور
+      // خوانده می‌شود و کلاینت اجازه ندارد تکمیل مطالعه را ادعا کند.
       const r = await api(`/lessons/${lessonId}/quiz`, {
         method: 'POST',
-        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId, contentCompleted: data?.state?.passed?.content === true }),
+        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId }),
       });
       setResult(r);
       window.scrollTo({ top: 0, behavior: 'smooth' });

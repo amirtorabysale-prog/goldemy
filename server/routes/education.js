@@ -16,7 +16,7 @@ import {
   publicLesson, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
-import { lessonState, mergeStage, completionUpdate, canRepairContentProgress } from '../services/educationProgress.js';
+import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
 import { randomUUID } from 'node:crypto';
 import { selectQuizQuestions, optionOrders, sessionPayload } from '../services/quizSession.js';
 
@@ -37,6 +37,18 @@ const availableOf = (lesson) => ({
   practice: (lesson._count?.exercises ?? lesson.exercises?.length ?? 0) > 0,
   arena: (lesson._count?.scenarios ?? lesson.scenarios?.length ?? 0) > 0,
 });
+
+async function isLessonUnlocked(userId, lesson) {
+  const previous = await prisma.lesson.findFirst({
+    where: { courseId: lesson.courseId, published: true, order: { lt: lesson.order } },
+    orderBy: { order: 'desc' }, select: { id: true },
+  });
+  if (!previous) return true;
+  const progress = await prisma.lessonProgress.findUnique({
+    where: { userId_lessonId: { userId, lessonId: previous.id } }, select: { completedAt: true },
+  });
+  return Boolean(progress?.completedAt);
+}
 
 async function refreshCompletion(userId, lesson, progress) {
   const available = availableOf(lesson);
@@ -172,6 +184,7 @@ router.post('/lessons/:id/read', async (req, res, next) => {
   try {
     const lesson = await prisma.lesson.findFirst({ where: { id: req.params.id, published: true, course: { published: true } } });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+    if (!await isLessonUnlocked(req.user.userId, lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const now = new Date();
     const progress = await prisma.lessonProgress.upsert({
       where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
@@ -199,6 +212,7 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+    if (!await isLessonUnlocked(req.user.userId, lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     if (lesson.questions.length === 0) {
       return res.status(400).json({ error: 'این درس هنوز آزمونی ندارد.' });
     }
@@ -215,23 +229,8 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       return res.status(400).json({ error: 'پاسخ‌ها فرستاده نشد.' });
     }
 
-    let detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
-    if (!detailed?.contentCompletedAt) {
-      // کلاینت تنها بعد از پاسخ موفق /read آزمون را نمایش می‌دهد. با این حال در
-      // بعضی استقرارهای مهاجرت‌کرده رکوردی که همان پاسخ به UI برگردانده بود در
-      // درخواست بعدی دیده نمی‌شد و کاربر، با وجود باز بودن آزمون، 423 می‌گرفت.
-      // تأیید سرور-مبنا را با درخواست آزمون حمل می‌کنیم و رکورد گمشده را به‌شکل
-      // idempotent ترمیم می‌کنیم؛ درخواست مستقیم بدون این تأیید همچنان قفل است.
-      if (!canRepairContentProgress(detailed, req.body?.contentCompleted)) {
-        return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
-      }
-      const now = new Date();
-      detailed = await prisma.lessonProgress.upsert({
-        where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
-        create: { userId: req.user.userId, lessonId: lesson.id, contentCompletedAt: now, lastActivityAt: now },
-        update: { contentCompletedAt: now, lastActivityAt: now },
-      });
-    }
+    const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
+    if (!detailed?.contentCompletedAt) return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
     const graded = gradeQuiz(sessionQuestions, answers, lesson.quizPassScore);
     const userId = req.user.userId;
     const now = new Date();
@@ -287,9 +286,10 @@ router.get('/exercises/:id', async (req, res, next) => {
   try {
     const exercise = await prisma.exercise.findFirst({
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
-      include: { dataset: true, lesson: { select: { id: true, skill: true, title: true, quizPassScore: true, exercisePassScore: true } } },
+      include: { dataset: true, lesson: { select: { id: true, courseId: true, order: true, skill: true, title: true, quizPassScore: true, exercisePassScore: true } } },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+    if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
     if (!progress?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
 
@@ -332,6 +332,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+    if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
     if (!detailed?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
 

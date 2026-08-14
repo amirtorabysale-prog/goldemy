@@ -125,6 +125,14 @@ router.post('/attempts', async (req, res, next) => {
     });
     if (!scenario) return res.status(404).json({ error: 'سناریو یافت نشد.' });
     if (scenario.lesson) {
+      const previous = await prisma.lesson.findFirst({
+        where: { courseId: scenario.lesson.courseId, published: true, order: { lt: scenario.lesson.order } },
+        orderBy: { order: 'desc' }, select: { id: true },
+      });
+      const previousProgress = previous ? await prisma.lessonProgress.findUnique({
+        where: { userId_lessonId: { userId: req.user.userId, lessonId: previous.id } }, select: { completedAt: true },
+      }) : null;
+      if (previous && !previousProgress?.completedAt) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
       const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: scenario.lesson.id } } });
       if (!progress?.contentCompletedAt) return res.status(423).json({ error: 'ابتدا محتوای درس را کامل کن.' });
       if (scenario.lesson._count.questions > 0 && !progress.theoryPassedAt) return res.status(423).json({ error: 'ابتدا آزمون درس را قبول شو.' });
