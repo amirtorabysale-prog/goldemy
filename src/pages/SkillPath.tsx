@@ -229,7 +229,14 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await api(`/lessons/${lessonId}/quiz`, { method: 'POST', body: JSON.stringify({ answers }) });
+      // همراه پاسخ‌ها تأیید مرحله‌ی مطالعه را هم می‌فرستیم. این مقدار فقط وقتی
+      // true است که پاسخ تازه‌ی خود سرور مرحله را باز کرده باشد؛ در نتیجه اگر
+      // ثبت LessonProgress در استقرارهای قدیمی/هنگام مهاجرت جا افتاده باشد،
+      // سرور می‌تواند همان رکورد را ترمیم کند و کاربر پشت خطای ۴۲۳ نماند.
+      const r = await api(`/lessons/${lessonId}/quiz`, {
+        method: 'POST',
+        body: JSON.stringify({ answers, contentCompleted: data?.state?.passed?.content === true }),
+      });
       setResult(r);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e: any) { setError(e.message); }
@@ -465,12 +472,25 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
                 <RefreshCw className="h-3.5 w-3.5" /> دوباره بکش
               </button>
-              {result.passed && scenario && (
-                <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
-                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
-                  <Swords className="h-4 w-4" /> ورود به میدان تصمیم
-                </button>
-              )}
+              {result.passed && (() => {
+                // پاسخ submit تازه‌تر از داده‌ای است که هنگام بازشدن درس گرفته
+                // شد. fallback برای یک استقرار rolling است که هنوز پاسخ جدید
+                // API را نمی‌فرستد ولی سناریوی قدیمی در snapshot صفحه وجود دارد.
+                const nextScenario = result.continuation
+                  ? result.continuation.type === 'arena' ? result.continuation.scenario : null
+                  : scenario;
+                return nextScenario ? (
+                  <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(nextScenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
+                    <Swords className="h-4 w-4" /> ورود به میدان تصمیم
+                  </button>
+                ) : (
+                  <button onClick={() => { window.location.href = '/academy'; }}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" /> تکمیل درس و ادامه مسیر
+                  </button>
+                );
+              })()}
             </div>
           ) : (
             <button disabled={!line || busy} onClick={submit}

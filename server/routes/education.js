@@ -16,7 +16,7 @@ import {
   publicLesson, publicQuestion, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
-import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
+import { lessonState, mergeStage, completionUpdate, canRepairContentProgress, practiceContinuation } from '../services/educationProgress.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -189,8 +189,23 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       return res.status(400).json({ error: 'پاسخ‌ها فرستاده نشد.' });
     }
 
-    const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
-    if (!detailed?.contentCompletedAt) return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
+    let detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } } });
+    if (!detailed?.contentCompletedAt) {
+      // کلاینت تنها بعد از پاسخ موفق /read آزمون را نمایش می‌دهد. با این حال در
+      // بعضی استقرارهای مهاجرت‌کرده رکوردی که همان پاسخ به UI برگردانده بود در
+      // درخواست بعدی دیده نمی‌شد و کاربر، با وجود باز بودن آزمون، 423 می‌گرفت.
+      // تأیید سرور-مبنا را با درخواست آزمون حمل می‌کنیم و رکورد گمشده را به‌شکل
+      // idempotent ترمیم می‌کنیم؛ درخواست مستقیم بدون این تأیید همچنان قفل است.
+      if (!canRepairContentProgress(detailed, req.body?.contentCompleted)) {
+        return res.status(423).json({ error: 'اول مطالعه درس را کامل کن.' });
+      }
+      const now = new Date();
+      detailed = await prisma.lessonProgress.upsert({
+        where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
+        create: { userId: req.user.userId, lessonId: lesson.id, contentCompletedAt: now, lastActivityAt: now },
+        update: { contentCompletedAt: now, lastActivityAt: now },
+      });
+    }
     const graded = gradeQuiz(lesson.questions, answers, lesson.quizPassScore);
     const userId = req.user.userId;
     const now = new Date();
@@ -286,7 +301,17 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
       include: {
         dataset: true,
-        lesson: { include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
+        lesson: {
+          include: {
+            scenarios: {
+              where: { published: true },
+              orderBy: { createdAt: 'asc' },
+              take: 1,
+              select: { id: true, title: true },
+            },
+            _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+          },
+        },
       },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
@@ -323,7 +348,19 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       progress = { score: saved.score, attempts: saved.attempts, nextReviewAt: saved.nextReviewAt };
     }
 
-    res.json({ ...graded, passed: exercisePassed, passThreshold: exercise.lesson.exercisePassScore, attemptId: attempt.id, progress, lessonProgress: savedDetailed });
+    const nextScenario = exercise.lesson.scenarios[0] ?? null;
+    res.json({
+      ...graded,
+      passed: exercisePassed,
+      passThreshold: exercise.lesson.exercisePassScore,
+      attemptId: attempt.id,
+      progress,
+      lessonProgress: savedDetailed,
+      // ادامه‌ی مسیر باید از پاسخ همین ثبت بیاید، نه از snapshot قدیمی صفحه‌ی
+      // درس. اگر سناریویی به درس وصل نباشد، قبولی تمرین پایان درس است و CTA
+      // باید کاربر را به مسیر آموزش برگرداند، نه اینکه کامل ناپدید شود.
+      continuation: practiceContinuation(exercisePassed, nextScenario),
+    });
   } catch (err) { next(err); }
 });
 

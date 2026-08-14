@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overallLessonScore, lessonState, mergeStage, reviewDate } from '../server/services/educationProgress.js';
+import { overallLessonScore, lessonState, mergeStage, reviewDate, canRepairContentProgress, practiceContinuation } from '../server/services/educationProgress.js';
 
 const lesson = { quizPassScore: 80, exercisePassScore: 70, arenaPassScore: 70, exerciseRequired: true, arenaRequired: true };
 
@@ -26,4 +26,19 @@ test('بهترین و آخرین نمره مستقل می‌مانند', () => {
 test('مرور نمره بالا دیرتر از نمره مرزی است', () => {
   const now = new Date('2026-08-13T00:00:00Z');
   assert.ok(reviewDate(95, now) > reviewDate(80, now));
+});
+test('تأیید صریح کلاینت می‌تواند رکورد مطالعه‌ی گمشده را ترمیم کند', () => {
+  assert.equal(canRepairContentProgress(null, true), true);
+  assert.equal(canRepairContentProgress({}, true), true);
+  assert.equal(canRepairContentProgress(null, false), false);
+  assert.equal(canRepairContentProgress(null, 'true'), false);
+});
+test('پیشرفت ثبت‌شده هرگز دوباره ترمیم نمی‌شود', () => {
+  assert.equal(canRepairContentProgress({ contentCompletedAt: new Date() }, true), false);
+});
+test('بعد از قبولی تمرین همیشه مقصد مرحله بعد برمی‌گردد', () => {
+  const scenario = { id: 'scenario-1', title: 'میدان تصمیم' };
+  assert.deepEqual(practiceContinuation(true, scenario), { type: 'arena', scenario });
+  assert.deepEqual(practiceContinuation(true), { type: 'academy' });
+  assert.equal(practiceContinuation(false, scenario), null);
 });
