@@ -27,10 +27,11 @@ const dateLabel = (iso: string) =>
 const timeLabel = (iso: string) =>
   new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-type Tab = 'overview' | 'users' | 'announce' | 'lessons' | 'content' | 'health' | 'audit';
+type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'lessons' | 'content' | 'health' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'overview', label: 'داشبورد', Icon: Activity },
+  { id: 'quality', label: 'کیفیت آزمون', Icon: Flag },
   { id: 'users', label: 'کاربران', Icon: Users },
   { id: 'announce', label: 'اعلان سراسری', Icon: Megaphone },
   { id: 'lessons', label: 'درس و آزمون', Icon: BookOpen },
@@ -83,6 +84,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
 
       <main className="p-4 max-w-6xl mx-auto">
         {tab === 'overview' && <Overview api={api} />}
+        {tab === 'quality' && <QuestionQuality api={api} />}
         {tab === 'users' && (selectedUser
           ? <UserDetail api={api} id={selectedUser} onBack={() => setSelectedUser(null)} />
           : <UserList api={api} onOpen={setSelectedUser} />)}
@@ -94,6 +96,25 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
       </main>
     </div>
   );
+}
+
+function QuestionQuality({ api }: { api: Api }) {
+  const [page, setPage] = useState(1); const [status, setStatus] = useState(''); const [tick, setTick] = useState(0);
+  const [versions, setVersions] = useState<any[] | null>(null);
+  const resource = useResource<any>(api, `/questions/quality?page=${page}&status=${encodeURIComponent(status)}`, [page, status, tick]);
+  const rows = resource.data?.questions ?? [];
+  return <div className="space-y-3"><Panel title="داشبورد کیفیت آزمون" action={<select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-1 text-xs"><option value="">همه</option><option value="published">فعال</option><option value="archived">غیرفعال</option></select>}>
+    {!resource.data ? <Loading loading={resource.loading} error={resource.error} /> : <div className="space-y-2">{rows.map((q: any) => <article key={q.id} className={`rounded-xl border p-3 ${q.metrics.ambiguity ? 'border-amber-500/50 bg-amber-500/5' : 'border-[#2a2e39] bg-[#131722]'}`}>
+      <div className="flex items-start gap-2"><p className="flex-1 text-xs leading-6">{q.question}</p>{q.metrics.ambiguity && <span className="text-[10px] text-amber-300">مشکوک به ابهام</span>}</div>
+      <p className="text-[10px] text-gray-500">{q.lesson.title} · v{q.version} · {q.status}</p>
+      <div className="mt-2 grid grid-cols-2 sm:grid-cols-6 gap-1 text-center">{[
+        ['نمایش', num(q.metrics.impressions)], ['صحیح', q.metrics.correctRate == null ? '—' : `${num(q.metrics.correctRate, 1)}٪`], ['رهاکردن', `${num(q.metrics.abandonRate, 1)}٪`],
+        ['زمان میانگین', q.metrics.averageResponseMs == null ? '—' : `${num(q.metrics.averageResponseMs / 1000, 1)} ث`], ['دشواری واقعی', q.metrics.actualDifficulty == null ? '—' : `${num(q.metrics.actualDifficulty, 1)}٪`], ['گزارش', num(q.metrics.reports)],
+      ].map(([label, value]) => <div key={label} className="rounded-lg bg-black/20 p-2"><div className="text-[9px] text-gray-500">{label}</div><div className="mt-1 text-xs font-bold">{value}</div></div>)}</div>
+      <div className="mt-2 flex gap-3 text-[10px]"><button onClick={async () => { const d = await api(`/questions/${q.id}/versions`); setVersions(d.versions); }} className="text-sky-300">تاریخچه نسخه‌ها</button>{q.status !== 'archived' && <button onClick={async () => { await api(`/questions/${q.id}/disable`, { method: 'POST' }); setTick((n) => n + 1); }} className="text-red-300">غیرفعال‌کردن سریع</button>}</div>
+    </article>)}</div>}
+    {resource.data && <div className="flex justify-between"><button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>قبلی</button><span className="text-xs text-gray-500">صفحه {num(page)}</span><button disabled={page * resource.data.pageSize >= resource.data.total} onClick={() => setPage((p) => p + 1)}>بعدی</button></div>}
+  </Panel>{versions && <Panel title="تاریخچه نسخه‌ها" action={<button onClick={() => setVersions(null)}><X className="h-4 w-4" /></button>}>{versions.length ? versions.map((v) => <div key={v.id} className="rounded-lg border border-[#2a2e39] p-3 text-xs"><b>نسخه {num(v.version)}</b><span className="mr-2 text-gray-500">{timeLabel(v.createdAt)} · {v.changedBy}</span><p className="mt-1 text-gray-300">{v.snapshot.question}</p></div>) : <p className="text-xs text-gray-500">نسخه قبلی ثبت نشده است.</p>}</Panel>}</div>;
 }
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;

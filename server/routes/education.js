@@ -219,6 +219,27 @@ router.post('/lessons/:id/read', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** ثبت نمایش idempotent است؛ Refresh و عقب/جلو رفتن آمار را باد نمی‌کند. */
+router.post('/quiz-sessions/:sessionId/questions/:questionId/view', async (req, res, next) => {
+  try {
+    const session = await prisma.quizSession.findFirst({ where: { id: req.params.sessionId, userId: req.user.userId, status: 'active' }, select: { questionIds: true } });
+    if (!session || !Array.isArray(session.questionIds) || !session.questionIds.includes(req.params.questionId)) return res.status(404).json({ error: 'سؤال در این جلسه نیست.' });
+    await prisma.questionExposure.upsert({ where: { sessionId_questionId: { sessionId: req.params.sessionId, questionId: req.params.questionId } }, create: { sessionId: req.params.sessionId, questionId: req.params.questionId, userId: req.user.userId }, update: {} });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+router.post('/questions/:questionId/report', async (req, res, next) => {
+  try {
+    const reason = String(req.body?.reason || '').trim(); const detail = String(req.body?.detail || '').trim();
+    if (!['ambiguous', 'incorrect', 'outdated', 'other'].includes(reason) || detail.length > 500) return res.status(400).json({ error: 'گزارش معتبر نیست.' });
+    const visible = await prisma.questionExposure.findFirst({ where: { questionId: req.params.questionId, userId: req.user.userId }, select: { id: true } });
+    if (!visible) return res.status(403).json({ error: 'فقط سؤالی را که دیده‌ای می‌توانی گزارش کنی.' });
+    await prisma.questionReport.upsert({ where: { questionId_userId: { questionId: req.params.questionId, userId: req.user.userId } }, create: { questionId: req.params.questionId, userId: req.user.userId, reason, detail: detail || null }, update: { reason, detail: detail || null, createdAt: new Date() } });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 /**
  * ارسال پاسخ‌های آزمون.
  *
@@ -259,8 +280,15 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const userId = req.user.userId;
     const now = new Date();
     const weaknesses = extractWeaknesses(sessionQuestions, graded.results);
+    const responseTimes = req.body?.responseTimes && typeof req.body.responseTimes === 'object' ? req.body.responseTimes : {};
+    const claimed = await prisma.quizSession.updateMany({ where: { id: quizSession.id, status: 'active' }, data: { status: 'completed', completedAt: now } });
+    if (claimed.count !== 1) return res.status(409).json({ error: 'این آزمون قبلاً ثبت شده است.' });
     await prisma.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed, weaknesses } });
-    await prisma.quizSession.update({ where: { id: quizSession.id }, data: { status: 'completed', completedAt: now } });
+    await Promise.all(graded.results.map((r) => prisma.questionExposure.upsert({
+      where: { sessionId_questionId: { sessionId: quizSession.id, questionId: r.id } },
+      create: { sessionId: quizSession.id, questionId: r.id, userId, answeredAt: now, isCorrect: r.isCorrect, responseMs: Math.min(3_600_000, Math.max(0, Number(responseTimes[r.id]) || 0)) },
+      update: { answeredAt: now, isCorrect: r.isCorrect, responseMs: Math.min(3_600_000, Math.max(0, Number(responseTimes[r.id]) || 0)) },
+    })));
     const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
     let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
     savedDetailed = await refreshCompletion(userId, lesson, savedDetailed);

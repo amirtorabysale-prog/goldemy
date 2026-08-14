@@ -13,7 +13,7 @@
  * نمی‌فرستد و اینجا هم جایی برای نگه‌داشتنش نیست — نمره‌دهی کامل سمت سرور است.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
@@ -242,6 +242,8 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [openExercise, setOpenExercise] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
+  const openedAt = useRef<Record<string, number>>({});
+  const responseTimes = useRef<Record<string, number>>({});
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -257,6 +259,13 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
     localStorage.setItem(quizDraftKey(data.quizSessionId), serializeQuizDraft(answers));
   }, [answers, data?.quizSessionId, result]);
 
+  useEffect(() => {
+    const question = data?.questions?.[questionIndex];
+    if (!question || !data?.quizSessionId || result) return;
+    openedAt.current[question.id] ??= Date.now();
+    api(`/quiz-sessions/${data.quizSessionId}/questions/${question.id}/view`, { method: 'POST' }).catch(() => {});
+  }, [api, data?.quizSessionId, data?.questions, questionIndex, result]);
+
   const submit = async () => {
     setBusy(true); setError(null);
     try {
@@ -264,7 +273,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
       // خوانده می‌شود و کلاینت اجازه ندارد تکمیل مطالعه را ادعا کند.
       const r = await api(`/lessons/${lessonId}/quiz`, {
         method: 'POST',
-        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId }),
+        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId, responseTimes: responseTimes.current }),
       });
       setResult(r);
       localStorage.removeItem(quizDraftKey(data?.quizSessionId));
@@ -371,7 +380,11 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
                       const chosen = answers[questions[questionIndex].id] === o.value;
                       return (
                         <button key={o.value}
-                          onClick={() => setAnswers((a) => ({ ...a, [questions[questionIndex].id]: o.value }))}
+                          onClick={() => {
+                            const id = questions[questionIndex].id;
+                            responseTimes.current[id] = Math.max(responseTimes.current[id] ?? 0, Date.now() - (openedAt.current[id] ?? Date.now()));
+                            setAnswers((a) => ({ ...a, [id]: o.value }));
+                          }}
                           className={`w-full text-right px-3 py-2.5 rounded-xl border text-[12px] leading-6 transition-colors cursor-pointer ${
                             chosen
                               ? 'border-sky-500/50 bg-sky-500/10 text-white'
