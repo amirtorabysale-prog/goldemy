@@ -559,6 +559,11 @@ model Scenario {
   lessonId            String?
   datasetId           String
   title               String
+  description         String?
+  difficulty          String         @default("medium")
+  passThreshold       Int            @default(70)
+  maxBars             Int?
+  contextBars         Int            @default(0)
   /**
    * رفتار مورد آزمایش: fomo، revenge، stop-move، early-exit و…
    */

@@ -1,0 +1,6 @@
+ALTER TABLE "Scenario"
+  ADD COLUMN "description" TEXT,
+  ADD COLUMN "difficulty" TEXT NOT NULL DEFAULT 'medium',
+  ADD COLUMN "passThreshold" INTEGER NOT NULL DEFAULT 70,
+  ADD COLUMN "maxBars" INTEGER,
+  ADD COLUMN "contextBars" INTEGER NOT NULL DEFAULT 0;
