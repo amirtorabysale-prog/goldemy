@@ -5,14 +5,25 @@ const rngOf = (seed) => { let a = hash(seed); return () => { a |= 0; a = a + 0x6
 const shuffle = (items, rng) => { const out = [...items]; for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; };
 
 export function selectQuizQuestions(questions, seenIds = [], seed = '0', size = 10) {
-  const rng = rngOf(seed); const seen = new Set(seenIds);
-  const available = questions.filter((q) => !seen.has(q.id));
-  const pool = available.length >= Math.min(size, questions.length) ? available : questions;
-  const targets = { easy: 3, medium: 5, hard: 2 }; const picked = [];
-  for (const level of Object.keys(targets)) picked.push(...shuffle(pool.filter((q) => q.difficulty === level), rng).slice(0, targets[level]));
+  const rng = rngOf(seed); const seen = new Set(seenIds); const wanted = Math.min(size, questions.length);
+  const unseen = questions.filter((q) => !seen.has(q.id));
+  // Unseen questions always have priority. When fewer than ten remain, they are
+  // all consumed before previously seen questions are used to fill the session.
+  const unseenPool = shuffle(unseen, rng);
+  const pool = unseen.length >= wanted ? unseenPool : [...unseenPool, ...shuffle(questions.filter((q) => seen.has(q.id)), rng)];
+  const targets = { easy: Math.round(wanted * .3), medium: Math.round(wanted * .5), hard: wanted - Math.round(wanted * .3) - Math.round(wanted * .5) }; const picked = [];
+  // At the end of a cycle every remaining unseen item must be consumed, even
+  // where that makes the ideal difficulty ratio impossible for one session.
+  if (unseen.length < wanted) picked.push(...unseenPool);
+  else for (const level of Object.keys(targets)) picked.push(...pool.filter((q) => q.difficulty === level).slice(0, targets[level]));
   const ids = new Set(picked.map((q) => q.id));
-  picked.push(...shuffle(pool.filter((q) => !ids.has(q.id)), rng).slice(0, Math.max(0, size - picked.length)));
-  return shuffle(picked.slice(0, size), rng);
+  // Fill shortages without losing unseen questions merely because their
+  // difficulty bucket is temporarily under-represented.
+  for (const q of pool) {
+    if (picked.length >= wanted) break;
+    if (!ids.has(q.id)) { picked.push(q); ids.add(q.id); }
+  }
+  return shuffle(picked, rng);
 }
 
 export function sessionPayload(session, questions) {
