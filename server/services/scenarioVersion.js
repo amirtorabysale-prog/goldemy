@@ -12,7 +12,7 @@ export function createScenarioSnapshot(scenario, passThreshold) {
       startIndex: scenario.startIndex, endIndex: scenario.endIndex,
       description: scenario.description ?? null, difficulty: scenario.difficulty ?? 'medium',
       passThreshold: scenario.passThreshold ?? null, maxBars: scenario.maxBars ?? null,
-      contextBars: scenario.contextBars ?? 0,
+      contextBars: scenario.contextBars ?? 60,
       criticalPoints: jsonCopy(scenario.criticalPoints) ?? null,
       acceptableDecisions: jsonCopy(scenario.acceptableDecisions) ?? null,
       violations: jsonCopy(scenario.violations) ?? null,

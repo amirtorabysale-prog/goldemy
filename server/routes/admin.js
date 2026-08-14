@@ -931,8 +931,9 @@ async function validateScenarioInput(input = {}, { requireLesson = false } = {})
       error: `این بازه ${selected} کندل است؛ سناریو دست‌کم ${MIN_SCENARIO_CANDLES} کندل لازم دارد تا تصمیم‌گیری معنا پیدا کند.`,
     };
   }
-  const contextBars = Math.max(0, Math.floor(Number(input.contextBars) || 0));
-  if (contextBars > startIndex) return { ok: false, error: `برای این نقطه شروع فقط ${startIndex} کندل زمینه موجود است.` };
+  const contextBars = input.contextBars == null
+    ? 60
+    : Math.max(0, Math.floor(Number(input.contextBars) || 0));
   const passThreshold = Math.floor(Number(input.passThreshold ?? 70));
   if (passThreshold < 0 || passThreshold > 100) return { ok: false, error: 'حد قبولی باید بین ۰ تا ۱۰۰ باشد.' };
   const difficulty = ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium';

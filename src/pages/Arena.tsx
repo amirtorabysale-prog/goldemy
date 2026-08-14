@@ -41,8 +41,7 @@ const BEHAVIOR_LABEL: Record<string, string> = {
 const BIAS = [
   { id: 'up', label: 'صعودی — دنبال خرید هستم' },
   { id: 'down', label: 'نزولی — دنبال فروش هستم' },
-  { id: 'neutral', label: 'مطمئن نیستم — بسته به شرایط' },
-  { id: 'stay-out', label: 'بیرون می‌مانم — شرایط مناسب نیست' },
+  { id: 'neutral', label: 'خنثی — منتظر تأیید می‌مانم' },
 ];
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
@@ -142,130 +141,73 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
   const [bias, setBias] = useState('up');
   const [maxRiskPercent, setMaxRiskPercent] = useState('1');
   const [maxTrades, setMaxTrades] = useState('2');
+  const [entryConditions, setEntryConditions] = useState('');
+  const [invalidationConditions, setInvalidationConditions] = useState('');
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    if (!initialAttemptId) return;
-    api(`/attempts/${initialAttemptId}`).then(setState).catch((e) => setError(e.message));
-  }, [api, initialAttemptId]);
+    let cancelled = false;
+    const request = initialAttemptId
+      ? api(`/attempts/${initialAttemptId}`)
+      : api('/attempts', { method: 'POST', body: JSON.stringify({ scenarioId }) });
+    request.then((data) => { if (!cancelled) setState(data); }).catch((e) => { if (!cancelled) setError(e.message); });
+    return () => { cancelled = true; };
+  }, [api, initialAttemptId, scenarioId]);
 
-  const start = async () => {
+  const lockPlan = async () => {
+    if (!state) return;
     setBusy(true); setError(null);
     try {
-      const data = await api('/attempts', {
-        method: 'POST',
-        body: JSON.stringify({
-          scenarioId,
-          plan: {
-            bias,
-            maxRiskPercent: Number(maxRiskPercent),
-            maxTrades: Number(maxTrades),
-            note,
-          },
-        }),
-      });
-      setState(data);
-    } catch (e: any) {
-      if (e.data?.activeAttemptId) {
-        try { setState(await api(`/attempts/${e.data.activeAttemptId}`)); return; } catch { /* پیام اصلی پایین نمایش داده می‌شود */ }
-      }
-      setError(e.message);
-    }
-    finally { setBusy(false); }
+      setState(await api(`/attempts/${state.attemptId}/plan`, { method: 'POST', body: JSON.stringify({ plan: {
+        bias, maxRiskPercent: Number(maxRiskPercent), maxTrades: Number(maxTrades),
+        entryConditions, invalidationConditions, note,
+      } }) }));
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
   const act = async (path: string, body?: any) => {
     if (!state) return;
     setBusy(true); setError(null);
     try {
-      const data = await api(`/attempts/${state.attemptId}${path}`, {
-        method: 'POST', body: JSON.stringify(body ?? {}),
-      });
-      setState((s: any) => ({ ...s, ...data }));
-      return data;
-    } catch (e: any) { setError(e.message); }
-    finally { setBusy(false); }
+      const data = await api(`/attempts/${state.attemptId}${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) });
+      setState((old: any) => ({ ...old, ...data })); return data;
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
-
   const finish = async () => {
     if (!state) return;
     setBusy(true); setError(null);
-    try {
-      setResult(await api(`/attempts/${state.attemptId}/finish`, { method: 'POST' }));
-    } catch (e: any) { setError(e.message); }
-    finally { setBusy(false); }
+    try { setResult(await api(`/attempts/${state.attemptId}/finish`, { method: 'POST' })); }
+    catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
-  // ── مرحله ۳: نتیجه ──
   if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} />;
+  if (!state) return <div className="space-y-4 max-w-2xl mx-auto"><BackLink onClick={onExit} />{error ? <ErrorBox text={error} /> : <p className="text-sm text-gray-300">در حال آماده‌سازی بازار…</p>}</div>;
 
-  // ── مرحله ۱: برنامه ──
-  if (!state) {
-    return (
-      <div className="space-y-5 max-w-2xl mx-auto">
-        <BackLink onClick={onExit} />
-        <div>
-          <h2 className="text-lg font-bold text-white">اول برنامه‌ات را بنویس</h2>
-          <p className="text-[13px] text-gray-300 mt-2 leading-6">
-            هنوز هیچ کندلی ندیده‌ای — و همین نکته‌ی اصلی است. برنامه‌ای که الان می‌نویسی بعداً قابل
-            تغییر نیست، پس تنها چیزی است که می‌شود پایبندی‌ات را با آن سنجید.
-          </p>
-        </div>
-
-        {error && <ErrorBox text={error} />}
-
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
-          <div className="space-y-1.5">
-            <p className="text-[11px] text-gray-400">دیدگاهت چیست؟</p>
-            {BIAS.map((b) => (
-              <button key={b.id} onClick={() => setBias(b.id)}
-                className={`w-full text-right px-3 py-2.5 rounded-xl border text-[12px] leading-6 transition-colors cursor-pointer ${
-                  bias === b.id ? 'border-amber-500/50 bg-amber-500/10 text-white' : 'border-[#2a2e39] bg-[#131722] text-gray-300 hover:border-[#3a3f4b]'
-                }`}>{b.label}</button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <label className="space-y-1">
-              <span className="text-[11px] text-gray-400">سقف زیان تا حد ضرر (٪ سرمایه)</span>
-              <input type="number" value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr"
-                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11px] text-gray-400">حداکثر تعداد ورود</span>
-              <input type="number" value={maxTrades} onChange={(e) => setMaxTrades(e.target.value)} dir="ltr"
-                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
-            </label>
-          </div>
-
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2}
-            placeholder="چرا این دیدگاه را داری؟ (اختیاری — ولی بعداً خواندنش به خودت کمک می‌کند)"
-            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
-
-          <button disabled={busy} onClick={start}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
-            <Play className="h-4 w-4" /> {busy ? '…' : 'شروع سناریو'}
-          </button>
-        </div>
+  if (state.status === 'PLANNING') return <div className="space-y-5 max-w-2xl mx-auto" dir="rtl">
+    <BackLink onClick={onExit} /><ArenaStepper current={1} />
+    <div><h2 className="text-lg font-bold text-white">ابتدا گذشته‌ی بازار را ببین</h2><p className="text-[13px] text-gray-300 mt-2 leading-6">این کندل‌ها همگی پیش از میدان تصمیم‌اند؛ هیچ کندلی از محدوده تصمیم یا آینده هنوز نمایش داده نشده است.</p></div>
+    <ArenaChart candles={state.context ?? []} marks={{}} contextCount={(state.context ?? []).length} planning />
+    <p className="flex items-center gap-2 text-xs text-amber-300"><Lock className="h-4 w-4" /> خط مرزی، شروع میدان تصمیم را نشان می‌دهد.</p>
+    {error && <ErrorBox text={error} />}
+    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+      <p className="text-sm font-bold text-white">Pre-plan خود را ثبت کن</p>
+      <div className="space-y-1.5"><p className="text-[11px] text-gray-400">جهت مورد انتظار</p>{BIAS.map((item) => <button key={item.id} onClick={() => setBias(item.id)} className={`w-full text-right px-3 py-2.5 rounded-xl border text-xs ${bias === item.id ? 'border-amber-500/50 bg-amber-500/10 text-white' : 'border-[#2a2e39] bg-[#131722] text-gray-300'}`}>{item.label}</button>)}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="space-y-1"><span className="text-[11px] text-gray-400">حداکثر ریسک مجاز (٪ سرمایه)</span><input type="number" value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" /></label>
+        <label className="space-y-1"><span className="text-[11px] text-gray-400">حداکثر تعداد معاملات</span><input type="number" value={maxTrades} onChange={(e) => setMaxTrades(e.target.value)} dir="ltr" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" /></label>
       </div>
-    );
-  }
+      <label className="space-y-1 block"><span className="text-[11px] text-gray-400">شرایط ورود</span><textarea value={entryConditions} onChange={(e) => setEntryConditions(e.target.value)} rows={3} placeholder="دقیقاً در چه شرایطی وارد می‌شوی؟" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white leading-6" /></label>
+      <label className="space-y-1 block"><span className="text-[11px] text-gray-400">شرایط ابطال تحلیل</span><textarea value={invalidationConditions} onChange={(e) => setInvalidationConditions(e.target.value)} rows={3} placeholder="چه اتفاقی تحلیل تو را باطل می‌کند؟" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white leading-6" /></label>
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="یادداشت اختیاری" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+      <p className="text-[11px] text-amber-200">پس از تأیید، برنامه در سرور قفل می‌شود و قابل ویرایش نیست.</p>
+      <button disabled={busy || !entryConditions.trim() || !invalidationConditions.trim()} onClick={lockPlan} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 disabled:opacity-30 text-slate-900 text-sm font-black"><Play className="h-4 w-4" />{busy ? '…' : 'قفل برنامه و شروع میدان'}</button>
+    </div>
+  </div>;
 
-  // ── مرحله ۲: بازی ──
-  return (
-    <Playing
-      state={state} busy={busy} error={error}
-      onAdvance={(by) => act('/advance', { by })}
-      onOpen={(body) => act('/open', body)}
-      onClose={() => act('/close')}
-      onFinish={finish}
-      onExit={onExit}
-    />
-  );
+  return <Playing state={state} busy={busy} error={error} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onFinish={finish} onExit={onExit} />;
 }
 
 function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onExit }: {
@@ -299,6 +241,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <BackLink onClick={onExit} label="خروج از سناریو" />
+      <ArenaStepper current={2} />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[#1e222d] border border-[#2a2e39] rounded-2xl px-4 py-3">
         <Stat label="کندل" value={`${num(state.cursor + 1)} / ${num(state.scenario?.length ?? 0)}`} />
@@ -320,7 +263,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
       {error && <ErrorBox text={error} />}
 
-      <ArenaChart candles={candles} marks={{
+      <ArenaChart candles={candles} contextCount={(state.context ?? []).length} marks={{
         entry: open?.entryPrice ?? null,
         stopLoss: open?.stopLoss ?? null,
         takeProfit: open?.takeProfit ?? null,
@@ -436,6 +379,7 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
+      <ArenaStepper current={3} />
       <div className={`rounded-2xl border p-6 text-center ${
         good ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'
       }`}>
@@ -508,6 +452,11 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
 // ══════════════════════════════════════════════
 // اجزای کوچک
 // ══════════════════════════════════════════════
+
+function ArenaStepper({ current }: { current: number }) {
+  const steps = ['مشاهده بازار', 'ثبت برنامه', 'میدان تصمیم', 'نتیجه'];
+  return <ol dir="rtl" className="grid grid-cols-4 gap-1 rounded-xl border border-[#2a2e39] bg-[#1e222d] p-2" aria-label="مراحل سناریو">{steps.map((label, index) => <li key={label} className={`rounded-lg px-1 py-2 text-center text-[10px] sm:text-xs ${index <= current ? 'bg-amber-500/10 text-amber-300 font-bold' : 'text-gray-500'}`}><span className="block font-mono">{num(index + 1)}</span>{label}</li>)}</ol>;
+}
 
 function BackLink({ onClick, label = 'بازگشت به میدان' }: { onClick: () => void; label?: string }) {
   return (

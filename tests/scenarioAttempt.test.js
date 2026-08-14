@@ -25,7 +25,7 @@ const scenario = {
   acceptableDecisions: [{ kind: 'wait' }],
   violations: [{ id: 'no-stop', weight: 30 }],
 };
-const attempt = (over = {}) => ({ id: 'a1', mode: MODES.ASSESS, cursor: 0, ...over });
+const attempt = (over = {}) => ({ id: 'a1', mode: MODES.ASSESS, status: 'ACTIVE', cursor: 0, ...over });
 
 // ══════════════════════════════════════════════
 // طول و نشانگر
@@ -217,27 +217,47 @@ test('حد قبولی میدان از تنظیم همان درس خوانده م
 // ══════════════════════════════════════════════
 
 test('برنامه‌ی درست پذیرفته می‌شود', () => {
-  const r = validateAttemptPlan({ bias: 'up', maxRiskPercent: 0.5, maxTrades: 2, note: 'فقط بعد از پولبک' });
+  const r = validateAttemptPlan({ bias: 'up', maxRiskPercent: 0.5, maxTrades: 2, entryConditions: 'بعد از پولبک', invalidationConditions: 'شکست کف', note: 'فقط بعد از پولبک' });
   assert.equal(r.ok, true);
   assert.equal(r.plan.bias, 'up');
   assert.equal(r.plan.maxRiskPercent, 0.5);
 });
 
-test('«معامله نکردن» هم یک برنامه‌ی معتبر است', () => {
-  const r = validateAttemptPlan({ bias: 'stay-out', maxRiskPercent: 1, maxTrades: 0 });
-  assert.equal(r.ok, true, 'کنار ایستادن یک تصمیم است، نه نبودِ تصمیم');
-});
-
 test('برنامه‌ی نامعتبر رد می‌شود', () => {
   assert.equal(validateAttemptPlan({}).ok, false);
-  assert.equal(validateAttemptPlan({ bias: 'sideways', maxRiskPercent: 1, maxTrades: 1 }).ok, false);
-  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 0, maxTrades: 1 }).ok, false);
-  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 200, maxTrades: 1 }).ok, false);
-  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: 2.5 }).ok, false);
-  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: -1 }).ok, false);
+  assert.equal(validateAttemptPlan({ bias: 'sideways', maxRiskPercent: 1, maxTrades: 1, entryConditions: 'الف', invalidationConditions: 'ب' }).ok, false);
+  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 0, maxTrades: 1, entryConditions: 'الف', invalidationConditions: 'ب' }).ok, false);
+  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 200, maxTrades: 1, entryConditions: 'الف', invalidationConditions: 'ب' }).ok, false);
+  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: 2.5, entryConditions: 'الف', invalidationConditions: 'ب' }).ok, false);
+  assert.equal(validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: -1, entryConditions: 'الف', invalidationConditions: 'ب' }).ok, false);
 });
 
 test('یادداشت بلند بریده می‌شود', () => {
-  const r = validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: 1, note: 'ا'.repeat(500) });
+  const r = validateAttemptPlan({ bias: 'up', maxRiskPercent: 1, maxTrades: 1, entryConditions: 'الف', invalidationConditions: 'ب', note: 'ا'.repeat(500) });
   assert.equal(r.plan.note.length, 300);
+});
+
+
+test('در PLANNING هیچ کندل محدوده تصمیم افشا نمی‌شود', () => {
+  const payload = attemptPayload({ attempt: attempt({ status: 'PLANNING' }), scenario, dataset });
+  assert.deepEqual(payload.candles, []);
+  assert.equal(payload.context.at(-1).time, dataset.candles[19].time);
+});
+
+test('contextBars سفارشی و کوتاه از مرز دیتاست خارج نمی‌شود', () => {
+  assert.equal(contextCandles(dataset, { ...scenario, contextBars: 7 }).length, 7);
+  assert.equal(contextCandles(dataset, { ...scenario, startIndex: 3, contextBars: 60 }).length, 3);
+  assert.equal(contextCandles(dataset, { ...scenario, contextBars: 0 }).length, 0);
+});
+
+test('Resume مرحله و مکان Replay را بدون تغییر برمی‌گرداند', () => {
+  const planning = attemptPayload({ attempt: attempt({ status: 'PLANNING' }), scenario, dataset });
+  assert.equal(planning.status, 'PLANNING'); assert.equal(planning.cursor, 0); assert.equal(planning.candles.length, 0);
+  const active = attemptPayload({ attempt: attempt({ status: 'ACTIVE', cursor: 8, activatedAt: new Date('2026-01-01') }), scenario, dataset });
+  assert.equal(active.status, 'ACTIVE'); assert.equal(active.cursor, 8); assert.equal(active.candles.length, 9); assert.ok(active.activatedAt);
+});
+
+test('Pre-plan کامل شامل شروط ورود و ابطال است', () => {
+  assert.equal(validateAttemptPlan({ bias: 'neutral', maxRiskPercent: 1, maxTrades: 1, entryConditions: '', invalidationConditions: 'کف' }).ok, false);
+  assert.equal(validateAttemptPlan({ bias: 'neutral', maxRiskPercent: 1, maxTrades: 1, entryConditions: 'تأیید', invalidationConditions: 'شکست کف' }).ok, true);
 });

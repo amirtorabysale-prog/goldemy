@@ -1340,7 +1340,7 @@ function ScenarioStudio({ api }: { api: Api }) {
   const [title, setTitle] = useState(''); const [description, setDescription] = useState('');
   const [behavior, setBehavior] = useState('fomo'); const [lessonId, setLessonId] = useState('');
   const [difficulty, setDifficulty] = useState('medium'); const [passThreshold, setPassThreshold] = useState(70);
-  const [maxBars, setMaxBars] = useState<number | ''>(''); const [contextBars, setContextBars] = useState(10);
+  const [maxBars, setMaxBars] = useState<number | ''>(''); const [contextBars, setContextBars] = useState(60);
   const [startIndex, setStartIndex] = useState(0); const [endIndex, setEndIndex] = useState(1);
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<0 | 1 | 2 | 3>(0);
@@ -1352,7 +1352,7 @@ function ScenarioStudio({ api }: { api: Api }) {
   const errors = [
     !title.trim() && 'عنوان فارسی را وارد کنید.', !behavior && 'رفتار هدف را انتخاب کنید.', !lessonId && 'درس مرتبط را انتخاب کنید.',
     !datasetId && 'دیتاست را انتخاب کنید.', startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
-    selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`, contextBars > startIndex && 'کندل زمینه از داده موجود پیش از شروع بیشتر است.',
+    selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`,
     endIndex >= candles.length && 'بازه خارج از دیتاست است.',
   ].filter(Boolean) as string[];
   const choose = async (id: string) => {
@@ -1366,7 +1366,7 @@ function ScenarioStudio({ api }: { api: Api }) {
       setCandles(result.candles ?? []);
       const length = result.candles?.length ?? 0;
       const start = Math.min(Math.max(10, Math.floor(length * .15)), Math.max(0, length - min));
-      setStartIndex(start); setContextBars(Math.min(10, start)); setEndIndex(Math.min(length - 1, start + Math.max(min - 1, 30)));
+      setStartIndex(start); setContextBars(60); setEndIndex(Math.min(length - 1, start + Math.max(min - 1, 30)));
     } catch (e: any) { setMessage(e.message); } finally { setLoadingChart(false); }
   };
   const save = async () => {
