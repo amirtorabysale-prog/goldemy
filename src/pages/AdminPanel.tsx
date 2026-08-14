@@ -17,6 +17,7 @@ import {
   GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown, PenLine,
   type LucideIcon,
 } from 'lucide-react';
+import { ScenarioRangeChart } from '../arena/ScenarioRangeChart';
 
 const num = (n: number | null | undefined, d = 0) =>
   new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
@@ -29,7 +30,7 @@ const timeLabel = (iso: string) =>
 
 const reportReasonLabel: Record<string, string> = { ambiguous: 'مبهم', incorrect: 'اشتباه', outdated: 'قدیمی', other: 'سایر' };
 
-type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'lessons' | 'content' | 'health' | 'audit';
+type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'lessons' | 'studio' | 'content' | 'health' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'overview', label: 'داشبورد', Icon: Activity },
@@ -38,6 +39,7 @@ const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'announce', label: 'اعلان سراسری', Icon: Megaphone },
   { id: 'lessons', label: 'درس و آزمون', Icon: BookOpen },
   { id: 'content', label: 'سناریو و داده', Icon: GraduationCap },
+  { id: 'studio', label: 'استودیوی سناریو', Icon: PenLine },
   { id: 'health', label: 'سلامت سامانه', Icon: Wifi },
   { id: 'audit', label: 'سیاهه', Icon: Shield },
 ];
@@ -93,6 +95,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
         {tab === 'announce' && <Announcements api={api} />}
         {tab === 'lessons' && <Lessons api={api} />}
         {tab === 'content' && <Content api={api} />}
+        {tab === 'studio' && <ScenarioStudio api={api} />}
         {tab === 'health' && <Health api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}
       </main>
@@ -1168,8 +1171,6 @@ function Content({ api }: { api: Api }) {
 
       <ImportForm api={api} options={options.data} onDone={(m) => { setMessage(m); reload(); }} />
       <DatasetList data={datasets} api={api} onDone={(m) => { setMessage(m); reload(); }} />
-      <ScenarioForm api={api} datasets={datasets.data?.datasets ?? []} lessons={(courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? [])} options={options.data}
-        onDone={(m) => { setMessage(m); reload(); }} />
       <ScenarioList data={scenarios} lessons={(courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? [])} api={api} onDone={(m) => { setMessage(m); reload(); }} />
     </div>
   );
@@ -1327,6 +1328,93 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
       )}
     </Panel>
   );
+}
+
+function ScenarioStudio({ api }: { api: Api }) {
+  const datasets = useResource<any>(api, '/datasets');
+  const courses = useResource<any>(api, '/courses');
+  const options = useResource<any>(api, '/history/options');
+  const [datasetId, setDatasetId] = useState('');
+  const [candles, setCandles] = useState<any[]>([]);
+  const [loadingChart, setLoadingChart] = useState(false);
+  const [title, setTitle] = useState(''); const [description, setDescription] = useState('');
+  const [behavior, setBehavior] = useState('fomo'); const [lessonId, setLessonId] = useState('');
+  const [difficulty, setDifficulty] = useState('medium'); const [passThreshold, setPassThreshold] = useState(70);
+  const [maxBars, setMaxBars] = useState<number | ''>(''); const [contextBars, setContextBars] = useState(10);
+  const [startIndex, setStartIndex] = useState(0); const [endIndex, setEndIndex] = useState(1);
+  const [busy, setBusy] = useState(false); const [message, setMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<0 | 1 | 2 | 3>(0);
+  const rows = datasets.data?.datasets ?? [];
+  const lessons = (courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? []);
+  const chosen = rows.find((d: any) => d.id === datasetId);
+  const min = options.data?.minCandles ?? 20;
+  const selected = endIndex - startIndex + 1;
+  const errors = [
+    !title.trim() && 'عنوان فارسی را وارد کنید.', !behavior && 'رفتار هدف را انتخاب کنید.', !lessonId && 'درس مرتبط را انتخاب کنید.',
+    !datasetId && 'دیتاست را انتخاب کنید.', startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
+    selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`, contextBars > startIndex && 'کندل زمینه از داده موجود پیش از شروع بیشتر است.',
+    endIndex >= candles.length && 'بازه خارج از دیتاست است.',
+  ].filter(Boolean) as string[];
+  const choose = async (id: string) => {
+    setDatasetId(id); setMessage(null); setCandles([]);
+    if (!id) return;
+    setLoadingChart(true);
+    try {
+      const result = await api(`/datasets/${id}/candles`);
+      // Let React paint the loading state before handing a large array to the chart.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      setCandles(result.candles ?? []);
+      const length = result.candles?.length ?? 0;
+      const start = Math.min(Math.max(10, Math.floor(length * .15)), Math.max(0, length - min));
+      setStartIndex(start); setContextBars(Math.min(10, start)); setEndIndex(Math.min(length - 1, start + Math.max(min - 1, 30)));
+    } catch (e: any) { setMessage(e.message); } finally { setLoadingChart(false); }
+  };
+  const save = async () => {
+    if (errors.length) return; setBusy(true); setMessage(null);
+    try {
+      await api('/scenarios', { method: 'POST', body: JSON.stringify({ datasetId, title: title.trim(), description: description.trim(), testedBehavior: behavior, lessonId, difficulty, passThreshold, maxBars: maxBars || null, contextBars, startIndex, endIndex }) });
+      setMessage('سناریو با موفقیت به‌صورت پیش‌نویس ذخیره شد؛ هنوز منتشر نشده است.'); setTitle('');
+    } catch (e: any) { setMessage(e.message); } finally { setBusy(false); }
+  };
+  return <div className="space-y-3" data-testid="scenario-studio">
+    <Panel title="Scenario Studio · ساخت تصویری سناریو" action={<span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">فقط DRAFT</span>}>
+      <p className="text-[11px] leading-6 text-gray-400">ابتدا دیتاست را انتخاب کنید، سپس دستگیره‌های سبز و قرمز را مستقیماً روی چارت بکشید.</p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map((d: any) => <button type="button" key={d.id} onClick={() => choose(d.id)} className={`rounded-xl border p-3 text-right ${datasetId === d.id ? 'border-amber-400 bg-amber-400/10' : 'border-[#2a2e39] bg-[#131722]'}`}>
+          <b className="text-xs">{d.symbol} · {d.title}</b><p className="mt-1 text-[10px] text-gray-400">{d.source || 'نامشخص'} · {num(d.timeframe)} دقیقه · {num(d.candleCount)} کندل</p>
+          <p className="mt-1 text-[10px] text-gray-500">{dateLabel(new Date(d.startTime * 1000).toISOString())} تا {dateLabel(new Date(d.endTime * 1000).toISOString())}</p>
+          <span className={d.quality === 'READY' ? 'text-emerald-400 text-[10px]' : 'text-red-400 text-[10px]'}>{d.quality === 'READY' ? 'کیفیت: آماده' : 'کیفیت: ناکافی'}</span>
+        </button>)}
+      </div>
+    </Panel>
+    {datasetId && <Panel title={loadingChart ? 'در حال آماده‌سازی چارت…' : `انتخاب بازه · ${chosen?.title ?? ''}`}>
+      {loadingChart ? <div className="h-72 animate-pulse rounded-xl bg-[#131722]" /> : candles.length > 1 && <ScenarioRangeChart candles={candles} startIndex={startIndex} endIndex={endIndex} contextBars={contextBars} onChange={(s, e) => { setStartIndex(s); setEndIndex(e); }} />}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label className="text-[10px] text-gray-400">startIndex<input aria-label="startIndex" type="number" value={startIndex} onChange={(e) => setStartIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+        <label className="text-[10px] text-gray-400">endIndex<input aria-label="endIndex" type="number" value={endIndex} onChange={(e) => setEndIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+        <label className="text-[10px] text-gray-400">کندل زمینه<input type="number" min="0" max={startIndex} value={contextBars} onChange={(e) => setContextBars(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+        <div className="rounded-lg bg-[#131722] p-2 text-[11px]"><b>{num(selected)} کندل</b><p className="mt-1 text-gray-400">مدت: {num(selected * (chosen?.timeframe ?? 1))} دقیقه</p></div>
+      </div>
+    </Panel>}
+    <Panel title="اطلاعات پایه سناریو"><div className="grid gap-2 sm:grid-cols-2">
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان فارسی *" className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs" />
+      <select value={behavior} onChange={(e) => setBehavior(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs">{BEHAVIORS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
+      <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="توضیح کوتاه" className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs sm:col-span-2" />
+      <select value={lessonId} onChange={(e) => setLessonId(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs"><option value="">درس مرتبط *</option>{lessons.map((l: any) => <option value={l.id} key={l.id}>{l.title}</option>)}</select>
+      <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs"><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option></select>
+      <label className="text-[10px] text-gray-400">حد قبولی<input type="number" min="0" max="100" value={passThreshold} onChange={(e) => setPassThreshold(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+      <label className="text-[10px] text-gray-400">حداکثر زمان / کندل<input type="number" value={maxBars} onChange={(e) => setMaxBars(e.target.value ? Number(e.target.value) : '')} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+    </div>
+    {errors.length > 0 && <ul className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-[11px] text-red-300">{errors.map((e) => <li key={e}>• {e}</li>)}</ul>}
+    {message && <p className={`rounded-lg p-3 text-[11px] ${message.includes('موفقیت') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-red-500/10 text-red-300'}`}>{message}</p>}
+    <div className="flex flex-col gap-2 sm:flex-row"><button disabled={errors.length > 0 || busy} onClick={save} className="flex-1 rounded-lg bg-amber-400 p-2.5 text-xs font-black text-slate-900 disabled:opacity-30">{busy ? 'در حال ذخیره…' : 'ذخیره به‌صورت DRAFT'}</button><button disabled={errors.length > 0} onClick={() => setPreview(1)} className="flex-1 rounded-lg border border-sky-500/40 p-2.5 text-xs text-sky-300 disabled:opacity-30">پیش‌نمایش به‌عنوان کاربر</button></div>
+    </Panel>
+    {preview > 0 && <div role="dialog" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3"><div className="w-full max-w-lg rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-5 text-center">
+      <div className="mb-4 flex justify-center gap-2 text-[10px]">{['مشاهده زمینه', 'ثبت برنامه', 'میدان تصمیم'].map((s, i) => <span key={s} className={`rounded-full px-2 py-1 ${preview === i + 1 ? 'bg-sky-500 text-white' : 'bg-[#131722] text-gray-500'}`}>{s}</span>)}</div>
+      <h3 className="font-black">{preview === 1 ? 'کندل‌های زمینه' : preview === 2 ? 'برنامه معاملاتی خود را ثبت کنید' : 'میدان تصمیم آغاز شد'}</h3><p className="my-4 text-xs text-gray-400">این پیش‌نمایش آزمایشی است و هیچ Attempt، امتیاز یا پیشرفت درسی ایجاد نمی‌کند.</p>
+      <div className="flex gap-2"><button onClick={() => setPreview(0)} className="flex-1 rounded-lg border border-[#2a2e39] p-2 text-xs">بستن</button>{preview < 3 && <button onClick={() => setPreview((preview + 1) as any)} className="flex-1 rounded-lg bg-sky-500 p-2 text-xs font-bold">مرحله بعد</button>}</div>
+    </div></div>}
+  </div>;
 }
 
 function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; datasets: any[]; lessons: any[]; options: any; onDone: (m: string) => void }) {

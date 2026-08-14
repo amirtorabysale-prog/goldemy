@@ -337,7 +337,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     try {
       const row = await prisma.scenarioDataset.findUnique({ where: { id: req.params.id } });
       if (!row) return res.status(404).json({ error: 'دیتاست یافت نشد.' });
-      res.json({ candles: row.candles, timeframe: row.timeframe });
+      res.json({ candles: row.candles, timeframe: row.timeframe, dataset: describeDataset(row) });
     } catch (err) { next(err); }
   });
 
@@ -367,10 +367,12 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
   router.post('/scenarios', async (req, res, next) => {
     try {
-      const check = await validateScenarioInput(req.body);
+      const check = await validateScenarioInput(req.body, { requireLesson: true });
       if (!check.ok) return res.status(400).json({ error: check.error });
 
-      const scenario = await prisma.scenario.create({ data: check.data });
+      // Scenario Studio only creates drafts. Publishing remains a deliberate,
+      // separate workflow and cannot be smuggled into this endpoint.
+      const scenario = await prisma.scenario.create({ data: { ...check.data, published: false, status: 'DRAFT', publishedAt: null } });
       await audit(req.admin, 'scenario.create', {
         detail: { id: scenario.id, title: scenario.title, behavior: scenario.testedBehavior },
       });
@@ -869,6 +871,8 @@ function describeDataset(row) {
     startTime: row.startTime,
     endTime: row.endTime,
     source: row.source,
+    symbol: row.symbol ?? (String(row.source || '').toLowerCase().includes('gold') ? 'XAUUSD' : 'طلا'),
+    quality: Array.isArray(row.candles) && row.candles.length >= MIN_SCENARIO_CANDLES ? 'READY' : 'SHORT',
     createdAt: row.createdAt,
     candleCount: Array.isArray(row.candles) ? row.candles.length : null,
     scenarioCount: row._count?.scenarios ?? undefined,
@@ -887,7 +891,7 @@ const TESTED_BEHAVIORS = [
  * ⚠️ بازه‌ی startIndex..endIndex در برابر طول واقعی دیتاست بررسی می‌شود. بدون
  * این، سناریویی ساخته می‌شد که وسطش به کندلِ ناموجود می‌رسید و بازپخش می‌ایستاد.
  */
-async function validateScenarioInput(input = {}) {
+async function validateScenarioInput(input = {}, { requireLesson = false } = {}) {
   const title = String(input.title || '').trim();
   if (!title || title.length > 120) return { ok: false, error: 'عنوان سناریو لازم است.' };
 
@@ -900,6 +904,7 @@ async function validateScenarioInput(input = {}) {
     select: { id: true, candles: true },
   });
   if (!dataset) return { ok: false, error: 'دیتاست یافت نشد.' };
+  if (requireLesson && !input.lessonId) return { ok: false, error: 'انتخاب درس مرتبط الزامی است.' };
   if (input.lessonId) {
     const lesson = await prisma.lesson.findUnique({ where: { id: String(input.lessonId) }, select: { id: true } });
     if (!lesson) return { ok: false, error: 'درس انتخاب‌شده یافت نشد.' };
@@ -913,7 +918,7 @@ async function validateScenarioInput(input = {}) {
   if (startIndex < 0 || endIndex >= total) {
     return { ok: false, error: `بازه باید بین ۰ و ${total - 1} باشد.` };
   }
-  if (endIndex < startIndex) return { ok: false, error: 'کندل پایان باید بعد از کندل شروع باشد.' };
+  if (endIndex <= startIndex) return { ok: false, error: 'کندل پایان باید بعد از کندل شروع باشد.' };
 
   // 🐛 قبلاً شرط `endIndex - startIndex < 20` بود، یعنی فاصله‌ی ایندکس‌ها؛ ولی
   // پیام می‌گفت «۲۰ کندل». بازه‌ی ۰ تا ۲۰ بیست‌ویک کندل است، پس عملاً یکی
@@ -926,11 +931,23 @@ async function validateScenarioInput(input = {}) {
       error: `این بازه ${selected} کندل است؛ سناریو دست‌کم ${MIN_SCENARIO_CANDLES} کندل لازم دارد تا تصمیم‌گیری معنا پیدا کند.`,
     };
   }
+  const contextBars = Math.max(0, Math.floor(Number(input.contextBars) || 0));
+  if (contextBars > startIndex) return { ok: false, error: `برای این نقطه شروع فقط ${startIndex} کندل زمینه موجود است.` };
+  const passThreshold = Math.floor(Number(input.passThreshold ?? 70));
+  if (passThreshold < 0 || passThreshold > 100) return { ok: false, error: 'حد قبولی باید بین ۰ تا ۱۰۰ باشد.' };
+  const difficulty = ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium';
+  const maxBars = input.maxBars == null || input.maxBars === '' ? null : Math.floor(Number(input.maxBars));
+  if (maxBars != null && (!Number.isFinite(maxBars) || maxBars < 1 || maxBars > selected)) return { ok: false, error: 'حداکثر کندل باید داخل طول بازه سناریو باشد.' };
 
   return {
     ok: true,
     data: {
       title,
+      description: String(input.description || '').trim() || null,
+      difficulty,
+      passThreshold,
+      maxBars,
+      contextBars,
       datasetId: dataset.id,
       lessonId: input.lessonId || null,
       testedBehavior: input.testedBehavior,
