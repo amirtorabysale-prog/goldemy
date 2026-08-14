@@ -24,6 +24,7 @@ import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
 import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
 import { draftVersionData } from '../services/scenarioVersion.js';
+import { publishChecklist, validateScenarioRules } from '../services/scenarioRules.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -380,6 +381,31 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     } catch (err) { next(err); }
   });
 
+  router.post('/scenarios/:id/clone', async (req, res, next) => {
+    try {
+      const source = await prisma.scenario.findUnique({ where: { id: req.params.id } });
+      if (!source) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+      const { id, createdAt, updatedAt, publishedAt, archivedAt, ...copy } = source;
+      const scenario = await prisma.scenario.create({ data: { ...copy, title: `${source.title} (کپی)`, status: 'DRAFT', published: false, publishedAt: null, archivedAt: null, version: 1 } });
+      await audit(req.admin, 'scenario.clone', { detail: { fromId: id, id: scenario.id } });
+      res.json({ scenario, clonedFrom: id });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/scenarios/:id/publish', async (req, res, next) => {
+    try {
+      const source = await prisma.scenario.findUnique({ where: { id: req.params.id }, include: { dataset: { select: { candles: true } } } });
+      if (!source) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+      if (source.status !== 'DRAFT') return res.status(400).json({ error: 'فقط پیش‌نویس قابل انتشار است.' });
+      const checklist = publishChecklist(source, Array.isArray(source.dataset.candles) ? source.dataset.candles.length : 0);
+      if (!checklist.ok) return res.status(400).json({ error: checklist.error || 'چک‌لیست انتشار کامل نیست.', checklist });
+      const { id, dataset, createdAt, updatedAt, publishedAt, archivedAt, ...fields } = source;
+      const scenario = await prisma.scenario.create({ data: { ...fields, status: 'PUBLISHED', published: true, publishedAt: new Date(), archivedAt: null } });
+      await audit(req.admin, 'scenario.publish', { detail: { draftId: source.id, id: scenario.id, version: scenario.version } });
+      res.json({ scenario, publishedFrom: source.id, checklist });
+    } catch (err) { next(err); }
+  });
+
   router.put('/scenarios/:id', async (req, res, next) => {
     try {
       const existing = await prisma.scenario.findUnique({ where: { id: req.params.id } });
@@ -399,6 +425,11 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       }
 
       const publishing = check.data.published === true;
+      if (publishing) {
+        const dataset = await prisma.scenarioDataset.findUnique({ where: { id: check.data.datasetId }, select: { candles: true } });
+        const checklist = publishChecklist(check.data, Array.isArray(dataset?.candles) ? dataset.candles.length : 0);
+        if (!checklist.ok) return res.status(400).json({ error: checklist.error || 'چک‌لیست انتشار کامل نیست.', checklist });
+      }
       const scenario = await prisma.scenario.update({
         where: { id: existing.id },
         data: { ...check.data, status: publishing ? 'PUBLISHED' : 'DRAFT', publishedAt: publishing ? (existing.publishedAt ?? new Date()) : null, archivedAt: null },
@@ -939,6 +970,8 @@ async function validateScenarioInput(input = {}, { requireLesson = false } = {})
   const difficulty = ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium';
   const maxBars = input.maxBars == null || input.maxBars === '' ? null : Math.floor(Number(input.maxBars));
   if (maxBars != null && (!Number.isFinite(maxBars) || maxBars < 1 || maxBars > selected)) return { ok: false, error: 'حداکثر کندل باید داخل طول بازه سناریو باشد.' };
+  const rules = validateScenarioRules(input, total);
+  if (!rules.ok) return rules;
 
   return {
     ok: true,
@@ -954,9 +987,10 @@ async function validateScenarioInput(input = {}, { requireLesson = false } = {})
       testedBehavior: input.testedBehavior,
       startIndex,
       endIndex,
-      criticalPoints: input.criticalPoints ?? null,
-      acceptableDecisions: input.acceptableDecisions ?? null,
-      violations: input.violations ?? null,
+      criticalPoints: rules.data.criticalPoints,
+      acceptableDecisions: rules.data.criticalPoints.flatMap((point) => point.acceptableDecisions),
+      violations: rules.data.violations,
+      scoringWeights: rules.data.scoringWeights,
       allowEarlyFinish: Boolean(input.allowEarlyFinish),
       published: Boolean(input.published),
       status: input.published ? 'PUBLISHED' : 'DRAFT',

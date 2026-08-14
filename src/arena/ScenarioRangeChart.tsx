@@ -7,10 +7,13 @@ type Props = {
   endIndex: number;
   contextBars: number;
   onChange: (start: number, end: number) => void;
+  criticalPoints?: Array<{ ruleId: string; candleRange: { start: number; end: number }; title: string }>;
+  selectedRuleId?: string;
+  onChartClick?: (index: number) => void;
 };
 
 /** Visual range editor layered on the same chart used by the decision arena. */
-export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars, onChange }: Props) {
+export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars, onChange, criticalPoints = [], selectedRuleId, onChartClick }: Props) {
   const overlay = useRef<HTMLDivElement>(null);
   const last = Math.max(1, candles.length - 1);
   const pct = (index: number) => `${Math.max(0, Math.min(100, index / last * 100))}%`;
@@ -34,7 +37,7 @@ export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars,
 
   return <div className="relative" data-testid="scenario-range-chart">
     <ArenaChart candles={candles} marks={{}} />
-    <div ref={overlay} className="absolute inset-y-0 left-0 right-[56px] overflow-hidden" dir="ltr">
+    <div ref={overlay} onDoubleClick={(e) => onChartClick?.(indexAt(e.clientX))} className="absolute inset-y-0 left-0 right-[56px] overflow-hidden" dir="ltr">
       <div className="absolute inset-y-0 bg-amber-400/10 border-x border-amber-300/40 pointer-events-none"
         style={{ left: pct(startIndex), width: `${Math.max(0, (endIndex - startIndex) / last * 100)}%` }} />
       <div className="absolute inset-y-0 bg-sky-400/10 pointer-events-none"
@@ -42,6 +45,7 @@ export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars,
       <div className="absolute inset-y-0 border-l-2 border-dashed border-sky-300 pointer-events-none" style={{ left: pct(startIndex) }}>
         <span className="absolute top-2 left-1 text-[10px] bg-sky-500 text-white rounded px-1 whitespace-nowrap">مرز تصمیم</span>
       </div>
+      {criticalPoints.map((point) => <div key={point.ruleId} title={point.title} className={`absolute inset-y-6 pointer-events-none border ${point.ruleId === selectedRuleId ? 'border-fuchsia-300 bg-fuchsia-400/25' : 'border-amber-300/70 bg-amber-400/15'}`} style={{ left: pct(point.candleRange.start), width: `${Math.max(1, (point.candleRange.end - point.candleRange.start) / last * 100)}%` }} />)}
       {(['start', 'end'] as const).map((which) => <button key={which} type="button" aria-label={which === 'start' ? 'جابجایی شروع' : 'جابجایی پایان'}
         onPointerDown={drag(which)} style={{ left: pct(which === 'start' ? startIndex : endIndex) }}
         className="absolute inset-y-0 -translate-x-1/2 w-8 cursor-ew-resize touch-none group">

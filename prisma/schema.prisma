@@ -585,6 +585,7 @@ model Scenario {
    * تخلف‌های مهم و وزنشان در نمره‌ی کیفیت.
    */
   violations          Json?
+  scoringWeights      Json?
   allowEarlyFinish    Boolean        @default(false)
   version             Int            @default(1)
   status              ScenarioStatus @default(DRAFT)
