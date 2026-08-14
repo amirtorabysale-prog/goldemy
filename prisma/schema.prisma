@@ -44,12 +44,14 @@ model User {
   chartDrawings ChartDrawing[]
 
   // 🎓 سیستم آموزش تعاملی
-  attempts         Attempt[]
-  skillProgress    SkillProgress[]
-  lessonProgress   LessonProgress[]
-  quizAttempts     QuizAttempt[]
-  quizSessions     QuizSession[]
-  exerciseProgress ExerciseProgress[]
+  attempts          Attempt[]
+  skillProgress     SkillProgress[]
+  lessonProgress    LessonProgress[]
+  quizAttempts      QuizAttempt[]
+  quizSessions      QuizSession[]
+  questionExposures QuestionExposure[]
+  questionReports   QuestionReport[]
+  exerciseProgress  ExerciseProgress[]
 }
 
 model UserTradingDNA {
@@ -437,10 +439,63 @@ model QuizQuestion {
   version     Int       @default(1)
   order       Int       @default(0)
 
-  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lesson    Lesson             @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  exposures QuestionExposure[]
+  reports   QuestionReport[]
+  versions  QuestionVersion[]
 
   @@index([lessonId, order])
   @@index([status, skill, topic])
+}
+
+/**
+ * یک نمایش واقعی در مرورگر؛ کلید یکتا Refresh و رفت‌وبرگشت را دوباره نمی‌شمارد.
+ */
+model QuestionExposure {
+  id         String       @id @default(cuid())
+  questionId String
+  sessionId  String
+  userId     String
+  viewedAt   DateTime     @default(now())
+  answeredAt DateTime?
+  responseMs Int?
+  isCorrect  Boolean?
+  question   QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, questionId])
+  @@index([questionId, answeredAt])
+  @@index([userId, viewedAt])
+}
+
+model QuestionReport {
+  id         String       @id @default(cuid())
+  questionId String
+  userId     String
+  reason     String
+  detail     String?
+  createdAt  DateTime     @default(now())
+  question   QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, userId])
+  @@index([questionId, createdAt])
+}
+
+/**
+ * Snapshot پیش از هر ویرایش؛ نسخه‌ی منتشرشده هرگز بی‌ردپا overwrite نمی‌شود.
+ */
+model QuestionVersion {
+  id         String       @id @default(cuid())
+  questionId String
+  version    Int
+  snapshot   Json
+  changedBy  String
+  createdAt  DateTime     @default(now())
+  question   QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, version])
+  @@index([questionId, createdAt])
 }
 
 /**

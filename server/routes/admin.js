@@ -22,6 +22,7 @@ import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENAR
 import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
+import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -628,6 +629,51 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     } catch (err) { next(err); }
   });
 
+  /** آمار کیفیت فقط برای ردیف‌های همین صفحه aggregate می‌شود؛ نه کل بانک در حافظه. */
+  router.get('/questions/quality', async (req, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const pageSize = 25;
+      const where = req.query.status ? { status: String(req.query.status) } : {};
+      const [total, questions] = await Promise.all([
+        prisma.quizQuestion.count({ where }),
+        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, select: { id: true, question: true, status: true, version: true, difficulty: true, lesson: { select: { title: true } } } }),
+      ]);
+      const ids = questions.map((q) => q.id);
+      const [exposures, reports] = ids.length ? await Promise.all([
+        prisma.questionExposure.groupBy({ by: ['questionId'], where: { questionId: { in: ids } }, _count: { _all: true, answeredAt: true }, _sum: { responseMs: true }, }),
+        prisma.questionReport.groupBy({ by: ['questionId'], where: { questionId: { in: ids } }, _count: { _all: true } }),
+      ]) : [[], []];
+      // Prisma groupBy cannot conditionally count booleans; one small indexed query only for this page.
+      const correct = ids.length ? await prisma.questionExposure.groupBy({ by: ['questionId'], where: { questionId: { in: ids }, isCorrect: true }, _count: { _all: true } }) : [];
+      const byExposure = new Map(exposures.map((x) => [x.questionId, x]));
+      const byReport = new Map(reports.map((x) => [x.questionId, x._count._all]));
+      const byCorrect = new Map(correct.map((x) => [x.questionId, x._count._all]));
+      res.json({ total, page, pageSize, questions: questions.map((q) => { const x = byExposure.get(q.id); return { ...q, metrics: qualityMetrics({ impressions: x?._count._all, answers: x?._count.answeredAt, correct: byCorrect.get(q.id), responseMs: x?._sum.responseMs, reports: byReport.get(q.id) }) }; }) });
+    } catch (err) { next(err); }
+  });
+
+  router.get('/questions/:id/versions', async (req, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page) || 1); const pageSize = 20;
+      const [total, versions] = await Promise.all([prisma.questionVersion.count({ where: { questionId: req.params.id } }), prisma.questionVersion.findMany({ where: { questionId: req.params.id }, orderBy: { version: 'desc' }, skip: (page - 1) * pageSize, take: pageSize })]);
+      res.json({ total, page, pageSize, versions });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/questions/:id/disable', async (req, res, next) => {
+    try {
+      const existing = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
+      if (!existing) return res.status(404).json({ error: 'سؤال یافت نشد.' });
+      const question = await prisma.$transaction(async (tx) => {
+        await tx.questionVersion.upsert({ where: { questionId_version: { questionId: existing.id, version: existing.version } }, create: { questionId: existing.id, version: existing.version, snapshot: versionSnapshot(existing), changedBy: req.admin.phone }, update: {} });
+        return tx.quizQuestion.update({ where: { id: existing.id }, data: { status: 'archived', version: { increment: 1 } } });
+      });
+      await audit(req.admin, 'question.disable', { detail: { id: existing.id, fromVersion: existing.version } });
+      res.json({ question });
+    } catch (err) { next(err); }
+  });
+
   router.put('/questions/:id', async (req, res, next) => {
     try {
       const existing = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
@@ -635,7 +681,10 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const check = validateQuestionInput({ ...existing, ...req.body });
       if (!check.ok) return res.status(400).json({ error: check.error });
       if (check.data.status === 'published' && (!check.data.source || !check.data.explanation)) return res.status(400).json({ error: 'انتشار نیازمند منبع و توضیح آموزشی پاسخ است.' });
-      const question = await prisma.quizQuestion.update({ where: { id: existing.id }, data: { ...check.data, version: existing.version + 1, ...(check.data.status === 'published' ? { reviewedAt: new Date() } : {}) } });
+      const question = await prisma.$transaction(async (tx) => {
+        await tx.questionVersion.upsert({ where: { questionId_version: { questionId: existing.id, version: existing.version } }, create: { questionId: existing.id, version: existing.version, snapshot: versionSnapshot(existing), changedBy: req.admin.phone }, update: {} });
+        return tx.quizQuestion.update({ where: { id: existing.id }, data: { ...check.data, version: existing.version + 1, ...(check.data.status === 'published' ? { reviewedAt: new Date() } : {}) } });
+      });
       res.json({ question });
     } catch (err) { next(err); }
   });
