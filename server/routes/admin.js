@@ -679,7 +679,6 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       res.json({ created, status: 'draft' });
     } catch (err) { next(err); }
   });
-
   /**
    * ساخت تمرین رسم.
    *
