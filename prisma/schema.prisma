@@ -44,11 +44,12 @@ model User {
   chartDrawings ChartDrawing[]
 
   // 🎓 سیستم آموزش تعاملی
-  attempts       Attempt[]
-  skillProgress  SkillProgress[]
-  lessonProgress LessonProgress[]
-  quizAttempts   QuizAttempt[]
-  quizSessions   QuizSession[]
+  attempts         Attempt[]
+  skillProgress    SkillProgress[]
+  lessonProgress   LessonProgress[]
+  quizAttempts     QuizAttempt[]
+  quizSessions     QuizSession[]
+  exerciseProgress ExerciseProgress[]
 }
 
 model UserTradingDNA {
@@ -417,7 +418,7 @@ model Lesson {
  * سؤال مفهومی. نمره‌دهی‌اش کاملاً قطعی است و هیچ‌وقت به AI سپرده نمی‌شود.
  */
 model QuizQuestion {
-  id          String  @id @default(cuid())
+  id          String    @id @default(cuid())
   lessonId    String
   question    String
   /**
@@ -428,13 +429,13 @@ model QuizQuestion {
   explanation String?
   skill       String?
   topic       String?
-  difficulty  String   @default("medium")
-  type        String   @default("single-choice")
-  status      String   @default("published")
+  difficulty  String    @default("medium")
+  type        String    @default("single-choice")
+  status      String    @default("published")
   source      String?
   reviewedAt  DateTime?
-  version     Int      @default(1)
-  order       Int     @default(0)
+  version     Int       @default(1)
+  order       Int       @default(0)
 
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
@@ -459,9 +460,10 @@ model Exercise {
   required  Boolean @default(true)
   published Boolean @default(true)
 
-  lesson   Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  dataset  ScenarioDataset? @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+  lesson   Lesson             @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  dataset  ScenarioDataset?   @relation(fields: [datasetId], references: [id], onDelete: SetNull)
   attempts Attempt[]
+  progress ExerciseProgress[]
 
   @@index([lessonId, order])
 }
@@ -579,13 +581,17 @@ model Attempt {
  * تلاش نظری مستقل؛ پاسخ‌ها پس از ثبت نگه‌داری می‌شوند تا بازخورد قابل اتکا باشد.
  */
 model QuizAttempt {
-  id        String   @id @default(cuid())
-  userId    String
-  lessonId  String
-  answers   Json
-  score     Int
-  passed    Boolean
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  userId     String
+  lessonId   String
+  answers    Json
+  score      Int
+  passed     Boolean
+  /**
+   * جمع‌بندی موضوع/مهارت‌های ضعیف در همان تلاش؛ مبنای آزمون بعدی.
+   */
+  weaknesses Json?
+  createdAt  DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
@@ -603,9 +609,34 @@ model QuizSession {
   status       String    @default("active")
   startedAt    DateTime  @default(now())
   completedAt  DateTime?
+  /**
+   * تمرکز تطبیقیِ انتخاب‌شده از اشتباه‌های تلاش قبلی.
+   */
+  focus        Json?
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
   @@index([userId, lessonId, status])
+}
+
+/**
+ * پیشرفت هر تمرین مستقل است. LessonProgress فقط جمع‌بندی مرحله است و نباید
+ * قبولی یک تمرین را به تمرین‌های دیگر سرایت دهد.
+ */
+model ExerciseProgress {
+  id         String    @id @default(cuid())
+  userId     String
+  exerciseId String
+  bestScore  Int       @default(0)
+  lastScore  Int       @default(0)
+  attempts   Int       @default(0)
+  passedAt   DateTime?
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise   Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, exerciseId])
+  @@index([userId, updatedAt])
 }
 
 /**
