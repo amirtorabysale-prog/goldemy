@@ -1344,6 +1344,10 @@ function ScenarioStudio({ api }: { api: Api }) {
   const [startIndex, setStartIndex] = useState(0); const [endIndex, setEndIndex] = useState(1);
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<0 | 1 | 2 | 3>(0);
+  const [criticalPoints, setCriticalPoints] = useState<any[]>([]); const [violations, setViolations] = useState<any[]>([]);
+  const [weights, setWeights] = useState({ skill: 35, discipline: 25, riskManagement: 25, outcome: 15 });
+  const [selectedRuleId, setSelectedRuleId] = useState(''); const [dirty, setDirty] = useState(false);
+  useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [dirty]);
   const rows = datasets.data?.datasets ?? [];
   const lessons = (courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? []);
   const chosen = rows.find((d: any) => d.id === datasetId);
@@ -1354,6 +1358,7 @@ function ScenarioStudio({ api }: { api: Api }) {
     !datasetId && 'دیتاست را انتخاب کنید.', startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
     selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`,
     endIndex >= candles.length && 'بازه خارج از دیتاست است.',
+    Object.values(weights).reduce((a, b) => a + b, 0) !== 100 && 'مجموع وزن‌ها باید دقیقاً ۱۰۰ باشد.',
   ].filter(Boolean) as string[];
   const choose = async (id: string) => {
     setDatasetId(id); setMessage(null); setCandles([]);
@@ -1372,8 +1377,8 @@ function ScenarioStudio({ api }: { api: Api }) {
   const save = async () => {
     if (errors.length) return; setBusy(true); setMessage(null);
     try {
-      await api('/scenarios', { method: 'POST', body: JSON.stringify({ datasetId, title: title.trim(), description: description.trim(), testedBehavior: behavior, lessonId, difficulty, passThreshold, maxBars: maxBars || null, contextBars, startIndex, endIndex }) });
-      setMessage('سناریو با موفقیت به‌صورت پیش‌نویس ذخیره شد؛ هنوز منتشر نشده است.'); setTitle('');
+      await api('/scenarios', { method: 'POST', body: JSON.stringify({ datasetId, title: title.trim(), description: description.trim(), testedBehavior: behavior, lessonId, difficulty, passThreshold, maxBars: maxBars || null, contextBars, startIndex, endIndex, criticalPoints, violations, scoringWeights: weights }) });
+      setMessage('سناریو با موفقیت به‌صورت پیش‌نویس ذخیره شد؛ هنوز منتشر نشده است.'); setDirty(false);
     } catch (e: any) { setMessage(e.message); } finally { setBusy(false); }
   };
   return <div className="space-y-3" data-testid="scenario-studio">
@@ -1388,7 +1393,8 @@ function ScenarioStudio({ api }: { api: Api }) {
       </div>
     </Panel>
     {datasetId && <Panel title={loadingChart ? 'در حال آماده‌سازی چارت…' : `انتخاب بازه · ${chosen?.title ?? ''}`}>
-      {loadingChart ? <div className="h-72 animate-pulse rounded-xl bg-[#131722]" /> : candles.length > 1 && <ScenarioRangeChart candles={candles} startIndex={startIndex} endIndex={endIndex} contextBars={contextBars} onChange={(s, e) => { setStartIndex(s); setEndIndex(e); }} />}
+      {loadingChart ? <div className="h-72 animate-pulse rounded-xl bg-[#131722]" /> : candles.length > 1 && <ScenarioRangeChart candles={candles} startIndex={startIndex} endIndex={endIndex} contextBars={contextBars} criticalPoints={criticalPoints} selectedRuleId={selectedRuleId} onChartClick={(index) => { const ruleId = `cp_${crypto.randomUUID()}`; setCriticalPoints((old) => [...old, { ruleId, title: `نقطه حساس ${old.length + 1}`, descriptionFa: '', testedBehavior: behavior, importance: 3, candleRange: { start: index, end: Math.min(index + 1, candles.length - 1) }, acceptableDecisions: [] }]); setSelectedRuleId(ruleId); setDirty(true); }} onChange={(s, e) => { setStartIndex(s); setEndIndex(e); setDirty(true); }} />}
+      <p className="mt-2 text-[10px] text-amber-300">برای ساخت نقطه حساس روی کندل دوبار کلیک کنید؛ محدوده‌های رنگی مستقیماً روی چارت نمایش داده می‌شوند.</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="text-[10px] text-gray-400">startIndex<input aria-label="startIndex" type="number" value={startIndex} onChange={(e) => setStartIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
         <label className="text-[10px] text-gray-400">endIndex<input aria-label="endIndex" type="number" value={endIndex} onChange={(e) => setEndIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
@@ -1396,6 +1402,7 @@ function ScenarioStudio({ api }: { api: Api }) {
         <div className="rounded-lg bg-[#131722] p-2 text-[11px]"><b>{num(selected)} کندل</b><p className="mt-1 text-gray-400">مدت: {num(selected * (chosen?.timeframe ?? 1))} دقیقه</p></div>
       </div>
     </Panel>}
+    {datasetId && <ScenarioRuleEditor points={criticalPoints} setPoints={(value: any[]) => { setCriticalPoints(value); setDirty(true); }} selected={selectedRuleId} setSelected={setSelectedRuleId} violations={violations} setViolations={(value: any[]) => { setViolations(value); setDirty(true); }} weights={weights} setWeights={(value: any) => { setWeights(value); setDirty(true); }} candleCount={candles.length} />}
     <Panel title="اطلاعات پایه سناریو"><div className="grid gap-2 sm:grid-cols-2">
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان فارسی *" className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs" />
       <select value={behavior} onChange={(e) => setBehavior(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs">{BEHAVIORS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
@@ -1415,6 +1422,23 @@ function ScenarioStudio({ api }: { api: Api }) {
       <div className="flex gap-2"><button onClick={() => setPreview(0)} className="flex-1 rounded-lg border border-[#2a2e39] p-2 text-xs">بستن</button>{preview < 3 && <button onClick={() => setPreview((preview + 1) as any)} className="flex-1 rounded-lg bg-sky-500 p-2 text-xs font-bold">مرحله بعد</button>}</div>
     </div></div>}
   </div>;
+}
+
+function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violations, setViolations, weights, setWeights, candleCount }: any) {
+  const updatePoint = (ruleId: string, patch: any) => setPoints(points.map((p: any) => p.ruleId === ruleId ? { ...p, ...patch } : p));
+  const addDecision = (point: any) => updatePoint(point.ruleId, { acceptableDecisions: [...point.acceptableDecisions, { ruleId: `decision_${crypto.randomUUID()}`, action: 'BUY', candleRange: { ...point.candleRange }, priceRange: { start: 0, end: 0 }, maxRisk: 1, stopLossRange: { start: 0, end: 0 }, takeProfitRange: { start: 0, end: 0 }, score: 10, educationalMessageFa: '' }] });
+  return <Panel title="قوانین ارزیابی سناریو">
+    <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
+      <div className="space-y-2">{points.map((p: any) => <button key={p.ruleId} onClick={() => setSelected(p.ruleId)} className={`w-full rounded-lg border p-2 text-right text-xs ${selected === p.ruleId ? 'border-fuchsia-400 bg-fuchsia-500/10' : 'border-[#2a2e39]'}`}><b>{p.title}</b><small className="block text-gray-400">کندل {num(p.candleRange.start)} تا {num(p.candleRange.end)} · {p.ruleId}</small></button>)}</div>
+      <div className="space-y-3">{points.filter((p: any) => p.ruleId === selected).map((p: any) => <div key={p.ruleId} className="space-y-2 rounded-xl bg-[#131722] p-3">
+        <div className="grid gap-2 sm:grid-cols-2"><input value={p.title} onChange={(e) => updatePoint(p.ruleId, { title: e.target.value })} placeholder="عنوان نقطه حساس" className="rounded border border-[#2a2e39] bg-[#0f131c] p-2"/><input value={p.testedBehavior} onChange={(e) => updatePoint(p.ruleId, { testedBehavior: e.target.value })} placeholder="رفتار مورد سنجش" className="rounded border border-[#2a2e39] bg-[#0f131c] p-2"/><textarea value={p.descriptionFa} onChange={(e) => updatePoint(p.ruleId, { descriptionFa: e.target.value })} placeholder="توضیح آموزشی فارسی" className="rounded border border-[#2a2e39] bg-[#0f131c] p-2 sm:col-span-2"/><label>شروع<input type="number" min="0" max={candleCount - 1} value={p.candleRange.start} onChange={(e) => updatePoint(p.ruleId, { candleRange: { ...p.candleRange, start: Number(e.target.value) } })} className="w-full rounded bg-[#0f131c] p-2"/></label><label>پایان<input type="number" min="0" max={candleCount - 1} value={p.candleRange.end} onChange={(e) => updatePoint(p.ruleId, { candleRange: { ...p.candleRange, end: Number(e.target.value) } })} className="w-full rounded bg-[#0f131c] p-2"/></label><label>درجه اهمیت<input type="range" min="1" max="5" value={p.importance} onChange={(e) => updatePoint(p.ruleId, { importance: Number(e.target.value) })}/></label></div>
+        {p.acceptableDecisions.map((d: any, index: number) => <div key={d.ruleId} className="rounded-lg border border-emerald-500/20 p-2"><div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><select value={d.action} onChange={(e) => { const ds = [...p.acceptableDecisions]; ds[index] = { ...d, action: e.target.value }; updatePoint(p.ruleId, { acceptableDecisions: ds }); }} className="rounded bg-[#0f131c] p-2">{['BUY','SELL','CLOSE','STAY_OUT'].map(a => <option key={a}>{a}</option>)}</select>{[['شروع مجاز','candleRange','start'],['پایان مجاز','candleRange','end'],['کمینه Entry','priceRange','start'],['بیشینه Entry','priceRange','end'],['کمینه Stop','stopLossRange','start'],['بیشینه Stop','stopLossRange','end'],['کمینه Target','takeProfitRange','start'],['بیشینه Target','takeProfitRange','end']].map(([label,key,edge]) => <label key={label} className="text-[10px]">{label}<input type="number" value={d[key][edge]} onChange={(e) => { const ds = [...p.acceptableDecisions]; ds[index] = { ...d, [key]: { ...d[key], [edge]: Number(e.target.value) } }; updatePoint(p.ruleId, { acceptableDecisions: ds }); }} className="w-full rounded bg-[#0f131c] p-2"/></label>)}<label>حداکثر ریسک<input type="number" value={d.maxRisk} onChange={(e) => { const ds=[...p.acceptableDecisions]; ds[index]={...d,maxRisk:Number(e.target.value)}; updatePoint(p.ruleId,{acceptableDecisions:ds}); }} className="w-full rounded bg-[#0f131c] p-2"/></label><label>امتیاز<input type="number" value={d.score} onChange={(e) => { const ds=[...p.acceptableDecisions]; ds[index]={...d,score:Number(e.target.value)}; updatePoint(p.ruleId,{acceptableDecisions:ds}); }} className="w-full rounded bg-[#0f131c] p-2"/></label><textarea value={d.educationalMessageFa} onChange={(e) => { const ds=[...p.acceptableDecisions]; ds[index]={...d,educationalMessageFa:e.target.value}; updatePoint(p.ruleId,{acceptableDecisions:ds}); }} placeholder="پیام آموزشی فارسی" className="col-span-2 rounded bg-[#0f131c] p-2"/></div></div>)}
+        <div className="flex gap-2"><button onClick={() => addDecision(p)} className="rounded bg-emerald-500/20 px-3 py-2 text-xs text-emerald-300">افزودن تصمیم قابل قبول</button><button onClick={() => { setPoints(points.filter((x: any) => x.ruleId !== p.ruleId)); setSelected(''); }} className="rounded bg-red-500/10 px-3 py-2 text-xs text-red-300">حذف نقطه</button></div>
+      </div>)}</div>
+    </div>
+    <div className="mt-4 rounded-xl border border-[#2a2e39] p-3"><b className="text-xs">وزن‌های امتیازدهی (مجموع: {num(Object.values(weights).reduce((a: any,b: any)=>a+b,0) as number)})</b><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{[['skill','مهارت'],['discipline','انضباط'],['riskManagement','مدیریت ریسک'],['outcome','نتیجه']].map(([key,label]) => <label key={key} className="text-[10px]">{label}<input type="number" min="0" value={weights[key]} onChange={(e) => setWeights({...weights,[key]:Number(e.target.value)})} className="w-full rounded bg-[#131722] p-2"/></label>)}</div></div>
+    <div className="mt-3"><button onClick={() => setViolations([...violations,{ruleId:`violation_${crypto.randomUUID()}`,type:'OVER_RISK',candleRange:{start:0,end:Math.max(0,candleCount-1)},severity:'HIGH',penalty:10,scoreCap:80,educationalMessageFa:''}])} className="rounded border border-red-500/30 px-3 py-2 text-xs text-red-300">افزودن تخلف</button>{violations.map((v:any,i:number)=><div key={v.ruleId} className="mt-2 grid gap-2 rounded bg-red-500/5 p-2 sm:grid-cols-4"><input value={v.type} onChange={e=>{const a=[...violations];a[i]={...v,type:e.target.value};setViolations(a)}} placeholder="نوع تخلف" className="rounded bg-[#131722] p-2"/><select value={v.severity} onChange={e=>{const a=[...violations];a[i]={...v,severity:e.target.value};setViolations(a)}} className="rounded bg-[#131722] p-2">{['LOW','MEDIUM','HIGH','CRITICAL'].map(x=><option key={x}>{x}</option>)}</select><input type="number" value={v.penalty} onChange={e=>{const a=[...violations];a[i]={...v,penalty:Number(e.target.value)};setViolations(a)}} placeholder="جریمه" className="rounded bg-[#131722] p-2"/><input type="number" value={v.scoreCap} onChange={e=>{const a=[...violations];a[i]={...v,scoreCap:Number(e.target.value)};setViolations(a)}} placeholder="سقف نمره" className="rounded bg-[#131722] p-2"/><textarea value={v.educationalMessageFa} onChange={e=>{const a=[...violations];a[i]={...v,educationalMessageFa:e.target.value};setViolations(a)}} placeholder="پیام آموزشی فارسی" className="rounded bg-[#131722] p-2 sm:col-span-4"/></div>)}</div>
+  </Panel>;
 }
 
 function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; datasets: any[]; lessons: any[]; options: any; onDone: (m: string) => void }) {
@@ -1587,13 +1611,18 @@ function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[
                 <button
                   onClick={async () => {
                     try {
-                      await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ published: !sc.published }) });
-                      onDone(sc.published ? 'سناریو به پیش‌نویس برگشت.' : 'سناریو منتشر شد.');
+                      if (sc.published) await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ title: sc.title }) });
+                      else {
+                        if (!confirm('چک‌لیست انتشار (دیتاست، درس، Context، نقطه حساس، تصمیم، وزن ۱۰۰، حد قبولی و پیام آموزشی) در Backend بررسی می‌شود. ادامه می‌دهید؟')) return;
+                        await api(`/scenarios/${sc.id}/publish`, { method: 'POST' });
+                      }
+                      onDone(sc.published ? 'نسخه جدید پیش‌نویس ساخته شد.' : 'نسخه PUBLISHED جدید ساخته شد؛ پیش‌نویس و نسخه قبلی تغییر نکردند.');
                     } catch (e: any) { onDone(e.message); }
                   }}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
                   {sc.published ? <><EyeOff className="h-3 w-3" /> پیش‌نویس کن</> : <><Eye className="h-3 w-3" /> منتشر کن</>}
                 </button>
+                <button onClick={async () => { try { await api(`/scenarios/${sc.id}/clone`, { method: 'POST' }); onDone('سناریو به یک Draft مستقل Clone شد.'); } catch (e:any) { onDone(e.message); } }} className="rounded-lg border border-sky-500/30 px-2.5 py-1.5 text-[10px] text-sky-300">Clone به Draft</button>
                 <button
                   onClick={async () => {
                     try { await api(`/scenarios/${sc.id}`, { method: 'DELETE' }); onDone('سناریو حذف شد.'); }

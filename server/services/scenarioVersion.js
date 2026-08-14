@@ -16,6 +16,7 @@ export function createScenarioSnapshot(scenario, passThreshold) {
       criticalPoints: jsonCopy(scenario.criticalPoints) ?? null,
       acceptableDecisions: jsonCopy(scenario.acceptableDecisions) ?? null,
       violations: jsonCopy(scenario.violations) ?? null,
+      scoringWeights: jsonCopy(scenario.scoringWeights) ?? null,
       allowEarlyFinish: Boolean(scenario.allowEarlyFinish),
     },
     dataset: {
@@ -24,7 +25,7 @@ export function createScenarioSnapshot(scenario, passThreshold) {
       startTime: scenario.dataset.startTime, endTime: scenario.dataset.endTime,
       source: scenario.dataset.source ?? null,
     },
-    scoring: { weights: { ...WEIGHTS }, rules: { ...SCORING_RULES }, passThreshold },
+    scoring: { weights: jsonCopy(scenario.scoringWeights) ?? { ...WEIGHTS }, rules: { ...SCORING_RULES }, passThreshold },
   };
 }
 
