@@ -25,7 +25,10 @@ export type PriceMarks = {
   side?: 'buy' | 'sell' | null;
 };
 
-export function ArenaChart({ candles, marks, contextCount = 0, planning = false }: { candles: ArenaCandle[]; marks: PriceMarks; contextCount?: number; planning?: boolean }) {
+type TradeMark = { type: 'buy' | 'sell'; openCursor: number; closeCursor?: number | null; status: string; exitPrice?: number | null };
+type EventMark = { kind: string; atCursor: number; payload?: { reason?: string } };
+
+export function ArenaChart({ candles, marks, contextCount = 0, planning = false, trades = [], events = [], onLevelsChange }: { candles: ArenaCandle[]; marks: PriceMarks; contextCount?: number; planning?: boolean; trades?: TradeMark[]; events?: EventMark[]; onLevelsChange?: (levels: { stopLoss?: number; takeProfit?: number }) => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -74,7 +77,17 @@ export function ArenaChart({ candles, marks, contextCount = 0, planning = false 
     })));
 
     const decision = !planning && contextCount < clean.length ? clean[contextCount] : null;
-    const markers = decision ? [{ time: decision.time as never, position: 'aboveBar' as const, color: '#f59e0b', shape: 'arrowDown' as const, text: 'شروع میدان تصمیم' }] : [];
+    const markers: any[] = decision ? [{ time: decision.time as never, position: 'aboveBar', color: '#f59e0b', shape: 'arrowDown', text: 'شروع میدان تصمیم' }] : [];
+    for (const trade of trades) {
+      const opened = clean[contextCount + trade.openCursor];
+      if (opened) markers.push({ time: opened.time as never, position: trade.type === 'buy' ? 'belowBar' : 'aboveBar', color: trade.type === 'buy' ? '#10b981' : '#ef4444', shape: trade.type === 'buy' ? 'arrowUp' : 'arrowDown', text: trade.type === 'buy' ? 'ورود خرید' : 'ورود فروش' });
+      const closed = trade.closeCursor != null ? clean[contextCount + trade.closeCursor] : null;
+      if (closed) {
+        const reason = events.find(e => e.kind === 'close' && e.atCursor === trade.closeCursor)?.payload?.reason;
+        markers.push({ time: closed.time as never, position: 'aboveBar', color: reason === 'stop' ? '#ef4444' : '#f59e0b', shape: 'circle', text: reason === 'stop' ? 'Stop' : reason === 'target' ? 'Target' : 'خروج' });
+      }
+    }
+    markers.sort((a, b) => Number(a.time) - Number(b.time));
     if (!markersRef.current) markersRef.current = createSeriesMarkers(series, markers);
     else markersRef.current.setMarkers(markers);
 
@@ -86,7 +99,7 @@ export function ArenaChart({ candles, marks, contextCount = 0, planning = false 
     } else {
       chartRef.current?.timeScale().scrollToRealTime();
     }
-  }, [candles, contextCount, planning]);
+  }, [candles, contextCount, planning, trades, events]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -105,7 +118,23 @@ export function ArenaChart({ candles, marks, contextCount = 0, planning = false 
     if (marks.takeProfit != null) add(marks.takeProfit, '#10b981', 'حد سود');
   }, [marks.entry, marks.stopLoss, marks.takeProfit, marks.side]);
 
-  return <div className="relative">
+  const drag = useRef<'stop' | 'target' | null>(null);
+  const pointerDown = (e: React.PointerEvent) => {
+    if (!onLevelsChange || !seriesRef.current) return;
+    const price = seriesRef.current.coordinateToPrice(e.nativeEvent.offsetY);
+    if (price == null) return;
+    const choices = [{ k: 'stop' as const, v: marks.stopLoss }, { k: 'target' as const, v: marks.takeProfit }].filter(x => x.v != null);
+    choices.sort((a, b) => Math.abs(Number(a.v) - price) - Math.abs(Number(b.v) - price));
+    drag.current = choices[0]?.k ?? null; e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const pointerUp = (e: React.PointerEvent) => {
+    if (!drag.current || !seriesRef.current || !onLevelsChange) return;
+    const price = seriesRef.current.coordinateToPrice(e.nativeEvent.offsetY);
+    if (price != null) onLevelsChange(drag.current === 'stop' ? { stopLoss: price } : { takeProfit: price });
+    drag.current = null;
+  };
+
+  return <div className="relative" onPointerDown={pointerDown} onPointerUp={pointerUp}>
     <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-[#2a2e39]" />
     {planning && <div className="pointer-events-none absolute inset-y-0 left-0 border-l-2 border-dashed border-amber-400"><span className="absolute left-2 top-3 whitespace-nowrap rounded bg-amber-500 px-2 py-1 text-[10px] font-bold text-slate-900">شروع میدان تصمیم</span></div>}
   </div>;

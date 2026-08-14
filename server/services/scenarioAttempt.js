@@ -48,6 +48,8 @@ export const EVENT_KINDS = {
   CLOSE: 'close',
   SKIP: 'skip',
   FINISH: 'finish',
+  MODIFY: 'modify',
+  NO_TRADE: 'no-trade',
 };
 
 /**
@@ -144,6 +146,8 @@ export function publicScenario(scenario, dataset) {
     title: scenario.title,
     length: scenarioLength(scenario),
     timeframe: dataset?.timeframe ?? 1,
+    source: dataset?.source ?? 'داده تاریخی Goldemy',
+    historicalDate: dataset?.startTime ?? null,
   };
 }
 
