@@ -16,9 +16,10 @@ import {
   publicLesson, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
+import { PRACTICE_KINDS, scoreRubric } from '../services/practiceRubric.js';
 import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
 import { randomUUID } from 'node:crypto';
-import { selectQuizQuestions, optionOrders, sessionPayload } from '../services/quizSession.js';
+import { selectQuizQuestions, optionOrders, sessionPayload, extractWeaknesses } from '../services/quizSession.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -154,9 +155,11 @@ router.get('/lessons/:id', async (req, res, next) => {
       if (!quizSession) {
         const completed = await prisma.quizSession.findMany({ where: { userId: req.user.userId, lessonId: lesson.id, status: 'completed' }, select: { questionIds: true } });
         const seen = completed.flatMap((s) => Array.isArray(s.questionIds) ? s.questionIds : []);
+        const lastAttempt = await prisma.quizAttempt.findFirst({ where: { userId: req.user.userId, lessonId: lesson.id }, orderBy: { createdAt: 'desc' }, select: { passed: true, weaknesses: true } });
+        const focus = lastAttempt && !lastAttempt.passed && Array.isArray(lastAttempt.weaknesses) ? lastAttempt.weaknesses : [];
         const seed = randomUUID();
-        sessionQuestions = selectQuizQuestions(lesson.questions, seen, seed);
-        quizSession = await prisma.quizSession.create({ data: { userId: req.user.userId, lessonId: lesson.id, seed, questionIds: sessionQuestions.map((q) => q.id), optionOrders: optionOrders(sessionQuestions, seed) } });
+        sessionQuestions = selectQuizQuestions(lesson.questions, seen, seed, 10, focus);
+        quizSession = await prisma.quizSession.create({ data: { userId: req.user.userId, lessonId: lesson.id, seed, focus, questionIds: sessionQuestions.map((q) => q.id), optionOrders: optionOrders(sessionQuestions, seed) } });
       } else {
         const ids = Array.isArray(quizSession.questionIds) ? quizSession.questionIds : [];
         const byId = new Map(lesson.questions.map((q) => [q.id, q]));
@@ -234,7 +237,8 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const graded = gradeQuiz(sessionQuestions, answers, lesson.quizPassScore);
     const userId = req.user.userId;
     const now = new Date();
-    await prisma.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed } });
+    const weaknesses = extractWeaknesses(sessionQuestions, graded.results);
+    await prisma.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed, weaknesses } });
     await prisma.quizSession.update({ where: { id: quizSession.id }, data: { status: 'completed', completedAt: now } });
     const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
     let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
@@ -258,8 +262,11 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       passed: graded.passed,
       passThreshold: lesson.quizPassScore,
       results: graded.results,
+      weaknesses,
       progress: {
         score: saved.score,
+        bestScore: savedDetailed.theoryBest,
+        lastScore: savedDetailed.theoryLast,
         attempts: saved.attempts,
         nextReviewAt: saved.nextReviewAt,
         // 🐛 «رکورد شخصی» جدا از نمره‌ی همین بار گزارش می‌شود، وگرنه کاربری که
@@ -311,7 +318,7 @@ router.get('/exercises/:id', async (req, res, next) => {
       },
       candles,
       source: exercise.dataset?.source ?? 'داده نمونه آموزشی',
-      progress: { best: progress.practiceBest, last: progress.practiceLast, attempts: progress.practiceAttempts },
+      progress: await prisma.exerciseProgress.findUnique({ where: { userId_exerciseId: { userId: req.user.userId, exerciseId: exercise.id } } }).then((p) => ({ best: p?.bestScore ?? null, last: p?.lastScore ?? null, attempts: p?.attempts ?? 0, passedAt: p?.passedAt ?? null })),
     });
   } catch (err) { next(err); }
 });
@@ -337,16 +344,28 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
     if (!detailed?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
-    const check = validateLine(req.body?.line, candles.length);
+    const isRubric = PRACTICE_KINDS.includes(exercise.kind);
+    const check = isRubric ? { ok: true, line: null } : validateLine(req.body?.line, candles.length);
     if (!check.ok) return res.status(400).json({ error: check.error });
-
-    const graded = scoreDrawing({ line: check.line, candles, criteria: exercise.criteria });
+    let graded;
+    try { graded = isRubric ? scoreRubric(req.body?.submission, exercise.criteria) : scoreDrawing({ line: check.line, candles, criteria: exercise.criteria }); }
+    catch (error) { if (error?.message === 'RUBRIC_REQUIRED') return res.status(422).json({ error: 'Rubric عددی تمرین تنظیم نشده است.' }); throw error; }
     const exercisePassed = graded.score >= exercise.lesson.exercisePassScore;
-    const attempt = await prisma.attempt.create({ data: { userId: req.user.userId, exerciseId: exercise.id, score: graded.score, breakdown: { ...graded.breakdown, feedback: graded.feedback, line: check.line }, finishedAt: new Date() } });
+    const attempt = await prisma.attempt.create({ data: { userId: req.user.userId, exerciseId: exercise.id, score: graded.score, breakdown: { ...graded.breakdown, feedback: graded.feedback, ...(check.line ? { line: check.line } : {}) }, finishedAt: new Date() } });
+    const exerciseProgress = await prisma.exerciseProgress.upsert({
+      where: { userId_exerciseId: { userId: req.user.userId, exerciseId: exercise.id } },
+      create: { userId: req.user.userId, exerciseId: exercise.id, bestScore: graded.score, lastScore: graded.score, attempts: 1, passedAt: exercisePassed ? new Date() : null },
+      update: { bestScore: { set: Math.max(graded.score, (await prisma.exerciseProgress.findUnique({ where: { userId_exerciseId: { userId: req.user.userId, exerciseId: exercise.id } } }))?.bestScore ?? 0) }, lastScore: graded.score, attempts: { increment: 1 }, ...(exercisePassed ? { passedAt: new Date() } : {}) },
+    });
     let savedDetailed = await prisma.lessonProgress.update({
       where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } },
       data: mergeStage(detailed, 'practice', graded.score, exercise.lesson.exercisePassScore),
     });
+    const requiredExercises = await prisma.exercise.findMany({ where: { lessonId: exercise.lesson.id, published: true, required: true }, select: { id: true } });
+    const passedExercises = await prisma.exerciseProgress.count({ where: { userId: req.user.userId, exerciseId: { in: requiredExercises.map((e) => e.id) }, passedAt: { not: null } } });
+    if (passedExercises < requiredExercises.length) {
+      savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } }, data: { practicePassedAt: null, practiceBest: Math.min(savedDetailed.practiceBest ?? 0, exercise.lesson.exercisePassScore - 1) } });
+    }
     savedDetailed = await refreshCompletion(req.user.userId, exercise.lesson, savedDetailed);
 
     // مهارت درس هم به‌روز می‌شود — تمرین رسم و آزمون مفهومی هر دو همان مهارت را
@@ -366,7 +385,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       progress = { score: saved.score, attempts: saved.attempts, nextReviewAt: saved.nextReviewAt };
     }
 
-    res.json({ ...graded, passed: exercisePassed, passThreshold: exercise.lesson.exercisePassScore, attemptId: attempt.id, progress, lessonProgress: savedDetailed });
+    res.json({ ...graded, passed: exercisePassed, passThreshold: exercise.lesson.exercisePassScore, attemptId: attempt.id, progress, exerciseProgress, lessonProgress: savedDetailed });
   } catch (err) { next(err); }
 });
 

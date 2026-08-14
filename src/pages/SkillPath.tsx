@@ -53,7 +53,8 @@ type QuizResult = {
   total: number;
   passed: boolean;
   results: { id: string; question: string; chosen: string | null; correct: string; chosenLabel: string | null; correctLabel: string; isCorrect: boolean; explanation: string | null }[];
-  progress: { score: number; attempts: number; nextReviewAt: string | null; improved: boolean };
+  weaknesses: { topic: string; skill: string; mistakes: number }[];
+  progress: { score: number; bestScore: number; lastScore: number; attempts: number; nextReviewAt: string | null; improved: boolean };
 };
 
 const dayLabel = (iso: string | null) =>
@@ -590,7 +591,16 @@ function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; o
             مرور بعدی: {dayLabel(result.progress.nextReviewAt)} · بهترین نمره‌ات {num(result.progress.score)}
           </p>
         )}
+        <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
+          <span>بهترین: {num(result.progress.bestScore)}</span><span>آخرین: {num(result.progress.lastScore)}</span><span>تلاش: {num(result.progress.attempts)}</span>
+        </div>
       </div>
+
+      {!result.passed && result.weaknesses?.length > 0 && <aside className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
+        <h4 className="text-sm font-black text-amber-300">مرور اشتباه‌ها</h4>
+        <p className="mt-1 text-xs leading-6 text-gray-300">آزمون بعدی سؤال‌های متفاوت بیشتری از این بخش‌ها دارد:</p>
+        <div className="mt-2 flex flex-wrap gap-2">{result.weaknesses.map((w) => <span key={`${w.topic}-${w.skill}`} className="rounded-lg bg-black/20 px-2 py-1 text-xs text-amber-100">{w.topic} · {w.skill} ({num(w.mistakes)})</span>)}</div>
+      </aside>}
 
       {/* توضیح هر سؤال — مهم‌ترین بخش. نمره بدون توضیح چیزی یاد نمی‌دهد. */}
       <div className="space-y-2.5">
