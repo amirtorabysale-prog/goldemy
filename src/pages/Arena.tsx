@@ -183,6 +183,11 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (state?.status === 'ACTIVE' && !state?.finished) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn);
+  }, [state?.status, state?.finished]);
+
   if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} />;
   if (!state) return <div className="space-y-4 max-w-2xl mx-auto"><BackLink onClick={onExit} />{error ? <ErrorBox text={error} /> : <p className="text-sm text-gray-300">در حال آماده‌سازی بازار…</p>}</div>;
 
@@ -207,20 +212,26 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
     </div>
   </div>;
 
-  return <Playing state={state} busy={busy} error={error} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onFinish={finish} onExit={onExit} />;
+  return <Playing state={state} busy={busy} error={error} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onLevels={(body) => act('/levels', body)} onNoTrade={() => act('/no-trade')} onRecover={async () => setState(await api(`/attempts/${state.attemptId}`))} onFinish={finish} onExit={onExit} />;
 }
 
-function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onExit }: {
+function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover }: {
   state: any; busy: boolean; error: string | null;
   onAdvance: (by: number) => void;
   onOpen: (body: any) => void;
   onClose: () => void;
+  onLevels: (body: any) => void; onNoTrade: () => void; onRecover: () => void;
   onFinish: () => void;
   onExit: () => void;
 }) {
   const [percent, setPercent] = useState('10');
+  const [leverage, setLeverage] = useState('1');
+  const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [online, setOnline] = useState(navigator.onLine);
 
   // زمینه‌ی پیش از سناریو + کندل‌هایی که تا این لحظه باز شده‌اند. سرور این دو را
   // جدا می‌فرستد و فقط چارت آن‌ها را کنار هم می‌گذارد.
@@ -231,17 +242,53 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   const plan = state.plan ?? {};
   const used = (state.trades ?? []).length;
 
+  useEffect(() => {
+    if (!playing || busy || done || !online) return;
+    const timer = window.setTimeout(() => onAdvance(1), 1000 / speed);
+    return () => window.clearTimeout(timer);
+  }, [playing, busy, done, online, speed, state.cursor, onAdvance]);
+  useEffect(() => {
+    const down = () => { setOnline(false); setPlaying(false); };
+    const up = () => { setOnline(true); onRecover(); };
+    window.addEventListener('offline', down); window.addEventListener('online', up);
+    return () => { window.removeEventListener('offline', down); window.removeEventListener('online', up); };
+  }, [onRecover]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.matches('input,textarea,select,[contenteditable="true"]')) return;
+      if (e.code === 'Space') { e.preventDefault(); setPlaying(v => !v); }
+      if (e.key === 'ArrowRight') onAdvance(1);
+      if (e.key.toLowerCase() === 'b' && !open) submitOpen('buy');
+      if (e.key.toLowerCase() === 's' && !open) submitOpen('sell');
+      if (e.key.toLowerCase() === 'c' && open) onClose();
+    };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  });
+
+  const margin = (state.balance ?? 0) * Number(percent || 0) / 100;
+  const amount = price ? margin * Number(leverage || 1) / price : 0;
+  const distance = stopLoss && price ? Math.abs(price - Number(stopLoss)) : 0;
+  const risk = distance * amount;
+  const reward = takeProfit && price ? Math.abs(Number(takeProfit) - price) * amount : 0;
+  const riskPct = state.balance ? risk / state.balance * 100 : 0;
+
   const submitOpen = (type: 'buy' | 'sell') => onOpen({
     type,
     percent: Number(percent),
     stopLoss: stopLoss ? Number(stopLoss) : null,
     takeProfit: takeProfit ? Number(takeProfit) : null,
+    leverage: Number(leverage),
   });
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <BackLink onClick={onExit} label="خروج از سناریو" />
       <ArenaStepper current={2} />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-[#171d2b] px-4 py-3 text-xs">
+        <b className="text-white">{state.scenario?.title ?? 'نماد طلا'}</b><span>منبع: {state.scenario?.source}</span><span>{num(state.scenario?.timeframe)} دقیقه</span><span>{state.scenario?.historicalDate ? new Date(state.scenario.historicalDate * 1000).toLocaleDateString('fa-IR') : 'تاریخی'}</span>
+        <span className={online ? 'text-emerald-400' : 'text-red-400'}>{online ? 'متصل' : 'قطع اتصال — توقف خودکار'}</span>
+      </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[#1e222d] border border-[#2a2e39] rounded-2xl px-4 py-3">
         <Stat label="کندل" value={`${num(state.cursor + 1)} / ${num(state.scenario?.length ?? 0)}`} />
@@ -263,12 +310,19 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
       {error && <ErrorBox text={error} />}
 
-      <ArenaChart candles={candles} contextCount={(state.context ?? []).length} marks={{
+      <ArenaChart candles={candles} contextCount={(state.context ?? []).length} trades={state.trades ?? []} events={state.events ?? []} onLevelsChange={(level) => open && onLevels({ stopLoss: level.stopLoss ?? open.stopLoss, takeProfit: level.takeProfit ?? open.takeProfit })} marks={{
         entry: open?.entryPrice ?? null,
         stopLoss: open?.stopLoss ?? null,
         takeProfit: open?.takeProfit ?? null,
         side: open?.type ?? null,
       }} />
+
+      <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#2a2e39] bg-[#1e222d] p-3" aria-label="کنترل بازپخش">
+        <button onClick={() => setPlaying(true)} disabled={playing || busy} className="arena-touch">▶ پخش</button>
+        <button onClick={() => setPlaying(false)} disabled={!playing} className="arena-touch">⏸ توقف</button>
+        <button onClick={() => onAdvance(1)} disabled={busy || playing} className="arena-touch">کندل بعدی →</button>
+        {[1,2,5].map(x => <button key={x} onClick={() => setSpeed(x)} className={`arena-touch ${speed === x ? 'text-amber-400 border-amber-500/50' : ''}`}>{x}x</button>)}
+      </div>
 
       {state.closedBy && (
         <div className={`rounded-xl border px-4 py-2.5 ${
@@ -290,8 +344,8 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
           </button>
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
-          <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+        <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
+          <div className="order-panel bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
             <p className="text-[11px] text-gray-400">
               قیمت این لحظه: <span className="font-mono text-white">{price != null ? num(price, 2) : '—'}</span>
             </p>
@@ -308,12 +362,14 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
               </>
             ) : (
               <>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <label className="space-y-1"><span className="text-[10px] text-gray-400">جهت</span><select value={side} onChange={e => setSide(e.target.value as any)} className="arena-input"><option value="buy">خرید</option><option value="sell">فروش</option></select></label>
                   <label className="space-y-1">
                     <span className="text-[10px] text-gray-400">٪ سرمایه درگیر</span>
                     <input type="number" value={percent} onChange={(e) => setPercent(e.target.value)} dir="ltr"
                       className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
                   </label>
+                  <label className="space-y-1"><span className="text-[10px] text-gray-400">اهرم</span><select value={leverage} onChange={e => setLeverage(e.target.value)} className="arena-input">{[1,2,3,4,5].map(x => <option key={x}>{x}</option>)}</select></label>
                   <label className="space-y-1">
                     <span className="text-[10px] text-gray-400">حد ضرر</span>
                     <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr"
@@ -326,6 +382,8 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
                   </label>
                 </div>
 
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[10px] text-gray-400"><span>Entry: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله Stop: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>Risk/Reward: <b className="text-white">{risk ? num(reward/risk,2) : '—'}</b></span></div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <button disabled={busy} onClick={() => submitOpen('buy')}
                     className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
@@ -336,6 +394,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
                     <TrendingDown className="h-4 w-4" /> فروش
                   </button>
                 </div>
+                <button disabled={busy || !done} onClick={onNoTrade} className="w-full arena-touch disabled:opacity-30">تصمیم به عدم معامله</button>
 
                 {state.mode === 'coach' && !stopLoss && (
                   <p className="text-[10px] text-amber-300 leading-relaxed flex items-start gap-1">
@@ -348,15 +407,8 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
           </div>
 
           <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
-            <p className="text-[11px] text-gray-400">زمان را جلو ببر</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[1, 5, 10].map((by) => (
-                <button key={by} disabled={busy} onClick={() => onAdvance(by)}
-                  className="py-2.5 rounded-xl border border-[#2a2e39] bg-[#131722] text-[12px] font-mono font-bold text-gray-200 hover:text-white hover:border-amber-500/40 disabled:opacity-30 transition-colors cursor-pointer">
-                  +{num(by)}
-                </button>
-              ))}
-            </div>
+            <p className="text-[11px] text-gray-400">تاریخچه Attempt</p>
+            <div className="max-h-48 space-y-1 overflow-auto">{(state.events ?? []).map((event:any) => <div key={event.id} className="rounded bg-[#131722] p-2 text-[10px] text-gray-300">کندل {num(event.atCursor+1)} · {{open:'سفارش',close:'خروج / سود و زیان',modify:'تغییر Stop/Target',advance:'کندل بعدی','no-trade':'عدم معامله'}[event.kind] ?? event.kind}{event.payload?.pnl != null ? ` · ${num(event.payload.pnl)}` : ''}</div>)}</div>
             <p className="text-[10px] text-gray-500 leading-relaxed flex items-start gap-1">
               <Hand className="h-3 w-3 shrink-0 mt-0.5" />
               صبر کردن هم یک تصمیم است. لازم نیست در هر کندل کاری بکنی.

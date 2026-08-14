@@ -363,3 +363,9 @@ body {
   .candle-rise { transform: none; opacity: 0.6; }
   .pulse-ring { opacity: 0; }
 }
+
+.arena-touch { min-height: 44px; border: 1px solid #2a2e39; border-radius: .75rem; background: #131722; padding: .55rem .85rem; font-size: .75rem; font-weight: 700; color: #e5e7eb; }
+.arena-input { width: 100%; border: 1px solid #2a2e39; border-radius: .5rem; background: #131722; padding: .5rem; color: white; font-size: .75rem; }
+@media (max-width: 640px) {
+  .order-panel { position: sticky; bottom: .5rem; z-index: 20; max-height: 58vh; overflow-y: auto; box-shadow: 0 -12px 30px rgb(0 0 0 / .45); }
+}

@@ -25,6 +25,7 @@ import {
 import { scoreAttempt } from '../services/scenarioScore.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
+import { validateReplayOrder } from '../services/replayTrading.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -42,6 +43,7 @@ async function loadAttempt(attemptId, userId) {
     include: {
       scenario: { include: { dataset: true, lesson: { select: { arenaPassScore: true } } } },
       trades: { orderBy: { createdAt: 'asc' } },
+      events: { orderBy: { createdAt: 'asc' } },
     },
   });
   if (!attempt?.scenario) return null;
@@ -251,6 +253,7 @@ router.get('/attempts/:id', async (req, res, next) => {
       trades: attempt.trades,
       score: attempt.score,
       breakdown: attempt.breakdown,
+      events: attempt.events,
     });
   } catch (err) { next(err); }
 });
@@ -329,6 +332,7 @@ router.post('/attempts/:id/advance', async (req, res, next) => {
       unrealized: unrealized(stillOpen, price),
       price,
       trades: fresh.trades,
+      events: fresh.events,
       closedBy,
     });
   } catch (err) { next(err); }
@@ -372,6 +376,9 @@ router.post('/attempts/:id/open', async (req, res, next) => {
     const stopLoss = req.body?.stopLoss == null ? null : Math.round(Number(req.body.stopLoss));
     const takeProfit = req.body?.takeProfit == null ? null : Math.round(Number(req.body.takeProfit));
 
+    const invalid = validateReplayOrder({ type, entry: price, stopLoss, takeProfit, balance, marginPercent: percent, leverage }, Number(attempt.plan?.maxRiskPercent) || 1);
+    if (invalid) return res.status(400).json({ error: invalid });
+
     if (stopLoss != null) {
       const wrong = type === 'buy' ? stopLoss >= price : stopLoss <= price;
       if (wrong) return res.status(400).json({ error: 'حد ضرر باید سمت زیان‌ده قیمت باشد.' });
@@ -395,7 +402,7 @@ router.post('/attempts/:id/open', async (req, res, next) => {
     });
 
     const fresh = await loadAttempt(attempt.id, req.user.userId);
-    res.json({ trade, trades: fresh.trades, balance, price });
+    res.json({ trade, trades: fresh.trades, events: fresh.events, balance, price });
   } catch (err) { next(err); }
 });
 
@@ -428,7 +435,35 @@ router.post('/attempts/:id/close', async (req, res, next) => {
     });
 
     const fresh = await loadAttempt(attempt.id, req.user.userId);
-    res.json({ trades: fresh.trades, balance: ARENA_BALANCE + realizedPnl(fresh.trades), pnl, price });
+    res.json({ trades: fresh.trades, events: fresh.events, balance: ARENA_BALANCE + realizedPnl(fresh.trades), pnl, price });
+  } catch (err) { next(err); }
+});
+
+router.post('/attempts/:id/levels', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt || attempt.finishedAt || attempt.status !== 'ACTIVE') return res.status(409).json({ error: 'این تلاش قابل تغییر نیست.' });
+    const open = openTradeOf(attempt);
+    if (!open) return res.status(400).json({ error: 'معامله‌ی بازی برای تغییر وجود ندارد.' });
+    const stopLoss = Math.round(Number(req.body?.stopLoss));
+    const takeProfit = req.body?.takeProfit == null ? null : Math.round(Number(req.body.takeProfit));
+    const balance = ARENA_BALANCE + realizedPnl(attempt.trades);
+    const error = validateReplayOrder({ type: open.type, entry: open.entryPrice, stopLoss, takeProfit, balance, marginPercent: open.margin / balance * 100, leverage: open.leverage }, Number(attempt.plan?.maxRiskPercent) || 1);
+    if (error) return res.status(400).json({ error });
+    const trade = await prisma.scenarioTrade.update({ where: { id: open.id }, data: { stopLoss, takeProfit } });
+    await prisma.attemptEvent.create({ data: { attemptId: attempt.id, kind: EVENT_KINDS.MODIFY, atCursor: attempt.cursor, payload: { stopLoss, takeProfit } } });
+    const fresh = await loadAttempt(attempt.id, req.user.userId);
+    res.json({ trade, trades: fresh.trades, events: fresh.events });
+  } catch (err) { next(err); }
+});
+
+router.post('/attempts/:id/no-trade', async (req, res, next) => {
+  try {
+    const attempt = await loadAttempt(req.params.id, req.user.userId);
+    if (!attempt || !canFinishAttempt(attempt, attempt.scenario)) return res.status(409).json({ error: 'تصمیم به عدم معامله فقط در پایان یا نقطه مجاز ارزیابی ثبت می‌شود.' });
+    await prisma.attemptEvent.create({ data: { attemptId: attempt.id, kind: EVENT_KINDS.NO_TRADE, atCursor: attempt.cursor, payload: {} } });
+    const fresh = await loadAttempt(attempt.id, req.user.userId);
+    res.json({ events: fresh.events });
   } catch (err) { next(err); }
 });
 
