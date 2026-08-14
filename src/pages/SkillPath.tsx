@@ -235,7 +235,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
       // سرور می‌تواند همان رکورد را ترمیم کند و کاربر پشت خطای ۴۲۳ نماند.
       const r = await api(`/lessons/${lessonId}/quiz`, {
         method: 'POST',
-        body: JSON.stringify({ answers, contentCompleted: data?.state?.passed?.content === true }),
+        body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId, contentCompleted: data?.state?.passed?.content === true }),
       });
       setResult(r);
       window.scrollTo({ top: 0, behavior: 'smooth' });

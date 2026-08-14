@@ -13,10 +13,12 @@ import { Router } from 'express';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import {
-  publicLesson, publicQuestion, gradeQuiz, mergeProgress, PASS_THRESHOLD,
+  publicLesson, gradeQuiz, mergeProgress, PASS_THRESHOLD,
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
 import { lessonState, mergeStage, completionUpdate, canRepairContentProgress } from '../services/educationProgress.js';
+import { randomUUID } from 'node:crypto';
+import { selectQuizQuestions, optionOrders, sessionPayload } from '../services/quizSession.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -134,12 +136,29 @@ router.get('/lessons/:id', async (req, res, next) => {
     const state = lessonState({ progress: detailed ?? {}, lesson, hasQuiz: available.theory, hasPractice: available.practice, hasArena: available.arena, previousCompleted: !previous || Boolean(previousProgress?.completedAt) });
     if (state.locked) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
 
+    let quizSession = await prisma.quizSession.findFirst({ where: { userId: req.user.userId, lessonId: lesson.id, status: 'active' }, orderBy: { startedAt: 'desc' } });
+    let sessionQuestions = [];
+    if (lesson.questions.length > 0) {
+      if (!quizSession) {
+        const completed = await prisma.quizSession.findMany({ where: { userId: req.user.userId, lessonId: lesson.id, status: 'completed' }, select: { questionIds: true } });
+        const seen = completed.flatMap((s) => Array.isArray(s.questionIds) ? s.questionIds : []);
+        const seed = randomUUID();
+        sessionQuestions = selectQuizQuestions(lesson.questions, seen, seed);
+        quizSession = await prisma.quizSession.create({ data: { userId: req.user.userId, lessonId: lesson.id, seed, questionIds: sessionQuestions.map((q) => q.id), optionOrders: optionOrders(sessionQuestions, seed) } });
+      } else {
+        const ids = Array.isArray(quizSession.questionIds) ? quizSession.questionIds : [];
+        const byId = new Map(lesson.questions.map((q) => [q.id, q]));
+        sessionQuestions = ids.map((id) => byId.get(id)).filter(Boolean);
+      }
+    }
+
     res.json({
       lesson: publicLesson(lesson, { progress }),
       lessonProgress: detailed,
       state,
       thresholds: { theory: lesson.quizPassScore, practice: lesson.exercisePassScore, arena: lesson.arenaPassScore },
-      questions: lesson.questions.map(publicQuestion),
+      quizSessionId: quizSession?.id ?? null,
+      questions: quizSession ? sessionPayload(quizSession, sessionQuestions) : [],
       // ⚠️ فقط شناسه و عنوان. معیارها (که نقاط کلیدی داخلشان است) اینجا نمی‌آیند
       // و حتی در مسیر خودِ تمرین هم فیلتر می‌شوند.
       exercises: lesson.exercises.map((e) => ({ id: e.id, kind: e.kind, title: e.title, required: e.required })),
@@ -184,6 +203,13 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
       return res.status(400).json({ error: 'این درس هنوز آزمونی ندارد.' });
     }
 
+    const quizSession = await prisma.quizSession.findFirst({ where: { id: String(req.body?.quizSessionId || ''), userId: req.user.userId, lessonId: lesson.id, status: 'active' } });
+    if (!quizSession) return res.status(409).json({ error: 'جلسه آزمون معتبر نیست؛ صفحه را تازه کن.' });
+    const sessionIds = Array.isArray(quizSession.questionIds) ? quizSession.questionIds : [];
+    const byId = new Map(lesson.questions.map((q) => [q.id, q]));
+    const sessionQuestions = sessionIds.map((id) => byId.get(id)).filter(Boolean);
+    if (sessionQuestions.length !== sessionIds.length) return res.status(409).json({ error: 'بانک سؤال تغییر کرده؛ آزمون را دوباره باز کن.' });
+
     const answers = req.body?.answers;
     if (!answers || typeof answers !== 'object' || Array.isArray(answers)) {
       return res.status(400).json({ error: 'پاسخ‌ها فرستاده نشد.' });
@@ -206,10 +232,11 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
         update: { contentCompletedAt: now, lastActivityAt: now },
       });
     }
-    const graded = gradeQuiz(lesson.questions, answers, lesson.quizPassScore);
+    const graded = gradeQuiz(sessionQuestions, answers, lesson.quizPassScore);
     const userId = req.user.userId;
     const now = new Date();
     await prisma.quizAttempt.create({ data: { userId, lessonId: lesson.id, answers, score: graded.score, passed: graded.passed } });
+    await prisma.quizSession.update({ where: { id: quizSession.id }, data: { status: 'completed', completedAt: now } });
     const detailedUpdate = mergeStage(detailed, 'theory', graded.score, lesson.quizPassScore, now);
     let savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId, lessonId: lesson.id } }, data: detailedUpdate });
     savedDetailed = await refreshCompletion(userId, lesson, savedDetailed);
