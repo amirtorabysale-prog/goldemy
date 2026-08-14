@@ -18,7 +18,7 @@ import {
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
 import { lessonState, mergeStage, completionUpdate, spacedReview } from '../services/educationProgress.js';
 import { randomUUID } from 'node:crypto';
-import { selectQuizQuestions, optionOrders, sessionPayload } from '../services/quizSession.js';
+import { selectQuizQuestions, optionOrders, sessionPayload, extractWeaknesses } from '../services/quizSession.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -167,8 +167,7 @@ router.get('/lessons/:id', async (req, res, next) => {
         const seen = completed.flatMap((s) => Array.isArray(s.questionIds) ? s.questionIds : []);
         const seed = randomUUID();
         const attempts = await prisma.quizAttempt.findMany({ where: { userId: req.user.userId, lessonId: lesson.id }, orderBy: { createdAt: 'desc' }, take: 3 });
-        const questionById = new Map(lesson.questions.map((q) => [q.id, q]));
-        const weakTopics = attempts.flatMap((attempt) => Object.entries(attempt.answers || {}).filter(([id, answer]) => questionById.get(id)?.correct !== answer).map(([id]) => questionById.get(id)?.topic)).filter(Boolean);
+        const weakTopics = extractWeaknesses(attempts, lesson.questions);
         sessionQuestions = selectQuizQuestions(lesson.questions, seen, seed, 10, weakTopics);
         quizSession = await prisma.quizSession.create({ data: { userId: req.user.userId, lessonId: lesson.id, seed, questionIds: sessionQuestions.map((q) => q.id), optionOrders: optionOrders(sessionQuestions, seed) } });
       } else {

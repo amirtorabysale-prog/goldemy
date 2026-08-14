@@ -13,7 +13,7 @@
  * نمی‌فرستد و اینجا هم جایی برای نگه‌داشتنش نیست — نمره‌دهی کامل سمت سرور است.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
@@ -66,6 +66,7 @@ export function SkillPath({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('lesson'));
   const [todayOnly, setTodayOnly] = useState(false);
+  const [todayReviews, setTodayReviews] = useState<any[] | null>(null);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(`/api/education${path}`, {
@@ -88,6 +89,10 @@ export function SkillPath({ token }: { token: string }) {
   }, [api]);
 
   useEffect(() => { loadPath(); }, [loadPath]);
+  useEffect(() => {
+    if (!todayOnly || todayReviews !== null) return;
+    api('/reviews/today').then((data) => setTodayReviews(data.reviews ?? [])).catch((e) => setError(e.message));
+  }, [api, todayOnly, todayReviews]);
 
   if (openId) {
     return <LessonView lessonId={openId} api={api} onBack={() => { setOpenId(null); window.history.pushState({}, '', '/academy'); loadPath(); }} />;
@@ -122,7 +127,7 @@ export function SkillPath({ token }: { token: string }) {
         </section>
       )}
 
-      {todayOnly && <section className="rounded-2xl border border-sky-500/25 bg-[#1e222d] p-5"><h3 className="font-black text-white">مرورهای امروز</h3><p className="mt-1 text-xs leading-6 text-gray-400">از قدیمی‌ترین موعد شروع کن؛ سؤال‌های ضعیف با نمونه‌ای تازه برمی‌گردند.</p>{dueIds.length === 0 && <p className="mt-5 rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-200">مرور امروز تمام شد؛ کارت عالی بود.</p>}</section>}
+      {todayOnly && <section className="rounded-2xl border border-sky-500/25 bg-[#1e222d] p-5"><h3 className="font-black text-white">مرورهای امروز</h3><p className="mt-1 text-xs leading-6 text-gray-400">از قدیمی‌ترین موعد شروع کن؛ سؤال‌های ضعیف با نمونه‌ای تازه برمی‌گردند.</p>{todayReviews === null ? <p className="mt-4 text-xs text-gray-400">در حال دریافت مرورها…</p> : todayReviews.length === 0 && <p className="mt-5 rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-200">مرور امروز تمام شد؛ کارت عالی بود.</p>}</section>}
 
       {error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
@@ -224,6 +229,8 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [busy, setBusy] = useState(false);
   const [openExercise, setOpenExercise] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const restoredSession = useRef<string | null>(null);
+  const skipInitialAutosave = useRef(false);
   const storageKey = `goldemy:quiz:${lessonId}:${data?.quizSessionId ?? 'loading'}`;
 
   useEffect(() => {
@@ -236,10 +243,12 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
 
   useEffect(() => {
     if (!data?.quizSessionId) return;
-    try { const saved = localStorage.getItem(`goldemy:quiz:${lessonId}:${data.quizSessionId}`); if (saved) setAnswers(JSON.parse(saved)); } catch { /* ذخیره محلی اختیاری است */ }
+    try { const saved = localStorage.getItem(`goldemy:quiz:${lessonId}:${data.quizSessionId}`); if (saved) { skipInitialAutosave.current = true; setAnswers(JSON.parse(saved)); } } catch { /* ذخیره محلی اختیاری است */ }
+    restoredSession.current = data.quizSessionId;
   }, [data?.quizSessionId, lessonId]);
   useEffect(() => {
-    if (!data?.quizSessionId) return;
+    if (!data?.quizSessionId || restoredSession.current !== data.quizSessionId) return;
+    if (skipInitialAutosave.current) { skipInitialAutosave.current = false; return; }
     try { localStorage.setItem(storageKey, JSON.stringify(answers)); } catch { /* حالت private ممکن است quota نداشته باشد */ }
   }, [answers, data?.quizSessionId, storageKey]);
 

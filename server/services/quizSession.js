@@ -7,11 +7,12 @@ const shuffle = (items, rng) => { const out = [...items]; for (let i = out.lengt
 export function selectQuizQuestions(questions, seenIds = [], seed = '0', size = 10, weakTopics = []) {
   const rng = rngOf(seed); const seen = new Set(seenIds); const wanted = Math.min(size, questions.length);
   const weak = new Set(weakTopics.filter(Boolean));
-  const topicRank = (q) => weak.has(q.topic) ? 0 : 1;
-  const unseen = questions.filter((q) => !seen.has(q.id)).sort((a, b) => topicRank(a) - topicRank(b));
+  const unseenQuestions = questions.filter((q) => !seen.has(q.id));
+  // هر بخش جدا shuffle می‌شود تا تصادفی‌بودن، اولویت موضوع ضعیف را از بین نبرد.
+  const unseen = [...shuffle(unseenQuestions.filter((q) => weak.has(q.topic)), rng), ...shuffle(unseenQuestions.filter((q) => !weak.has(q.topic)), rng)];
   // Unseen questions always have priority. When fewer than ten remain, they are
   // all consumed before previously seen questions are used to fill the session.
-  const unseenPool = shuffle(unseen, rng);
+  const unseenPool = unseen;
   const pool = unseen.length >= wanted ? unseenPool : [...unseenPool, ...shuffle(questions.filter((q) => seen.has(q.id)), rng)];
   const targets = { easy: Math.round(wanted * .3), medium: Math.round(wanted * .5), hard: wanted - Math.round(wanted * .3) - Math.round(wanted * .5) }; const picked = [];
   // At the end of a cycle every remaining unseen item must be consumed, even
@@ -26,6 +27,15 @@ export function selectQuizQuestions(questions, seenIds = [], seed = '0', size = 
     if (!ids.has(q.id)) { picked.push(q); ids.add(q.id); }
   }
   return shuffle(picked, rng);
+}
+
+/** موضوع سؤال‌های غلط را بدون وابستگی به Prisma استخراج می‌کند. */
+export function extractWeaknesses(attempts, questions) {
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  return [...new Set(attempts.flatMap((attempt) => Object.entries(attempt?.answers || {})
+    .filter(([id, answer]) => byId.get(id)?.correct !== answer)
+    .map(([id]) => byId.get(id)?.topic)
+    .filter(Boolean)))];
 }
 
 export function sessionPayload(session, questions) {

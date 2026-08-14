@@ -14,6 +14,8 @@ test('آزمون موبایل‌محور پیشرفت، شماره سؤال و �
 test('پاسخ‌ها خودکار و وابسته به جلسه ذخیره می‌شوند', () => {
   assert.match(page, /goldemy:quiz:/);
   assert.match(page, /localStorage\.setItem/);
+  assert.match(page, /restoredSession\.current/);
+  assert.match(page, /skipInitialAutosave\.current/);
   assert.match(page, /پاسخ‌ها ذخیره شد/);
 });
 
@@ -25,4 +27,5 @@ test('کاهش حرکت سیستم برای همه انیمیشن‌های آز�
 test('کارت درس وزن نمره کل و صفحه مرور امروز را توضیح می‌دهد', () => {
   assert.match(page, /نظری ۲۵٪ · تمرین ۳۵٪ · میدان ۴۰٪/);
   assert.match(page, /مرورهای امروز/);
+  assert.match(page, /api\('\/reviews\/today'\)/);
 });
