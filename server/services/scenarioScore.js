@@ -14,6 +14,7 @@
  */
 
 export const WEIGHTS = { discipline: 0.45, risk: 0.35, outcome: 0.20 };
+export const SCORING_RULES = { fomoRatio: 2, fomoLookback: 10, revengeWindow: 3 };
 
 /** نشانه‌های رفتاری که تشخیص داده می‌شوند، با متن قابل‌فهم برای کاربر. */
 export const FLAGS = {
@@ -59,18 +60,18 @@ const bodyOf = (c) => Math.abs((c?.close ?? 0) - (c?.open ?? 0));
 const FOMO_RATIO = 2;
 const FOMO_LOOKBACK = 10;
 
-export function isFomoEntry(candles, entryIndex, direction) {
+export function isFomoEntry(candles, entryIndex, direction, rules = SCORING_RULES) {
   if (entryIndex < 2) return false;
   const prev = candles[entryIndex - 1];
   if (!prev) return false;
 
-  const from = Math.max(0, entryIndex - 1 - FOMO_LOOKBACK);
+  const from = Math.max(0, entryIndex - 1 - (rules.fomoLookback ?? FOMO_LOOKBACK));
   const window = candles.slice(from, entryIndex - 1);
   if (window.length < 3) return false;
 
   const avg = window.reduce((s, c) => s + bodyOf(c), 0) / window.length;
   if (avg <= 0) return false;
-  if (bodyOf(prev) < avg * FOMO_RATIO) return false;
+  if (bodyOf(prev) < avg * (rules.fomoRatio ?? FOMO_RATIO)) return false;
 
   const moveUp = prev.close > prev.open;
   return (direction === 'buy' && moveUp) || (direction === 'sell' && !moveUp);
@@ -82,13 +83,13 @@ export function isFomoEntry(candles, entryIndex, direction) {
  */
 const REVENGE_WINDOW = 3;
 
-export function isRevengeEntry(trades, trade) {
+export function isRevengeEntry(trades, trade, rules = SCORING_RULES) {
   const losers = trades.filter(
     (t) => t.id !== trade.id && t.closeCursor != null && (t.pnl ?? 0) < 0 && t.closeCursor <= trade.openCursor,
   );
   if (losers.length === 0) return false;
   const last = Math.max(...losers.map((t) => t.closeCursor));
-  return trade.openCursor - last <= REVENGE_WINDOW;
+  return trade.openCursor - last <= (rules.revengeWindow ?? REVENGE_WINDOW);
 }
 
 // ══════════════════════════════════════════════
@@ -166,7 +167,7 @@ export function exceedsRiskCap(trade, maxRiskPercent, startBalance) {
  * breakdown عمداً برگردانده می‌شود، نه فقط عدد نهایی: کاربر باید بتواند ببیند
  * نمره‌اش از کجا آمده، وگرنه یک عدد بی‌معنا است که چیزی یاد نمی‌دهد.
  */
-export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pnl }) {
+export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pnl, weights = WEIGHTS, rules = SCORING_RULES }) {
   const flags = [];
 
   const opposite = { up: 'sell', down: 'buy' };
@@ -179,8 +180,8 @@ export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pn
   if (trades.length > (plan?.maxTrades ?? 0)) flags.push(FLAGS.OVERTRADING);
   if (trades.some((t) => t.stopLoss == null)) flags.push(FLAGS.NO_STOP);
 
-  if (trades.some((t) => isFomoEntry(candles, t.openCursor, t.type))) flags.push(FLAGS.FOMO);
-  if (trades.some((t) => isRevengeEntry(trades, t))) flags.push(FLAGS.REVENGE);
+  if (trades.some((t) => isFomoEntry(candles, t.openCursor, t.type, rules))) flags.push(FLAGS.FOMO);
+  if (trades.some((t) => isRevengeEntry(trades, t, rules))) flags.push(FLAGS.REVENGE);
 
   if (trades.some((t) => exceedsRiskCap(t, plan?.maxRiskPercent ?? 1, startBalance))) flags.push(FLAGS.OVERSIZED);
 
@@ -189,14 +190,14 @@ export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pn
   const outcome = outcomeScore({ pnl, startBalance });
 
   const score = clamp(
-    discipline * WEIGHTS.discipline + risk * WEIGHTS.risk + outcome * WEIGHTS.outcome,
+    discipline * weights.discipline + risk * weights.risk + outcome * weights.outcome,
   );
 
   return {
     score,
     breakdown: {
       discipline, risk, outcome,
-      weights: WEIGHTS,
+      weights,
       tradeCount: trades.length,
       pnl: Number.isFinite(pnl) ? pnl : 0,
       risks: trades.map((t) => ({ tradeId: t.id, ...actualRiskOf(t, startBalance) })),

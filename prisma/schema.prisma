@@ -555,7 +555,7 @@ model ScenarioDataset {
  * طبیعی‌اش سنجیده نمی‌شود و کل ارزش سیستم از بین می‌رود.
  */
 model Scenario {
-  id                  String   @id @default(cuid())
+  id                  String         @id @default(cuid())
   lessonId            String?
   datasetId           String
   title               String
@@ -566,7 +566,7 @@ model Scenario {
   /**
    * از کدام کندل شروع شود و تا کجا ادامه یابد (اندیس در آرایه‌ی dataset).
    */
-  startIndex          Int      @default(0)
+  startIndex          Int            @default(0)
   endIndex            Int
   /**
    * لحظه‌های حساس سناریو — برای بازپخش و توضیح بعد از پایان.
@@ -580,10 +580,14 @@ model Scenario {
    * تخلف‌های مهم و وزنشان در نمره‌ی کیفیت.
    */
   violations          Json?
-  allowEarlyFinish    Boolean  @default(false)
-  published           Boolean  @default(false)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  allowEarlyFinish    Boolean        @default(false)
+  version             Int            @default(1)
+  status              ScenarioStatus @default(DRAFT)
+  publishedAt         DateTime?
+  archivedAt          DateTime?
+  published           Boolean        @default(false)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
   lesson   Lesson?         @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   dataset  ScenarioDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
@@ -624,13 +628,24 @@ model Attempt {
   finishedAt DateTime?
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scenario Scenario?       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  scenario Scenario?       @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
   exercise Exercise?       @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
   events   AttemptEvent[]
   trades   ScenarioTrade[]
 
+  /**
+   * Immutable scenario, dataset and grading configuration captured at start.
+   */
+  scenarioSnapshot Json?
+
   @@index([userId, startedAt])
   @@index([scenarioId])
+}
+
+enum ScenarioStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
 }
 
 /**

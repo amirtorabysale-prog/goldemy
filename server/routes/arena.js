@@ -23,6 +23,7 @@ import {
   canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
 import { scoreAttempt } from '../services/scenarioScore.js';
+import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
 
 const router = Router();
@@ -44,6 +45,16 @@ async function loadAttempt(attemptId, userId) {
     },
   });
   if (!attempt?.scenario) return null;
+  const configured = attemptConfiguration(attempt);
+  attempt.scenario = {
+    ...attempt.scenario,
+    ...configured.scenario,
+    dataset: configured.dataset,
+    lesson: attempt.scenario.lesson
+      ? { ...attempt.scenario.lesson, arenaPassScore: configured.scoring.passThreshold ?? attempt.scenario.lesson.arenaPassScore }
+      : null,
+  };
+  attempt.scoring = configured.scoring;
   return attempt;
 }
 
@@ -73,7 +84,7 @@ const realizedPnl = (trades) =>
 router.get('/scenarios', async (req, res, next) => {
   try {
     const rows = await prisma.scenario.findMany({
-      where: { published: true },
+      where: { published: true, status: 'PUBLISHED', archivedAt: null },
       orderBy: { createdAt: 'asc' },
       include: {
         dataset: { select: { timeframe: true, source: true } },
@@ -144,7 +155,7 @@ router.get('/scenarios', async (req, res, next) => {
 router.post('/attempts', async (req, res, next) => {
   try {
     const scenario = await prisma.scenario.findFirst({
-      where: { id: String(req.body?.scenarioId || ''), published: true },
+      where: { id: String(req.body?.scenarioId || ''), published: true, status: 'PUBLISHED', archivedAt: null },
       include: { dataset: true, lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } } },
     });
     if (!scenario) return res.status(404).json({ error: 'سناریوی درخواستی یافت نشد یا هنوز منتشر نشده است.' });
@@ -182,11 +193,15 @@ router.post('/attempts', async (req, res, next) => {
     const wantsCoach = req.body?.mode === MODES.COACH;
     const mode = wantsCoach && previous > 0 ? MODES.COACH : MODES.ASSESS;
 
-    const attempt = await prisma.attempt.create({
-      data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0 },
-    });
-    await prisma.attemptEvent.create({
-      data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+    const snapshot = createScenarioSnapshot(scenario, arenaPassThreshold(scenario.lesson));
+    const attempt = await prisma.$transaction(async (tx) => {
+      const created = await tx.attempt.create({
+        data: { userId: req.user.userId, scenarioId: scenario.id, mode, plan: check.plan, cursor: 0, scenarioSnapshot: snapshot },
+      });
+      await tx.attemptEvent.create({
+        data: { attemptId: created.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+      });
+      return created;
     });
 
     res.json({
@@ -440,6 +455,8 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       candles: visibleCandles(scenario.dataset, scenario, scenarioLength(scenario)),
       startBalance: ARENA_BALANCE,
       pnl,
+      weights: attempt.scoring?.weights,
+      rules: attempt.scoring?.rules,
     });
 
     const saved = await prisma.attempt.update({
@@ -495,7 +512,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       trades: fresh.trades,
       // حالا دیگر گفتنش اشکالی ندارد — تلاش تمام شده.
       scenario: { title: scenario.title, testedBehavior: scenario.testedBehavior },
-      passThreshold: arenaPassThreshold(scenario.lesson),
+      passThreshold: attempt.scoring?.passThreshold ?? arenaPassThreshold(scenario.lesson),
     });
   } catch (err) { next(err); }
 });

@@ -23,6 +23,7 @@ import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
 import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
+import { draftVersionData } from '../services/scenarioVersion.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -385,7 +386,21 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const check = await validateScenarioInput({ ...existing, ...req.body });
       if (!check.ok) return res.status(400).json({ error: check.error });
 
-      const scenario = await prisma.scenario.update({ where: { id: existing.id }, data: check.data });
+      // Published versions are immutable. Any edit forks a new draft so historical
+      // attempts keep both their foreign key and their original meaning.
+      if (existing.status === 'PUBLISHED') {
+        const scenario = await prisma.scenario.create({
+          data: draftVersionData(existing, check.data),
+        });
+        await audit(req.admin, 'scenario.version.create', { detail: { fromId: existing.id, id: scenario.id, version: scenario.version } });
+        return res.json({ scenario, versionedFrom: existing.id });
+      }
+
+      const publishing = check.data.published === true;
+      const scenario = await prisma.scenario.update({
+        where: { id: existing.id },
+        data: { ...check.data, status: publishing ? 'PUBLISHED' : 'DRAFT', publishedAt: publishing ? (existing.publishedAt ?? new Date()) : null, archivedAt: null },
+      });
       await audit(req.admin, 'scenario.update', { detail: { id: scenario.id, published: scenario.published } });
       res.json({ scenario });
     } catch (err) { next(err); }
@@ -393,9 +408,18 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
   router.delete('/scenarios/:id', async (req, res, next) => {
     try {
+      const existing = await prisma.scenario.findUnique({ where: { id: req.params.id }, include: { _count: { select: { attempts: true } } } });
+      if (!existing) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+      if (existing._count.attempts > 0) {
+        const scenario = await prisma.scenario.update({
+          where: { id: existing.id }, data: { status: 'ARCHIVED', archivedAt: new Date(), published: false },
+        });
+        await audit(req.admin, 'scenario.archive', { detail: { id: existing.id, attempts: existing._count.attempts } });
+        return res.json({ ok: true, archived: true, scenario });
+      }
       await audit(req.admin, 'scenario.delete', { detail: { id: req.params.id } });
       await prisma.scenario.delete({ where: { id: req.params.id } });
-      res.json({ ok: true });
+      res.json({ ok: true, archived: false });
     } catch (err) { next(err); }
   });
 
@@ -917,6 +941,8 @@ async function validateScenarioInput(input = {}) {
       violations: input.violations ?? null,
       allowEarlyFinish: Boolean(input.allowEarlyFinish),
       published: Boolean(input.published),
+      status: input.published ? 'PUBLISHED' : 'DRAFT',
+      publishedAt: input.published ? (input.publishedAt ?? new Date()) : null,
     },
   };
 }
