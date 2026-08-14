@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  Swords, ChevronLeft, Play, TrendingUp, TrendingDown, Hand,
+  Swords, ChevronLeft, Play, TrendingUp, TrendingDown, Hand, Lock,
   Award, AlertTriangle, CheckCircle2, Flag, RefreshCw,
 } from 'lucide-react';
 
@@ -110,13 +110,15 @@ export function Arena({ token }: { token: string }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         {(list ?? []).map((s) => (
-          <motion.button key={s.id} whileHover={{ y: -2 }} onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
-            className="text-right bg-[#1e222d] border border-[#2a2e39] hover:border-amber-500/40 rounded-2xl p-4 transition-colors cursor-pointer flex flex-col gap-2">
+          <motion.button key={s.id} whileHover={s.locked ? undefined : { y: -2 }} disabled={s.locked}
+            onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
+            className={`text-right bg-[#1e222d] border rounded-2xl p-4 transition-colors flex flex-col gap-2 ${s.locked ? 'border-[#2a2e39] opacity-70 cursor-not-allowed' : 'border-[#2a2e39] hover:border-amber-500/40 cursor-pointer'}`}>
             <div className="flex items-start justify-between gap-2">
               <span className="text-[13px] font-bold text-white leading-6">{s.title}</span>
-              {s.bestScore != null && <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" />}
+              {s.locked ? <Lock className="h-4 w-4 text-gray-500 shrink-0 mt-1" /> : s.bestScore != null && <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" />}
             </div>
             {s.lesson && <p className="text-[11px] text-sky-300">مرتبط با درس: {s.lesson.title}</p>}
+            {s.locked && <p className="text-[11px] text-amber-300 leading-5">قفل‌شده — {s.lockReason}</p>}
             <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
               <span className="text-[10px] text-gray-500">{num(s.length)} کندل</span>
               {s.bestScore != null
@@ -283,7 +285,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   const candles: ArenaCandle[] = [...(state.context ?? []), ...(state.candles ?? [])];
   const open = (state.trades ?? []).find((t: any) => t.status === 'open') ?? null;
   const price = state.price ?? candles[candles.length - 1]?.close ?? null;
-  const done = state.finished;
+  const done = state.canFinish;
   const plan = state.plan ?? {};
   const used = (state.trades ?? []).length;
 
@@ -429,7 +431,8 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
 function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () => void; fromLesson: string | null }) {
   const b = result.breakdown ?? {};
-  const good = result.score >= 70;
+  const passThreshold = result.passThreshold;
+  const good = result.score >= passThreshold;
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
@@ -442,6 +445,7 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
         <p className="text-[12px] text-gray-300 mt-2">
           سود و زیان این سناریو: <span className="font-mono">{num(result.pnl ?? 0)}</span>
         </p>
+        <p className="text-[11px] text-gray-400 mt-1">حد قبولی این درس: {num(passThreshold)}</p>
         {result.scenario?.testedBehavior && (
           <p className="text-[12px] text-sky-300 mt-3">
             رفتاری که سنجیده می‌شد: {BEHAVIOR_LABEL[result.scenario.testedBehavior] ?? result.scenario.testedBehavior}

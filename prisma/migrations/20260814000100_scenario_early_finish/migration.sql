@@ -1,0 +1,1 @@
+ALTER TABLE "Scenario" ADD COLUMN "allowEarlyFinish" BOOLEAN NOT NULL DEFAULT false;

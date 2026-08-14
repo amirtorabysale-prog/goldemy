@@ -135,12 +135,12 @@ export function priceAtCursor(dataset, scenario, cursor) {
  * حذف کنیم، فقط فیلدهای مجاز را می‌سازیم. اگر فردا ستون تازه‌ای به Scenario
  * اضافه شود، خودبه‌خود لو نمی‌رود.
  */
-export function publicScenario(scenario) {
+export function publicScenario(scenario, dataset) {
   return {
     id: scenario.id,
     title: scenario.title,
     length: scenarioLength(scenario),
-    timeframe: scenario.timeframe ?? 1,
+    timeframe: dataset?.timeframe ?? 1,
   };
 }
 
@@ -149,9 +149,9 @@ export function publicScenario(scenario) {
  *
  * اینجاست که کاربر می‌فهمد چه چیزی سنجیده می‌شد و کجا اشتباه کرد.
  */
-export function fullScenario(scenario) {
+export function fullScenario(scenario, dataset) {
   return {
-    ...publicScenario(scenario),
+    ...publicScenario(scenario, dataset),
     testedBehavior: scenario.testedBehavior,
     criticalPoints: scenario.criticalPoints ?? null,
     acceptableDecisions: scenario.acceptableDecisions ?? null,
@@ -165,22 +165,34 @@ export function fullScenario(scenario) {
  * تنها تابعی که هر دو تصمیم را با هم می‌گیرد: چه کندل‌هایی، و چقدر از سناریو.
  */
 export function attemptPayload({ attempt, scenario, dataset }) {
-  const finished = isFinished(attempt.cursor, scenario);
-  // راز سناریو فقط وقتی باز می‌شود که یا تلاش تمام شده باشد، یا اصلاً حالت اصلاح
-  // باشد. تا آن لحظه، حتی عنوانِ رفتار مورد آزمایش هم فرستاده نمی‌شود.
-  const reveal = finished || attempt.mode === MODES.COACH;
+  const reachedEnd = isFinished(attempt.cursor, scenario);
+  // رسیدن نشانگر به کندل آخر با پایان رسمی تلاش یکی نیست. تا وقتی finishedAt ثبت
+  // نشده، حتی در حالت مربی نیز هیچ پاسخ یا نشانه‌ی آینده‌ای افشا نمی‌شود.
+  const finished = Boolean(attempt.finishedAt);
 
   return {
     attemptId: attempt.id,
     mode: attempt.mode,
     cursor: attempt.cursor,
     finished,
-    scenario: reveal ? fullScenario(scenario) : publicScenario(scenario),
+    reachedEnd,
+    canFinish: canFinishAttempt(attempt, scenario),
+    scenario: finished ? fullScenario(scenario, dataset) : publicScenario(scenario, dataset),
     // زمینه و کندل‌های سناریو جدا می‌مانند: چارت هر دو را می‌کشد، ولی هر جای
     // دیگری که با شماره‌ی کندل کار می‌کند فقط دومی را می‌بیند.
     context: contextCandles(dataset, scenario),
     candles: visibleCandles(dataset, scenario, attempt.cursor),
   };
+}
+
+/** آیا کاربر همین حالا اجازه دارد تلاش را رسماً تمام کند؟ */
+export function canFinishAttempt(attempt, scenario) {
+  return Boolean(scenario?.allowEarlyFinish) || isFinished(attempt?.cursor ?? 0, scenario);
+}
+
+/** حد قبولی میدان، متعلق به همان درس است و همراه نتیجه به UI می‌رود. */
+export function arenaPassThreshold(lesson) {
+  return Number.isFinite(lesson?.arenaPassScore) ? lesson.arenaPassScore : 70;
 }
 
 /**
@@ -190,8 +202,7 @@ export function attemptPayload({ attempt, scenario, dataset }) {
  * حالت ارزیابی از مربی بیاید، رفتار طبیعی کاربر را آلوده می‌کند.
  */
 export function coachAllowed(attempt, scenario) {
-  if (attempt.mode === MODES.COACH) return true;
-  return isFinished(attempt.cursor, scenario);
+  return Boolean(attempt.finishedAt);
 }
 
 /**

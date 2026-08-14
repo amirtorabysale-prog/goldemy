@@ -18,8 +18,9 @@ import { Router } from 'express';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import {
-  MODES, EVENT_KINDS, attemptPayload, advanceCursor, isFinished,
+  MODES, EVENT_KINDS, attemptPayload, advanceCursor,
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
+  canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
 import { scoreAttempt } from '../services/scenarioScore.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
@@ -38,7 +39,7 @@ async function loadAttempt(attemptId, userId) {
   const attempt = await prisma.attempt.findFirst({
     where: { id: attemptId, userId },
     include: {
-      scenario: { include: { dataset: true } },
+      scenario: { include: { dataset: true, lesson: { select: { arenaPassScore: true } } } },
       trades: { orderBy: { createdAt: 'asc' } },
     },
   });
@@ -76,7 +77,7 @@ router.get('/scenarios', async (req, res, next) => {
       orderBy: { createdAt: 'asc' },
       include: {
         dataset: { select: { timeframe: true, source: true } },
-        lesson: { select: { id: true, title: true, skill: true } },
+        lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, exerciseRequired: true, _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } },
       },
     });
 
@@ -91,8 +92,28 @@ router.get('/scenarios', async (req, res, next) => {
       return acc;
     }, {});
 
+    const previousLessons = await prisma.lesson.findMany({
+      where: { published: true, OR: rows.filter((s) => s.lesson).map((s) => ({ courseId: s.lesson.courseId, order: { lt: s.lesson.order } })) },
+      orderBy: { order: 'desc' }, select: { id: true, courseId: true, order: true },
+    });
+    const progress = await prisma.lessonProgress.findMany({
+      where: { userId: req.user.userId, lessonId: { in: [
+        ...rows.map((s) => s.lessonId).filter(Boolean),
+        ...previousLessons.map((l) => l.id),
+      ] } },
+    });
+
     res.json({
-      scenarios: rows.map((s) => ({
+      scenarios: rows.map((s) => {
+        const lessonProgress = progress.find((p) => p.lessonId === s.lessonId);
+        const previous = s.lesson && previousLessons.find((l) => l.courseId === s.lesson.courseId && l.order < s.lesson.order);
+        const previousProgress = previous && progress.find((p) => p.lessonId === previous.id);
+        let lockReason = null;
+        if (previous && !previousProgress?.completedAt) lockReason = 'ابتدا درس قبلی را کامل کن.';
+        else if (s.lesson && !lessonProgress?.contentCompletedAt) lockReason = 'ابتدا محتوای این درس را کامل کن.';
+        else if (s.lesson?._count.questions > 0 && !lessonProgress?.theoryPassedAt) lockReason = 'ابتدا در آزمون این درس قبول شو.';
+        else if (s.lesson?._count.exercises > 0 && s.lesson.exerciseRequired !== false && !lessonProgress?.practicePassedAt) lockReason = 'ابتدا تمرین عملی این درس را با موفقیت تمام کن.';
+        return ({
         id: s.id,
         title: s.title,
         length: scenarioLength(s),
@@ -102,7 +123,10 @@ router.get('/scenarios', async (req, res, next) => {
         bestScore: best[s.id] ?? null,
         attempted: attempts.some((a) => a.scenarioId === s.id),
         activeAttemptId: attempts.find((a) => a.scenarioId === s.id && a.finishedAt == null)?.id ?? null,
-      })),
+        locked: Boolean(lockReason),
+        lockReason,
+        passThreshold: arenaPassThreshold(s.lesson),
+      }); }),
       startBalance: ARENA_BALANCE,
     });
   } catch (err) { next(err); }
@@ -123,7 +147,7 @@ router.post('/attempts', async (req, res, next) => {
       where: { id: String(req.body?.scenarioId || ''), published: true },
       include: { dataset: true, lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } } },
     });
-    if (!scenario) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+    if (!scenario) return res.status(404).json({ error: 'سناریوی درخواستی یافت نشد یا هنوز منتشر نشده است.' });
     if (scenario.lesson) {
       const previous = await prisma.lesson.findFirst({
         where: { courseId: scenario.lesson.courseId, published: true, order: { lt: scenario.lesson.order } },
@@ -132,11 +156,11 @@ router.post('/attempts', async (req, res, next) => {
       const previousProgress = previous ? await prisma.lessonProgress.findUnique({
         where: { userId_lessonId: { userId: req.user.userId, lessonId: previous.id } }, select: { completedAt: true },
       }) : null;
-      if (previous && !previousProgress?.completedAt) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
+      if (previous && !previousProgress?.completedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا درس قبلی را کامل کن.' });
       const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: scenario.lesson.id } } });
-      if (!progress?.contentCompletedAt) return res.status(423).json({ error: 'ابتدا محتوای درس را کامل کن.' });
-      if (scenario.lesson._count.questions > 0 && !progress.theoryPassedAt) return res.status(423).json({ error: 'ابتدا آزمون درس را قبول شو.' });
-      if (scenario.lesson._count.exercises > 0 && scenario.lesson.exerciseRequired !== false && !progress.practicePassedAt) return res.status(423).json({ error: 'ابتدا تمرین عملی درس را قبول شو.' });
+      if (!progress?.contentCompletedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا محتوای درس را کامل کن.' });
+      if (scenario.lesson._count.questions > 0 && !progress.theoryPassedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا در آزمون درس قبول شو.' });
+      if (scenario.lesson._count.exercises > 0 && scenario.lesson.exerciseRequired !== false && !progress.practicePassedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا تمرین عملی درس را با موفقیت تمام کن.' });
     }
 
     const active = await prisma.attempt.findFirst({
@@ -179,7 +203,7 @@ router.post('/attempts', async (req, res, next) => {
 router.get('/attempts/:id', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
 
     const { scenario } = attempt;
     const price = priceAtCursor(scenario.dataset, scenario, attempt.cursor);
@@ -210,8 +234,8 @@ router.get('/attempts/:id', async (req, res, next) => {
 router.post('/attempts/:id/advance', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
-    if (attempt.finishedAt) return res.status(400).json({ error: 'این تلاش تمام شده است.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
 
     const { scenario } = attempt;
     const from = attempt.cursor;
@@ -283,8 +307,8 @@ router.post('/attempts/:id/advance', async (req, res, next) => {
 router.post('/attempts/:id/open', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
-    if (attempt.finishedAt) return res.status(400).json({ error: 'این تلاش تمام شده است.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
     if (openTradeOf(attempt)) {
       return res.status(400).json({ error: 'یک معامله‌ی باز داری. اول ببندش.' });
     }
@@ -343,7 +367,8 @@ router.post('/attempts/:id/open', async (req, res, next) => {
 router.post('/attempts/:id/close', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
 
     const open = openTradeOf(attempt);
     if (!open) return res.status(400).json({ error: 'معامله‌ی بازی نداری.' });
@@ -382,16 +407,13 @@ router.post('/attempts/:id/close', async (req, res, next) => {
 router.post('/attempts/:id/finish', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'تلاش یافت نشد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
 
     const { scenario } = attempt;
 
-    if (attempt.finishedAt) {
-      return res.json({
-        score: attempt.score, breakdown: attempt.breakdown,
-        scenario: { testedBehavior: scenario.testedBehavior, title: scenario.title },
-        trades: attempt.trades, alreadyFinished: true,
-      });
+    if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً به پایان رسیده و نتیجه‌ی آن ثبت شده است.' });
+    if (!canFinishAttempt(attempt, scenario)) {
+      return res.status(409).json({ error: 'هنوز به پایان سناریو نرسیده‌ای؛ ابتدا همه‌ی کندل‌ها را طی کن.' });
     }
 
     // معامله‌ی باز در پایان با قیمت آخر بسته می‌شود — رها کردنش یعنی سود و زیانی
@@ -473,6 +495,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       trades: fresh.trades,
       // حالا دیگر گفتنش اشکالی ندارد — تلاش تمام شده.
       scenario: { title: scenario.title, testedBehavior: scenario.testedBehavior },
+      passThreshold: arenaPassThreshold(scenario.lesson),
     });
   } catch (err) { next(err); }
 });

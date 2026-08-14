@@ -915,6 +915,7 @@ async function validateScenarioInput(input = {}) {
       criticalPoints: input.criticalPoints ?? null,
       acceptableDecisions: input.acceptableDecisions ?? null,
       violations: input.violations ?? null,
+      allowEarlyFinish: Boolean(input.allowEarlyFinish),
       published: Boolean(input.published),
     },
   };
