@@ -27,6 +27,8 @@ const dateLabel = (iso: string) =>
 const timeLabel = (iso: string) =>
   new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+const reportReasonLabel: Record<string, string> = { ambiguous: 'مبهم', incorrect: 'اشتباه', outdated: 'قدیمی', other: 'سایر' };
+
 type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'lessons' | 'content' | 'health' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
@@ -112,6 +114,7 @@ function QuestionQuality({ api }: { api: Api }) {
         ['زمان میانگین', q.metrics.averageResponseMs == null ? '—' : `${num(q.metrics.averageResponseMs / 1000, 1)} ث`], ['دشواری واقعی', q.metrics.actualDifficulty == null ? '—' : `${num(q.metrics.actualDifficulty, 1)}٪`], ['گزارش', num(q.metrics.reports)],
       ].map(([label, value]) => <div key={label} className="rounded-lg bg-black/20 p-2"><div className="text-[9px] text-gray-500">{label}</div><div className="mt-1 text-xs font-bold">{value}</div></div>)}</div>
       <div className="mt-2 flex gap-3 text-[10px]"><button onClick={async () => { const d = await api(`/questions/${q.id}/versions`); setVersions(d.versions); }} className="text-sky-300">تاریخچه نسخه‌ها</button>{q.status !== 'archived' && <button onClick={async () => { await api(`/questions/${q.id}/disable`, { method: 'POST' }); setTick((n) => n + 1); }} className="text-red-300">غیرفعال‌کردن سریع</button>}</div>
+      {q.reports?.length > 0 && <details className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-[11px]"><summary className="cursor-pointer text-amber-300">مشاهده دلیل و توضیحات {num(q.reports.length)} گزارش</summary><div className="mt-2 space-y-2">{q.reports.map((report: any) => <div key={report.id} className="border-t border-white/5 pt-2"><span className="font-bold">{reportReasonLabel[report.reason] ?? report.reason}</span><span className="mr-2 text-gray-500">{timeLabel(report.createdAt)}</span><p className="mt-1 text-gray-300">{report.detail || 'بدون توضیح'}</p></div>)}</div></details>}
     </article>)}</div>}
     {resource.data && <div className="flex justify-between"><button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>قبلی</button><span className="text-xs text-gray-500">صفحه {num(page)}</span><button disabled={page * resource.data.pageSize >= resource.data.total} onClick={() => setPage((p) => p + 1)}>بعدی</button></div>}
   </Panel>{versions && <Panel title="تاریخچه نسخه‌ها" action={<button onClick={() => setVersions(null)}><X className="h-4 w-4" /></button>}>{versions.length ? versions.map((v) => <div key={v.id} className="rounded-lg border border-[#2a2e39] p-3 text-xs"><b>نسخه {num(v.version)}</b><span className="mr-2 text-gray-500">{timeLabel(v.createdAt)} · {v.changedBy}</span><p className="mt-1 text-gray-300">{v.snapshot.question}</p></div>) : <p className="text-xs text-gray-500">نسخه قبلی ثبت نشده است.</p>}</Panel>}</div>;

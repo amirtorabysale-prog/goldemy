@@ -637,7 +637,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const where = req.query.status ? { status: String(req.query.status) } : {};
       const [total, questions] = await Promise.all([
         prisma.quizQuestion.count({ where }),
-        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, select: { id: true, question: true, status: true, version: true, difficulty: true, lesson: { select: { title: true } } } }),
+        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, select: { id: true, question: true, status: true, version: true, difficulty: true, lesson: { select: { title: true } }, reports: { orderBy: { createdAt: 'desc' }, select: { id: true, reason: true, detail: true, createdAt: true } } } }),
       ]);
       const ids = questions.map((q) => q.id);
       const [exposures, reports] = ids.length ? await Promise.all([

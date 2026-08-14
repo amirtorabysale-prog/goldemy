@@ -52,3 +52,17 @@ node tests/e2e.mjs
 > محدودکننده‌ی نرخ OTP سه درخواست در پنج دقیقه است و در حافظه نگهداری می‌شود.
 > اگر تست را پشت سر هم چند بار اجرا کردید و با خطای «کد پیدا نشد» مواجه شدید،
 > سرور را ری‌استارت کنید تا شمارنده صفر شود.
+
+## تست مسیر آموزش با دیتابیس واقعی
+
+گردش‌کار `.github/workflows/education-e2e.yml` در هر Pull Request یک PostgreSQL
+واقعی بالا می‌آورد و `tests/educationJourney.e2e.mjs` را اجرا می‌کند. این تست
+fixture و توکن‌های یک‌بارمصرف خودش را می‌سازد و دوبارثبت هم‌زمان، زمان پاسخ
+محاسبه‌شده توسط سرور، ثبت گزارش سؤال و نمایش جزئیات آن برای ادمین را بررسی می‌کند.
+
+برای اجرای محلی، پس از `prisma db push` و بالا آوردن سرور روی پورت ۳۹۹۹:
+
+```bash
+DATABASE_URL="postgresql://user@localhost:5432/goldemy_test" \
+JWT_SECRET=test_secret node tests/educationJourney.e2e.mjs
+```
