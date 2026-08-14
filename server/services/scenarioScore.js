@@ -146,6 +146,20 @@ export function outcomeScore({ pnl, startBalance }) {
   return clamp(50 + percent * 10);
 }
 
+/** زیان پولی تا حد ضرر؛ اهرم از قبل داخل goldAmount اثر کرده است. */
+export function actualRiskOf(trade, startBalance) {
+  if (!trade || trade.stopLoss == null || !(trade.entryPrice > 0) || !(trade.goldAmount > 0) || !(startBalance > 0)) {
+    return { amount: null, percent: null };
+  }
+  const amount = Math.abs(trade.entryPrice - trade.stopLoss) * trade.goldAmount;
+  return { amount: Math.round(amount), percent: (amount / startBalance) * 100 };
+}
+
+export function exceedsRiskCap(trade, maxRiskPercent, startBalance) {
+  const risk = actualRiskOf(trade, startBalance);
+  return risk.percent != null && risk.percent > Number(maxRiskPercent) * 1.01;
+}
+
 /**
  * نمره‌ی نهایی و تفکیکش.
  *
@@ -168,8 +182,7 @@ export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pn
   if (trades.some((t) => isFomoEntry(candles, t.openCursor, t.type))) flags.push(FLAGS.FOMO);
   if (trades.some((t) => isRevengeEntry(trades, t))) flags.push(FLAGS.REVENGE);
 
-  const riskCap = ((plan?.maxRiskPercent ?? 100) / 100) * (startBalance || 0);
-  if (riskCap > 0 && trades.some((t) => (t.margin ?? 0) > riskCap * 1.01)) flags.push(FLAGS.OVERSIZED);
+  if (trades.some((t) => exceedsRiskCap(t, plan?.maxRiskPercent ?? 1, startBalance))) flags.push(FLAGS.OVERSIZED);
 
   const discipline = disciplineScore({ plan, trades, flags });
   const risk = riskScore({ plan, trades, flags });
@@ -186,6 +199,7 @@ export function scoreAttempt({ plan, trades = [], candles = [], startBalance, pn
       weights: WEIGHTS,
       tradeCount: trades.length,
       pnl: Number.isFinite(pnl) ? pnl : 0,
+      risks: trades.map((t) => ({ tradeId: t.id, ...actualRiskOf(t, startBalance) })),
     },
     flags,
     notes: flags.map((f) => ({ flag: f, text: flagText(f) })),

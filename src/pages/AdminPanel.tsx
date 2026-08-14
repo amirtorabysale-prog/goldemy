@@ -770,6 +770,9 @@ function LessonForm({ api, courseId, skills, onDone }: { api: Api; courseId: str
   const [skill, setSkill] = useState('');
   const [summary, setSummary] = useState('');
   const [body, setBody] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [objectives, setObjectives] = useState('');
+  const [minutes, setMinutes] = useState('10');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -780,7 +783,7 @@ function LessonForm({ api, courseId, skills, onDone }: { api: Api; courseId: str
     try {
       await api('/lessons', {
         method: 'POST',
-        body: JSON.stringify({ courseId, title: title.trim(), skill, summary, body, published: false }),
+        body: JSON.stringify({ courseId, title: title.trim(), skill, summary, body, videoUrl: videoUrl || null, objectives: objectives.split('\n').map((x) => x.trim()).filter(Boolean), estimatedMinutes: Number(minutes), quizPassScore: 80, exercisePassScore: 70, arenaPassScore: 70, published: false }),
       });
       onDone(`درس «${title.trim()}» ساخته شد. تا وقتی منتشر نشده به کاربران نشان داده نمی‌شود.`);
       setTitle(''); setSummary(''); setBody('');
@@ -801,6 +804,8 @@ function LessonForm({ api, courseId, skills, onDone }: { api: Api; courseId: str
         className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder={'متن درس.\n\nخط خالی یعنی پاراگراف تازه.\n\n# خطی که با علامت شارپ شروع شود، سرتیتر است'}
         className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
+      <textarea value={objectives} onChange={(e) => setObjectives(e.target.value)} rows={3} placeholder="اهداف یادگیری؛ هر هدف در یک خط" className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50" />
+      <div className="grid grid-cols-[1fr_100px] gap-2"><input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="لینک HTTPS ویدئو" dir="ltr" className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white" /><input type="number" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="زمان تقریبی به دقیقه" className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white" /></div>
       {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
       <button disabled={!title.trim() || !skill || busy} onClick={submit}
         className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
@@ -815,6 +820,15 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
   const [openEx, setOpenEx] = useState(false);
   const questions = lesson.questions ?? [];
   const exercises = lesson.exercises ?? [];
+  const scenarios = lesson.scenarios ?? [];
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [order, setOrder] = useState(String(lesson.order ?? 0));
+  const [minutes, setMinutes] = useState(String(lesson.estimatedMinutes ?? 10));
+  const [quizPass, setQuizPass] = useState(String(lesson.quizPassScore ?? 80));
+  const [practicePass, setPracticePass] = useState(String(lesson.exercisePassScore ?? 70));
+  const [arenaPass, setArenaPass] = useState(String(lesson.arenaPassScore ?? 70));
+  const [exerciseRequired, setExerciseRequired] = useState(lesson.exerciseRequired !== false);
+  const [arenaRequired, setArenaRequired] = useState(lesson.arenaRequired !== false);
 
   const togglePublish = async () => {
     try {
@@ -834,7 +848,7 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
       </div>
 
       <p className="text-[10px] text-gray-400">
-        {num(questions.length)} سؤال · {num(exercises.length)} تمرین · {lesson.published ? 'منتشرشده' : 'پیش‌نویس'}
+        {num(questions.length)} سؤال · {num(exercises.length)} تمرین · {num(scenarios.length)} سناریو · {lesson.published ? 'منتشرشده' : 'پیش‌نویس'}
       </p>
 
       {/* ⚠️ درسِ بدون سؤال منتشرشدنی است ولی برای کاربر بن‌بست است: متن را
@@ -844,6 +858,8 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
           این درس منتشر شده ولی سؤالی ندارد — کاربر متن را می‌خواند و آزمونی نمی‌بیند.
         </p>
       )}
+      {lesson.exerciseRequired !== false && exercises.length === 0 && <p className="text-[10px] text-amber-300">تمرین الزامی است ولی هنوز تمرینی متصل نشده.</p>}
+      {lesson.arenaRequired !== false && scenarios.filter((s: any) => s.published).length === 0 && <p className="text-[10px] text-amber-300">میدان تصمیم الزامی است ولی سناریوی منتشرشده‌ای متصل نیست.</p>}
 
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={togglePublish}
@@ -861,6 +877,7 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
           className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
           <PenLine className="h-3 w-3" /> تمرین‌ها
         </button>
+        <button onClick={() => setSettingsOpen((v) => !v)} className="px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white">تنظیم مسیر</button>
         <button
           onClick={async () => {
             try { await api(`/lessons/${lesson.id}`, { method: 'DELETE' }); onDone('درس حذف شد.'); }
@@ -870,6 +887,13 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
           <Trash2 className="h-3 w-3" /> حذف
         </button>
       </div>
+
+      {settingsOpen && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 border-t border-[#2a2e39] pt-3">
+        {[['ترتیب', order, setOrder], ['زمان (دقیقه)', minutes, setMinutes], ['قبولی آزمون', quizPass, setQuizPass], ['قبولی تمرین', practicePass, setPracticePass], ['قبولی میدان', arenaPass, setArenaPass]].map(([label, value, setter]: any) => <label key={label} className="text-[10px] text-gray-400">{label}<input type="number" value={value} onChange={(e) => setter(e.target.value)} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#1e222d] px-2 py-1.5 text-xs text-white" /></label>)}
+        <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={exerciseRequired} onChange={(e) => setExerciseRequired(e.target.checked)} /> تمرین الزامی</label>
+        <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={arenaRequired} onChange={(e) => setArenaRequired(e.target.checked)} /> میدان الزامی</label>
+        <button onClick={async () => { try { await api(`/lessons/${lesson.id}`, { method: 'PUT', body: JSON.stringify({ order: Number(order), estimatedMinutes: Number(minutes), quizPassScore: Number(quizPass), exercisePassScore: Number(practicePass), arenaPassScore: Number(arenaPass), exerciseRequired, arenaRequired }) }); onDone('تنظیمات مسیر درس ذخیره شد.'); } catch (e: any) { onDone(e.message); } }} className="col-span-2 sm:col-span-3 rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-900">ذخیره تنظیمات</button>
+      </div>}
 
       {open && (
         <div className="space-y-2 pt-1 border-t border-[#2a2e39]">

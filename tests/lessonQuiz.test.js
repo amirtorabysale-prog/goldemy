@@ -116,7 +116,7 @@ test('آزمون بدون سؤال، صفر می‌دهد و نمی‌شکند',
 test('مرز قبولی دقیقاً روی خودش قبول است', () => {
   const ten = Array.from({ length: 10 }, (_, i) => q({ id: `q${i}` }));
   const answers = {};
-  for (let i = 0; i < 7; i++) answers[`q${i}`] = 'a';
+  for (let i = 0; i < 8; i++) answers[`q${i}`] = 'a';
   const r = gradeQuiz(ten, answers);
   assert.equal(r.score, PASS_THRESHOLD);
   assert.equal(r.passed, true);
