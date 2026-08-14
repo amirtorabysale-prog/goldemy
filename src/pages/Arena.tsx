@@ -50,7 +50,9 @@ type Api = (path: string, init?: RequestInit) => Promise<any>;
 export function Arena({ token }: { token: string }) {
   const [list, setList] = useState<any[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [active, setActive] = useState<string | null>(null);
+  const requestedScenario = new URLSearchParams(window.location.search).get('scenario');
+  const fromLesson = new URLSearchParams(window.location.search).get('fromLesson');
+  const [active, setActive] = useState<{ scenarioId: string; attemptId?: string } | null>(requestedScenario ? { scenarioId: requestedScenario } : null);
 
   const api = useCallback<Api>(async (path, init) => {
     const res = await fetch(`/api/arena${path}`, {
@@ -58,7 +60,11 @@ export function Arena({ token }: { token: string }) {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init?.headers || {}) },
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `پاسخ نامنتظره از سرور (کد ${res.status}).`);
+    if (!res.ok) {
+      const error: any = new Error(data.error || `پاسخ نامنتظره از سرور (کد ${res.status}).`);
+      error.data = data;
+      throw error;
+    }
     return data;
   }, [token]);
 
@@ -70,7 +76,7 @@ export function Arena({ token }: { token: string }) {
   useEffect(() => { load(); }, [load]);
 
   if (active) {
-    return <Session scenarioId={active} api={api} onExit={() => { setActive(null); load(); }} />;
+    return <Session scenarioId={active.scenarioId} initialAttemptId={active.attemptId} fromLesson={fromLesson} api={api} onExit={() => { setActive(null); window.history.replaceState({}, '', '/arena'); load(); }} />;
   }
 
   return (
@@ -104,7 +110,7 @@ export function Arena({ token }: { token: string }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         {(list ?? []).map((s) => (
-          <motion.button key={s.id} whileHover={{ y: -2 }} onClick={() => setActive(s.id)}
+          <motion.button key={s.id} whileHover={{ y: -2 }} onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
             className="text-right bg-[#1e222d] border border-[#2a2e39] hover:border-amber-500/40 rounded-2xl p-4 transition-colors cursor-pointer flex flex-col gap-2">
             <div className="flex items-start justify-between gap-2">
               <span className="text-[13px] font-bold text-white leading-6">{s.title}</span>
@@ -116,6 +122,7 @@ export function Arena({ token }: { token: string }) {
               {s.bestScore != null
                 ? <span className="text-[10px] font-bold text-emerald-400">بهترین نمره {num(s.bestScore)}</span>
                 : <span className="text-[10px] text-amber-300">هنوز امتحان نکرده‌ای</span>}
+              {s.activeAttemptId && <span className="text-xs font-bold text-amber-300">ادامه تلاش نیمه‌تمام</span>}
             </div>
           </motion.button>
         ))}
@@ -128,16 +135,21 @@ export function Arena({ token }: { token: string }) {
 // یک تلاش
 // ══════════════════════════════════════════════
 
-function Session({ scenarioId, api, onExit }: { scenarioId: string; api: Api; onExit: () => void }) {
+function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { scenarioId: string; initialAttemptId?: string; fromLesson: string | null; api: Api; onExit: () => void }) {
   const [state, setState] = useState<any>(null);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [bias, setBias] = useState('up');
-  const [maxRiskPercent, setMaxRiskPercent] = useState('10');
+  const [maxRiskPercent, setMaxRiskPercent] = useState('1');
   const [maxTrades, setMaxTrades] = useState('2');
   const [note, setNote] = useState('');
+
+  useEffect(() => {
+    if (!initialAttemptId) return;
+    api(`/attempts/${initialAttemptId}`).then(setState).catch((e) => setError(e.message));
+  }, [api, initialAttemptId]);
 
   const start = async () => {
     setBusy(true); setError(null);
@@ -155,7 +167,12 @@ function Session({ scenarioId, api, onExit }: { scenarioId: string; api: Api; on
         }),
       });
       setState(data);
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) {
+      if (e.data?.activeAttemptId) {
+        try { setState(await api(`/attempts/${e.data.activeAttemptId}`)); return; } catch { /* پیام اصلی پایین نمایش داده می‌شود */ }
+      }
+      setError(e.message);
+    }
     finally { setBusy(false); }
   };
 
@@ -182,7 +199,7 @@ function Session({ scenarioId, api, onExit }: { scenarioId: string; api: Api; on
   };
 
   // ── مرحله ۳: نتیجه ──
-  if (result) return <ResultView result={result} onExit={onExit} />;
+  if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} />;
 
   // ── مرحله ۱: برنامه ──
   if (!state) {
@@ -212,7 +229,7 @@ function Session({ scenarioId, api, onExit }: { scenarioId: string; api: Api; on
 
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="text-[11px] text-gray-400">سقف ریسک (٪ سرمایه)</span>
+              <span className="text-[11px] text-gray-400">سقف زیان تا حد ضرر (٪ سرمایه)</span>
               <input type="number" value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr"
                 className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
             </label>
@@ -348,7 +365,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
               <>
                 <div className="grid grid-cols-3 gap-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] text-gray-400">٪ سرمایه</span>
+                    <span className="text-[10px] text-gray-400">٪ سرمایه درگیر</span>
                     <input type="number" value={percent} onChange={(e) => setPercent(e.target.value)} dir="ltr"
                       className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
                   </label>
@@ -375,7 +392,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
                   </button>
                 </div>
 
-                {!stopLoss && (
+                {state.mode === 'coach' && !stopLoss && (
                   <p className="text-[10px] text-amber-300 leading-relaxed flex items-start gap-1">
                     <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
                     بدون حد ضرر وارد می‌شوی. این در نمره‌ی انضباط ریسکت اثر می‌گذارد.
@@ -410,7 +427,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 // نتیجه
 // ══════════════════════════════════════════════
 
-function ResultView({ result, onExit }: { result: any; onExit: () => void }) {
+function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () => void; fromLesson: string | null }) {
   const b = result.breakdown ?? {};
   const good = result.score >= 70;
 
@@ -459,10 +476,27 @@ function ResultView({ result, onExit }: { result: any; onExit: () => void }) {
         </div>
       )}
 
+      {(result.breakdown?.risks ?? []).length > 0 && (
+        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
+          <p className="text-sm font-bold text-white">ریسک واقعی معاملات</p>
+          {result.breakdown.risks.map((risk: any, i: number) => (
+            <p key={risk.tradeId ?? i} className="text-sm text-gray-300">
+              معامله {num(i + 1)}: {risk.percent == null ? 'بدون حد ضرر؛ قابل محاسبه نیست' : `${num(risk.amount)} تومان · ${num(risk.percent, 2)}٪ سرمایه`}
+            </p>
+          ))}
+        </div>
+      )}
+
       <button onClick={onExit}
         className="w-full flex items-center justify-center gap-1.5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
         <RefreshCw className="h-4 w-4" /> بازگشت به میدان
       </button>
+      {fromLesson && (
+        <button onClick={() => { window.location.href = `/academy?lesson=${encodeURIComponent(fromLesson)}&stage=summary`; }}
+          className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-sm font-black">
+          دیدن جمع‌بندی مهارت
+        </button>
+      )}
     </div>
   );
 }

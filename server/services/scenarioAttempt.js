@@ -205,8 +205,8 @@ export function validateAttemptPlan(input = {}) {
   if (!bias) return { ok: false, error: 'جهت برنامه نامعتبر است.' };
 
   const maxRiskPercent = Number(input.maxRiskPercent);
-  if (!Number.isFinite(maxRiskPercent) || maxRiskPercent <= 0 || maxRiskPercent > 100) {
-    return { ok: false, error: 'سقف ریسک باید بین ۰ و ۱۰۰ درصد باشد.' };
+  if (!Number.isFinite(maxRiskPercent) || maxRiskPercent <= 0 || maxRiskPercent > 20) {
+    return { ok: false, error: 'سقف ریسک واقعی باید بین ۰ و ۲۰ درصد باشد.' };
   }
 
   const maxTrades = Number(input.maxTrades);

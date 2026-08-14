@@ -12,7 +12,7 @@
  */
 
 /** کف قبولی. زیر این عدد یعنی مفهوم هنوز جا نیفتاده و باید دوباره تمرین شود. */
-export const PASS_THRESHOLD = 70;
+export const PASS_THRESHOLD = 80;
 
 /**
  * فاصله‌ی مرور بر حسب روز، بر اساس نمره.
@@ -72,6 +72,9 @@ export function publicLesson(lesson, { progress = null } = {}) {
     summary: lesson.summary ?? null,
     body: lesson.body ?? null,
     videoUrl: lesson.videoUrl ?? null,
+    contentBlocks: Array.isArray(lesson.contentBlocks) ? lesson.contentBlocks : null,
+    objectives: Array.isArray(lesson.objectives) ? lesson.objectives.map(String).slice(0, 12) : [],
+    estimatedMinutes: lesson.estimatedMinutes ?? 10,
     order: lesson.order ?? 0,
     questionCount: Array.isArray(lesson.questions) ? lesson.questions.length : 0,
     progress: progress
@@ -92,7 +95,7 @@ export function publicLesson(lesson, { progress = null } = {}) {
  * ⚠️ سؤالِ بی‌جواب «غلط» است، نه «حذف». اگر بی‌جواب‌ها از مخرج کم می‌شدند،
  * کاربری که فقط به یک سؤالِ آسان جواب می‌داد صد می‌گرفت.
  */
-export function gradeQuiz(questions, answers = {}) {
+export function gradeQuiz(questions, answers = {}, passThreshold = PASS_THRESHOLD) {
   const list = Array.isArray(questions) ? questions : [];
   if (list.length === 0) {
     return { total: 0, correctCount: 0, score: 0, passed: false, results: [] };
@@ -106,6 +109,8 @@ export function gradeQuiz(questions, answers = {}) {
       question: q.question,
       chosen,
       correct,
+      chosenLabel: normalizeOptions(q.options).find((o) => o.value === chosen)?.label ?? null,
+      correctLabel: normalizeOptions(q.options).find((o) => o.value === correct)?.label ?? correct,
       isCorrect: chosen !== null && chosen === correct,
       explanation: q.explanation ?? null,
     };
@@ -114,7 +119,7 @@ export function gradeQuiz(questions, answers = {}) {
   const correctCount = results.filter((r) => r.isCorrect).length;
   const score = Math.round((correctCount / list.length) * 100);
 
-  return { total: list.length, correctCount, score, passed: score >= PASS_THRESHOLD, results };
+  return { total: list.length, correctCount, score, passed: score >= passThreshold, results };
 }
 
 /** تاریخ مرور بعدی بر اساس نمره. */

@@ -416,6 +416,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
             include: {
               questions: { orderBy: { order: 'asc' } },
               exercises: { orderBy: { order: 'asc' } },
+              scenarios: { orderBy: { createdAt: 'asc' }, select: { id: true, title: true, published: true } },
             },
           },
         },
@@ -495,6 +496,17 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     if (input.summary !== undefined) out.summary = input.summary || null;
     if (input.body !== undefined) out.body = input.body || null;
     if (input.videoUrl !== undefined) out.videoUrl = input.videoUrl || null;
+    if (input.videoUrl) {
+      try { if (new URL(input.videoUrl).protocol !== 'https:') return { ok: false, error: 'آدرس ویدئو باید HTTPS باشد.' }; }
+      catch { return { ok: false, error: 'آدرس ویدئو معتبر نیست.' }; }
+    }
+    if (input.objectives !== undefined) out.objectives = Array.isArray(input.objectives) ? input.objectives.map(String).filter(Boolean).slice(0, 12) : [];
+    if (input.contentBlocks !== undefined) out.contentBlocks = Array.isArray(input.contentBlocks) ? input.contentBlocks.slice(0, 100) : null;
+    for (const [key, fallback] of [['estimatedMinutes', 10], ['quizPassScore', 80], ['exercisePassScore', 70], ['arenaPassScore', 70]]) {
+      if (input[key] !== undefined) out[key] = Math.max(1, Math.min(key === 'estimatedMinutes' ? 600 : 100, Math.round(Number(input[key]) || fallback)));
+    }
+    if (input.exerciseRequired !== undefined) out.exerciseRequired = Boolean(input.exerciseRequired);
+    if (input.arenaRequired !== undefined) out.arenaRequired = Boolean(input.arenaRequired);
     if (input.order !== undefined) out.order = Math.floor(Number(input.order) || 0);
     if (input.published !== undefined) out.published = Boolean(input.published);
 
@@ -520,6 +532,12 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const check = validateLessonInput(req.body, { partial: true });
       if (!check.ok) return res.status(400).json({ error: check.error });
 
+      if (req.body?.published === true) {
+        const counts = await prisma.lesson.findUnique({ where: { id: req.params.id }, include: { _count: { select: { questions: true, exercises: true, scenarios: true } } } });
+        if (!counts?._count.questions) return res.status(400).json({ error: 'درس بدون آزمون قابل انتشار نیست.' });
+        if (counts.exerciseRequired && !counts._count.exercises) return res.status(400).json({ error: 'تمرین الزامی است اما تمرینی به درس وصل نشده.' });
+        if (counts.arenaRequired && !counts._count.scenarios) return res.status(400).json({ error: 'میدان تصمیم الزامی است اما سناریویی به درس وصل نشده.' });
+      }
       const lesson = await prisma.lesson.update({ where: { id: req.params.id }, data: check.data });
       await audit(req.admin, 'lesson.update', { detail: { id: lesson.id, published: lesson.published } });
       res.json({ lesson });
@@ -621,6 +639,8 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
           datasetId: dataset.id,
           criteria,
           order: Math.floor(Number(req.body?.order) || 0),
+          required: req.body?.required !== false,
+          published: req.body?.published !== false,
         },
       });
       await audit(req.admin, 'exercise.create', { detail: { id: exercise.id, lessonId: lesson.id } });

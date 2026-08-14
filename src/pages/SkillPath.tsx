@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
-  RefreshCw, BookOpen, Lightbulb, PenLine,
+  RefreshCw, BookOpen, Lightbulb, PenLine, Lock, Swords, Play,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
@@ -38,6 +38,11 @@ type LessonCard = {
   summary: string | null;
   questionCount: number;
   progress: Progress;
+  estimatedMinutes: number;
+  exerciseCount: number;
+  scenarioCount: number;
+  lessonProgress: any;
+  state: any;
 };
 
 type Course = { id: string; slug: string; title: string; description: string | null; lessons: LessonCard[] };
@@ -47,7 +52,7 @@ type QuizResult = {
   correctCount: number;
   total: number;
   passed: boolean;
-  results: { id: string; question: string; chosen: string | null; correct: string; isCorrect: boolean; explanation: string | null }[];
+  results: { id: string; question: string; chosen: string | null; correct: string; chosenLabel: string | null; correctLabel: string; isCorrect: boolean; explanation: string | null }[];
   progress: { score: number; attempts: number; nextReviewAt: string | null; improved: boolean };
 };
 
@@ -56,9 +61,10 @@ const dayLabel = (iso: string | null) =>
 
 export function SkillPath({ token }: { token: string }) {
   const [courses, setCourses] = useState<Course[] | null>(null);
+  const [summary, setSummary] = useState<any>(null);
   const [dueIds, setDueIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('lesson'));
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(`/api/education${path}`, {
@@ -75,6 +81,7 @@ export function SkillPath({ token }: { token: string }) {
       const data = await api('/path');
       setCourses(data.courses);
       setDueIds(data.dueLessonIds ?? []);
+      setSummary(data.summary ?? null);
       setError(null);
     } catch (e: any) { setError(e.message); }
   }, [api]);
@@ -82,7 +89,7 @@ export function SkillPath({ token }: { token: string }) {
   useEffect(() => { loadPath(); }, [loadPath]);
 
   if (openId) {
-    return <LessonView lessonId={openId} api={api} onBack={() => { setOpenId(null); loadPath(); }} />;
+    return <LessonView lessonId={openId} api={api} onBack={() => { setOpenId(null); window.history.pushState({}, '', '/academy'); loadPath(); }} />;
   }
 
   const lessonCount = (courses ?? []).reduce((n, c) => n + c.lessons.length, 0);
@@ -98,6 +105,18 @@ export function SkillPath({ token }: { token: string }) {
           نمره‌ات ماندگار است و هر مهارت سررسید مرور خودش را دارد.
         </p>
       </div>
+
+      {summary && (
+        <section className="rounded-2xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 to-[#1e222d] p-5 space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <PathStat label="پیشرفت کلی" value={`${num(summary.totalLessons ? Math.round(summary.completedLessons / summary.totalLessons * 100) : 0)}٪`} />
+            <PathStat label="درس کامل" value={`${num(summary.completedLessons)} از ${num(summary.totalLessons)}`} />
+            <PathStat label="مرحله باقی‌مانده" value={num(summary.remainingStages)} />
+            <PathStat label="مرور سررسیدشده" value={num(summary.dueReviews)} />
+          </div>
+          {summary.continueLessonId && <button onClick={() => { setOpenId(summary.continueLessonId); window.history.pushState({}, '', `/academy?lesson=${summary.continueLessonId}`); }} className="w-full sm:w-auto px-5 py-3 rounded-xl bg-amber-500 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">ادامه از آخرین مرحله</button>}
+        </section>
+      )}
 
       {error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
@@ -126,9 +145,9 @@ export function SkillPath({ token }: { token: string }) {
             {course.description && <p className="text-[12px] text-gray-400 mt-1 leading-relaxed">{course.description}</p>}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="relative space-y-3 border-r-2 border-amber-500/20 pr-5 mr-2">
             {course.lessons.map((lesson) => (
-              <LessonTile key={lesson.id} lesson={lesson} due={dueIds.includes(lesson.id)} onOpen={() => setOpenId(lesson.id)} />
+              <LessonTile key={lesson.id} lesson={lesson} due={dueIds.includes(lesson.id)} onOpen={() => { if (!lesson.state.locked) { setOpenId(lesson.id); window.history.pushState({}, '', `/academy?lesson=${lesson.id}`); } }} />
             ))}
           </div>
         </section>
@@ -139,7 +158,7 @@ export function SkillPath({ token }: { token: string }) {
 
 function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean; onOpen: () => void }) {
   const p = lesson.progress;
-  const state = p?.passed ? 'passed' : p ? 'tried' : 'new';
+  const state = lesson.state.locked ? 'locked' : lesson.state.complete ? 'passed' : lesson.lessonProgress ? 'tried' : 'new';
 
   const ring = state === 'passed'
     ? 'border-emerald-500/30 hover:border-emerald-500/50'
@@ -151,17 +170,25 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
     <motion.button
       whileHover={{ y: -2 }}
       onClick={onOpen}
-      className={`text-right bg-[#1e222d] border ${ring} rounded-2xl p-4 transition-colors cursor-pointer flex flex-col gap-2`}
+      disabled={lesson.state.locked}
+      className={`relative w-full text-right bg-[#1e222d] border ${ring} rounded-2xl p-4 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer flex flex-col gap-3 focus:outline-none focus:ring-2 focus:ring-amber-400/60`}
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] font-bold text-white leading-6">{lesson.title}</span>
-        {state === 'passed' && <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" />}
+        {state === 'passed' ? <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" /> : state === 'locked' ? <Lock className="h-4 w-4 text-gray-500" /> : null}
       </div>
 
       {lesson.summary && <p className="text-[11px] text-gray-400 leading-relaxed">{lesson.summary}</p>}
 
+      <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+        <StagePill label="آموزش" done={lesson.state.passed.content} />
+        <StagePill label="آزمون" done={lesson.state.passed.theory} />
+        <StagePill label="تمرین" done={lesson.state.passed.practice} optional={!lesson.state.available.practice} />
+        <StagePill label="میدان" done={lesson.state.passed.arena} optional={!lesson.state.available.arena} />
+      </div>
       <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
         <span className="text-[10px] text-gray-500">{num(lesson.questionCount)} سؤال</span>
+        <span className="text-[10px] text-gray-500">{num(lesson.estimatedMinutes)} دقیقه</span>
 
         {p && (
           <span className={`text-[10px] font-bold ${p.passed ? 'text-emerald-400' : 'text-amber-400'}`}>
@@ -174,6 +201,9 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
             <Clock className="h-3 w-3" /> وقت مرور
           </span>
         )}
+        <span className={`mr-auto text-xs font-bold ${lesson.state.locked ? 'text-gray-500' : due ? 'text-orange-300' : lesson.state.complete ? 'text-emerald-400' : 'text-amber-300'}`}>
+          {lesson.state.locked ? 'بعد از تکمیل درس قبلی' : due ? 'وقت مرور' : lesson.state.nextStage === 'content' ? 'شروع یادگیری' : lesson.state.nextStage === 'quiz' ? 'آزمون باقی مانده' : lesson.state.nextStage === 'practice' ? 'تمرین باقی مانده' : lesson.state.nextStage === 'arena' ? 'میدان تصمیم باقی مانده' : 'تکمیل‌شده'}
+        </span>
       </div>
     </motion.button>
   );
@@ -186,6 +216,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [result, setResult] = useState<QuizResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [openExercise, setOpenExercise] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,13 +237,18 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   };
 
   const retry = () => { setResult(null); setAnswers({}); };
+  const markRead = async () => {
+    setReading(true); setError(null);
+    try { await api(`/lessons/${lessonId}/read`, { method: 'POST' }); setData(await api(`/lessons/${lessonId}`)); }
+    catch (e: any) { setError(e.message); } finally { setReading(false); }
+  };
 
   const questions = data?.questions ?? [];
   const exercises = data?.exercises ?? [];
   const answeredAll = questions.length > 0 && questions.every((q: any) => answers[q.id] != null);
 
   if (openExercise) {
-    return <ExerciseView exerciseId={openExercise} api={api} onBack={() => setOpenExercise(null)} />;
+    return <ExerciseView exerciseId={openExercise} scenario={data?.scenarios?.[0]} lessonId={lessonId} api={api} onBack={() => setOpenExercise(null)} />;
   }
 
   return (
@@ -234,19 +270,42 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
           <div>
             <h2 className="text-lg font-bold text-white">{data.lesson.title}</h2>
             {data.lesson.summary && <p className="text-[13px] text-gray-300 mt-2 leading-6">{data.lesson.summary}</p>}
+            <div className="mt-3 flex flex-wrap gap-2 text-xs text-gray-400"><span>{num(data.lesson.estimatedMinutes)} دقیقه</span>{data.lessonProgress?.nextReviewAt && <span>مرور بعدی: {dayLabel(data.lessonProgress.nextReviewAt)}</span>}</div>
+            {(data.lesson.objectives ?? []).length > 0 && <ul className="mt-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 space-y-1 text-sm text-gray-200">{data.lesson.objectives.map((o: string) => <li key={o}>• {o}</li>)}</ul>}
           </div>
 
-          {data.lesson.body && (
+          <LessonStepper state={data.state} />
+
+          {data.state.complete && (
+            <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
+              <div><h3 className="text-lg font-black text-white">جمع‌بندی مهارت</h3><p className="mt-1 text-sm text-emerald-200">همه مرحله‌های الزامی این درس را گذراندی.</p></div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <ScoreSummary label="دانش نظری" last={data.lessonProgress?.theoryLast} best={data.lessonProgress?.theoryBest} />
+                <ScoreSummary label="اجرای فنی" last={data.lessonProgress?.practiceLast} best={data.lessonProgress?.practiceBest} />
+                <ScoreSummary label="تصمیم عملی" last={data.lessonProgress?.arenaLast} best={data.lessonProgress?.arenaBest} />
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2"><button onClick={onBack} className="flex-1 py-3 rounded-xl bg-emerald-500 text-slate-900 text-sm font-black">ادامه مسیر</button><button onClick={() => { window.location.href = '/mentor'; }} className="flex-1 py-3 rounded-xl border border-purple-500/30 text-purple-200 text-sm font-bold">گفتگو با مربی درباره این مهارت</button></div>
+            </section>
+          )}
+
+          {(data.lesson.contentBlocks?.length || data.lesson.body) && (
             <article className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
               {/* متن درس ساده نگه داشته شده: هر خط یک پاراگراف، و خطی که با «#»
                   شروع شود سرتیتر است. بدون این، متن به یک تودهٔ به‌هم‌چسبیده
                   تبدیل می‌شد؛ و با HTML خام، هر ادمینی می‌توانست اسکریپت تزریق کند. */}
-              <LessonBody text={data.lesson.body} />
+              {data.lesson.contentBlocks?.length ? <LessonBlocks blocks={data.lesson.contentBlocks} /> : <LessonBody text={data.lesson.body} />}
             </article>
           )}
+          {data.lesson.videoUrl && <SafeVideo url={data.lesson.videoUrl} />}
 
-          {result ? (
-            <QuizResultView result={result} onRetry={retry} onBack={onBack} />
+          {!data.state.passed.content && (
+            <button disabled={reading} onClick={markRead} className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-sky-300">
+              {reading ? 'در حال ثبت…' : 'درس را خواندم · شروع آزمون'}
+            </button>
+          )}
+
+          {data.state.passed.content && (result ? (
+            <QuizResultView result={result} onRetry={retry} onContinue={result.passed && exercises[0] ? () => setOpenExercise(exercises[0].id) : undefined} />
           ) : questions.length === 0 ? (
             <p className="text-[12px] text-gray-400">این درس هنوز آزمونی ندارد.</p>
           ) : (
@@ -284,9 +343,9 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
                 {busy ? 'در حال بررسی…' : answeredAll ? 'ثبت پاسخ‌ها' : `به همه‌ی ${num(questions.length)} سؤال جواب بده`}
               </button>
             </section>
-          )}
+          ))}
 
-          {exercises.length > 0 && (
+          {exercises.length > 0 && data.state.passed.theory && !result && (
             <section className="space-y-2">
               <h3 className="text-[14px] font-bold text-white flex items-center gap-2">
                 <PenLine className="h-4 w-4 text-sky-400" /> تمرین عملی
@@ -312,7 +371,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
 // تمرین رسم
 // ══════════════════════════════════════════════
 
-function ExerciseView({ exerciseId, api, onBack }: { exerciseId: string; api: (p: string, i?: RequestInit) => Promise<any>; onBack: () => void }) {
+function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exerciseId: string; scenario?: { id: string; title: string }; lessonId: string; api: (p: string, i?: RequestInit) => Promise<any>; onBack: () => void }) {
   const [data, setData] = useState<any>(null);
   const [line, setLine] = useState<Line | null>(null);
   const [result, setResult] = useState<any>(null);
@@ -364,7 +423,7 @@ function ExerciseView({ exerciseId, api, onBack }: { exerciseId: string; api: (p
                 خطت باید {num(ex.pivotCount)} نقطه‌ی کلیدی را لمس کند.
               </p>
             )}
-            {data.source && <p className="text-[10px] text-gray-500 mt-1">منبع داده: {data.source}</p>}
+            <p className="inline-flex mt-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs text-sky-200">داده نمونه آموزشی{data.source ? ` · ${data.source}` : ''}</p>
           </div>
 
           <DrawChart
@@ -406,6 +465,12 @@ function ExerciseView({ exerciseId, api, onBack }: { exerciseId: string; api: (p
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
                 <RefreshCw className="h-3.5 w-3.5" /> دوباره بکش
               </button>
+              {result.passed && scenario && (
+                <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
+                  <Swords className="h-4 w-4" /> ورود به میدان تصمیم
+                </button>
+              )}
             </div>
           ) : (
             <button disabled={!line || busy} onClick={submit}
@@ -463,7 +528,30 @@ function LessonBody({ text }: { text: string }) {
   );
 }
 
-function QuizResultView({ result, onRetry, onBack }: { result: QuizResult; onRetry: () => void; onBack: () => void }) {
+function LessonBlocks({ blocks }: { blocks: any[] }) {
+  return <div className="space-y-4">{blocks.map((block, i) => {
+    const text = typeof block?.text === 'string' ? block.text : '';
+    if (block?.type === 'heading') return <h3 key={i} className="text-lg font-black text-amber-300">{text}</h3>;
+    if (block?.type === 'paragraph') return <p key={i} className="text-sm text-gray-200 leading-7">{text}</p>;
+    if (['tip', 'warning', 'example'].includes(block?.type)) return <aside key={i} className={`rounded-xl border p-4 text-sm leading-7 ${block.type === 'warning' ? 'border-orange-500/30 bg-orange-500/5 text-orange-100' : block.type === 'tip' ? 'border-sky-500/30 bg-sky-500/5 text-sky-100' : 'border-purple-500/30 bg-purple-500/5 text-gray-100'}`}>{text}</aside>;
+    if (['list', 'checklist'].includes(block?.type) && Array.isArray(block.items)) return <ul key={i} className="space-y-2 text-sm text-gray-200">{block.items.slice(0, 30).map((item: unknown, j: number) => <li key={j}>{block.type === 'checklist' ? '☐' : '•'} {String(item)}</li>)}</ul>;
+    if (block?.type === 'image' && typeof block.url === 'string') { try { const u = new URL(block.url); if (u.protocol === 'https:') return <figure key={i}><img src={u.toString()} alt={String(block.alt ?? '')} loading="lazy" className="max-h-[520px] w-full rounded-xl object-contain" /><figcaption className="mt-2 text-xs text-gray-400">{String(block.caption ?? '')}</figcaption></figure>; } catch { return null; } }
+    return null;
+  })}</div>;
+}
+
+function SafeVideo({ url }: { url: string }) {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return null; }
+  if (parsed.protocol !== 'https:') return null;
+  const youtube = parsed.hostname === 'youtu.be' ? parsed.pathname.slice(1) : ['youtube.com', 'www.youtube.com'].includes(parsed.hostname) ? parsed.searchParams.get('v') : null;
+  const aparat = ['aparat.com', 'www.aparat.com'].includes(parsed.hostname) ? parsed.pathname.match(/\/v\/([^/]+)/)?.[1] : null;
+  const embed = youtube ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtube)}` : aparat ? `https://www.aparat.com/video/video/embed/videohash/${encodeURIComponent(aparat)}/vt/frame` : null;
+  return embed ? <div className="aspect-video overflow-hidden rounded-2xl border border-[#2a2e39]"><iframe className="h-full w-full" src={embed} title="ویدئوی درس" loading="lazy" allowFullScreen sandbox="allow-scripts allow-same-origin allow-presentation" /></div>
+    : <a href={parsed.toString()} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-sky-500/30 p-3 text-center text-sm font-bold text-sky-300">بازکردن ویدئوی درس</a>;
+}
+
+function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; onRetry: () => void; onContinue?: () => void }) {
   return (
     <section className="space-y-4">
       <div className={`rounded-2xl border p-5 text-center ${
@@ -499,21 +587,48 @@ function QuizResultView({ result, onRetry, onBack }: { result: QuizResult; onRet
                 : <XCircle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />}
               <p className="text-[12px] text-gray-100 leading-6">{r.question}</p>
             </div>
+            <div className="pr-6 space-y-1 text-sm leading-6">
+              <p className="text-gray-300">پاسخ شما: <span className={r.isCorrect ? 'text-emerald-300' : 'text-red-300'}>{r.chosenLabel ?? 'بدون پاسخ'}</span></p>
+              {!r.isCorrect && <p className="text-gray-300">پاسخ درست: <span className="text-emerald-300">{r.correctLabel}</span></p>}
+            </div>
             {r.explanation && <p className="text-[11px] text-gray-400 leading-6 pr-6">{r.explanation}</p>}
           </div>
         ))}
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row gap-2">
         <button onClick={onRetry}
           className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
           <RefreshCw className="h-3.5 w-3.5" /> دوباره امتحان کن
         </button>
-        <button onClick={onBack}
-          className="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
-          بازگشت به مسیر
-        </button>
+        {onContinue && <button onClick={onContinue} className="flex-1 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-900 text-sm font-black transition-colors cursor-pointer">رفتن به تمرین عملی</button>}
       </div>
     </section>
   );
+}
+
+function PathStat({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-xl border border-white/5 bg-black/15 p-3"><p className="text-xs text-gray-400">{label}</p><p className="mt-1 text-lg font-black text-white">{value}</p></div>;
+}
+
+function ScoreSummary({ label, last, best }: { label: string; last?: number | null; best?: number | null }) {
+  return <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-sm font-bold text-white">{label}</p><p className="mt-2 text-xs text-gray-400">آخرین: <span className="text-gray-100">{last == null ? 'هنوز سنجیده نشده' : num(last)}</span></p><p className="mt-1 text-xs text-gray-400">بهترین: <span className="text-emerald-300">{best == null ? 'هنوز سنجیده نشده' : num(best)}</span></p></div>;
+}
+
+function StagePill({ label, done, optional = false }: { label: string; done: boolean; optional?: boolean }) {
+  return <span className={`rounded-lg px-1.5 py-1 ${optional ? 'bg-gray-800 text-gray-500' : done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-gray-800 text-gray-400'}`}>{optional ? 'ناموجود' : done ? '✓ ' : ''}{label}</span>;
+}
+
+function LessonStepper({ state }: { state: any }) {
+  const stages = [
+    ['آموزش', 'content'], ['آزمون', 'theory'], ['تمرین', 'practice'], ['میدان تصمیم', 'arena'], ['نتیجه', 'summary'],
+  ];
+  return <ol className="grid grid-cols-5 gap-1 overflow-hidden" aria-label="مراحل درس">
+    {stages.map(([label, key]) => {
+      const unavailable = (key === 'practice' && !state.available.practice) || (key === 'arena' && !state.available.arena);
+      const done = key === 'summary' ? state.complete : state.passed[key];
+      const current = state.nextStage === (key === 'theory' ? 'quiz' : key);
+      return <li key={key} className={`rounded-lg border px-1 py-2 text-center text-[11px] sm:text-sm ${unavailable ? 'border-gray-800 text-gray-600' : done ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : current ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-[#2a2e39] text-gray-400'}`}>{label}</li>;
+    })}
+  </ol>;
 }

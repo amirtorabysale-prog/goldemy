@@ -22,6 +22,7 @@ import {
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
 } from '../services/scenarioAttempt.js';
 import { scoreAttempt } from '../services/scenarioScore.js';
+import { mergeStage, completionUpdate } from '../services/educationProgress.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -81,7 +82,7 @@ router.get('/scenarios', async (req, res, next) => {
 
     const attempts = await prisma.attempt.findMany({
       where: { userId: req.user.userId, scenarioId: { in: rows.map((r) => r.id) } },
-      select: { scenarioId: true, score: true, finishedAt: true },
+      select: { id: true, scenarioId: true, score: true, finishedAt: true, startedAt: true },
     });
 
     const best = attempts.reduce((acc, a) => {
@@ -100,6 +101,7 @@ router.get('/scenarios', async (req, res, next) => {
         lesson: s.lesson,
         bestScore: best[s.id] ?? null,
         attempted: attempts.some((a) => a.scenarioId === s.id),
+        activeAttemptId: attempts.find((a) => a.scenarioId === s.id && a.finishedAt == null)?.id ?? null,
       })),
       startBalance: ARENA_BALANCE,
     });
@@ -122,6 +124,14 @@ router.post('/attempts', async (req, res, next) => {
       include: { dataset: true },
     });
     if (!scenario) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+
+    const active = await prisma.attempt.findFirst({
+      where: { userId: req.user.userId, scenarioId: scenario.id, finishedAt: null },
+      orderBy: { startedAt: 'desc' },
+    });
+    if (active) {
+      return res.status(409).json({ error: 'یک تلاش نیمه‌تمام داری.', activeAttemptId: active.id });
+    }
 
     const check = validateAttemptPlan(req.body?.plan);
     if (!check.ok) return res.status(400).json({ error: check.error });
@@ -409,10 +419,26 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       data: { attemptId: attempt.id, kind: EVENT_KINDS.FINISH, atCursor: saved.cursor, payload: { score: graded.score } },
     });
 
-    // مهارت درسِ مرتبط هم به‌روز می‌شود، اگر سناریو به درسی وصل باشد.
+    // پیشرفت میدان تصمیم جدا از آزمون و تمرین ذخیره می‌شود.
     if (scenario.lessonId) {
-      const lesson = await prisma.lesson.findUnique({ where: { id: scenario.lessonId }, select: { skill: true } });
+      const lesson = await prisma.lesson.findUnique({
+        where: { id: scenario.lessonId },
+        include: { _count: { select: { questions: true, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+      });
       if (lesson?.skill) {
+        const detailed = await prisma.lessonProgress.upsert({
+          where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
+          create: { userId: req.user.userId, lessonId: lesson.id }, update: {},
+        });
+        let savedProgress = await prisma.lessonProgress.update({
+          where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
+          data: mergeStage(detailed, 'arena', graded.score, lesson.arenaPassScore),
+        });
+        const available = { theory: lesson._count.questions > 0, practice: lesson._count.exercises > 0, arena: lesson._count.scenarios > 0 };
+        savedProgress = await prisma.lessonProgress.update({
+          where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
+          data: completionUpdate(savedProgress, lesson, available),
+        });
         const existing = await prisma.skillProgress.findUnique({
           where: { userId_skill: { userId: req.user.userId, skill: lesson.skill } },
         });

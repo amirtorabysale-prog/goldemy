@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   scoreAttempt, disciplineScore, riskScore, outcomeScore,
-  isFomoEntry, isRevengeEntry, FLAGS, WEIGHTS,
+  isFomoEntry, isRevengeEntry, actualRiskOf, exceedsRiskCap, FLAGS, WEIGHTS,
 } from '../server/services/scenarioScore.js';
 
 /**
@@ -15,11 +15,25 @@ import {
 
 const BAL = 25_000_000;
 
-const plan = (over = {}) => ({ bias: 'up', maxRiskPercent: 10, maxTrades: 2, note: '', ...over });
+const plan = (over = {}) => ({ bias: 'up', maxRiskPercent: 1, maxTrades: 2, note: '', ...over });
 
 const trade = (over = {}) => ({
   id: 't1', type: 'buy', openCursor: 5, closeCursor: 10,
-  pnl: 0, stopLoss: 100, margin: 1_000_000, ...over,
+  pnl: 0, entryPrice: 1000, goldAmount: 100, stopLoss: 900, margin: 1_000_000, ...over,
+});
+
+test('ریسک واقعی خرید و فروش از فاصله ورود تا حد ضرر محاسبه می‌شود', () => {
+  assert.deepEqual(actualRiskOf(trade(), 1_000_000), { amount: 10_000, percent: 1 });
+  assert.deepEqual(actualRiskOf(trade({ type: 'sell', stopLoss: 1100 }), 1_000_000), { amount: 10_000, percent: 1 });
+});
+
+test('بدون حد ضرر، ریسک قابل محاسبه نیست', () => {
+  assert.deepEqual(actualRiskOf(trade({ stopLoss: null }), BAL), { amount: null, percent: null });
+});
+
+test('اهرم فقط از راه افزایش حجم روی ریسک واقعی اثر می‌گذارد', () => {
+  assert.equal(exceedsRiskCap(trade({ goldAmount: 300 }), 1, 1_000_000), true);
+  assert.equal(exceedsRiskCap(trade({ goldAmount: 100 }), 1, 1_000_000), false);
 });
 
 /** کندل‌های آرام با یک کندل بزرگ در ایندکس مشخص. */
@@ -119,7 +133,7 @@ test('نمره‌ی ریسک از نسبت معامله‌های دارای حد
 test('حجم بیشتر از سقف ریسکِ خودِ کاربر علامت می‌خورد', () => {
   const r = scoreAttempt({
     plan: plan({ maxRiskPercent: 1 }),          // سقف = ۲۵۰ هزار
-    trades: [trade({ margin: 5_000_000 })],
+    trades: [trade({ goldAmount: 3_000 })],
     candles: candles(30), startBalance: BAL, pnl: 0,
   });
   assert.ok(r.flags.includes(FLAGS.OVERSIZED));
@@ -127,8 +141,8 @@ test('حجم بیشتر از سقف ریسکِ خودِ کاربر علامت م
 
 test('حجم دقیقاً روی سقف، تخلف نیست', () => {
   const r = scoreAttempt({
-    plan: plan({ maxRiskPercent: 10 }),         // سقف = ۲.۵ میلیون
-    trades: [trade({ margin: 2_500_000 })],
+    plan: plan({ maxRiskPercent: 1 }),          // سقف زیان = ۲۵۰ هزار
+    trades: [trade({ goldAmount: 2_500 })],
     candles: candles(30), startBalance: BAL, pnl: 0,
   });
   assert.ok(!r.flags.includes(FLAGS.OVERSIZED));
