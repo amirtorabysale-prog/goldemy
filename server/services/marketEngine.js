@@ -24,12 +24,14 @@ class MarketEngine {
       // مقدار موقت تا اولین تیکِ اوراکل برسد؛ applyOraclePrices مقدار واقعی را می‌نویسد.
       maznePrice: 0,
       globalGoldSpot: 2340.0, usdIrtPrice: 59000,
+      marketOpen: false, marketStatus: 'WAITING',
     };
     // مرجع محاسبه‌ی درصد تغییر — با اولین قیمت واقعیِ اوراکل مقداردهی می‌شود
     this.sessionOpenPrice = null;
     this.candles = [];
     this.activeCandle = null;
     this.activeCandleStartTime = 0;
+    this.marketOpen = false;
     this.orderBook = { bids: [], asks: [] };
     // 🐛 تا وقتی اوراکل قیمت واقعی نداده، موتور هیچ کندلی نمی‌سازد. پیش‌تر بلافاصله
     // یک کندل روی قیمتِ seed (مقدار موقتِ نوشته‌شده در priceService) باز می‌شد و
@@ -45,9 +47,10 @@ class MarketEngine {
    * می‌شود و مرجع درصد تغییر و کف/سقف روی همان قیمت واقعی تنظیم می‌شود — نه روی seed.
    * فراخوانی دوباره بی‌اثر است.
    */
-  activate(realPrice) {
+  activate(realPrice, marketOpen = true) {
     if (this.isActive) return;
     this.isActive = true;
+    this.marketOpen = marketOpen;
     this.scale = realPrice / INITIAL_GRAM_PRICE;
     this.sessionOpenPrice = realPrice;
     this.currentTick = {
@@ -58,11 +61,11 @@ class MarketEngine {
       lastTickTime: Date.now(),
     };
     // اگر تاریخچه‌ای از دیتابیس بارگذاری شده باشد، کندلِ جاری بعد از آن شروع می‌شود.
-    this.activeCandle = {
+    this.activeCandle = marketOpen ? {
       time: Math.floor(Date.now() / 1000),
       open: realPrice, high: realPrice, low: realPrice, close: realPrice,
-    };
-    this.activeCandleStartTime = Date.now();
+    } : null;
+    this.activeCandleStartTime = marketOpen ? Date.now() : 0;
     this.orderBook = this._generateOrderBook(realPrice);
   }
 
@@ -95,9 +98,11 @@ class MarketEngine {
     return { bids, asks };
   }
 
-  tick() {
+  tick({ marketOpen = true, marketStatus = marketOpen ? 'OPEN' : 'WEEKEND' } = {}) {
     // پیش از رسیدن قیمت واقعی هیچ کندلی ساخته نمی‌شود (رجوع کنید به activate).
     if (!this.isActive) {
+      this.currentTick.marketOpen = marketOpen;
+      this.currentTick.marketStatus = marketStatus;
       return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate: null, newCandle: false };
     }
 
@@ -133,11 +138,44 @@ class MarketEngine {
       maznePrice: previous.maznePrice,
       globalGoldSpot: previous.globalGoldSpot,
       usdIrtPrice: previous.usdIrtPrice,
+      marketOpen,
+      marketStatus,
     };
     this.orderBook = this._generateOrderBook(newPrice);
 
     let candleUpdate = null;
     let newCandle = false;
+
+    // در لحظه‌ی بسته‌شدن بازار، کندل نیمه‌تمام فقط یک‌بار نهایی می‌شود. پس از آن
+    // تا بازشدن جلسه هیچ کندل تخت تازه‌ای ساخته یا به مرورگر ارسال نمی‌شود.
+    if (!marketOpen) {
+      if (this.marketOpen && this.activeCandle) {
+        this.activeCandle.high = Math.max(this.activeCandle.high, newPrice);
+        this.activeCandle.low = Math.min(this.activeCandle.low, newPrice);
+        this.activeCandle.close = newPrice;
+        candleUpdate = { ...this.activeCandle };
+        this.candles.push(candleUpdate);
+        if (this.candles.length > MAX_CANDLES) this.candles.shift();
+        newCandle = true;
+      }
+      this.activeCandle = null;
+      this.activeCandleStartTime = 0;
+      this.marketOpen = false;
+      return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate, newCandle };
+    }
+
+    // اولین تیکِ جلسه‌ی تازه از قیمت واقعی همان لحظه یک کندل جدید باز می‌کند.
+    if (!this.marketOpen || !this.activeCandle) {
+      this.activeCandle = {
+        time: Math.floor(Date.now() / 1000),
+        open: newPrice, high: newPrice, low: newPrice, close: newPrice,
+      };
+      this.activeCandleStartTime = Date.now();
+      this.marketOpen = true;
+      return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate: { ...this.activeCandle }, newCandle: false };
+    }
+
+    this.marketOpen = true;
     if (this.activeCandle) {
       this.activeCandle.high = Math.max(this.activeCandle.high, newPrice);
       this.activeCandle.low = Math.min(this.activeCandle.low, newPrice);
