@@ -145,7 +145,8 @@ function MainApp() {
   const [candles, setCandles] = useState<Candle[]>([]);
   const [activeCandle, setActiveCandle] = useState<Candle | null>(null);
   const activeCandleRef = useRef<Candle | null>(null); // مقایسه‌ی سریع و همگام با آخرین کندلِ در حال شکل‌گیری
-  const MAX_CANDLES_IN_MEMORY = 500; // با MAX_CANDLES سرور (server/types.js) هم‌راستا
+  // برای تایم‌فریم ۴ساعته باید تاریخچه‌ی کافی حفظ شود: ۳۰۰۰ دقیقه حدود ۱۲ کندل ۴ساعته است.
+  const MAX_CANDLES_IN_MEMORY = 3000; // با MAX_CANDLES سرور (server/types.js) هم‌راستا
   const [userState, setUserState] = useState<UserState | null>(null);
   const [connection, setConnection] = useState<'CONNECTING' | 'CONNECTED' | 'DISCONNECTED'>('CONNECTING');
   const [selectedPrice, setSelectedPrice] = useState<number | null>(null);
@@ -1453,6 +1454,18 @@ function MainApp() {
                             {tf.label}
                           </button>
                         ))}
+                      </div>
+                    )}
+
+                    {chartView === 'mazne' && tick?.marketOpen === false && (
+                      <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-300">
+                        <Clock className="h-3.5 w-3.5" />
+                        {tick.marketStatus === 'DAILY_BREAK' ? 'وقفه روزانه بازار جهانی' : 'بازار جهانی بسته است'}
+                        {candles.length > 0 && (
+                          <span className="font-normal text-gray-400">
+                            — آخرین کندل واقعی {new Date(candles[candles.length - 1].time * 1000).toLocaleString('fa-IR-u-nu-latn', { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
+                          </span>
+                        )}
                       </div>
                     )}
 
