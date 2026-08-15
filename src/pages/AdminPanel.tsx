@@ -38,8 +38,8 @@ const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'users', label: 'کاربران', Icon: Users },
   { id: 'announce', label: 'اعلان سراسری', Icon: Megaphone },
   { id: 'lessons', label: 'درس و آزمون', Icon: BookOpen },
-  { id: 'content', label: 'سناریو و داده', Icon: GraduationCap },
-  { id: 'studio', label: 'استودیوی سناریو', Icon: PenLine },
+  { id: 'content', label: 'مدیریت داده و سناریو', Icon: GraduationCap },
+  { id: 'studio', label: 'ساخت سناریو', Icon: PenLine },
   { id: 'health', label: 'سلامت سامانه', Icon: Wifi },
   { id: 'audit', label: 'سیاهه', Icon: Shield },
 ];
@@ -56,7 +56,12 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
     // 🐛 پیش‌تر هر پاسخِ بدونِ فیلد error فقط «خطا در ارتباط با سرور» می‌شد و
     // هیچ سرنخی نمی‌داد. کد وضعیت حداقل می‌گوید مشکل از کجاست.
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `پاسخ نامنتظره از سرور (کد ${res.status}).`);
+    if (!res.ok) {
+      const error: any = new Error(data.error || `پاسخ نامنتظره از سرور (کد ${res.status}).`);
+      error.status = res.status;
+      error.data = data;
+      throw error;
+    }
     return data;
   }, [token]);
 
@@ -94,7 +99,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
           : <UserList api={api} onOpen={setSelectedUser} />)}
         {tab === 'announce' && <Announcements api={api} />}
         {tab === 'lessons' && <Lessons api={api} />}
-        {tab === 'content' && <Content api={api} />}
+        {tab === 'content' && <Content api={api} onOpenStudio={() => setTab('studio')} />}
         {tab === 'studio' && <ScenarioStudio api={api} />}
         {tab === 'health' && <Health api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}
@@ -1141,7 +1146,7 @@ function QuestionForm({ api, lessonId, nextOrder, onDone }: { api: Api; lessonId
   );
 }
 
-function Content({ api }: { api: Api }) {
+function Content({ api, onOpenStudio }: { api: Api; onOpenStudio: () => void }) {
   const [tick, setTick] = useState(0);
   const reload = () => setTick((n) => n + 1);
   const datasets = useResource<any>(api, '/datasets', [tick]);
@@ -1152,13 +1157,26 @@ function Content({ api }: { api: Api }) {
 
   return (
     <div className="space-y-3">
+      <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-[12px] text-amber-200 font-black">مسیر سریع ساخت سناریو</p>
+            <p className="mt-1 text-[11px] text-gray-300 leading-relaxed">
+              ۱) داده را وارد کن · ۲) کیفیت و وابستگی را ببین · ۳) سناریو را در استودیو بساز · ۴) نسخه را منتشر کن
+            </p>
+          </div>
+          <button onClick={onOpenStudio}
+            className="shrink-0 flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-[11px] font-black text-slate-950 hover:bg-amber-400 cursor-pointer">
+            <PenLine className="h-3.5 w-3.5" /> رفتن به ساخت سناریو
+          </button>
+        </div>
+      </div>
+
       <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-4">
         <p className="text-[12px] text-sky-200 font-bold mb-1">منبع فعلی: انس جهانی، نه مظنه</p>
         <p className="text-[11px] text-gray-300 leading-relaxed">
           بایگانی مظنه از حالا در حال انباشت است ولی تا پر شدنش ماه‌ها طول می‌کشد. تا آن موقع
-          سناریوها از تاریخچه‌ی رایگان انس ساخته می‌شوند — رفتار FOMO و شکست کاذب و پولبک روی هر
-          نمودار قیمتی یکسان است. منبع هر دیتاست روی خودش برچسب می‌خورد تا هیچ‌وقت با مظنه اشتباه
-          گرفته نشود.
+          سناریوها از تاریخچه‌ی رایگان انس ساخته می‌شوند. منبع و کیفیت واقعی هر دیتاست روی کارت آن مشخص است.
         </p>
       </div>
 
@@ -1175,6 +1193,7 @@ function Content({ api }: { api: Api }) {
     </div>
   );
 }
+
 
 function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: (m: string) => void }) {
   const [title, setTitle] = useState('');
@@ -1295,40 +1314,146 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
 
 function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: string) => void }) {
   const rows = data.data?.datasets ?? [];
+  const [query, setQuery] = useState('');
+  const [showArchivedOnly, setShowArchivedOnly] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const normalized = query.trim().toLocaleLowerCase('fa');
+  const visible = rows.filter((d: any) => {
+    if (!showArchivedOnly && d.archivedOnly) return false;
+    if (!normalized) return true;
+    return `${d.title} ${d.source} ${d.symbol}`.toLocaleLowerCase('fa').includes(normalized);
+  });
+
+  const removeDataset = async (d: any) => {
+    if (!d.canDelete) {
+      const reason = d.attemptCount > 0
+        ? `این دیتاست ${num(d.attemptCount)} سابقه کاربر دارد و برای حفظ نتایج قابل حذف نیست.`
+        : `این دیتاست در ${num(d.exerciseCount)} تمرین استفاده شده است. ابتدا دیتاست تمرین‌ها را عوض کن.`;
+      onDone(reason);
+      return;
+    }
+    const attached = Number(d.scenarioCount || 0);
+    const warning = attached > 0
+      ? `دیتاست «${d.title}» و ${num(attached)} سناریوی متصل به آن برای همیشه حذف شوند؟`
+      : `دیتاست «${d.title}» برای همیشه حذف شود؟`;
+    if (!confirm(warning)) return;
+
+    setBusyId(d.id);
+    try {
+      const suffix = attached > 0 ? '?cascade=true' : '';
+      const result = await api(`/datasets/${d.id}${suffix}`, { method: 'DELETE' });
+      onDone(result.removedScenarios
+        ? `دیتاست و ${num(result.removedScenarios)} سناریوی بدون سابقه حذف شدند.`
+        : 'دیتاست حذف شد.');
+    } catch (e: any) {
+      onDone(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <Panel title="دیتاست‌ها" action={<span className="text-[10px] text-gray-400 font-mono">{num(rows.length)}</span>}>
       {!data.data ? <Loading error={data.error} loading={data.loading} /> : rows.length === 0 ? (
         <p className="text-[11px] text-gray-400">هنوز دیتاستی وارد نشده.</p>
       ) : (
-        <div className="space-y-2">
-          {rows.map((d: any) => (
-            <div key={d.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 min-w-0">
-                  <Database className="h-3.5 w-3.5 text-sky-300 shrink-0" />
-                  <span className="text-[12px] font-bold text-gray-100 truncate">{d.title}</span>
-                </span>
-                <span className="text-[10px] text-gray-400 font-mono shrink-0">{num(d.candleCount)} کندل</span>
-              </div>
-              <p className="text-[10px] text-gray-400 mt-1">{d.source} · {fromEpoch(d.startTime)} تا {fromEpoch(d.endTime)}</p>
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-[10px] text-gray-400">{num(d.scenarioCount ?? 0)} سناریو</span>
-                <button
-                  onClick={async () => {
-                    try { await api(`/datasets/${d.id}`, { method: 'DELETE' }); onDone('دیتاست حذف شد.'); }
-                    catch (e: any) { onDone(e.message); }
-                  }}
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-500/30 text-[10px] text-red-400 hover:bg-red-500/10 cursor-pointer">
-                  <Trash2 className="h-3 w-3" /> حذف
-                </button>
-              </div>
+        <>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <label className="flex flex-1 items-center gap-2 rounded-lg border border-[#2a2e39] bg-[#131722] px-2.5 py-2">
+              <Search className="h-3.5 w-3.5 text-gray-500" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی نام یا منبع…"
+                className="min-w-0 flex-1 bg-transparent text-[11px] text-white outline-none placeholder:text-gray-600" />
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-[#2a2e39] px-2.5 py-2 text-[10px] text-gray-300 cursor-pointer">
+              <input type="checkbox" checked={showArchivedOnly} onChange={(e) => setShowArchivedOnly(e.target.checked)} />
+              نمایش دیتاست‌های فقط آرشیوی
+            </label>
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="py-3 text-center text-[11px] text-gray-500">موردی با این فیلتر پیدا نشد.</p>
+          ) : (
+            <div className="space-y-2">
+              {visible.map((d: any) => {
+                const qualityOk = Boolean(d.quality?.acceptable);
+                const coverage = Math.round(Number(d.quality?.coverageRatio || 0) * 100);
+                const blocked = !d.canDelete;
+                return (
+                  <div key={d.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="flex items-center gap-2">
+                          <Database className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                          <span className="text-[12px] font-bold text-gray-100 truncate">{d.title}</span>
+                        </span>
+                        <p className="text-[10px] text-gray-400 mt-1">
+                          {d.source || 'منبع نامشخص'} · {num(d.timeframe)} دقیقه · {fromEpoch(d.startTime)} تا {fromEpoch(d.endTime)}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 rounded-md border px-2 py-1 text-[10px] ${qualityOk
+                        ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300'
+                        : 'border-red-500/30 bg-red-500/5 text-red-300'}`}>
+                        {qualityOk ? `کیفیت مناسب · پوشش ${num(coverage)}٪` : 'کیفیت نامناسب'}
+                      </span>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-gray-400">
+                      <span>{num(d.candleCount)} کندل</span>
+                      <span>{num(d.draftCount)} پیش‌نویس</span>
+                      <span>{num(d.publishedCount)} منتشرشده</span>
+                      <span>{num(d.archivedCount)} آرشیوی</span>
+                      <span>{num(d.attemptCount)} سابقه کاربر</span>
+                      <span>{num(d.exerciseCount)} تمرین</span>
+                    </div>
+
+                    {!qualityOk && d.quality?.reasons?.length > 0 && (
+                      <p className="mt-2 rounded-lg bg-red-500/5 px-2 py-1.5 text-[10px] leading-relaxed text-red-300">
+                        {d.quality.reasons.join('؛ ')}
+                      </p>
+                    )}
+
+                    {d.scenarios?.length > 0 && (
+                      <details className="mt-2 rounded-lg border border-[#2a2e39] px-2.5 py-2">
+                        <summary className="text-[10px] text-gray-300 cursor-pointer">دیدن سناریوهای متصل</summary>
+                        <div className="mt-2 space-y-1">
+                          {d.scenarios.map((sc: any) => (
+                            <div key={sc.id} className="flex items-center justify-between gap-2 text-[10px] text-gray-400">
+                              <span className="truncate">{sc.title}</span>
+                              <span className="shrink-0">{sc.status} · {num(sc.attempts)} سابقه</span>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <p className={`text-[10px] ${blocked ? 'text-amber-300' : 'text-gray-500'}`}>
+                        {d.attemptCount > 0
+                          ? 'برای حفظ نتایج کاربران حذف نمی‌شود؛ موارد فقط آرشیوی به‌صورت پیش‌فرض مخفی‌اند.'
+                          : d.exerciseCount > 0
+                            ? 'ابتدا ارتباط این دیتاست را از تمرین‌ها بردار.'
+                            : d.scenarioCount > 0
+                              ? 'با حذف دیتاست، سناریوهای بدون سابقه‌ی متصل هم حذف می‌شوند.'
+                              : 'بدون وابستگی و آماده حذف است.'}
+                      </p>
+                      <button
+                        disabled={busyId === d.id || blocked}
+                        onClick={() => removeDataset(d)}
+                        className="flex shrink-0 items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[10px] text-red-400 hover:bg-red-500/10 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer">
+                        <Trash2 className="h-3 w-3" /> {busyId === d.id ? 'در حال حذف…' : d.scenarioCount > 0 ? 'حذف کامل' : 'حذف'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
     </Panel>
   );
 }
+
 
 function ScenarioStudio({ api }: { api: Api }) {
   const datasets = useResource<any>(api, '/datasets');
@@ -1355,7 +1480,8 @@ function ScenarioStudio({ api }: { api: Api }) {
   const selected = endIndex - startIndex + 1;
   const errors = [
     !title.trim() && 'عنوان فارسی را وارد کنید.', !behavior && 'رفتار هدف را انتخاب کنید.', !lessonId && 'درس مرتبط را انتخاب کنید.',
-    !datasetId && 'دیتاست را انتخاب کنید.', startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
+    !datasetId && 'دیتاست را انتخاب کنید.', datasetId && !chosen?.quality?.acceptable && 'کیفیت این دیتاست برای سناریوی قابل اتکا کافی نیست.',
+    startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
     selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`,
     endIndex >= candles.length && 'بازه خارج از دیتاست است.',
     Object.values(weights).reduce((a, b) => a + b, 0) !== 100 && 'مجموع وزن‌ها باید دقیقاً ۱۰۰ باشد.',
@@ -1388,7 +1514,7 @@ function ScenarioStudio({ api }: { api: Api }) {
         {rows.map((d: any) => <button type="button" key={d.id} onClick={() => choose(d.id)} className={`rounded-xl border p-3 text-right ${datasetId === d.id ? 'border-amber-400 bg-amber-400/10' : 'border-[#2a2e39] bg-[#131722]'}`}>
           <b className="text-xs">{d.symbol} · {d.title}</b><p className="mt-1 text-[10px] text-gray-400">{d.source || 'نامشخص'} · {num(d.timeframe)} دقیقه · {num(d.candleCount)} کندل</p>
           <p className="mt-1 text-[10px] text-gray-500">{dateLabel(new Date(d.startTime * 1000).toISOString())} تا {dateLabel(new Date(d.endTime * 1000).toISOString())}</p>
-          <span className={d.quality === 'READY' ? 'text-emerald-400 text-[10px]' : 'text-red-400 text-[10px]'}>{d.quality === 'READY' ? 'کیفیت: آماده' : 'کیفیت: ناکافی'}</span>
+          <span className={d.quality?.acceptable ? 'text-emerald-400 text-[10px]' : 'text-red-400 text-[10px]'}>{d.quality?.acceptable ? `کیفیت: آماده · ${num(Math.round(d.quality.coverageRatio * 100))}٪ پوشش` : 'کیفیت: ناکافی'}</span>
         </button>)}
       </div>
     </Panel>
@@ -1570,71 +1696,144 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
 
 function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[]; api: Api; onDone: (m: string) => void }) {
   const rows = data.data?.scenarios ?? [];
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('ACTIVE');
+  const [busyId, setBusyId] = useState<string | null>(null);
   const label = (id: string) => BEHAVIORS.find((b) => b.id === id)?.label ?? id;
+  const normalized = query.trim().toLocaleLowerCase('fa');
+  const visible = rows.filter((sc: any) => {
+    if (status === 'ACTIVE' && sc.status === 'ARCHIVED') return false;
+    if (status !== 'ACTIVE' && status !== 'ALL' && sc.status !== status) return false;
+    if (!normalized) return true;
+    return `${sc.title} ${sc.dataset?.title} ${sc.lesson?.title || ''}`.toLocaleLowerCase('fa').includes(normalized);
+  });
+
+  const run = async (id: string, action: () => Promise<any>, success: (result: any) => string) => {
+    setBusyId(id);
+    try {
+      const result = await action();
+      onDone(success(result));
+    } catch (e: any) {
+      onDone(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <Panel title="سناریوها" action={<span className="text-[10px] text-gray-400 font-mono">{num(rows.length)}</span>}>
       {!data.data ? <Loading error={data.error} loading={data.loading} /> : rows.length === 0 ? (
         <p className="text-[11px] text-gray-400">هنوز سناریویی ساخته نشده.</p>
       ) : (
-        <div className="space-y-2">
-          {rows.map((sc: any) => (
-            <div key={sc.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 min-w-0">
-                  <Flag className={`h-3.5 w-3.5 shrink-0 ${sc.published ? 'text-emerald-400' : 'text-gray-500'}`} />
-                  <span className="text-[12px] font-bold text-gray-100 truncate">{sc.title}</span>
-                </span>
-                <span className={`text-[10px] shrink-0 ${sc.published ? 'text-emerald-400' : 'text-gray-400'}`}>
-                  {sc.published ? 'منتشرشده' : 'پیش‌نویس'}
-                </span>
-              </div>
-              <p className="text-[11px] text-gray-300 mt-1">{label(sc.testedBehavior)}</p>
-              <select value={sc.lessonId ?? ''} onChange={async (e) => {
-                try { await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ lessonId: e.target.value || null }) }); onDone('درس سناریو به‌روز شد.'); }
-                catch (error: any) { onDone(error.message); }
-              }} className="mt-2 w-full bg-[#0f131c] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[10px] text-white">
-                <option value="">بدون درس</option>
-                {lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-              </select>
-              <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
-                {sc.dataset?.title} · کندل {num(sc.startIndex)} تا {num(sc.endIndex)} ({num(sc.endIndex - sc.startIndex + 1)} کندل)
-              </p>
-              <label className="mt-2 flex items-center gap-2 text-[10px] text-gray-300 cursor-pointer">
-                <input type="checkbox" checked={Boolean(sc.allowEarlyFinish)} onChange={async (e) => {
-                  try { await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ allowEarlyFinish: e.target.checked }) }); onDone('تنظیم پایان زودهنگام به‌روز شد.'); }
-                  catch (error: any) { onDone(error.message); }
-                }} />
-                پایان زودهنگام مجاز است
-              </label>
-              <div className="flex gap-2 mt-2">
-                <button
-                  onClick={async () => {
-                    try {
-                      if (sc.published) await api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ title: sc.title }) });
-                      else {
-                        if (!confirm('چک‌لیست انتشار (دیتاست، درس، Context، نقطه حساس، تصمیم، وزن ۱۰۰، حد قبولی و پیام آموزشی) در Backend بررسی می‌شود. ادامه می‌دهید؟')) return;
-                        await api(`/scenarios/${sc.id}/publish`, { method: 'POST' });
-                      }
-                      onDone(sc.published ? 'نسخه جدید پیش‌نویس ساخته شد.' : 'نسخه PUBLISHED جدید ساخته شد؛ پیش‌نویس و نسخه قبلی تغییر نکردند.');
-                    } catch (e: any) { onDone(e.message); }
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
-                  {sc.published ? <><EyeOff className="h-3 w-3" /> پیش‌نویس کن</> : <><Eye className="h-3 w-3" /> منتشر کن</>}
-                </button>
-                <button onClick={async () => { try { await api(`/scenarios/${sc.id}/clone`, { method: 'POST' }); onDone('سناریو به یک Draft مستقل Clone شد.'); } catch (e:any) { onDone(e.message); } }} className="rounded-lg border border-sky-500/30 px-2.5 py-1.5 text-[10px] text-sky-300">Clone به Draft</button>
-                <button
-                  onClick={async () => {
-                    try { await api(`/scenarios/${sc.id}`, { method: 'DELETE' }); onDone('سناریو حذف شد.'); }
-                    catch (e: any) { onDone(e.message); }
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/30 text-[10px] text-red-400 hover:bg-red-500/10 cursor-pointer">
-                  <Trash2 className="h-3 w-3" /> حذف
-                </button>
-              </div>
+        <>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <label className="flex flex-1 items-center gap-2 rounded-lg border border-[#2a2e39] bg-[#131722] px-2.5 py-2">
+              <Search className="h-3.5 w-3.5 text-gray-500" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی سناریو، دیتاست یا درس…"
+                className="min-w-0 flex-1 bg-transparent text-[11px] text-white outline-none placeholder:text-gray-600" />
+            </label>
+            <select value={status} onChange={(e) => setStatus(e.target.value)}
+              className="rounded-lg border border-[#2a2e39] bg-[#131722] px-2.5 py-2 text-[10px] text-white">
+              <option value="ACTIVE">فعال‌ها</option>
+              <option value="DRAFT">پیش‌نویس‌ها</option>
+              <option value="PUBLISHED">منتشرشده‌ها</option>
+              <option value="ARCHIVED">آرشیوی‌ها</option>
+              <option value="ALL">همه</option>
+            </select>
+          </div>
+
+          {visible.length === 0 ? <p className="py-3 text-center text-[11px] text-gray-500">موردی پیدا نشد.</p> : (
+            <div className="space-y-2">
+              {visible.map((sc: any) => {
+                const attempts = Number(sc._count?.attempts || 0);
+                const draft = sc.status === 'DRAFT';
+                const published = sc.status === 'PUBLISHED';
+                const archived = sc.status === 'ARCHIVED';
+                const busy = busyId === sc.id;
+                return (
+                  <div key={sc.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Flag className={`h-3.5 w-3.5 shrink-0 ${published ? 'text-emerald-400' : archived ? 'text-gray-600' : 'text-amber-400'}`} />
+                        <span className="text-[12px] font-bold text-gray-100 truncate">{sc.title}</span>
+                      </span>
+                      <span className={`shrink-0 rounded-md border px-2 py-1 text-[10px] ${published
+                        ? 'border-emerald-500/30 text-emerald-300'
+                        : archived ? 'border-gray-700 text-gray-500' : 'border-amber-500/30 text-amber-300'}`}>
+                        {published ? 'منتشرشده' : archived ? 'آرشیوی' : 'پیش‌نویس'}
+                      </span>
+                    </div>
+
+                    <p className="mt-1 text-[11px] text-gray-300">{label(sc.testedBehavior)}</p>
+                    <p className="mt-0.5 text-[10px] text-gray-400">
+                      {sc.dataset?.title} · کندل {num(sc.startIndex)} تا {num(sc.endIndex)}
+                      {' · '}{num(attempts)} سابقه کاربر
+                    </p>
+
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label className="text-[10px] text-gray-400">
+                        درس مرتبط
+                        <select value={sc.lessonId ?? ''} disabled={!draft || busy} onChange={(e) => run(
+                          sc.id,
+                          () => api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ lessonId: e.target.value || null }) }),
+                          () => 'درس سناریو به‌روز شد.',
+                        )} className="mt-1 w-full bg-[#0f131c] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[10px] text-white disabled:opacity-45">
+                          <option value="">بدون درس</option>
+                          {lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                        </select>
+                      </label>
+                      <label className={`mt-5 flex items-center gap-2 text-[10px] ${draft ? 'text-gray-300 cursor-pointer' : 'text-gray-600'}`}>
+                        <input type="checkbox" checked={Boolean(sc.allowEarlyFinish)} disabled={!draft || busy} onChange={(e) => run(
+                          sc.id,
+                          () => api(`/scenarios/${sc.id}`, { method: 'PUT', body: JSON.stringify({ allowEarlyFinish: e.target.checked }) }),
+                          () => 'تنظیم پایان زودهنگام به‌روز شد.',
+                        )} />
+                        پایان زودهنگام مجاز است
+                      </label>
+                    </div>
+
+                    {!draft && (
+                      <p className="mt-2 text-[10px] text-gray-500">
+                        نسخه‌های منتشرشده و آرشیوی مستقیم ویرایش نمی‌شوند؛ برای تغییر، یک پیش‌نویس مستقل بساز.
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {draft && (
+                        <button disabled={busy} onClick={() => {
+                          if (!confirm('چک‌لیست انتشار در سرور بررسی می‌شود. این پیش‌نویس منتشر شود؟')) return;
+                          run(sc.id, () => api(`/scenarios/${sc.id}/publish`, { method: 'POST' }), () => 'نسخه منتشرشده ساخته شد و پیش‌نویس دست‌نخورده ماند.');
+                        }} className="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-[10px] text-emerald-300 disabled:opacity-40 cursor-pointer">
+                          <Eye className="h-3 w-3" /> منتشر کن
+                        </button>
+                      )}
+                      <button disabled={busy} onClick={() => run(
+                        sc.id,
+                        () => api(`/scenarios/${sc.id}/clone`, { method: 'POST' }),
+                        () => 'یک پیش‌نویس مستقل ساخته شد.',
+                      )} className="rounded-lg border border-sky-500/30 px-2.5 py-1.5 text-[10px] text-sky-300 disabled:opacity-40 cursor-pointer">
+                        {draft ? 'کپی به پیش‌نویس' : 'ساخت نسخه جدید'}
+                      </button>
+                      <button disabled={busy} onClick={() => {
+                        const message = attempts > 0
+                          ? 'این سناریو سابقه کاربر دارد و به‌جای حذف، آرشیو می‌شود. ادامه می‌دهید؟'
+                          : `سناریوی «${sc.title}» برای همیشه حذف شود؟`;
+                        if (!confirm(message)) return;
+                        run(
+                          sc.id,
+                          () => api(`/scenarios/${sc.id}`, { method: 'DELETE' }),
+                          (result) => result.archived ? 'سناریو به‌دلیل داشتن سابقه آرشیو شد.' : 'سناریو حذف شد.',
+                        );
+                      }} className="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[10px] text-red-400 hover:bg-red-500/10 disabled:opacity-40 cursor-pointer">
+                        <Trash2 className="h-3 w-3" /> {busy ? 'در حال انجام…' : attempts > 0 ? 'آرشیو' : 'حذف'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
     </Panel>
   );
