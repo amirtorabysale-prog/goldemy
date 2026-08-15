@@ -460,9 +460,18 @@ export function ArenaChart({
             </div>
           )}
 
-          {planning && (
+          {planning && candles.length > 0 && (
             <div className="pointer-events-none absolute inset-y-0 right-0 border-r-2 border-dashed border-amber-400">
               <span className="absolute right-2 top-12 whitespace-nowrap rounded bg-amber-500 px-2 py-1 text-[10px] font-bold text-slate-900">شروع میدان تصمیم</span>
+            </div>
+          )}
+
+          {planning && candles.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6 text-center" role="status">
+              <div className="max-w-md rounded-xl border border-amber-500/30 bg-[#131722]/95 px-4 py-3 shadow-xl">
+                <p className="text-xs font-bold text-amber-300">برای این سناریو کندل زمینه تعریف نشده است</p>
+                <p className="mt-1.5 text-[11px] leading-5 text-gray-300">بازه سناریو از ابتدای دیتاست شروع شده؛ در پنل ادمین، شروع سناریو را بعد از چند کندل قرار بده تا گذشته بازار اینجا دیده شود.</p>
+              </div>
             </div>
           )}
 
