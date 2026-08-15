@@ -16,7 +16,7 @@
  * کندل‌هایی حق دیدن داریم. این صفحه فقط درخواست «یک قدم جلو» می‌دهد.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Swords, ChevronLeft, Play, TrendingUp, TrendingDown, Hand, Lock,
@@ -62,6 +62,7 @@ export function Arena({ token }: { token: string }) {
     if (!res.ok) {
       const error: any = new Error(data.error || `پاسخ نامنتظره از سرور (کد ${res.status}).`);
       error.data = data;
+      error.status = res.status;
       throw error;
     }
     return data;
@@ -147,6 +148,9 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   const [entryConditions, setEntryConditions] = useState('');
   const [invalidationConditions, setInvalidationConditions] = useState('');
   const [note, setNote] = useState('');
+  // React state updates are asynchronous. A ref closes the tiny window in which
+  // two fast clicks could send the plan twice before busy disables the button.
+  const planRequestRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,14 +162,32 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   }, [api, initialAttemptId, scenarioId]);
 
   const lockPlan = async () => {
-    if (!state) return;
+    if (!state || planRequestRef.current) return;
+    planRequestRef.current = true;
     setBusy(true); setError(null);
     try {
       setState(await api(`/attempts/${state.attemptId}/plan`, { method: 'POST', body: JSON.stringify({ plan: {
         bias, maxRiskPercent: Number(maxRiskPercent), maxTrades: Number(maxTrades),
         entryConditions, invalidationConditions, note,
       } }) }));
-    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    } catch (e: any) {
+      // The server may have committed the lock while the response was lost.
+      // A 409 therefore means "synchronise", not "strand the user on step 1".
+      if (e.status === 409 || e.message?.includes('قبلاً قفل شده')) {
+        try {
+          const fresh = await api(`/attempts/${state.attemptId}`);
+          setState(fresh);
+          if (fresh.status === 'PLANNING') setError(e.message);
+        } catch (refreshError: any) {
+          setError(refreshError.message || e.message);
+        }
+      } else {
+        setError(e.message);
+      }
+    } finally {
+      planRequestRef.current = false;
+      setBusy(false);
+    }
   };
 
   const act = async (path: string, body?: any) => {
@@ -191,10 +213,11 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} />;
   if (!state) return <div className="space-y-4 max-w-2xl mx-auto"><BackLink onClick={onExit} />{error ? <ErrorBox text={error} /> : <p className="text-sm text-gray-300">در حال آماده‌سازی بازار…</p>}</div>;
 
-  if (state.status === 'PLANNING') return <div className="space-y-5 max-w-2xl mx-auto" dir="rtl">
+  if (state.status === 'PLANNING') return <div className="space-y-5 max-w-5xl mx-auto" dir="rtl">
     <BackLink onClick={onExit} /><ArenaStepper current={1} />
     <div><h2 className="text-lg font-bold text-white">ابتدا گذشته‌ی بازار را ببین</h2><p className="text-[13px] text-gray-300 mt-2 leading-6">این کندل‌ها همگی پیش از میدان تصمیم‌اند؛ هیچ کندلی از محدوده تصمیم یا آینده هنوز نمایش داده نشده است.</p></div>
-    <ArenaChart candles={state.context ?? []} marks={{}} contextCount={(state.context ?? []).length} planning />
+    <ArenaChart candles={state.context ?? []} marks={{}} contextCount={(state.context ?? []).length}
+      timeframe={state.scenario?.timeframe ?? 1} analysisKey={state.attemptId} planning />
     <p className="flex items-center gap-2 text-xs text-amber-300"><Lock className="h-4 w-4" /> خط مرزی، شروع میدان تصمیم را نشان می‌دهد.</p>
     {error && <ErrorBox text={error} />}
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
@@ -310,7 +333,9 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
       {error && <ErrorBox text={error} />}
 
-      <ArenaChart candles={candles} contextCount={(state.context ?? []).length} trades={state.trades ?? []} events={state.events ?? []} onLevelsChange={(level) => open && onLevels({ stopLoss: level.stopLoss ?? open.stopLoss, takeProfit: level.takeProfit ?? open.takeProfit })} marks={{
+      <ArenaChart candles={candles} contextCount={(state.context ?? []).length} trades={state.trades ?? []} events={state.events ?? []}
+        timeframe={state.scenario?.timeframe ?? 1} analysisKey={state.attemptId}
+        onLevelsChange={(level) => open && onLevels({ stopLoss: level.stopLoss ?? open.stopLoss, takeProfit: level.takeProfit ?? open.takeProfit })} marks={{
         entry: open?.entryPrice ?? null,
         stopLoss: open?.stopLoss ?? null,
         takeProfit: open?.takeProfit ?? null,
