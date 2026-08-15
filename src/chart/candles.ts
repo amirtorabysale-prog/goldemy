@@ -17,12 +17,14 @@
 
 import type { Candle } from '../types';
 
-export type Timeframe = 1 | 15 | 30;
+export type Timeframe = 1 | 15 | 30 | 60 | 240;
 
 export const TIMEFRAMES: { value: Timeframe; label: string }[] = [
   { value: 1, label: '1 دقیقه' },
   { value: 15, label: '15 دقیقه' },
   { value: 30, label: '30 دقیقه' },
+  { value: 60, label: '1 ساعت' },
+  { value: 240, label: '4 ساعت' },
 ];
 
 /**
