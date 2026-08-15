@@ -80,6 +80,36 @@ test('activate دوباره بی‌اثر است (قیمت شروع جابه‌�
   assert.equal(engine.sessionOpenPrice, REAL_PRICE);
 });
 
+test('فعال‌سازی در زمان تعطیلی بازار کندل تخت نمی‌سازد', () => {
+  const engine = new MarketEngine(SEED_PRICE);
+  engine.activate(REAL_PRICE, false);
+  for (let i = 0; i < 5; i++) engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(engine.activeCandle, null);
+  assert.deepEqual(engine.candles, []);
+  assert.equal(engine.currentTick.marketOpen, false);
+});
+
+test('بسته‌شدن بازار کندل نیمه‌تمام را یک‌بار نهایی می‌کند و بعد کندل تازه نمی‌سازد', () => {
+  const engine = activeEngine();
+  const first = engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(first.newCandle, true);
+  assert.equal(engine.candles.length, 1);
+  const second = engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(second.newCandle, false);
+  assert.equal(second.candleUpdate, null);
+  assert.equal(engine.candles.length, 1);
+});
+
+test('بازشدن دوباره بازار یک کندل تازه از قیمت جاری می‌سازد', () => {
+  const engine = new MarketEngine(SEED_PRICE);
+  engine.activate(REAL_PRICE, false);
+  const result = engine.tick({ marketOpen: true, marketStatus: 'OPEN' });
+  assert.ok(engine.activeCandle);
+  assert.equal(engine.activeCandle.open, REAL_PRICE);
+  assert.equal(result.candleUpdate.open, REAL_PRICE);
+  assert.equal(result.tick.marketOpen, true);
+});
+
 // ══════════════════════════════════════════════
 // بارگذاری تاریخچه از دیتابیس
 // ══════════════════════════════════════════════
