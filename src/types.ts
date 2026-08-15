@@ -17,6 +17,9 @@ export interface MarketTick {
   maznePrice: number;
   globalGoldSpot: number;
   usdIrtPrice: number;
+  /** وضعیت جلسه‌ی XAUUSD؛ هنگام تعطیلی، آخرین کندل واقعی ثابت می‌ماند. */
+  marketOpen?: boolean;
+  marketStatus?: 'OPEN' | 'WEEKEND' | 'DAILY_BREAK' | 'WAITING';
   /** سرور این را نمی‌فرستد — کلاینت آن را از اختلاف با تیک قبلی حساب می‌کند. */
   change?: number;
 }
