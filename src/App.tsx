@@ -52,6 +52,7 @@ import {
   VolumeX,
   Globe2,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
