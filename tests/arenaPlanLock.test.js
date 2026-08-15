@@ -12,6 +12,12 @@ test('قفل برنامه در سرور تکرارپذیر و اتمیک است'
   assert.match(route, /if \(!transitioned && !\(latest\.status === 'ACTIVE' && latest\.plan\)\)/);
 });
 
+test('تلاش قدیمی با plan معتبر و وضعیت PLANNING خودکار ترمیم می‌شود', () => {
+  assert.match(route, /const storedPlan = attempt\.plan \? validateAttemptPlan\(attempt\.plan\)/);
+  assert.match(route, /const lockedPlan = storedPlan\.ok \? storedPlan\.plan : requestedPlan\.plan/);
+  assert.doesNotMatch(route, /attempt\.status !== 'PLANNING' \|\| attempt\.plan/);
+});
+
 test('درخواست تکراری رویداد شروع دوباره نمی‌سازد', () => {
   const transaction = route.slice(
     route.indexOf('const transitioned = await prisma.$transaction'),
@@ -26,4 +32,3 @@ test('کلاینت دوبار کلیک و پاسخ گم‌شده را بازیا
   assert.match(page, /api\(\x60\/attempts\/\$\{state\.attemptId\}\x60\)/);
   assert.match(page, /setState\(fresh\)/);
 });
-

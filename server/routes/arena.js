@@ -241,22 +241,28 @@ router.post('/attempts/:id/plan', async (req, res, next) => {
     if (attempt.status === 'ACTIVE' && attempt.plan && !attempt.finishedAt) {
       return res.json(attemptState(attempt));
     }
-    if (attempt.status !== 'PLANNING' || attempt.plan) {
+    if (attempt.status !== 'PLANNING') {
       return res.status(409).json({ error: 'برنامه قبلاً قفل شده و قابل ویرایش نیست.' });
     }
-    const check = validateAttemptPlan(req.body?.plan);
-    if (!check.ok) return res.status(400).json({ error: check.error });
+
+    // Legacy repair: some attempts created before the atomic transition have a
+    // valid stored plan but still say PLANNING. That plan is authoritative and
+    // must be promoted, not rejected and not overwritten by the repeated body.
+    const storedPlan = attempt.plan ? validateAttemptPlan(attempt.plan) : { ok: false };
+    const requestedPlan = storedPlan.ok ? null : validateAttemptPlan(req.body?.plan);
+    if (!storedPlan.ok && !requestedPlan.ok) return res.status(400).json({ error: requestedPlan.error });
+    const lockedPlan = storedPlan.ok ? storedPlan.plan : requestedPlan.plan;
     const activatedAt = new Date();
     const transitioned = await prisma.$transaction(async (tx) => {
       // Conditional update is the lock. Only one concurrent request can move
       // PLANNING to ACTIVE and therefore only one START event can be created.
       const gate = await tx.attempt.updateMany({
         where: { id: attempt.id, userId: req.user.userId, status: 'PLANNING' },
-        data: { plan: check.plan, status: 'ACTIVE', activatedAt, cursor: 0 },
+        data: { plan: lockedPlan, status: 'ACTIVE', activatedAt, cursor: 0 },
       });
       if (gate.count === 0) return false;
       await tx.attemptEvent.create({
-        data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+        data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: lockedPlan },
       });
       return true;
     });
