@@ -64,3 +64,15 @@ export function aggregateCandles(base: Candle[], minutes: Timeframe): Candle[] {
 export function minimumMinutesFor(minutes: Timeframe): number {
   return minutes * 3;
 }
+
+
+/**
+ * ادغام تاریخچهٔ API با کندل‌های زنده. سری دوم روی زمان هم‌پوشان برنده است تا
+ * آخرین قیمت و OHLC همیشه از موتور زندهٔ Goldemy بیاید.
+ */
+export function mergeCandles(older: Candle[], newer: Candle[]): Candle[] {
+  const merged = new Map<number, Candle>();
+  for (const candle of older) merged.set(candle.time, candle);
+  for (const candle of newer) merged.set(candle.time, candle);
+  return [...merged.values()].sort((a, b) => a.time - b.time);
+}

@@ -31,7 +31,7 @@ import type {
 
 // ریاضیِ تبدیل در فایل خودش است تا خالص و تست‌پذیر بماند. اینجا دوباره صادر
 // می‌شود چون مصرف‌کننده‌ها همه‌ی چیزهای مربوط به رسم را از همین ماژول می‌خواهند.
-import { timeToLogical, type TimeIndex } from './timeIndex';
+import { timeToLogical, isTimeInLoadedHistory, type TimeIndex } from './timeIndex';
 import {
   distanceToShape, channelOffset, FIB_LEVELS, HIT_TOLERANCE, HANDLE_TOLERANCE,
   type ChartPoint, type Drawing, type DrawingKind, type Point,
@@ -41,7 +41,7 @@ import {
 // صادر می‌شود چون مصرف‌کننده‌ها همه‌ی چیزهای مربوط به رسم را از همین یک ماژول
 // می‌خواهند و نباید مجبور شوند بدانند کدام تکه کجاست.
 export {
-  buildTimeIndex, timeToLogical, logicalToTime, type TimeIndex,
+  buildTimeIndex, timeToLogical, logicalToTime, isTimeInLoadedHistory, type TimeIndex,
 } from './timeIndex';
 export {
   POINTS_NEEDED, FIB_LEVELS, HIT_TOLERANCE, HANDLE_TOLERANCE,
@@ -302,6 +302,9 @@ class DrawingsPaneView implements IPrimitivePaneView {
     const index = this.source.timeIndex;
 
     const toPixel = (p: ChartPoint): Point | null => {
+      // اگر تاریخچه هنوز تا زمان این تحلیل عقب نرفته، شکل را موقتاً پنهان کن.
+      // نمایش آن با برون‌یابی منفی، همهٔ نقاط را روی لبهٔ چپ فشرده می‌کند.
+      if (!isTimeInLoadedHistory(p.time, index)) return null;
       // زمان → شماره‌ی منطقی → پیکسل. مرحله‌ی وسط لازم است چون
       // timeToCoordinate فقط برای زمان‌هایی جواب می‌دهد که کندل دارند، و رسم
       // می‌تواند به فضای خالیِ آینده امتداد داشته باشد.

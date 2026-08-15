@@ -229,6 +229,25 @@ model MarketCandle {
 }
 
 /**
+ * بایگانی بلندمدتِ پروکسی انس جهانی برای تایم‌فریم‌های ترمینال.
+ * جدا از MarketCandle نگه داشته می‌شود تا دادهٔ واقعی Goldemy همیشه قابل تشخیص
+ * و در بازه‌های هم‌پوشان صاحب اولویت باشد.
+ */
+model MarketHistoryCandle {
+  time       Int
+  timeframe Int
+  open       Int
+  high       Int
+  low        Int
+  close      Int
+  source     String
+  importedAt DateTime @default(now())
+
+  @@id([time, timeframe])
+  @@index([timeframe, time])
+}
+
+/**
  * پاسخ‌های مسیر شناخت کاربر.
  * سؤال‌ها در server/services/profileQuestions.js تعریف شده‌اند (نه در دیتابیس)
  * چون متن و گزینه‌ها بخشی از محصول‌اند نه داده‌ی کاربر؛ اینجا فقط انتخاب کاربر

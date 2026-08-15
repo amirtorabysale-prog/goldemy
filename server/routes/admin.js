@@ -25,6 +25,7 @@ import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '.
 import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
 import { draftVersionData } from '../services/scenarioVersion.js';
 import { publishChecklist, validateScenarioRules } from '../services/scenarioRules.js';
+import { backfillMarketHistory, marketHistoryCoverage } from '../services/marketHistory.js';
 
 const USER_PAGE_SIZE = 25;
 
@@ -60,15 +61,16 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   // ── سلامت سامانه ──
   router.get('/health', async (_req, res, next) => {
     try {
-      const [candles, plans, commitments, logs] = await Promise.all([
+      const [candles, historyCandles, plans, commitments, logs] = await Promise.all([
         prisma.marketCandle.count(),
+        prisma.marketHistoryCandle.count(),
         prisma.dailyPlan.count(),
         prisma.commitment.count(),
         prisma.auditLog.count(),
       ]);
       res.json({
         ...healthReport({ tick: getTick(), wsClients: getWsClientCount(), env: process.env }),
-        tables: { candles, plans, commitments, auditLogs: logs },
+        tables: { candles, historyCandles, plans, commitments, auditLogs: logs },
       });
     } catch (err) { next(err); }
   });
@@ -244,6 +246,32 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       await audit(req.admin, 'announcement.delete', { detail: { id: req.params.id } });
       await prisma.announcement.delete({ where: { id: req.params.id } });
       res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ── تاریخچهٔ بلندمدت ترمینال ──
+  router.get('/market-history/coverage', async (_req, res, next) => {
+    try {
+      res.json({ coverage: await marketHistoryCoverage(prisma) });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/market-history/backfill', async (req, res, next) => {
+    try {
+      const tick = getTick();
+      const currentPrice = Number(tick?.price);
+      if (!Number.isFinite(currentPrice) || currentPrice <= 0) {
+        return res.status(503).json({ error: 'قیمت معتبر بازار هنوز آماده نیست. چند لحظه بعد دوباره امتحان کن.' });
+      }
+      const days = Math.min(365, Math.max(7, Math.floor(Number(req.body?.days) || 365)));
+      const result = await backfillMarketHistory(prisma, { days, currentPrice });
+      await audit(req.admin, 'market-history.backfill', {
+        detail: { days, saved: result.results.reduce((sum, item) => sum + item.saved, 0) },
+      });
+      res.status(result.ok ? 200 : 502).json(result.ok ? result : {
+        ...result,
+        error: 'هیچ منبعی برای ساخت تاریخچهٔ ترمینال دادهٔ قابل استفاده برنگرداند.',
+      });
     } catch (err) { next(err); }
   });
 
