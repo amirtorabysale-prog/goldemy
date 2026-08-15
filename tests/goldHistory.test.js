@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  cleanCandles, validateImportRequest, importHistory, probeSources,
+  cleanCandles, assessCandleQuality, validateImportRequest, importHistory, probeSources,
   INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES,
 } from '../server/services/goldHistory.js';
 
@@ -84,10 +84,36 @@ test('🔴 کندل بدون زمان (که به صفر تبدیل می‌شود
 });
 
 test('خروجی صعودی و بدون تکرار است', () => {
-  const c = (t, close) => ({ time: t, open: 1, high: 2, low: 1, close });
+  const c = (t, close) => ({ time: t, open: 1, high: Math.max(2, close), low: 1, close });
   const out = cleanCandles([c(300, 3), c(100, 1), c(100, 9), c(200, 2)]);
   assert.deepEqual(out.map((x) => x.time), [100, 200, 300]);
   assert.equal(out[0].close, 9, 'آخرینِ هر زمان می‌ماند');
+});
+
+test('OHLC ناممکن که بدنه بیرون high/low است رد می‌شود', () => {
+  assert.equal(cleanCandles([{ time: 100, open: 12, high: 11, low: 9, close: 10 }]).length, 0);
+  assert.equal(cleanCandles([{ time: 100, open: 10, high: 12, low: 11, close: 12 }]).length, 0);
+});
+
+test('سنجش کیفیت، دیتای پیوسته و دارای سایه را می‌پذیرد', () => {
+  const candles = Array.from({ length: 30 }, (_, i) => ({
+    time: NOW + i * 60, open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i,
+  }));
+  const quality = assessCandleQuality(candles, 60);
+  assert.equal(quality.acceptable, true);
+  assert.equal(quality.coverageRatio, 1);
+  assert.equal(quality.missingBars, 0);
+});
+
+test('سنجش کیفیت، گپ‌های بزرگ و کندل‌های تخت را گزارش می‌کند', () => {
+  const candles = Array.from({ length: 24 }, (_, i) => ({
+    time: NOW + i * 5 * 60, open: 100, high: 100, low: 100, close: 100,
+  }));
+  const quality = assessCandleQuality(candles, 60);
+  assert.equal(quality.acceptable, false);
+  assert.ok(quality.missingBars > 0);
+  assert.ok(quality.flatRatio > 0.9);
+  assert.ok(quality.reasons.some((reason) => /پیوستگی|فاصله/.test(reason)));
 });
 
 // ══════════════════════════════════════════════
@@ -148,6 +174,34 @@ test('🔴 منبعی که داده‌ی کمی بدهد شکست‌خورده �
   const thin = r.attempts.find((a) => /Coinbase/.test(a.source));
   assert.match(thin.error, /18/, 'باید بگوید چند کندل داشت');
   assert.ok(thin.error.includes(String(MIN_SCENARIO_CANDLES)), 'و اینکه چند تا لازم بود');
+});
+
+test('🔴 منبعی با تعداد کافی اما فاصله‌های خالی رد می‌شود و بعدی امتحان می‌شود', async () => {
+  const sparseCoinbase = Array.from({ length: 24 }, (_, i) => [
+    NOW + i * 5 * 60, 4095 + i, 4105 + i, 4100 + i, 4102 + i, 1,
+  ]);
+  const { fetchImpl } = fakeNet({
+    'yahoo': okJson({ chart: { result: [] } }),
+    'coinbase': okJson(sparseCoinbase),
+    'binance': okJson(binanceBody(NOW, 120, 60)),
+  });
+  const r = await importHistory({ interval: '1m', startTime: NOW, endTime: NOW + 120 * 60, fetchImpl });
+
+  assert.equal(r.ok, true);
+  assert.match(r.dataset.source, /Binance/);
+  const sparse = r.attempts.find((attempt) => /Coinbase/.test(attempt.source));
+  assert.match(sparse.error, /کیفیت/);
+  assert.ok(sparse.quality.coverageRatio < 0.5);
+});
+
+test('🔴 منبعی که تقریباً همه‌ی کندل‌هایش بدون سایه است برای تمرین پذیرفته نمی‌شود', async () => {
+  const bodyOnly = Array.from({ length: 30 }, (_, i) => ({
+    time: NOW + i * 60, open: 100 + i, high: 101 + i, low: 100 + i, close: 101 + i,
+  }));
+  const quality = assessCandleQuality(bodyOnly, 60);
+  assert.equal(quality.acceptable, false);
+  assert.equal(quality.wicklessRatio, 1);
+  assert.ok(quality.reasons.some((reason) => /بدون سایه/.test(reason)));
 });
 
 test('🔴 وقتی همه‌ی منابع کم‌داده‌اند، دیتاستِ بی‌مصرف ساخته نمی‌شود', async () => {

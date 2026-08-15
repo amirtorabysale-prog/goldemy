@@ -19,12 +19,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  Swords, ChevronLeft, Play, TrendingUp, TrendingDown, Hand, Lock,
-  Award, AlertTriangle, CheckCircle2, Flag, RefreshCw,
+  Swords, ChevronLeft, Play, Pause, SkipForward, Gauge, TrendingUp, TrendingDown, Hand, Lock,
+  Award, AlertTriangle, CheckCircle2, Flag, RefreshCw, LoaderCircle,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
 import { ArenaChart, type ArenaCandle } from '../arena/ArenaChart';
+import { percentAtPrice, priceAtPercent } from '../trading/tpSl';
 
 const BEHAVIOR_LABEL: Record<string, string> = {
   fomo: 'جا ماندن از حرکت (FOMO)',
@@ -151,6 +152,7 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   // React state updates are asynchronous. A ref closes the tiny window in which
   // two fast clicks could send the plan twice before busy disables the button.
   const planRequestRef = useRef(false);
+  const actionRequestRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -191,18 +193,20 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   };
 
   const act = async (path: string, body?: any) => {
-    if (!state) return;
+    if (!state || actionRequestRef.current) return;
+    actionRequestRef.current = true;
     setBusy(true); setError(null);
     try {
       const data = await api(`/attempts/${state.attemptId}${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) });
       setState((old: any) => ({ ...old, ...data })); return data;
-    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    } catch (e: any) { setError(e.message); } finally { actionRequestRef.current = false; setBusy(false); }
   };
   const finish = async () => {
-    if (!state) return;
+    if (!state || actionRequestRef.current) return;
+    actionRequestRef.current = true;
     setBusy(true); setError(null);
     try { setResult(await api(`/attempts/${state.attemptId}/finish`, { method: 'POST' })); }
-    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    catch (e: any) { setError(e.message); } finally { actionRequestRef.current = false; setBusy(false); }
   };
 
   useEffect(() => {
@@ -252,6 +256,9 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
+  const [stopLossPercent, setStopLossPercent] = useState('');
+  const [takeProfitPercent, setTakeProfitPercent] = useState('');
+  const [levelMode, setLevelMode] = useState<'percent' | 'price'>('percent');
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [online, setOnline] = useState(navigator.onLine);
@@ -264,6 +271,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   const done = state.canFinish;
   const plan = state.plan ?? {};
   const used = (state.trades ?? []).length;
+  const noTradeRegistered = (state.events ?? []).some((event: any) => event.kind === 'no-trade');
 
   useEffect(() => {
     if (!playing || busy || done || !online) return;
@@ -279,27 +287,55 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.matches('input,textarea,select,[contenteditable="true"]')) return;
-      if (e.code === 'Space') { e.preventDefault(); setPlaying(v => !v); }
-      if (e.key === 'ArrowRight') onAdvance(1);
-      if (e.key.toLowerCase() === 'b' && !open) submitOpen('buy');
-      if (e.key.toLowerCase() === 's' && !open) submitOpen('sell');
-      if (e.key.toLowerCase() === 'c' && open) onClose();
+      if (e.code === 'Space' && !busy && !done && online) { e.preventDefault(); setPlaying(v => !v); }
+      if (e.key === 'ArrowRight' && !busy && !playing && !done) onAdvance(1);
+      // B/S فقط جهت را انتخاب می‌کنند. ثبت سفارش همیشه از همان دکمه‌ی واحد
+      // انجام می‌شود تا بین «جهت انتخاب‌شده» و دکمه‌ی اجرا تناقض نسازیم.
+      if (e.key.toLowerCase() === 'b' && !open && !busy) setSide('buy');
+      if (e.key.toLowerCase() === 's' && !open && !busy) setSide('sell');
+      if (e.key.toLowerCase() === 'c' && open && !busy) onClose();
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   });
 
+  const orderSide = side === 'buy' ? 'BUY' : 'SELL';
+  const stopLevel = levelMode === 'percent'
+    ? priceAtPercent(Number(price), Number(stopLossPercent), orderSide, 'loss', 2)
+    : (stopLoss ? Number(stopLoss) : undefined);
+  const targetLevel = levelMode === 'percent'
+    ? priceAtPercent(Number(price), Number(takeProfitPercent), orderSide, 'profit', 2)
+    : (takeProfit ? Number(takeProfit) : undefined);
+  const stopPercentPreview = levelMode === 'price' && stopLevel ? percentAtPrice(Number(price), stopLevel) : undefined;
+  const targetPercentPreview = levelMode === 'price' && targetLevel ? percentAtPrice(Number(price), targetLevel) : undefined;
   const margin = (state.balance ?? 0) * Number(percent || 0) / 100;
   const amount = price ? margin * Number(leverage || 1) / price : 0;
-  const distance = stopLoss && price ? Math.abs(price - Number(stopLoss)) : 0;
+  const distance = stopLevel && price ? Math.abs(price - stopLevel) : 0;
   const risk = distance * amount;
-  const reward = takeProfit && price ? Math.abs(Number(takeProfit) - price) * amount : 0;
+  const reward = targetLevel && price ? Math.abs(targetLevel - price) * amount : 0;
   const riskPct = state.balance ? risk / state.balance * 100 : 0;
+  const levelError = !stopLevel
+    ? 'حد ضرر برای ورود الزامی است.'
+    : (side === 'buy' ? stopLevel >= Number(price) : stopLevel <= Number(price))
+      ? 'حد ضرر در سمت زیان‌ده قیمت قرار ندارد.'
+      : targetLevel && (side === 'buy' ? targetLevel <= Number(price) : targetLevel >= Number(price))
+        ? 'حد سود در سمت سودده قیمت قرار ندارد.'
+        : riskPct > Number(plan.maxRiskPercent ?? 1)
+          ? `ریسک از سقف برنامه (${num(plan.maxRiskPercent ?? 1, 2)}٪) بیشتر است.`
+          : null;
 
-  const submitOpen = (type: 'buy' | 'sell') => onOpen({
-    type,
+  const chooseSide = (next: 'buy' | 'sell') => {
+    if (next === side) return;
+    setSide(next);
+    // سطح قیمتِ خرید برای فروش معنای برعکس دارد. پاک‌کردن شفاف‌تر از تبدیل
+    // پنهانی است و جلوی ارسال حد ضرر در سمت اشتباه را می‌گیرد.
+    setStopLoss(''); setTakeProfit(''); setStopLossPercent(''); setTakeProfitPercent('');
+  };
+
+  const submitOpen = () => onOpen({
+    type: side,
     percent: Number(percent),
-    stopLoss: stopLoss ? Number(stopLoss) : null,
-    takeProfit: takeProfit ? Number(takeProfit) : null,
+    stopLoss: stopLevel ?? null,
+    takeProfit: targetLevel ?? null,
     leverage: Number(leverage),
   });
 
@@ -342,11 +378,41 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
         side: open?.type ?? null,
       }} />
 
-      <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#2a2e39] bg-[#1e222d] p-3" aria-label="کنترل بازپخش">
-        <button onClick={() => setPlaying(true)} disabled={playing || busy} className="arena-touch">▶ پخش</button>
-        <button onClick={() => setPlaying(false)} disabled={!playing} className="arena-touch">⏸ توقف</button>
-        <button onClick={() => onAdvance(1)} disabled={busy || playing} className="arena-touch">کندل بعدی →</button>
-        {[1,2,5].map(x => <button key={x} onClick={() => setSpeed(x)} className={`arena-touch ${speed === x ? 'text-amber-400 border-amber-500/50' : ''}`}>{x}x</button>)}
+      <div className={`rounded-2xl border p-3 transition-all duration-300 ${playing ? 'border-amber-500/50 bg-amber-500/[0.07] shadow-[0_0_24px_rgba(245,158,11,0.10)]' : 'border-[#2a2e39] bg-[#1e222d]'}`} aria-label="کنترل بازپخش">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-[135px]">
+            <span className={`h-2.5 w-2.5 rounded-full ${playing ? 'bg-amber-400 animate-pulse shadow-[0_0_10px_rgba(251,191,36,0.9)]' : busy ? 'bg-sky-400 animate-pulse' : 'bg-gray-600'}`} />
+            <div>
+              <p className={`text-[11px] font-black ${playing ? 'text-amber-300' : 'text-gray-200'}`}>{busy ? 'در حال دریافت کندل…' : playing ? 'بازپخش در حال اجراست' : 'بازپخش متوقف است'}</p>
+              <p className="text-[9px] text-gray-500 mt-0.5">{num(state.cursor + 1)} از {num(state.scenario?.length ?? 0)} کندل</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPlaying((value) => !value)}
+              disabled={busy || done || !online}
+              aria-pressed={playing}
+              className={`min-w-[116px] flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[11px] font-black transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${playing ? 'border-amber-400 bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.25)]' : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'}`}>
+              {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
+              {playing ? 'توقف' : 'شروع پخش'}
+            </button>
+            <button onClick={() => onAdvance(1)} disabled={busy || playing || done}
+              className="flex items-center gap-1.5 rounded-xl border border-[#343a48] bg-[#131722] px-3 py-2.5 text-[11px] font-bold text-gray-200 transition-all hover:border-sky-500/50 hover:text-sky-300 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed">
+              <SkipForward className="h-4 w-4" /> کندل بعدی
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-xl border border-[#2a2e39] bg-[#131722] p-1" aria-label="سرعت بازپخش">
+            <Gauge className="h-3.5 w-3.5 text-gray-500 mx-1" />
+            {[1,2,5].map(x => <button key={x} onClick={() => setSpeed(x)} aria-pressed={speed === x}
+              className={`min-w-9 rounded-lg px-2 py-1.5 text-[10px] font-black transition-all active:scale-95 ${speed === x ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>{x}x</button>)}
+          </div>
+        </div>
+        <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#131722]">
+          <div className={`h-full rounded-full transition-[width] duration-300 ${playing ? 'bg-amber-400' : 'bg-sky-500/70'}`}
+            style={{ width: `${Math.min(100, Math.max(0, ((state.cursor + 1) / Math.max(1, state.scenario?.length ?? 1)) * 100))}%` }} />
+        </div>
       </div>
 
       {state.closedBy && (
@@ -362,7 +428,13 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
       {done ? (
         <div className="bg-[#1e222d] border border-amber-500/30 rounded-2xl p-4 space-y-2 text-center">
           <p className="text-[13px] text-white font-bold">سناریو به پایان رسید</p>
-          <p className="text-[11px] text-gray-400">حالا می‌توانی نتیجه و تحلیل رفتاری‌ات را ببینی.</p>
+          <p className="text-[11px] text-gray-400">{used === 0 ? 'اگر آگاهانه وارد نشدی، تصمیمت را ثبت کن؛ بعد نتیجه را ببین.' : 'حالا می‌توانی نتیجه و تحلیل رفتاری‌ات را ببینی.'}</p>
+          {used === 0 && (
+            <button disabled={busy || noTradeRegistered} onClick={onNoTrade}
+              className={`w-full rounded-xl border py-2.5 text-[11px] font-bold transition-all active:scale-[0.99] disabled:cursor-not-allowed ${noTradeRegistered ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15'}`}>
+              {noTradeRegistered ? '✓ تصمیم «عدم معامله» ثبت شد' : 'ثبت تصمیم: این موقعیت مناسب معامله نبود'}
+            </button>
+          )}
           <button disabled={busy} onClick={onFinish}
             className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
             {busy ? '…' : 'دیدن نتیجه'}
@@ -387,46 +459,70 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
               </>
             ) : (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <label className="space-y-1"><span className="text-[10px] text-gray-400">جهت</span><select value={side} onChange={e => setSide(e.target.value as any)} className="arena-input"><option value="buy">خرید</option><option value="sell">فروش</option></select></label>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-1" role="group" aria-label="جهت معامله">
+                  <button type="button" onClick={() => chooseSide('buy')} aria-pressed={side === 'buy'}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[11px] font-black transition-all active:scale-[0.98] ${side === 'buy' ? 'bg-emerald-500 text-slate-950 shadow-[0_0_14px_rgba(16,185,129,0.22)]' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
+                    <TrendingUp className="h-4 w-4" /> خرید
+                  </button>
+                  <button type="button" onClick={() => chooseSide('sell')} aria-pressed={side === 'sell'}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[11px] font-black transition-all active:scale-[0.98] ${side === 'sell' ? 'bg-red-500 text-white shadow-[0_0_14px_rgba(239,68,68,0.22)]' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
+                    <TrendingDown className="h-4 w-4" /> فروش
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
                     <span className="text-[10px] text-gray-400">٪ سرمایه درگیر</span>
                     <input type="number" value={percent} onChange={(e) => setPercent(e.target.value)} dir="ltr"
                       className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
                   </label>
                   <label className="space-y-1"><span className="text-[10px] text-gray-400">اهرم</span><select value={leverage} onChange={e => setLeverage(e.target.value)} className="arena-input">{[1,2,3,4,5].map(x => <option key={x}>{x}</option>)}</select></label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-gray-400">حد ضرر</span>
-                    <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr"
-                      className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-gray-400">حد سود</span>
-                    <input type="number" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr"
-                      className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
-                  </label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[10px] text-gray-400"><span>Entry: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله Stop: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>Risk/Reward: <b className="text-white">{risk ? num(reward/risk,2) : '—'}</b></span></div>
+                <div className="space-y-3 rounded-xl border border-[#2a2e39] bg-[#171b25] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-gray-200">حد سود و ضرر</span>
+                    <div className="flex rounded-lg bg-[#0f131c] p-0.5 text-[9px]">
+                      {(['percent', 'price'] as const).map((mode) => <button key={mode} type="button" onClick={() => {
+                        if (mode === levelMode) return;
+                        setLevelMode(mode); setStopLoss(''); setTakeProfit(''); setStopLossPercent(''); setTakeProfitPercent('');
+                      }} className={`rounded-md px-2.5 py-1.5 font-bold transition-colors ${levelMode === mode ? 'bg-[#2a2e39] text-white' : 'text-gray-500 hover:text-gray-300'}`}>{mode === 'percent' ? 'درصد' : 'قیمت'}</button>)}
+                    </div>
+                  </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button disabled={busy} onClick={() => submitOpen('buy')}
-                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
-                    <TrendingUp className="h-4 w-4" /> خرید
-                  </button>
-                  <button disabled={busy} onClick={() => submitOpen('sell')}
-                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-500 hover:bg-red-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
-                    <TrendingDown className="h-4 w-4" /> فروش
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className="space-y-1.5 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-2.5">
+                      <span className="flex items-center justify-between text-[10px]"><b className="text-red-300">حد ضرر</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
+                      {levelMode === 'percent' ? (
+                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-red-500/50"><input type="number" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[12px] font-mono text-white outline-none" /><span className="text-[10px] text-gray-500">٪</span></div>
+                      ) : (
+                        <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-red-500/50" />
+                      )}
+                      <p className="text-[9px] text-red-300/80">{stopLevel ? `قیمت ${num(stopLevel, 2)}${stopPercentPreview != null ? ` · ${num(stopPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
+                    </label>
+
+                    <label className="space-y-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-2.5">
+                      <span className="flex items-center justify-between text-[10px]"><b className="text-emerald-300">حد سود</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
+                      {levelMode === 'percent' ? (
+                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-emerald-500/50"><input type="number" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[12px] font-mono text-white outline-none" /><span className="text-[10px] text-gray-500">٪</span></div>
+                      ) : (
+                        <input type="number" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-emerald-500/50" />
+                      )}
+                      <p className="text-[9px] text-emerald-300/80">{targetLevel ? `قیمت ${num(targetLevel, 2)}${targetPercentPreview != null ? ` · ${num(targetPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
+                    </label>
+                  </div>
+                  {levelMode === 'percent' && <div className="grid grid-cols-4 gap-1.5">{[0.5, 1, 2, 3].map((value) => <button key={value} type="button" onClick={() => { setStopLossPercent(String(value)); setTakeProfitPercent(String(value * 2)); }} className="rounded-lg border border-[#2a2e39] bg-[#131722] py-1.5 text-[9px] text-gray-400 transition-colors hover:border-amber-500/40 hover:text-amber-300">ریسک {value}٪</button>)}</div>}
                 </div>
-                <button disabled={busy || !done} onClick={onNoTrade} className="w-full arena-touch disabled:opacity-30">تصمیم به عدم معامله</button>
 
-                {state.mode === 'coach' && !stopLoss && (
-                  <p className="text-[10px] text-amber-300 leading-relaxed flex items-start gap-1">
-                    <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
-                    بدون حد ضرر وارد می‌شوی. این در نمره‌ی انضباط ریسکت اثر می‌گذارد.
-                  </p>
-                )}
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[10px] text-gray-400"><span>ورود: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>نسبت سود به زیان: <b className="text-white">{risk ? num(reward/risk,2) : '—'}</b></span></div>
+
+                {levelError && <p className="flex items-center gap-1.5 text-[10px] text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{levelError}</p>}
+                <button disabled={busy || Boolean(levelError)} onClick={submitOpen}
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[12px] font-black transition-all active:scale-[0.99] disabled:opacity-30 ${side === 'buy' ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-[0_0_18px_rgba(16,185,129,0.15)]' : 'bg-red-500 text-white hover:bg-red-400 shadow-[0_0_18px_rgba(239,68,68,0.15)]'}`}>
+                  {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : side === 'buy' ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
+                  {busy ? 'در حال ثبت…' : `ثبت سفارش ${side === 'buy' ? 'خرید' : 'فروش'}`}
+                </button>
+
               </>
             )}
           </div>

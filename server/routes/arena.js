@@ -26,6 +26,7 @@ import { scoreAttempt } from '../services/scenarioScore.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
+import { assessCandleQuality } from '../services/goldHistory.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -107,7 +108,7 @@ router.get('/scenarios', async (req, res, next) => {
       where: { published: true, status: 'PUBLISHED', archivedAt: null },
       orderBy: { createdAt: 'asc' },
       include: {
-        dataset: { select: { timeframe: true, source: true } },
+        dataset: { select: { timeframe: true, source: true, candles: true } },
         lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, exerciseRequired: true, _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } },
       },
     });
@@ -139,8 +140,10 @@ router.get('/scenarios', async (req, res, next) => {
         const lessonProgress = progress.find((p) => p.lessonId === s.lessonId);
         const previous = s.lesson && previousLessons.find((l) => l.courseId === s.lesson.courseId && l.order < s.lesson.order);
         const previousProgress = previous && progress.find((p) => p.lessonId === previous.id);
+        const quality = assessCandleQuality(s.dataset?.candles, (s.dataset?.timeframe ?? 1) * 60);
         let lockReason = null;
-        if (previous && !previousProgress?.completedAt) lockReason = 'ابتدا درس قبلی را کامل کن.';
+        if (!quality.acceptable) lockReason = 'داده‌ی تاریخی این سناریو کیفیت کافی ندارد و باید توسط ادمین جایگزین شود.';
+        else if (previous && !previousProgress?.completedAt) lockReason = 'ابتدا درس قبلی را کامل کن.';
         else if (s.lesson && !lessonProgress?.contentCompletedAt) lockReason = 'ابتدا محتوای این درس را کامل کن.';
         else if (s.lesson?._count.questions > 0 && !lessonProgress?.theoryPassedAt) lockReason = 'ابتدا در آزمون این درس قبول شو.';
         else if (s.lesson?._count.exercises > 0 && s.lesson.exerciseRequired !== false && !lessonProgress?.practicePassedAt) lockReason = 'ابتدا تمرین عملی این درس را با موفقیت تمام کن.';
@@ -157,6 +160,11 @@ router.get('/scenarios', async (req, res, next) => {
         locked: Boolean(lockReason),
         lockReason,
         passThreshold: arenaPassThreshold(s.lesson),
+        dataQuality: {
+          acceptable: quality.acceptable,
+          coveragePercent: Math.round(quality.coverageRatio * 100),
+          missingBars: quality.missingBars,
+        },
       }); }),
       startBalance: ARENA_BALANCE,
     });
@@ -177,6 +185,12 @@ router.post('/attempts', async (req, res, next) => {
       include: { dataset: true, lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } } },
     });
     if (!scenario) return res.status(404).json({ error: 'سناریوی درخواستی یافت نشد یا هنوز منتشر نشده است.' });
+    const quality = assessCandleQuality(scenario.dataset?.candles, (scenario.dataset?.timeframe ?? 1) * 60);
+    if (!quality.acceptable) {
+      return res.status(409).json({
+        error: `داده‌ی تاریخی این سناریو قابل اتکا نیست (${quality.reasons.join('؛ ')}). ادمین باید دیتاست را دوباره وارد و سناریو را جایگزین کند.`,
+      });
+    }
     if (scenario.lesson) {
       const previous = await prisma.lesson.findFirst({
         where: { courseId: scenario.lesson.courseId, published: true, order: { lt: scenario.lesson.order } },
