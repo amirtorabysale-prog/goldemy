@@ -33,6 +33,14 @@ export const MAX_DATASET_CANDLES = 5000;
  */
 export const MIN_SCENARIO_CANDLES = 20;
 
+/** کیفیت حداقلی دیتای تمرین؛ داده‌ی ناقص نباید با ظاهر «بازار واقعی» منتشر شود. */
+export const DATASET_QUALITY_LIMITS = Object.freeze({
+  minCoverage: 0.9,
+  maxGapBars: 3,
+  maxFlatRatio: 0.35,
+  maxWicklessRatio: 0.85,
+});
+
 /** بازه‌های قابل انتخاب و طولشان بر حسب ثانیه. */
 export const INTERVALS = {
   '1m': 60,
@@ -56,7 +64,7 @@ function sane(candle) {
   // می‌شد و بی‌سروصدا وارد داده‌ی سناریو می‌شد.
   if (time <= 0) return false;
   if (open <= 0 || high <= 0 || low <= 0 || close <= 0) return false;
-  return high >= low;
+  return high >= Math.max(open, close) && low <= Math.min(open, close);
 }
 
 /** مرتب‌سازی صعودی و حذف هم‌زمان‌ها — چارت و تبدیل زمان‌به‌اندیس هر دو لازمش دارند. */
@@ -68,6 +76,68 @@ export function cleanCandles(list) {
     else out.push(c);
   }
   return out;
+}
+
+/**
+ * کیفیت دیتاست را بدون ساختن کندل مصنوعی می‌سنجد.
+ *
+ * پر کردن فاصله‌ها با close قبلی ظاهراً گپ را حذف می‌کند، اما کندل جعلی می‌سازد
+ * و نتیجه‌ی آموزشی/امتیازدهی را آلوده می‌کند. راه درست، رد کردن منبع کم‌کیفیت و
+ * رفتن سراغ منبع بعدی است.
+ */
+export function assessCandleQuality(list, stepSeconds) {
+  const candles = cleanCandles(Array.isArray(list) ? list : []);
+  const step = Number(stepSeconds);
+  if (!(step > 0) || candles.length < 2) {
+    return {
+      acceptable: false, candleCount: candles.length, expectedSlots: candles.length,
+      coverageRatio: candles.length > 0 ? 1 : 0, missingBars: 0, longestGapBars: 0,
+      flatRatio: candles.length ? Number(candles[0].high === candles[0].low) : 0,
+      wicklessRatio: candles.length ? 1 : 0,
+      reasons: ['داده برای سنجش پیوستگی کافی نیست'],
+    };
+  }
+
+  let missingBars = 0;
+  let longestGapBars = 0;
+  for (let i = 1; i < candles.length; i++) {
+    const slots = Math.max(1, Math.round((candles[i].time - candles[i - 1].time) / step));
+    const gap = Math.max(0, slots - 1);
+    missingBars += gap;
+    longestGapBars = Math.max(longestGapBars, gap);
+  }
+
+  let flat = 0;
+  let wickless = 0;
+  for (const candle of candles) {
+    const tolerance = Math.max(candle.high, 1) * 1e-10;
+    const bodyHigh = Math.max(candle.open, candle.close);
+    const bodyLow = Math.min(candle.open, candle.close);
+    if (candle.high - candle.low <= tolerance) flat++;
+    if (candle.high - bodyHigh <= tolerance && bodyLow - candle.low <= tolerance) wickless++;
+  }
+
+  const expectedSlots = candles.length + missingBars;
+  const coverageRatio = candles.length / Math.max(1, expectedSlots);
+  const flatRatio = flat / candles.length;
+  const wicklessRatio = wickless / candles.length;
+  const reasons = [];
+  if (coverageRatio < DATASET_QUALITY_LIMITS.minCoverage) reasons.push(`پیوستگی فقط ${Math.round(coverageRatio * 100)}٪ است`);
+  if (longestGapBars > DATASET_QUALITY_LIMITS.maxGapBars) reasons.push(`یک فاصله‌ی ${longestGapBars} کندلی دارد`);
+  if (flatRatio > DATASET_QUALITY_LIMITS.maxFlatRatio) reasons.push(`${Math.round(flatRatio * 100)}٪ کندل‌ها کاملاً تخت‌اند`);
+  if (wicklessRatio > DATASET_QUALITY_LIMITS.maxWicklessRatio) reasons.push(`${Math.round(wicklessRatio * 100)}٪ کندل‌ها بدون سایه‌اند`);
+
+  return {
+    acceptable: reasons.length === 0,
+    candleCount: candles.length,
+    expectedSlots,
+    coverageRatio,
+    missingBars,
+    longestGapBars,
+    flatRatio,
+    wicklessRatio,
+    reasons,
+  };
 }
 
 /** fetch با مهلت — منبعِ کند نباید کل درخواست ادمین را قفل کند. */
@@ -287,9 +357,20 @@ export async function importHistory(options) {
         continue;
       }
 
+      const quality = assessCandleQuality(candles, step);
+      if (!quality.acceptable) {
+        attempts.push({
+          source: source.label,
+          error: `کیفیت برای سناریو کافی نیست: ${quality.reasons.join('؛ ')}`,
+          quality,
+        });
+        continue;
+      }
+
       return {
         ok: true,
         attempts,
+        quality,
         dataset: {
           candles,
           timeframe: Math.round(step / 60),
@@ -335,8 +416,9 @@ export async function probeSources(fetchImpl = fetch) {
     try {
       const raw = await source.fetchRange({ interval: '5m', from, to, step: 300, fetchImpl });
       const candles = cleanCandles(raw);
+      const quality = assessCandleQuality(candles, 300);
       return candles.length > 0
-        ? { id: source.id, label: source.label, ok: true, sample: candles.length }
+        ? { id: source.id, label: source.label, ok: quality.acceptable, sample: candles.length, quality, ...(!quality.acceptable ? { reason: quality.reasons.join('؛ ') } : {}) }
         : { id: source.id, label: source.label, ok: false, reason: 'پاسخ داد ولی داده‌ای نداشت' };
     } catch (err) {
       return { id: source.id, label: source.label, ok: false, reason: describeFailure(err) };
