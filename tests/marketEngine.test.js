@@ -80,6 +80,55 @@ test('activate دوباره بی‌اثر است (قیمت شروع جابه‌�
   assert.equal(engine.sessionOpenPrice, REAL_PRICE);
 });
 
+test('فعال‌سازی در زمان تعطیلی بازار کندل تخت نمی‌سازد', () => {
+  const engine = new MarketEngine(SEED_PRICE);
+  engine.activate(REAL_PRICE, false);
+  for (let i = 0; i < 5; i++) engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(engine.activeCandle, null);
+  assert.deepEqual(engine.candles, []);
+  assert.equal(engine.currentTick.marketOpen, false);
+});
+
+test('بسته‌شدن بازار کندل نیمه‌تمام را یک‌بار نهایی می‌کند و بعد کندل تازه نمی‌سازد', () => {
+  const engine = activeEngine();
+  const first = engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(first.newCandle, true);
+  assert.equal(engine.candles.length, 1);
+  const second = engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(second.newCandle, false);
+  assert.equal(second.candleUpdate, null);
+  assert.equal(engine.candles.length, 1);
+});
+
+test('بازشدن دوباره بازار یک کندل تازه از قیمت جاری می‌سازد', () => {
+  const engine = new MarketEngine(SEED_PRICE);
+  engine.activate(REAL_PRICE, false);
+  const result = engine.tick({ marketOpen: true, marketStatus: 'OPEN' });
+  assert.ok(engine.activeCandle);
+  assert.equal(engine.activeCandle.open, REAL_PRICE);
+  assert.equal(result.candleUpdate.open, REAL_PRICE);
+  assert.equal(result.tick.marketOpen, true);
+});
+
+test('تغییر واقعی قیمت در تعطیلی ثبت می‌شود ولی قیمت ثابت کندل تکراری نمی‌سازد', () => {
+  const engine = activeEngine();
+  engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  const closedCount = engine.candles.length;
+
+  engine.currentTick.price += 10_000;
+  const moved = engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.ok(moved.candleUpdate, 'تغییر واقعی نرخ باید روی چارت دیده شود');
+  assert.equal(moved.candleUpdate.close, MAZNE_SCALE_PRICE + 10_000);
+
+  const unchanged = engine.tick({ marketOpen: false, marketStatus: 'WEEKEND' });
+  assert.equal(unchanged.candleUpdate, null, 'قیمت ثابت نباید پیام یا کندل تکراری بسازد');
+  assert.equal(engine.candles.length, closedCount, 'کندل تعطیلی تا بازشدن بازار یک‌جا تجمیع می‌شود');
+
+  const reopened = engine.tick({ marketOpen: true, marketStatus: 'OPEN' });
+  assert.equal(reopened.newCandle, true, 'کندل تجمیعی تعطیلی هنگام بازشدن نهایی می‌شود');
+  assert.equal(engine.candles.at(-1).close, MAZNE_SCALE_PRICE + 10_000);
+});
+
 // ══════════════════════════════════════════════
 // بارگذاری تاریخچه از دیتابیس
 // ══════════════════════════════════════════════

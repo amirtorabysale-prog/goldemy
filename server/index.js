@@ -25,6 +25,7 @@ import {
 } from './services/portfolio.js';
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 import { loadRecentCandles, saveCandle, dropOutOfScaleCandles } from './services/candleStore.js';
+import { goldMarketStatusAt } from './services/marketSchedule.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
 import { scoreTrade } from './services/accuracy.js';
 
@@ -439,14 +440,15 @@ const goldInterval = setInterval(refreshGoldPrice, GOLD_REFRESH_MS);
 const usdInterval = setInterval(refreshUsdPrice, USD_REFRESH_MS);
 
 const marketInterval = setInterval(() => {
+  const marketStatus = goldMarketStatusAt();
   PriceService.reconcile();
   const prices = applyOraclePrices();
 
   // موتور فقط پس از رسیدن قیمت *واقعی* شروع به ساختن کندل می‌کند. تا آن لحظه
   // قیمت همان مقدار موقتِ seed است و ثبتش روی چارت یک شمع ساختگی می‌سازد.
-  if (PriceService.isReal()) marketEngine.activate(gramPriceFromMazne(prices.maznePrice));
+  if (PriceService.isReal()) marketEngine.activate(gramPriceFromMazne(prices.maznePrice), marketStatus.isOpen);
 
-  const result = marketEngine.tick();
+  const result = marketEngine.tick({ marketOpen: marketStatus.isOpen, marketStatus: marketStatus.code });
   const payload = JSON.stringify({ type: 'TICK', data: { tick: result.tick, orderBook: result.orderBook } });
 
   wss.clients.forEach((client) => {

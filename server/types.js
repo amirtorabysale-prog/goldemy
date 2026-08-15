@@ -35,7 +35,7 @@ export const MAX_CANDLES = 3000;
 export const CANDLE_RETENTION_DAYS = 365;
 
 /** تایم‌فریم‌هایی که کاربر می‌تواند انتخاب کند (بر حسب دقیقه). */
-export const TIMEFRAMES = [1, 15, 30];
+export const TIMEFRAMES = [1, 15, 30, 60, 240];
 
 // ══════════════════════════════════════════════
 // ⚡ TIER 3 FIX: Tick Frequency Optimization

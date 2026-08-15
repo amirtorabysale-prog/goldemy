@@ -90,6 +90,20 @@ test('کندل نیم‌ساعته دو برابر کندل ۱۵ دقیقه‌ا
   assert.equal(aggregateCandles(base, 30).length, 2);
 });
 
+test('تایم‌فریم یک‌ساعته از ۱۲۰ دقیقه دو کندل می‌سازد', () => {
+  const base = Array.from({ length: 120 }, (_, i) => c(i, 10, 12, 8, 11));
+  assert.equal(aggregateCandles(base, 60).length, 2);
+});
+
+test('تایم‌فریم چهارساعته OHLC کل ۲۴۰ دقیقه را درست نگه می‌دارد', () => {
+  const base = Array.from({ length: 240 }, (_, i) => c(i, 100 + i, 110 + i, 90 - i, 105 + i));
+  const [bar] = aggregateCandles(base, 240);
+  assert.equal(bar.open, 100);
+  assert.equal(bar.close, 344);
+  assert.equal(bar.high, 349);
+  assert.equal(bar.low, -149);
+});
+
 test('شکاف در داده (خاموشی سرور) سطل خالی نمی‌سازد', () => {
   // بین دقیقه‌ی ۲ و دقیقه‌ی ۱۰۰ هیچ داده‌ای نیست
   const base = [c(0, 1, 1, 1, 1), c(2, 2, 2, 2, 2), c(100, 3, 3, 3, 3)];

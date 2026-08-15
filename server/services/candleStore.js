@@ -12,6 +12,7 @@
  */
 
 import { MAX_CANDLES, CANDLE_RETENTION_DAYS } from '../types.js';
+import { compactClosedMarketCandles } from './marketSchedule.js';
 
 /** هر چند کندل یک‌بار، ردیف‌های قدیمی هرس می‌شوند (نه در هر نوشتن). */
 const PRUNE_EVERY = 50;
@@ -56,11 +57,14 @@ export async function dropOutOfScaleCandles(prisma, referencePrice) {
 export async function loadRecentCandles(prisma, limit = MAX_CANDLES) {
   const rows = await prisma.marketCandle.findMany({
     orderBy: { time: 'desc' },
-    take: limit,
+    // چند برابر می‌خوانیم تا تعطیلی چندروزه، کندل‌های واقعی قبل از تعطیلی را
+    // از پنجره‌ی تاریخچه بیرون نراند. پس از فشرده‌سازی فقط limit ردیف برمی‌گردد.
+    take: limit * 3,
   });
-  return rows
+  const candles = rows
     .reverse()
     .map((r) => ({ time: r.time, open: r.open, high: r.high, low: r.low, close: r.close }));
+  return compactClosedMarketCandles(candles).slice(-limit);
 }
 
 /**

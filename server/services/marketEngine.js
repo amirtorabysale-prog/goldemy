@@ -24,12 +24,15 @@ class MarketEngine {
       // مقدار موقت تا اولین تیکِ اوراکل برسد؛ applyOraclePrices مقدار واقعی را می‌نویسد.
       maznePrice: 0,
       globalGoldSpot: 2340.0, usdIrtPrice: 59000,
+      marketOpen: false, marketStatus: 'WAITING',
     };
     // مرجع محاسبه‌ی درصد تغییر — با اولین قیمت واقعیِ اوراکل مقداردهی می‌شود
     this.sessionOpenPrice = null;
     this.candles = [];
     this.activeCandle = null;
     this.activeCandleStartTime = 0;
+    this.marketOpen = false;
+    this.closedSessionCandle = false;
     this.orderBook = { bids: [], asks: [] };
     // 🐛 تا وقتی اوراکل قیمت واقعی نداده، موتور هیچ کندلی نمی‌سازد. پیش‌تر بلافاصله
     // یک کندل روی قیمتِ seed (مقدار موقتِ نوشته‌شده در priceService) باز می‌شد و
@@ -45,9 +48,11 @@ class MarketEngine {
    * می‌شود و مرجع درصد تغییر و کف/سقف روی همان قیمت واقعی تنظیم می‌شود — نه روی seed.
    * فراخوانی دوباره بی‌اثر است.
    */
-  activate(realPrice) {
+  activate(realPrice, marketOpen = true) {
     if (this.isActive) return;
     this.isActive = true;
+    this.marketOpen = marketOpen;
+    this.closedSessionCandle = false;
     this.scale = realPrice / INITIAL_GRAM_PRICE;
     this.sessionOpenPrice = realPrice;
     this.currentTick = {
@@ -58,11 +63,11 @@ class MarketEngine {
       lastTickTime: Date.now(),
     };
     // اگر تاریخچه‌ای از دیتابیس بارگذاری شده باشد، کندلِ جاری بعد از آن شروع می‌شود.
-    this.activeCandle = {
+    this.activeCandle = marketOpen ? {
       time: Math.floor(Date.now() / 1000),
       open: realPrice, high: realPrice, low: realPrice, close: realPrice,
-    };
-    this.activeCandleStartTime = Date.now();
+    } : null;
+    this.activeCandleStartTime = marketOpen ? Date.now() : 0;
     this.orderBook = this._generateOrderBook(realPrice);
   }
 
@@ -95,9 +100,11 @@ class MarketEngine {
     return { bids, asks };
   }
 
-  tick() {
+  tick({ marketOpen = true, marketStatus = marketOpen ? 'OPEN' : 'WEEKEND' } = {}) {
     // پیش از رسیدن قیمت واقعی هیچ کندلی ساخته نمی‌شود (رجوع کنید به activate).
     if (!this.isActive) {
+      this.currentTick.marketOpen = marketOpen;
+      this.currentTick.marketStatus = marketStatus;
       return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate: null, newCandle: false };
     }
 
@@ -133,11 +140,78 @@ class MarketEngine {
       maznePrice: previous.maznePrice,
       globalGoldSpot: previous.globalGoldSpot,
       usdIrtPrice: previous.usdIrtPrice,
+      marketOpen,
+      marketStatus,
     };
     this.orderBook = this._generateOrderBook(newPrice);
 
     let candleUpdate = null;
     let newCandle = false;
+
+    // در لحظه‌ی بسته‌شدن بازار، کندل نیمه‌تمام فقط یک‌بار نهایی می‌شود. پس از آن
+    // کندل تخت تازه‌ای ساخته نمی‌شود. اگر نرخ دلار در تعطیلی واقعاً قیمت گرم را
+    // تغییر دهد، همه‌ی آن تغییرها در یک کندلِ تجمیعی ثبت می‌شوند تا قیمت روی
+    // چارت هرگز از قیمت معامله جدا نماند.
+    if (!marketOpen) {
+      if (this.marketOpen && this.activeCandle) {
+        this.activeCandle.high = Math.max(this.activeCandle.high, newPrice);
+        this.activeCandle.low = Math.min(this.activeCandle.low, newPrice);
+        this.activeCandle.close = newPrice;
+        candleUpdate = { ...this.activeCandle };
+        this.candles.push(candleUpdate);
+        if (this.candles.length > MAX_CANDLES) this.candles.shift();
+        newCandle = true;
+        this.activeCandle = null;
+        this.activeCandleStartTime = 0;
+        this.closedSessionCandle = false;
+        this.marketOpen = false;
+        return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate, newCandle };
+      }
+
+      if (this.closedSessionCandle && this.activeCandle) {
+        if (this.activeCandle.close !== newPrice) {
+          this.activeCandle.high = Math.max(this.activeCandle.high, newPrice);
+          this.activeCandle.low = Math.min(this.activeCandle.low, newPrice);
+          this.activeCandle.close = newPrice;
+          candleUpdate = { ...this.activeCandle };
+        }
+      } else {
+        const lastClose = this.candles[this.candles.length - 1]?.close ?? newPrice;
+        if (lastClose !== newPrice) {
+          this.activeCandle = {
+            time: Math.floor(Date.now() / 1000),
+            open: lastClose,
+            high: Math.max(lastClose, newPrice),
+            low: Math.min(lastClose, newPrice),
+            close: newPrice,
+          };
+          this.activeCandleStartTime = Date.now();
+          this.closedSessionCandle = true;
+          candleUpdate = { ...this.activeCandle };
+        }
+      }
+      this.marketOpen = false;
+      return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate, newCandle };
+    }
+
+    // اولین تیکِ جلسه‌ی تازه از قیمت واقعی همان لحظه یک کندل جدید باز می‌کند.
+    if (!this.marketOpen || !this.activeCandle) {
+      if (this.closedSessionCandle && this.activeCandle) {
+        this.candles.push({ ...this.activeCandle });
+        if (this.candles.length > MAX_CANDLES) this.candles.shift();
+        newCandle = true;
+      }
+      this.activeCandle = {
+        time: Math.floor(Date.now() / 1000),
+        open: newPrice, high: newPrice, low: newPrice, close: newPrice,
+      };
+      this.activeCandleStartTime = Date.now();
+      this.marketOpen = true;
+      this.closedSessionCandle = false;
+      return { tick: this.currentTick, orderBook: this.orderBook, candleUpdate: { ...this.activeCandle }, newCandle };
+    }
+
+    this.marketOpen = true;
     if (this.activeCandle) {
       this.activeCandle.high = Math.max(this.activeCandle.high, newPrice);
       this.activeCandle.low = Math.min(this.activeCandle.low, newPrice);
