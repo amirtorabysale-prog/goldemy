@@ -73,6 +73,24 @@ function unrealized(trade, price) {
 const realizedPnl = (trades) =>
   trades.filter((t) => t.status === 'closed').reduce((s, t) => s + (t.pnl ?? 0), 0);
 
+/** پاسخ کامل و یکسان برای شروع، بازیابی و درخواست تکراری قفل برنامه. */
+function attemptState(attempt) {
+  const { scenario } = attempt;
+  const price = attempt.status === 'ACTIVE' ? priceAtCursor(scenario.dataset, scenario, attempt.cursor) : null;
+  const open = openTradeOf(attempt);
+  return {
+    ...attemptPayload({ attempt, scenario, dataset: scenario.dataset }),
+    plan: attempt.plan,
+    balance: ARENA_BALANCE + realizedPnl(attempt.trades),
+    unrealized: unrealized(open, price),
+    price,
+    trades: attempt.trades,
+    score: attempt.score,
+    breakdown: attempt.breakdown,
+    events: attempt.events,
+  };
+}
+
 // ══════════════════════════════════════════════
 // فهرست سناریوها
 // ══════════════════════════════════════════════
@@ -217,20 +235,40 @@ router.post('/attempts/:id/plan', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    // Idempotency: if the first request was committed but its HTTP response was
+    // lost (or the user double-clicked), return the authoritative ACTIVE state.
+    // The plan is still immutable; it is never replaced by the repeated body.
+    if (attempt.status === 'ACTIVE' && attempt.plan && !attempt.finishedAt) {
+      return res.json(attemptState(attempt));
+    }
     if (attempt.status !== 'PLANNING' || attempt.plan) {
       return res.status(409).json({ error: 'برنامه قبلاً قفل شده و قابل ویرایش نیست.' });
     }
     const check = validateAttemptPlan(req.body?.plan);
     if (!check.ok) return res.status(400).json({ error: check.error });
     const activatedAt = new Date();
-    const [updated] = await prisma.$transaction([
-      prisma.attempt.update({ where: { id: attempt.id }, data: { plan: check.plan, status: 'ACTIVE', activatedAt, cursor: 0 } }),
-      prisma.attemptEvent.create({ data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan } }),
-    ]);
-    res.json({
-      ...attemptPayload({ attempt: updated, scenario: attempt.scenario, dataset: attempt.scenario.dataset }),
-      plan: check.plan, balance: ARENA_BALANCE, trades: [], price: priceAtCursor(attempt.scenario.dataset, attempt.scenario, 0),
+    const transitioned = await prisma.$transaction(async (tx) => {
+      // Conditional update is the lock. Only one concurrent request can move
+      // PLANNING to ACTIVE and therefore only one START event can be created.
+      const gate = await tx.attempt.updateMany({
+        where: { id: attempt.id, userId: req.user.userId, status: 'PLANNING' },
+        data: { plan: check.plan, status: 'ACTIVE', activatedAt, cursor: 0 },
+      });
+      if (gate.count === 0) return false;
+      await tx.attemptEvent.create({
+        data: { attemptId: attempt.id, kind: EVENT_KINDS.START, atCursor: 0, payload: check.plan },
+      });
+      return true;
     });
+
+    // Always reload after the transaction so both the winning request and a
+    // racing duplicate receive the same canonical plan, events and cursor.
+    const latest = await loadAttempt(attempt.id, req.user.userId);
+    if (!latest) return res.status(404).json({ error: 'این تلاش دیگر در دسترس نیست.' });
+    if (!transitioned && !(latest.status === 'ACTIVE' && latest.plan)) {
+      return res.status(409).json({ error: 'برنامه قبلاً قفل شده و قابل ویرایش نیست.' });
+    }
+    res.json(attemptState(latest));
   } catch (err) { next(err); }
 });
 
@@ -240,21 +278,7 @@ router.get('/attempts/:id', async (req, res, next) => {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
     if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
 
-    const { scenario } = attempt;
-    const price = attempt.status === 'ACTIVE' ? priceAtCursor(scenario.dataset, scenario, attempt.cursor) : null;
-    const open = openTradeOf(attempt);
-
-    res.json({
-      ...attemptPayload({ attempt, scenario, dataset: scenario.dataset }),
-      plan: attempt.plan,
-      balance: ARENA_BALANCE + realizedPnl(attempt.trades),
-      unrealized: unrealized(open, price),
-      price,
-      trades: attempt.trades,
-      score: attempt.score,
-      breakdown: attempt.breakdown,
-      events: attempt.events,
-    });
+    res.json(attemptState(attempt));
   } catch (err) { next(err); }
 });
 
