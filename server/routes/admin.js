@@ -18,7 +18,8 @@ import { overview, dailySeries, healthReport, tehranDayStart } from '../services
 import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
-import { importHistory, probeSources, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
+import { importHistory, probeSources, assessCandleQuality, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
+import { datasetDeletionDecision, summarizeDatasetDependencies } from '../services/adminDataset.js';
 import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
@@ -350,12 +351,22 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     }
   });
 
-  /** فهرست دیتاست‌ها — بدون خودِ کندل‌ها، که چند صد کیلوبایت‌اند. */
+  const datasetRelations = {
+    scenarios: {
+      select: {
+        id: true, title: true, status: true, published: true,
+        _count: { select: { attempts: true } },
+      },
+    },
+    _count: { select: { scenarios: true, exercises: true } },
+  };
+
+  /** فهرست دیتاست‌ها — همراه وابستگی‌ها، بدون آرایه‌ی سنگین کندل‌ها. */
   router.get('/datasets', async (_req, res, next) => {
     try {
       const rows = await prisma.scenarioDataset.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { _count: { select: { scenarios: true } } },
+        include: datasetRelations,
       });
       res.json({ datasets: rows.map(describeDataset) });
     } catch (err) { next(err); }
@@ -364,21 +375,62 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   /** کندل‌های یک دیتاست — برای پیش‌نمایش روی چارت هنگام برچسب‌گذاری. */
   router.get('/datasets/:id/candles', async (req, res, next) => {
     try {
-      const row = await prisma.scenarioDataset.findUnique({ where: { id: req.params.id } });
+      const row = await prisma.scenarioDataset.findUnique({
+        where: { id: req.params.id },
+        include: datasetRelations,
+      });
       if (!row) return res.status(404).json({ error: 'دیتاست یافت نشد.' });
       res.json({ candles: row.candles, timeframe: row.timeframe, dataset: describeDataset(row) });
     } catch (err) { next(err); }
   });
 
+  /**
+   * حذف دیتاست دو مرحله‌ای است:
+   * - بدون cascade فقط وضعیت وابستگی‌ها را برمی‌گرداند.
+   * - با cascade، سناریوهای بدون سابقه را همراه دیتاست پاک می‌کند.
+   * سوابق واقعی کاربر و دیتاست تمرین هرگز با یک کلیک نابود نمی‌شوند.
+   */
   router.delete('/datasets/:id', async (req, res, next) => {
     try {
-      const used = await prisma.scenario.count({ where: { datasetId: req.params.id } });
-      if (used > 0) {
-        return res.status(400).json({ error: `${used} سناریو از این دیتاست استفاده می‌کند. اول آن‌ها را حذف کن.` });
+      const dataset = await prisma.scenarioDataset.findUnique({
+        where: { id: req.params.id },
+        include: datasetRelations,
+      });
+      if (!dataset) return res.status(404).json({ error: 'دیتاست یافت نشد.' });
+
+      const dependencies = summarizeDatasetDependencies(dataset);
+      const cascade = String(req.query.cascade || '') === 'true';
+      const decision = datasetDeletionDecision(dependencies, { cascade });
+      if (!decision.allowed) {
+        return res.status(409).json({
+          error: decision.message,
+          code: decision.code,
+          dependencies,
+          canRetryWithCascade: decision.code === 'CONFIRM_CASCADE',
+        });
       }
-      await audit(req.admin, 'dataset.delete', { detail: { id: req.params.id } });
-      await prisma.scenarioDataset.delete({ where: { id: req.params.id } });
-      res.json({ ok: true });
+
+      try {
+        await prisma.$transaction(async (tx) => {
+          if (dependencies.scenarioCount > 0) {
+            await tx.scenario.deleteMany({ where: { datasetId: dataset.id } });
+          }
+          await tx.scenarioDataset.delete({ where: { id: dataset.id } });
+        });
+      } catch (error) {
+        if (error?.code === 'P2003') {
+          return res.status(409).json({
+            error: 'در همین لحظه سابقه یا وابستگی تازه‌ای برای این دیتاست ثبت شد. صفحه را تازه کن و دوباره بررسی کن.',
+            code: 'DEPENDENCY_CHANGED',
+          });
+        }
+        throw error;
+      }
+
+      await audit(req.admin, 'dataset.delete', {
+        detail: { id: dataset.id, title: dataset.title, scenariosRemoved: dependencies.scenarioCount },
+      });
+      res.json({ ok: true, removedScenarios: dependencies.scenarioCount });
     } catch (err) { next(err); }
   });
 
@@ -388,7 +440,11 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     try {
       const rows = await prisma.scenario.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { dataset: { select: { title: true, timeframe: true, source: true } }, lesson: { select: { id: true, title: true } } },
+        include: {
+          dataset: { select: { title: true, timeframe: true, source: true } },
+          lesson: { select: { id: true, title: true } },
+          _count: { select: { attempts: true } },
+        },
       });
       res.json({ scenarios: rows });
     } catch (err) { next(err); }
@@ -923,6 +979,8 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
 /** خلاصه‌ی دیتاست بدون آرایه‌ی کندل — آن چند صد کیلوبایت است و در فهرست لازم نیست. */
 function describeDataset(row) {
+  const dependencies = summarizeDatasetDependencies(row);
+  const quality = assessCandleQuality(row.candles, Math.max(1, Number(row.timeframe) || 1) * 60);
   return {
     id: row.id,
     title: row.title,
@@ -931,10 +989,16 @@ function describeDataset(row) {
     endTime: row.endTime,
     source: row.source,
     symbol: row.symbol ?? (String(row.source || '').toLowerCase().includes('gold') ? 'XAUUSD' : 'طلا'),
-    quality: Array.isArray(row.candles) && row.candles.length >= MIN_SCENARIO_CANDLES ? 'READY' : 'SHORT',
+    quality,
     createdAt: row.createdAt,
     candleCount: Array.isArray(row.candles) ? row.candles.length : null,
-    scenarioCount: row._count?.scenarios ?? undefined,
+    ...dependencies,
+    scenarios: (row.scenarios ?? []).map((scenario) => ({
+      id: scenario.id,
+      title: scenario.title,
+      status: scenario.status,
+      attempts: scenario._count?.attempts ?? 0,
+    })),
   };
 }
 
