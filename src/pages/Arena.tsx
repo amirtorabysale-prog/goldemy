@@ -300,11 +300,11 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
   const orderSide = side === 'buy' ? 'BUY' : 'SELL';
   const stopLevel = levelMode === 'percent'
-    ? priceAtPercent(Number(price), Number(stopLossPercent), orderSide, 'loss', 2)
-    : (stopLoss ? Number(stopLoss) : undefined);
+    ? priceAtPercent(Number(price), Number(stopLossPercent), orderSide, 'loss')
+    : (stopLoss ? Math.round(Number(stopLoss)) : undefined);
   const targetLevel = levelMode === 'percent'
-    ? priceAtPercent(Number(price), Number(takeProfitPercent), orderSide, 'profit', 2)
-    : (takeProfit ? Number(takeProfit) : undefined);
+    ? priceAtPercent(Number(price), Number(takeProfitPercent), orderSide, 'profit')
+    : (takeProfit ? Math.round(Number(takeProfit)) : undefined);
   const stopPercentPreview = levelMode === 'price' && stopLevel ? percentAtPrice(Number(price), stopLevel) : undefined;
   const targetPercentPreview = levelMode === 'price' && targetLevel ? percentAtPrice(Number(price), targetLevel) : undefined;
   const margin = (state.balance ?? 0) * Number(percent || 0) / 100;
