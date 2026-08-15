@@ -116,3 +116,13 @@ export function logicalToTime(logical: number, index: TimeIndex): number {
   const span = times[lo + 1] - times[lo];
   return Math.round(times[lo] + frac * span);
 }
+
+
+/**
+ * نقاط قدیمی‌تر از اولین کندل بارگذاری‌شده موقتاً نمایش داده نمی‌شوند.
+ * در غیر این صورت lightweight-charts آن‌ها را روی لبهٔ چپ فشرده می‌کند و چند
+ * خط مستقل شبیه یک خط عمودی خراب دیده می‌شوند. آینده عمداً مجاز است.
+ */
+export function isTimeInLoadedHistory(time: number, index: TimeIndex): boolean {
+  return index.times.length === 0 || time >= index.times[0];
+}

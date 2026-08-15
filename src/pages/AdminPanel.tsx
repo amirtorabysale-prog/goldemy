@@ -1656,6 +1656,59 @@ function ConfigRow({ label, ok, hint }: { label: string; ok: boolean; hint: stri
   );
 }
 
+function MarketHistoryPanel({ api }: { api: Api }) {
+  const resource = useResource<any>(api, '/market-history/coverage');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const rebuild = async () => {
+    setBusy(true); setMessage('');
+    try {
+      const result = await api('/market-history/backfill', {
+        method: 'POST',
+        body: JSON.stringify({ days: 365 }),
+      });
+      const saved = (result.results ?? []).reduce((sum: number, item: any) => sum + Number(item.saved || 0), 0);
+      setMessage(`${num(saved)} کندل تاریخی ذخیره شد.`);
+      resource.reload();
+    } catch (err: any) {
+      setMessage(err?.message || 'بازسازی تاریخچه ناموفق بود.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const coverage = resource.data?.coverage;
+  const range = (item: any) => item?.firstTime
+    ? `${new Date(item.firstTime * 1000).toLocaleDateString('fa-IR-u-nu-latn')} تا ${new Date(item.lastTime * 1000).toLocaleDateString('fa-IR-u-nu-latn')}`
+    : 'بدون داده';
+
+  return (
+    <Panel title="پوشش تاریخچهٔ چارت" action={
+      <button onClick={rebuild} disabled={busy}
+        className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500/15 disabled:opacity-50 cursor-pointer">
+        <Download className={`h-3 w-3 ${busy ? 'animate-pulse' : ''}`} />
+        {busy ? 'در حال دریافت…' : 'بازسازی یک‌ساله'}
+      </button>
+    }>
+      {!coverage ? <Loading error={resource.error} loading={resource.loading} /> : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Stat label="زندهٔ Goldemy" value={num(coverage.live.count)} hint={range(coverage.live)} />
+            <Stat label="آرشیو ۱۵ دقیقه" value={num(coverage.archive?.[15]?.count)} hint={range(coverage.archive?.[15])} tone="text-sky-300" />
+            <Stat label="آرشیو ۱ ساعت" value={num(coverage.archive?.[60]?.count)} hint={range(coverage.archive?.[60])} tone="text-violet-300" />
+          </div>
+          <p className="text-[10px] text-gray-400 leading-relaxed">
+            آرشیو بلندمدت از انس جهانی ساخته می‌شود و فقط برای شکل تاریخی نمودار است؛
+            در بازهٔ هم‌پوشان، کندل زندهٔ خود Goldemy همیشه اولویت دارد.
+          </p>
+          {message && <p className={`text-[11px] ${message.includes('ناموفق') ? 'text-red-300' : 'text-emerald-300'}`}>{message}</p>}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function Health({ api }: { api: Api }) {
   const { data, error, loading, reload } = useResource<any>(api, '/health');
   const usage = useResource<any>(api, '/ai-usage');
@@ -1691,6 +1744,8 @@ function Health({ api }: { api: Api }) {
         <Stat label="پیمان ثبت‌شده" value={num(data.tables.plans)} />
         <Stat label="تعهد ثبت‌شده" value={num(data.tables.commitments)} />
       </div>
+
+      <MarketHistoryPanel api={api} />
 
       <Panel title="پیکربندی">
         {/* ⚠️ فقط «تنظیم شده یا نه» — هیچ‌وقت خودِ مقدار. */}
@@ -1736,6 +1791,7 @@ const ACTION_LABEL: Record<string, string> = {
   'announcement.create': 'انتشار اعلان',
   'announcement.toggle': 'روشن/خاموش کردن اعلان',
   'announcement.delete': 'حذف اعلان',
+  'market-history.backfill': 'بازسازی تاریخچهٔ چارت',
 };
 
 const DETAIL_LABEL: Record<string, string> = {

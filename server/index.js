@@ -26,6 +26,7 @@ import {
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 import { loadRecentCandles, saveCandle, dropOutOfScaleCandles } from './services/candleStore.js';
 import { goldMarketStatusAt } from './services/marketSchedule.js';
+import { ensureMarketHistory } from './services/marketHistory.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
 import { scoreTrade } from './services/accuracy.js';
 
@@ -765,6 +766,31 @@ app.use(errorHandler);
 
 server.listen(PORT, '0.0.0.0', () => {
   Logger.info(`🚀 Goldemy Enterprise Backend running on port ${PORT}`);
+
+  // پس از رسیدن اولین قیمت واقعی، بایگانی بلندمدت در پس‌زمینه و فقط در صورت
+  // خالی‌بودن ساخته می‌شود. بالا آمدن سایت منتظر منبع بیرونی نمی‌ماند.
+  let historyAttempts = 0;
+  const historyBootstrap = setInterval(async () => {
+    historyAttempts += 1;
+    if (!PriceService.isReal()) {
+      if (historyAttempts >= 20) clearInterval(historyBootstrap);
+      return;
+    }
+    clearInterval(historyBootstrap);
+    try {
+      const result = await ensureMarketHistory(prisma, {
+        currentPrice: marketEngine.currentTick.price,
+        days: 365,
+      });
+      if (!result.skipped) {
+        const saved = result.results?.reduce((sum, item) => sum + item.saved, 0) || 0;
+        Logger.info(`📚 تاریخچهٔ بلندمدت ترمینال آماده شد: ${saved} کندل.`);
+      }
+    } catch (err) {
+      Logger.warn('ساخت خودکار تاریخچهٔ بلندمدت ناموفق بود', err?.message);
+    }
+  }, 15_000);
+  historyBootstrap.unref?.();
 
   // ⚠️ کاشت درس‌های پایه بعد از بالا آمدن سرور انجام می‌شود و شکستش هم فقط
   // هشدار است. یک درسِ نکاشته نباید مانع بالا آمدن کل سایت شود.

@@ -80,7 +80,7 @@ import type {
   ProfileQuizState,
 } from './types';
 import { useRoute, type RouteId } from './router';
-import { aggregateCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
+import { aggregateCandles, mergeCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
 import type { Drawing } from './chart/drawings';
 import {
   loadCachedDrawings, cacheDrawings, clearCachedDrawings, fetchDrawings, pushDrawings,
@@ -143,6 +143,9 @@ function MainApp() {
   const [tick, setTick] = useState<MarketTick | null>(null);
   const [orderBook, setOrderBook] = useState<OrderBook | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
+  const [historyState, setHistoryState] = useState<{ timeframe: Timeframe; candles: Candle[]; proxy: boolean; source?: string } | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [activeCandle, setActiveCandle] = useState<Candle | null>(null);
   const activeCandleRef = useRef<Candle | null>(null); // مقایسه‌ی سریع و همگام با آخرین کندلِ در حال شکل‌گیری
   // برای تایم‌فریم ۴ساعته باید تاریخچه‌ی کافی حفظ شود: ۳۰۰۰ دقیقه حدود ۱۲ کندل ۴ساعته است.
@@ -449,9 +452,44 @@ function MainApp() {
     [candles, activeCandle]
   );
 
-  // کندل پایه یک‌دقیقه‌ای است؛ تایم‌فریم‌های بلندتر همین‌جا تجمیع می‌شوند
-  // تا تعویض تایم‌فریم بدون رفت‌وبرگشت به سرور و آنی باشد.
-  const tfCandles = useMemo(() => aggregateCandles(mazneCandles, timeframe), [mazneCandles, timeframe]);
+  // وب‌سوکت فقط پنجرهٔ زنده را می‌دهد؛ تاریخچهٔ بلند با تغییر تایم‌فریم از API
+  // خوانده می‌شود. اگر API موقتاً شکست بخورد، چارت زنده همچنان کار می‌کند.
+  useEffect(() => {
+    if (!isLoggedIn || route !== 'terminal' || chartView !== 'mazne') return;
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    setHistoryError('');
+
+    fetch(`/api/market/candles?timeframe=${timeframe}`, { signal: controller.signal })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'تاریخچه دریافت نشد.');
+        if (!Array.isArray(data.candles)) throw new Error('پاسخ تاریخچه نامعتبر است.');
+        setHistoryState({
+          timeframe,
+          candles: data.candles,
+          proxy: Boolean(data.proxy),
+          source: data.source,
+        });
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setHistoryError(err?.message || 'تاریخچه دریافت نشد.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [isLoggedIn, route, chartView, timeframe]);
+
+  const liveTfCandles = useMemo(
+    () => aggregateCandles(mazneCandles, timeframe),
+    [mazneCandles, timeframe]
+  );
+  const tfCandles = useMemo(() => {
+    const history = historyState?.timeframe === timeframe ? historyState.candles : [];
+    return mergeCandles(history, liveTfCandles);
+  }, [historyState, liveTfCandles, timeframe]);
 
   const handleAddDrawing = useCallback((drawing: Drawing) => {
     setDrawings((d) => [...d, drawing]);
@@ -1455,6 +1493,20 @@ function MainApp() {
                           </button>
                         ))}
                       </div>
+                    )}
+
+                    {chartView === 'mazne' && historyLoading && (
+                      <span className="flex items-center gap-1 text-[10px] text-sky-300">
+                        <RefreshCw className="h-3 w-3 animate-spin" /> دریافت تاریخچه…
+                      </span>
+                    )}
+                    {chartView === 'mazne' && !historyLoading && timeframe > 1 && historyState?.timeframe === timeframe && historyState.proxy && (
+                      <span className="flex items-center gap-1 text-[10px] text-gray-400" title={historyState.source}>
+                        <Globe2 className="h-3 w-3" /> تاریخچهٔ بلندمدت از انس جهانی
+                      </span>
+                    )}
+                    {chartView === 'mazne' && historyError && (
+                      <span className="text-[10px] text-red-300" title={historyError}>تاریخچه در دسترس نیست</span>
                     )}
 
                     {chartView === 'mazne' && tick?.marketOpen === false && (
