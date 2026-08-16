@@ -372,7 +372,9 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
           {data.state.passed.content && (result ? (
             <QuizResultView result={result} onRetry={retry} onContinue={result.passed && exercises[0] ? () => setOpenExercise(exercises[0].id) : undefined} />
           ) : questions.length === 0 ? (
-            <p className="text-[12px] text-gray-400">این درس هنوز آزمونی ندارد.</p>
+            <p className="rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-[12px] leading-relaxed text-sky-200">
+              این درس سؤال منتشرشده ندارد؛ مرحله آزمون فعلاً الزامی نیست و بعد از مطالعه می‌توانی وارد تمرین شوی.
+            </p>
           ) : (
             <section className="space-y-4">
               <div className="sticky top-2 z-10 rounded-2xl border border-[#2a2e39] bg-[#171b26]/95 p-3 backdrop-blur">
