@@ -16,6 +16,29 @@ export function reviewDate(score, now = new Date()) {
   return new Date(now.getTime() + days * DAY_MS);
 }
 
+/**
+ * یک مرحله قبول شده است یا نه — تنها تعریفِ معتبر در کل سامانه.
+ *
+ * 🐛 پیش‌تر دو تعریف موازی وجود داشت: صفحه‌ی درس «بهترین نمره در برابر کف
+ * قبولیِ فعلی» را می‌سنجید، ولی قفل تمرین و قفل میدان به مهر زمانیِ
+ * `...PassedAt` نگاه می‌کردند. آن مهر فقط لحظه‌ی ثبت آزمون و با کفِ *همان
+ * لحظه* پر می‌شود، و کف قبولی در پنل ادمین قابل ویرایش است. نتیجه‌اش یک بن‌بست
+ * بود: کاربری با نمره‌ی ۷۵ که کف از ۸۰ به ۷۰ کاهش یافته بود، در صفحه می‌دید
+ * «برو سراغ تمرین» و تمرین می‌گفت «اول در آزمون قبول شو» — بدون هیچ راه خروجی.
+ *
+ * ⚠️ شرط عمداً «یا» است، نه یکی از دو طرف:
+ *   • مهر زمانی: قبولیِ به‌دست‌آمده پس گرفته نمی‌شود، حتی اگر ادمین بعداً کف را
+ *     بالا ببرد. چیزی که کاربر یک بار به دست آورده مال اوست.
+ *   • بهترین نمره: اگر کف پایین بیاید، کسی که همین حالا از آن رد می‌شود نباید
+ *     پشت یک مهرِ ثبت‌نشده گیر کند.
+ */
+export function stagePassed(progress = {}, stage, threshold) {
+  const prefix = stage === 'theory' ? 'theory' : stage === 'practice' ? 'practice' : 'arena';
+  if (progress?.[`${prefix}PassedAt`]) return true;
+  const best = Number(progress?.[`${prefix}Best`]);
+  return Number.isFinite(best) && best >= Number(threshold);
+}
+
 /** وضعیت مرحله‌ها و CTA بعدی؛ هم API و هم تست‌ها از یک قانون استفاده می‌کنند. */
 export function lessonState({ progress = {}, lesson, hasQuiz, hasPractice, hasArena, previousCompleted = true, now = new Date() }) {
   const locked = !previousCompleted && !progress.completedAt;
@@ -27,9 +50,9 @@ export function lessonState({ progress = {}, lesson, hasQuiz, hasPractice, hasAr
   };
   const passed = {
     content: Boolean(progress.contentCompletedAt),
-    theory: !required.theory || (progress.theoryBest ?? -1) >= (lesson.quizPassScore ?? 80),
-    practice: !required.practice || (progress.practiceBest ?? -1) >= (lesson.exercisePassScore ?? 70),
-    arena: !required.arena || (progress.arenaBest ?? -1) >= (lesson.arenaPassScore ?? 70),
+    theory: !required.theory || stagePassed(progress, 'theory', lesson.quizPassScore ?? 80),
+    practice: !required.practice || stagePassed(progress, 'practice', lesson.exercisePassScore ?? 70),
+    arena: !required.arena || stagePassed(progress, 'arena', lesson.arenaPassScore ?? 70),
   };
   const complete = passed.content && passed.theory && passed.practice && passed.arena;
   const due = complete && progress.nextReviewAt && new Date(progress.nextReviewAt) <= now;
@@ -75,11 +98,18 @@ export function completionUpdate(progress, lesson, available, now = new Date()) 
  * قانون واحد ورود به تمرین. اگر درس آزمون منتشرشده ندارد، مرحله نظری نباید
  * کاربر را در بن‌بست بگذارد؛ ولی مطالعه محتوا در هر حالت پیش‌نیاز است.
  */
-export function practiceAccessDecision(progress = {}, hasPublishedQuiz = false) {
+export function practiceAccessDecision(progress = {}, hasPublishedQuiz = false, quizPassScore) {
+  // ⚠️ آستانه باید از خودِ درس بیاید. اگر پاس داده نشود، پیش‌فرض اسکیما استفاده
+  // می‌شود — که برای درس‌های دست‌نخورده درست است، ولی برای درسی که ادمین کفش را
+  // عوض کرده با صفحه‌ی درس اختلاف پیدا می‌کند. هر فراخوانیِ تازه باید آن را
+  // صریح بفرستد؛ همان بن‌بستی که یک بار اتفاق افتاد از همین‌جا شروع شد.
+  const threshold = Number.isFinite(Number(quizPassScore)) ? Number(quizPassScore) : DEFAULT_THRESHOLDS.theory;
   if (!progress.contentCompletedAt) {
     return { allowed: false, code: 'CONTENT_REQUIRED', message: 'ابتدا آموزش این درس را کامل کن.' };
   }
-  if (hasPublishedQuiz && !progress.theoryPassedAt) {
+  // ⚠️ همان stagePassed که صفحه‌ی درس استفاده می‌کند. اگر این دو از هم جدا شوند،
+  // صفحه یک چیز می‌گوید و در بسته می‌ماند.
+  if (hasPublishedQuiz && !stagePassed(progress, 'theory', threshold)) {
     return { allowed: false, code: 'QUIZ_REQUIRED', message: 'تمرین بعد از قبولی آزمون باز می‌شود.' };
   }
   return { allowed: true, code: 'PRACTICE_ALLOWED', message: null };

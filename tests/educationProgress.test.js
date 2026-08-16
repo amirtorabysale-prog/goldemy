@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  stagePassed,
   lessonState,
   mergeStage,
   overallLessonScore,
@@ -52,4 +53,39 @@ test('تمرین فقط وقتی آزمون منتشرشده وجود دارد �
 
 test('مطالعه محتوا حتی در درس بدون آزمون پیش‌نیاز تمرین است', () => {
   assert.equal(practiceAccessDecision({}, false).code, 'CONTENT_REQUIRED');
+});
+
+// ══════════════════════════════════════════════
+// 🔴 یک تعریف برای «قبول شده» — بن‌بست کف قبولی
+// ══════════════════════════════════════════════
+
+test('🔴 کاهش کف قبولی نباید کاربر را بین صفحه و قفل تمرین گیر بیندازد', () => {
+  // کاربر وقتی کف ۸۰ بود نمره‌ی ۷۵ گرفت، پس theoryPassedAt ثبت نشد.
+  // بعد ادمین کف را به ۷۰ کاهش داد.
+  const progress = { contentCompletedAt: new Date(), theoryBest: 75, theoryPassedAt: null };
+  const lesson = { quizPassScore: 70, exercisePassScore: 70, arenaPassScore: 70 };
+
+  const state = lessonState({ progress, lesson, hasQuiz: true, hasPractice: true, hasArena: false });
+  const access = practiceAccessDecision(progress, true, lesson.quizPassScore);
+
+  assert.equal(state.passed.theory, true, 'صفحه می‌گوید نظری تمام شده');
+  assert.equal(access.allowed, true, 'پس در تمرین هم باید باز باشد — وگرنه بن‌بست است');
+});
+
+test('🔴 بالا رفتن کف قبولی، قبولیِ به‌دست‌آمده را پس نمی‌گیرد', () => {
+  // چیزی که کاربر یک بار به دست آورده مال اوست، حتی اگر ادمین سخت‌گیرتر شود
+  const progress = { contentCompletedAt: new Date(), theoryBest: 82, theoryPassedAt: new Date() };
+  assert.equal(stagePassed(progress, 'theory', 95), true);
+  assert.equal(practiceAccessDecision(progress, true, 95).allowed, true);
+});
+
+test('نمره‌ی کمتر از کف، بدون مهر قبولی، همچنان قبول نیست', () => {
+  const progress = { contentCompletedAt: new Date(), theoryBest: 60, theoryPassedAt: null };
+  assert.equal(stagePassed(progress, 'theory', 70), false);
+  assert.equal(practiceAccessDecision(progress, true, 70).code, 'QUIZ_REQUIRED');
+});
+
+test('پیشرفتِ نبوده هیچ مرحله‌ای را قبول نمی‌کند', () => {
+  assert.equal(stagePassed(undefined, 'theory', 70), false);
+  assert.equal(stagePassed({}, 'practice', 70), false);
 });
