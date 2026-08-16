@@ -7,6 +7,9 @@ test('Scenario Studio uses the shared arena chart and exposes two visual handles
   assert.match(source, /<ArenaChart/);
   assert.match(source, /\['start', 'end'\]/);
   assert.match(source, /مرز تصمیم/);
+  assert.match(source, /placementMode/);
+  assert.match(source, /onClick/);
+  assert.match(source, /z-20/);
 });
 
 test('preview is local-only and never calls an attempt endpoint', async () => {
@@ -14,6 +17,9 @@ test('preview is local-only and never calls an attempt endpoint', async () => {
   const studio = source.slice(source.indexOf('function ScenarioStudio'), source.indexOf('function ScenarioForm'));
   assert.doesNotMatch(studio, /\/attempt|LessonProgress|\/arena/);
   assert.match(studio, /هیچ Attempt، امتیاز یا پیشرفت درسی ایجاد نمی‌کند/);
+  assert.match(studio, /افزودن نقطه حساس روی چارت/);
+  assert.match(studio, /تصمیم‌های قابل قبول/);
+  assert.match(studio, /افزودن تصمیم قابل قبول/);
 });
 
 test('scenario creation is forced to DRAFT on the server', async () => {

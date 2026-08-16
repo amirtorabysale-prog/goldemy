@@ -1488,6 +1488,7 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
   const [weights, setWeights] = useState({ skill: 35, discipline: 25, riskManagement: 25, outcome: 15 });
   const [selectedRuleId, setSelectedRuleId] = useState(''); const [dirty, setDirty] = useState(false);
   const [loadingScenario, setLoadingScenario] = useState(false);
+  const [placingCriticalPoint, setPlacingCriticalPoint] = useState(false);
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [dirty]);
   const rows = datasets.data?.datasets ?? [];
   const lessons = (courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? []);
@@ -1605,13 +1606,31 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
     return () => { cancelled = true; };
   }, [api, scenarioId]);
 
+  const addCriticalPoint = (index: number) => {
+    const ruleId = `cp_${crypto.randomUUID()}`;
+    setCriticalPoints((old) => [...old, {
+      ruleId,
+      title: `نقطه حساس ${old.length + 1}`,
+      descriptionFa: '',
+      testedBehavior: behavior,
+      importance: 3,
+      candleRange: { start: index, end: Math.min(index + 1, candles.length - 1) },
+      acceptableDecisions: [],
+    }]);
+    setSelectedRuleId(ruleId);
+    setPlacingCriticalPoint(false);
+    setDirty(true);
+    setMessage('نقطه حساس ساخته شد. حالا در بخش «قوانین ارزیابی» توضیح و تصمیم قابل قبول را وارد کن.');
+    window.setTimeout(() => document.getElementById('scenario-rule-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  };
+
   const startNew = () => {
     setDatasetId(''); setCandles([]); setTitle(''); setDescription('');
     setBehavior('fomo'); setLessonId(''); setDifficulty('medium'); setPassThreshold(70);
     setMaxBars(''); setContextBars(60); setStartIndex(0); setEndIndex(1);
     setCriticalPoints([]); setViolations([]);
     setWeights({ skill: 35, discipline: 25, riskManagement: 25, outcome: 15 });
-    setSelectedRuleId(''); setMessage(null); setDirty(false);
+    setSelectedRuleId(''); setMessage(null); setDirty(false); setPlacingCriticalPoint(false);
     onNew();
   };
 
@@ -1646,8 +1665,29 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
       </div>
     </Panel>
     {datasetId && <Panel title={loadingChart ? 'در حال آماده‌سازی چارت…' : `انتخاب بازه · ${chosen?.title ?? ''}`}>
-      {loadingChart ? <div className="h-72 animate-pulse rounded-xl bg-[#131722]" /> : candles.length > 1 && <ScenarioRangeChart candles={candles} startIndex={startIndex} endIndex={endIndex} contextBars={contextBars} criticalPoints={criticalPoints} selectedRuleId={selectedRuleId} onChartClick={(index) => { const ruleId = `cp_${crypto.randomUUID()}`; setCriticalPoints((old) => [...old, { ruleId, title: `نقطه حساس ${old.length + 1}`, descriptionFa: '', testedBehavior: behavior, importance: 3, candleRange: { start: index, end: Math.min(index + 1, candles.length - 1) }, acceptableDecisions: [] }]); setSelectedRuleId(ruleId); setDirty(true); }} onChange={(s, e) => { setStartIndex(s); setEndIndex(e); setDirty(true); }} />}
-      <p className="mt-2 text-[10px] text-amber-300">برای ساخت نقطه حساس روی کندل دوبار کلیک کنید؛ محدوده‌های رنگی مستقیماً روی چارت نمایش داده می‌شوند.</p>
+      {loadingChart ? <div className="h-72 animate-pulse rounded-xl bg-[#131722]" /> : candles.length > 1 && <ScenarioRangeChart
+        candles={candles}
+        startIndex={startIndex}
+        endIndex={endIndex}
+        contextBars={contextBars}
+        criticalPoints={criticalPoints}
+        selectedRuleId={selectedRuleId}
+        placementMode={placingCriticalPoint}
+        onChartClick={addCriticalPoint}
+        onChange={(s, e) => { setStartIndex(s); setEndIndex(e); setDirty(true); }}
+      />}
+      <div className={`mt-2 flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between ${placingCriticalPoint ? 'border-fuchsia-400/60 bg-fuchsia-500/10' : 'border-[#2a2e39] bg-[#131722]'}`}>
+        <div>
+          <p className={`text-[11px] font-bold ${placingCriticalPoint ? 'text-fuchsia-200' : 'text-gray-200'}`}>
+            {placingCriticalPoint ? 'حالت انتخاب فعال است؛ یک‌بار روی کندل موردنظر کلیک کن.' : 'برای تعریف لحظه مهم، ابتدا حالت انتخاب را فعال کن.'}
+          </p>
+          <p className="mt-1 text-[10px] text-gray-400">بعد از انتخاب کندل، فرم نقطه حساس و تصمیم قابل قبول پایین صفحه باز می‌شود.</p>
+        </div>
+        <button type="button" onClick={() => setPlacingCriticalPoint((value) => !value)}
+          className={`shrink-0 rounded-lg px-3 py-2 text-[11px] font-bold cursor-pointer ${placingCriticalPoint ? 'bg-fuchsia-400 text-slate-950' : 'border border-fuchsia-500/40 text-fuchsia-300 hover:bg-fuchsia-500/10'}`}>
+          {placingCriticalPoint ? 'لغو انتخاب' : '+ افزودن نقطه حساس روی چارت'}
+        </button>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="text-[10px] text-gray-400">startIndex<input aria-label="startIndex" type="number" value={startIndex} onChange={(e) => setStartIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
         <label className="text-[10px] text-gray-400">endIndex<input aria-label="endIndex" type="number" value={endIndex} onChange={(e) => setEndIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
@@ -1655,7 +1695,7 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
         <div className="rounded-lg bg-[#131722] p-2 text-[11px]"><b>{num(selected)} کندل</b><p className="mt-1 text-gray-400">مدت: {num(selected * (chosen?.timeframe ?? 1))} دقیقه</p></div>
       </div>
     </Panel>}
-    {datasetId && <ScenarioRuleEditor points={criticalPoints} setPoints={(value: any[]) => { setCriticalPoints(value); setDirty(true); }} selected={selectedRuleId} setSelected={setSelectedRuleId} violations={violations} setViolations={(value: any[]) => { setViolations(value); setDirty(true); }} weights={weights} setWeights={(value: any) => { setWeights(value); setDirty(true); }} candleCount={candles.length} />}
+    {datasetId && <ScenarioRuleEditor points={criticalPoints} setPoints={(value: any[]) => { setCriticalPoints(value); setDirty(true); }} selected={selectedRuleId} setSelected={setSelectedRuleId} violations={violations} setViolations={(value: any[]) => { setViolations(value); setDirty(true); }} weights={weights} setWeights={(value: any) => { setWeights(value); setDirty(true); }} candleCount={candles.length} candles={candles} />}
     <Panel title="آمادگی برای انتشار" action={
       <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${checklistReady ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>
         {num(checklistCompleted)} از {num(checklistItems.length)} تکمیل
@@ -1700,21 +1740,184 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
   </div>;
 }
 
-function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violations, setViolations, weights, setWeights, candleCount }: any) {
-  const updatePoint = (ruleId: string, patch: any) => setPoints(points.map((p: any) => p.ruleId === ruleId ? { ...p, ...patch } : p));
-  const addDecision = (point: any) => updatePoint(point.ruleId, { acceptableDecisions: [...point.acceptableDecisions, { ruleId: `decision_${crypto.randomUUID()}`, action: 'BUY', candleRange: { ...point.candleRange }, priceRange: { start: 0, end: 0 }, maxRisk: 1, stopLossRange: { start: 0, end: 0 }, takeProfitRange: { start: 0, end: 0 }, score: 10, educationalMessageFa: '' }] });
-  return <Panel title="قوانین ارزیابی سناریو">
-    <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
-      <div className="space-y-2">{points.map((p: any) => <button key={p.ruleId} onClick={() => setSelected(p.ruleId)} className={`w-full rounded-lg border p-2 text-right text-xs ${selected === p.ruleId ? 'border-fuchsia-400 bg-fuchsia-500/10' : 'border-[#2a2e39]'}`}><b>{p.title}</b><small className="block text-gray-400">کندل {num(p.candleRange.start)} تا {num(p.candleRange.end)} · {p.ruleId}</small></button>)}</div>
-      <div className="space-y-3">{points.filter((p: any) => p.ruleId === selected).map((p: any) => <div key={p.ruleId} className="space-y-2 rounded-xl bg-[#131722] p-3">
-        <div className="grid gap-2 sm:grid-cols-2"><input value={p.title} onChange={(e) => updatePoint(p.ruleId, { title: e.target.value })} placeholder="عنوان نقطه حساس" className="rounded border border-[#2a2e39] bg-[#0f131c] p-2"/><input value={p.testedBehavior} onChange={(e) => updatePoint(p.ruleId, { testedBehavior: e.target.value })} placeholder="رفتار مورد سنجش" className="rounded border border-[#2a2e39] bg-[#0f131c] p-2"/><textarea value={p.descriptionFa} onChange={(e) => updatePoint(p.ruleId, { descriptionFa: e.target.value })} placeholder="توضیح آموزشی فارسی" className="rounded border border-[#2a2e39] bg-[#0f131c] p-2 sm:col-span-2"/><label>شروع<input type="number" min="0" max={candleCount - 1} value={p.candleRange.start} onChange={(e) => updatePoint(p.ruleId, { candleRange: { ...p.candleRange, start: Number(e.target.value) } })} className="w-full rounded bg-[#0f131c] p-2"/></label><label>پایان<input type="number" min="0" max={candleCount - 1} value={p.candleRange.end} onChange={(e) => updatePoint(p.ruleId, { candleRange: { ...p.candleRange, end: Number(e.target.value) } })} className="w-full rounded bg-[#0f131c] p-2"/></label><label>درجه اهمیت<input type="range" min="1" max="5" value={p.importance} onChange={(e) => updatePoint(p.ruleId, { importance: Number(e.target.value) })}/></label></div>
-        {p.acceptableDecisions.map((d: any, index: number) => <div key={d.ruleId} className="rounded-lg border border-emerald-500/20 p-2"><div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><select value={d.action} onChange={(e) => { const ds = [...p.acceptableDecisions]; ds[index] = { ...d, action: e.target.value }; updatePoint(p.ruleId, { acceptableDecisions: ds }); }} className="rounded bg-[#0f131c] p-2">{['BUY','SELL','CLOSE','STAY_OUT'].map(a => <option key={a}>{a}</option>)}</select>{[['شروع مجاز','candleRange','start'],['پایان مجاز','candleRange','end'],['کمینه Entry','priceRange','start'],['بیشینه Entry','priceRange','end'],['کمینه Stop','stopLossRange','start'],['بیشینه Stop','stopLossRange','end'],['کمینه Target','takeProfitRange','start'],['بیشینه Target','takeProfitRange','end']].map(([label,key,edge]) => <label key={label} className="text-[10px]">{label}<input type="number" value={d[key][edge]} onChange={(e) => { const ds = [...p.acceptableDecisions]; ds[index] = { ...d, [key]: { ...d[key], [edge]: Number(e.target.value) } }; updatePoint(p.ruleId, { acceptableDecisions: ds }); }} className="w-full rounded bg-[#0f131c] p-2"/></label>)}<label>حداکثر ریسک<input type="number" value={d.maxRisk} onChange={(e) => { const ds=[...p.acceptableDecisions]; ds[index]={...d,maxRisk:Number(e.target.value)}; updatePoint(p.ruleId,{acceptableDecisions:ds}); }} className="w-full rounded bg-[#0f131c] p-2"/></label><label>امتیاز<input type="number" value={d.score} onChange={(e) => { const ds=[...p.acceptableDecisions]; ds[index]={...d,score:Number(e.target.value)}; updatePoint(p.ruleId,{acceptableDecisions:ds}); }} className="w-full rounded bg-[#0f131c] p-2"/></label><textarea value={d.educationalMessageFa} onChange={(e) => { const ds=[...p.acceptableDecisions]; ds[index]={...d,educationalMessageFa:e.target.value}; updatePoint(p.ruleId,{acceptableDecisions:ds}); }} placeholder="پیام آموزشی فارسی" className="col-span-2 rounded bg-[#0f131c] p-2"/></div></div>)}
-        <div className="flex gap-2"><button onClick={() => addDecision(p)} className="rounded bg-emerald-500/20 px-3 py-2 text-xs text-emerald-300">افزودن تصمیم قابل قبول</button><button onClick={() => { setPoints(points.filter((x: any) => x.ruleId !== p.ruleId)); setSelected(''); }} className="rounded bg-red-500/10 px-3 py-2 text-xs text-red-300">حذف نقطه</button></div>
-      </div>)}</div>
-    </div>
-    <div className="mt-4 rounded-xl border border-[#2a2e39] p-3"><b className="text-xs">وزن‌های امتیازدهی (مجموع: {num(Object.values(weights).reduce((a: any,b: any)=>a+b,0) as number)})</b><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{[['skill','مهارت'],['discipline','انضباط'],['riskManagement','مدیریت ریسک'],['outcome','نتیجه']].map(([key,label]) => <label key={key} className="text-[10px]">{label}<input type="number" min="0" value={weights[key]} onChange={(e) => setWeights({...weights,[key]:Number(e.target.value)})} className="w-full rounded bg-[#131722] p-2"/></label>)}</div></div>
-    <div className="mt-3"><button onClick={() => setViolations([...violations,{ruleId:`violation_${crypto.randomUUID()}`,type:'OVER_RISK',candleRange:{start:0,end:Math.max(0,candleCount-1)},severity:'HIGH',penalty:10,scoreCap:80,educationalMessageFa:''}])} className="rounded border border-red-500/30 px-3 py-2 text-xs text-red-300">افزودن تخلف</button>{violations.map((v:any,i:number)=><div key={v.ruleId} className="mt-2 grid gap-2 rounded bg-red-500/5 p-2 sm:grid-cols-4"><input value={v.type} onChange={e=>{const a=[...violations];a[i]={...v,type:e.target.value};setViolations(a)}} placeholder="نوع تخلف" className="rounded bg-[#131722] p-2"/><select value={v.severity} onChange={e=>{const a=[...violations];a[i]={...v,severity:e.target.value};setViolations(a)}} className="rounded bg-[#131722] p-2">{['LOW','MEDIUM','HIGH','CRITICAL'].map(x=><option key={x}>{x}</option>)}</select><input type="number" value={v.penalty} onChange={e=>{const a=[...violations];a[i]={...v,penalty:Number(e.target.value)};setViolations(a)}} placeholder="جریمه" className="rounded bg-[#131722] p-2"/><input type="number" value={v.scoreCap} onChange={e=>{const a=[...violations];a[i]={...v,scoreCap:Number(e.target.value)};setViolations(a)}} placeholder="سقف نمره" className="rounded bg-[#131722] p-2"/><textarea value={v.educationalMessageFa} onChange={e=>{const a=[...violations];a[i]={...v,educationalMessageFa:e.target.value};setViolations(a)}} placeholder="پیام آموزشی فارسی" className="rounded bg-[#131722] p-2 sm:col-span-4"/></div>)}</div>
-  </Panel>;
+function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violations, setViolations, weights, setWeights, candleCount, candles }: any) {
+  const updatePoint = (ruleId: string, patch: any) =>
+    setPoints(points.map((point: any) => point.ruleId === ruleId ? { ...point, ...patch } : point));
+  const updateDecision = (point: any, index: number, patch: any) => {
+    const decisions = [...(point.acceptableDecisions ?? [])];
+    decisions[index] = { ...decisions[index], ...patch };
+    updatePoint(point.ruleId, { acceptableDecisions: decisions });
+  };
+  const removeDecision = (point: any, index: number) =>
+    updatePoint(point.ruleId, { acceptableDecisions: point.acceptableDecisions.filter((_: any, i: number) => i !== index) });
+  const addDecision = (point: any) => {
+    const candle = candles?.[point.candleRange.start] ?? {};
+    const low = Number(candle.low ?? candle.close ?? 0);
+    const high = Number(candle.high ?? candle.close ?? low);
+    const spread = Math.max(high - low, Math.abs(high || 1) * 0.001);
+    updatePoint(point.ruleId, {
+      acceptableDecisions: [...(point.acceptableDecisions ?? []), {
+        ruleId: `decision_${crypto.randomUUID()}`,
+        action: 'BUY',
+        candleRange: { ...point.candleRange },
+        priceRange: { start: low, end: high },
+        maxRisk: 1,
+        stopLossRange: { start: low - spread, end: low },
+        takeProfitRange: { start: high, end: high + spread * 2 },
+        score: 20,
+        educationalMessageFa: '',
+      }],
+    });
+  };
+  const actionLabel: Record<string, string> = {
+    BUY: 'خرید',
+    SELL: 'فروش',
+    CLOSE: 'بستن معامله',
+    STAY_OUT: 'عدم معامله',
+  };
+
+  return <div id="scenario-rule-editor">
+    <Panel title="قوانین ارزیابی سناریو" action={
+      <span className="text-[10px] text-gray-400">{num(points.length)} نقطه حساس · {num(points.reduce((sum: number, point: any) => sum + (point.acceptableDecisions?.length ?? 0), 0))} تصمیم قابل قبول</span>
+    }>
+      {points.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-fuchsia-500/30 bg-fuchsia-500/5 p-4 text-center">
+          <p className="text-[11px] font-bold text-fuchsia-200">هنوز نقطه حساسی ساخته نشده است.</p>
+          <p className="mt-1 text-[10px] text-gray-400">بالای صفحه دکمه «افزودن نقطه حساس روی چارت» را بزن و سپس یک‌بار روی کندل کلیک کن.</p>
+        </div>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
+          <div className="space-y-2">
+            <p className="text-[10px] font-bold text-gray-400">۱. نقطه حساس را انتخاب کن</p>
+            {points.map((point: any) => (
+              <button type="button" key={point.ruleId} onClick={() => setSelected(point.ruleId)}
+                className={`w-full rounded-lg border p-2 text-right text-xs cursor-pointer ${selected === point.ruleId ? 'border-fuchsia-400 bg-fuchsia-500/10' : 'border-[#2a2e39]'}`}>
+                <b>{point.title}</b>
+                <small className="block text-gray-400">کندل {num(point.candleRange.start)} تا {num(point.candleRange.end)} · {num(point.acceptableDecisions?.length ?? 0)} تصمیم</small>
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-3">
+            {!selected && <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-[10px] text-amber-200">برای ویرایش، یکی از نقاط حساس سمت راست را انتخاب کن.</p>}
+            {points.filter((point: any) => point.ruleId === selected).map((point: any) => (
+              <div key={point.ruleId} className="space-y-4 rounded-xl bg-[#131722] p-3">
+                <section>
+                  <p className="mb-2 text-[11px] font-black text-fuchsia-200">۲. مشخصات نقطه حساس</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="text-[10px] text-gray-400">عنوان نقطه حساس
+                      <input value={point.title} onChange={(event) => updatePoint(point.ruleId, { title: event.target.value })} className="mt-1 w-full rounded border border-[#2a2e39] bg-[#0f131c] p-2 text-white" />
+                    </label>
+                    <label className="text-[10px] text-gray-400">رفتار مورد سنجش
+                      <input value={point.testedBehavior} onChange={(event) => updatePoint(point.ruleId, { testedBehavior: event.target.value })} className="mt-1 w-full rounded border border-[#2a2e39] bg-[#0f131c] p-2 text-white" />
+                    </label>
+                    <label className="text-[10px] text-gray-400 sm:col-span-2">توضیح آموزشی این لحظه
+                      <textarea value={point.descriptionFa} onChange={(event) => updatePoint(point.ruleId, { descriptionFa: event.target.value })} placeholder="مثلاً: بعد از شکست، منتظر تثبیت قیمت بمان." className="mt-1 w-full rounded border border-[#2a2e39] bg-[#0f131c] p-2 text-white" />
+                    </label>
+                    <label className="text-[10px] text-gray-400">شروع محدوده
+                      <input type="number" min="0" max={candleCount - 1} value={point.candleRange.start} onChange={(event) => updatePoint(point.ruleId, { candleRange: { ...point.candleRange, start: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#0f131c] p-2 text-white" />
+                    </label>
+                    <label className="text-[10px] text-gray-400">پایان محدوده
+                      <input type="number" min="0" max={candleCount - 1} value={point.candleRange.end} onChange={(event) => updatePoint(point.ruleId, { candleRange: { ...point.candleRange, end: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#0f131c] p-2 text-white" />
+                    </label>
+                    <label className="text-[10px] text-gray-400 sm:col-span-2">درجه اهمیت: {num(point.importance)}
+                      <input type="range" min="1" max="5" value={point.importance} onChange={(event) => updatePoint(point.ruleId, { importance: Number(event.target.value) })} className="mt-1 w-full" />
+                    </label>
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-[11px] font-black text-emerald-300">۳. تصمیم‌های قابل قبول</p>
+                      <p className="mt-1 text-[10px] text-gray-400">کاری که کاربر در این لحظه مجاز است انجام دهد را تعریف کن.</p>
+                    </div>
+                    <button type="button" onClick={() => addDecision(point)} className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-[10px] font-black text-slate-950 cursor-pointer">
+                      + افزودن تصمیم قابل قبول
+                    </button>
+                  </div>
+
+                  {(point.acceptableDecisions ?? []).length === 0 && (
+                    <p className="mt-3 rounded-lg border border-dashed border-emerald-500/30 p-3 text-center text-[10px] text-emerald-200">
+                      هنوز تصمیمی تعیین نشده؛ روی دکمه بالا بزن.
+                    </p>
+                  )}
+
+                  <div className="mt-3 space-y-3">
+                    {(point.acceptableDecisions ?? []).map((decision: any, index: number) => (
+                      <div key={decision.ruleId} className="rounded-lg border border-emerald-500/20 bg-[#0f131c] p-3">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <b className="text-[11px] text-emerald-300">تصمیم {num(index + 1)}: {actionLabel[decision.action] ?? decision.action}</b>
+                          <button type="button" onClick={() => removeDecision(point, index)} className="text-[10px] text-red-300 hover:text-red-200 cursor-pointer">حذف تصمیم</button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <label className="text-[10px] text-gray-400 sm:col-span-2">نوع تصمیم
+                            <select value={decision.action} onChange={(event) => updateDecision(point, index, { action: event.target.value })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white">
+                              {Object.entries(actionLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                          </label>
+                          {[
+                            ['شروع مجاز', 'candleRange', 'start'],
+                            ['پایان مجاز', 'candleRange', 'end'],
+                            ['کمینه ورود', 'priceRange', 'start'],
+                            ['بیشینه ورود', 'priceRange', 'end'],
+                            ['کمینه حد ضرر', 'stopLossRange', 'start'],
+                            ['بیشینه حد ضرر', 'stopLossRange', 'end'],
+                            ['کمینه حد سود', 'takeProfitRange', 'start'],
+                            ['بیشینه حد سود', 'takeProfitRange', 'end'],
+                          ].map(([label, key, edge]) => (
+                            <label key={label} className="text-[10px] text-gray-400">{label}
+                              <input type="number" value={decision[key][edge]} onChange={(event) => updateDecision(point, index, { [key]: { ...decision[key], [edge]: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                            </label>
+                          ))}
+                          <label className="text-[10px] text-gray-400">حداکثر ریسک (%)
+                            <input type="number" min="0" value={decision.maxRisk} onChange={(event) => updateDecision(point, index, { maxRisk: Number(event.target.value) })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                          </label>
+                          <label className="text-[10px] text-gray-400">امتیاز
+                            <input type="number" value={decision.score} onChange={(event) => updateDecision(point, index, { score: Number(event.target.value) })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                          </label>
+                          <label className="text-[10px] text-gray-400 sm:col-span-4">پیام آموزشی فارسی
+                            <textarea value={decision.educationalMessageFa} onChange={(event) => updateDecision(point, index, { educationalMessageFa: event.target.value })} placeholder="مثلاً: ورود بعد از تأیید، تصمیم منضبط و قابل قبول بود." className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <button type="button" onClick={() => { setPoints(points.filter((item: any) => item.ruleId !== point.ruleId)); setSelected(''); }}
+                  className="rounded-lg border border-red-500/30 px-3 py-2 text-[10px] text-red-300 cursor-pointer">حذف این نقطه حساس</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 rounded-xl border border-[#2a2e39] p-3">
+        <b className="text-xs">وزن‌های امتیازدهی (مجموع: {num(Object.values(weights).reduce((sum: any, value: any) => sum + value, 0) as number)})</b>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[['skill', 'مهارت'], ['discipline', 'انضباط'], ['riskManagement', 'مدیریت ریسک'], ['outcome', 'نتیجه']].map(([key, label]) => (
+            <label key={key} className="text-[10px]">{label}
+              <input type="number" min="0" value={weights[key]} onChange={(event) => setWeights({ ...weights, [key]: Number(event.target.value) })} className="w-full rounded bg-[#131722] p-2" />
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3">
+        <button type="button" onClick={() => setViolations([...violations, { ruleId: `violation_${crypto.randomUUID()}`, type: 'OVER_RISK', candleRange: { start: 0, end: Math.max(0, candleCount - 1) }, severity: 'HIGH', penalty: 10, scoreCap: 80, educationalMessageFa: '' }])} className="rounded border border-red-500/30 px-3 py-2 text-xs text-red-300 cursor-pointer">افزودن تخلف</button>
+        {violations.map((violation: any, index: number) => (
+          <div key={violation.ruleId} className="mt-2 grid gap-2 rounded bg-red-500/5 p-2 sm:grid-cols-4">
+            <input value={violation.type} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, type: event.target.value }; setViolations(next); }} placeholder="نوع تخلف" className="rounded bg-[#131722] p-2" />
+            <select value={violation.severity} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, severity: event.target.value }; setViolations(next); }} className="rounded bg-[#131722] p-2">{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((value) => <option key={value}>{value}</option>)}</select>
+            <input type="number" value={violation.penalty} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, penalty: Number(event.target.value) }; setViolations(next); }} placeholder="جریمه" className="rounded bg-[#131722] p-2" />
+            <input type="number" value={violation.scoreCap} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, scoreCap: Number(event.target.value) }; setViolations(next); }} placeholder="سقف نمره" className="rounded bg-[#131722] p-2" />
+            <textarea value={violation.educationalMessageFa} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, educationalMessageFa: event.target.value }; setViolations(next); }} placeholder="پیام آموزشی فارسی" className="rounded bg-[#131722] p-2 sm:col-span-4" />
+          </div>
+        ))}
+      </div>
+    </Panel>
+  </div>;
 }
 
 function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; datasets: any[]; lessons: any[]; options: any; onDone: (m: string) => void }) {
