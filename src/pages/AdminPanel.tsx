@@ -1163,9 +1163,22 @@ function Content({ api, onOpenStudio, onEditScenario }: { api: Api; onOpenStudio
   const courses = useResource<any>(api, '/courses', [tick]);
   const options = useResource<any>(api, '/history/options');
   const [message, setMessage] = useState<string | null>(null);
+  const testCleanup = Boolean(
+    datasets.data?.capabilities?.testCleanup
+    || scenarios.data?.capabilities?.testCleanup
+  );
 
   return (
     <div className="space-y-3">
+      {testCleanup && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4">
+          <p className="text-[12px] font-black text-red-200">حالت پاک‌سازی پیش از انتشار فعال است</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-red-100/80">
+            دکمه «حذف کامل تستی» سناریو و تمام تلاش‌ها، رویدادها و معاملات تمرینی متصل را برای همیشه پاک می‌کند.
+            پیش از عمومی‌شدن سایت، ADMIN_TEST_CLEANUP را در Railway روی false بگذار یا حذف کن.
+          </p>
+        </div>
+      )}
       <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -1329,6 +1342,7 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
 
 function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: string) => void }) {
   const rows = data.data?.datasets ?? [];
+  const testCleanup = Boolean(data.data?.capabilities?.testCleanup);
   const [query, setQuery] = useState('');
   const [showArchivedOnly, setShowArchivedOnly] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -1340,26 +1354,36 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
   });
 
   const removeDataset = async (d: any) => {
-    if (!d.canDelete) {
-      const reason = d.attemptCount > 0
-        ? `این دیتاست ${num(d.attemptCount)} سابقه کاربر دارد و برای حفظ نتایج قابل حذف نیست.`
-        : `این دیتاست در ${num(d.exerciseCount)} تمرین استفاده شده است. ابتدا دیتاست تمرین‌ها را عوض کن.`;
-      onDone(reason);
+    const force = testCleanup && Number(d.attemptCount || 0) > 0;
+    if (Number(d.exerciseCount || 0) > 0) {
+      onDone(`این دیتاست در ${num(d.exerciseCount)} تمرین استفاده شده است. ابتدا دیتاست تمرین‌ها را عوض کن.`);
       return;
     }
+    if (!d.canDelete && !force) {
+      onDone(`این دیتاست ${num(d.attemptCount)} سابقه کاربر دارد و برای حفظ نتایج قابل حذف نیست.`);
+      return;
+    }
+
     const attached = Number(d.scenarioCount || 0);
-    const warning = attached > 0
-      ? `دیتاست «${d.title}» و ${num(attached)} سناریوی متصل به آن برای همیشه حذف شوند؟`
-      : `دیتاست «${d.title}» برای همیشه حذف شود؟`;
+    const warning = force
+      ? `پاک‌سازی تستی دیتاست «${d.title}» انجام شود؟ ${num(attached)} سناریو و ${num(d.attemptCount)} تلاش آزمایشی همراه رویدادها و معاملات تمرینی برای همیشه حذف می‌شوند.`
+      : attached > 0
+        ? `دیتاست «${d.title}» و ${num(attached)} سناریوی متصل به آن برای همیشه حذف شوند؟`
+        : `دیتاست «${d.title}» برای همیشه حذف شود؟`;
     if (!confirm(warning)) return;
 
     setBusyId(d.id);
     try {
-      const suffix = attached > 0 ? '?cascade=true' : '';
+      const params = new URLSearchParams();
+      if (attached > 0) params.set('cascade', 'true');
+      if (force) params.set('force', 'true');
+      const suffix = params.size > 0 ? `?${params.toString()}` : '';
       const result = await api(`/datasets/${d.id}${suffix}`, { method: 'DELETE' });
-      onDone(result.removedScenarios
-        ? `دیتاست و ${num(result.removedScenarios)} سناریوی بدون سابقه حذف شدند.`
-        : 'دیتاست حذف شد.');
+      onDone(result.forceDeleted
+        ? `پاک‌سازی انجام شد: ${num(result.removedScenarios)} سناریو و ${num(result.removedAttempts)} تلاش آزمایشی حذف شدند.`
+        : result.removedScenarios
+          ? `دیتاست و ${num(result.removedScenarios)} سناریوی بدون سابقه حذف شدند.`
+          : 'دیتاست حذف شد.');
     } catch (e: any) {
       onDone(e.message);
     } finally {
@@ -1392,7 +1416,8 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
               {visible.map((d: any) => {
                 const qualityOk = Boolean(d.quality?.acceptable);
                 const coverage = Math.round(Number(d.quality?.coverageRatio || 0) * 100);
-                const blocked = !d.canDelete;
+                const forceCleanup = testCleanup && Number(d.attemptCount || 0) > 0 && Number(d.exerciseCount || 0) === 0;
+                const blocked = !d.canDelete && !forceCleanup;
                 return (
                   <div key={d.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -1443,19 +1468,21 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
 
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <p className={`text-[10px] ${blocked ? 'text-amber-300' : 'text-gray-500'}`}>
-                        {d.attemptCount > 0
-                          ? 'برای حفظ نتایج کاربران حذف نمی‌شود؛ موارد فقط آرشیوی به‌صورت پیش‌فرض مخفی‌اند.'
-                          : d.exerciseCount > 0
-                            ? 'ابتدا ارتباط این دیتاست را از تمرین‌ها بردار.'
-                            : d.scenarioCount > 0
-                              ? 'با حذف دیتاست، سناریوهای بدون سابقه‌ی متصل هم حذف می‌شوند.'
-                              : 'بدون وابستگی و آماده حذف است.'}
+                        {d.exerciseCount > 0
+                          ? 'ابتدا ارتباط این دیتاست را از تمرین‌ها بردار.'
+                          : forceCleanup
+                            ? 'حالت تست فعال است؛ سناریوها و تمام نتایج آزمایشی متصل حذف می‌شوند.'
+                            : d.attemptCount > 0
+                              ? 'برای حفظ نتایج کاربران حذف نمی‌شود؛ موارد فقط آرشیوی به‌صورت پیش‌فرض مخفی‌اند.'
+                              : d.scenarioCount > 0
+                                ? 'با حذف دیتاست، سناریوهای بدون سابقه‌ی متصل هم حذف می‌شوند.'
+                                : 'بدون وابستگی و آماده حذف است.'}
                       </p>
                       <button
                         disabled={busyId === d.id || blocked}
                         onClick={() => removeDataset(d)}
                         className="flex shrink-0 items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[10px] text-red-400 hover:bg-red-500/10 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer">
-                        <Trash2 className="h-3 w-3" /> {busyId === d.id ? 'در حال حذف…' : d.scenarioCount > 0 ? 'حذف کامل' : 'حذف'}
+                        <Trash2 className="h-3 w-3" /> {busyId === d.id ? 'در حال حذف…' : forceCleanup ? 'حذف کامل تستی' : d.scenarioCount > 0 ? 'حذف کامل' : 'حذف'}
                       </button>
                     </div>
                   </div>
@@ -2049,6 +2076,7 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
 
 function ScenarioList({ data, lessons, api, onDone, onEditScenario }: { data: any; lessons: any[]; api: Api; onDone: (m: string) => void; onEditScenario: (id: string) => void }) {
   const rows = data.data?.scenarios ?? [];
+  const testCleanup = Boolean(data.data?.capabilities?.testCleanup);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('ACTIVE');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -2196,17 +2224,22 @@ function ScenarioList({ data, lessons, api, onDone, onEditScenario }: { data: an
                         {draft ? 'کپی به پیش‌نویس' : 'ساخت نسخه جدید'}
                       </button>
                       <button disabled={busy} onClick={() => {
-                        const message = attempts > 0
-                          ? 'این سناریو سابقه کاربر دارد و به‌جای حذف، آرشیو می‌شود. ادامه می‌دهید؟'
-                          : `سناریوی «${sc.title}» برای همیشه حذف شود؟`;
+                        const force = testCleanup && attempts > 0;
+                        const message = force
+                          ? `سناریوی «${sc.title}» و تمام ${num(attempts)} تلاش آزمایشی، رویدادها و معاملات تمرینی آن برای همیشه حذف شوند؟`
+                          : attempts > 0
+                            ? 'این سناریو سابقه کاربر دارد و به‌جای حذف، آرشیو می‌شود. ادامه می‌دهید؟'
+                            : `سناریوی «${sc.title}» برای همیشه حذف شود؟`;
                         if (!confirm(message)) return;
                         run(
                           sc.id,
-                          () => api(`/scenarios/${sc.id}`, { method: 'DELETE' }),
-                          (result) => result.archived ? 'سناریو به‌دلیل داشتن سابقه آرشیو شد.' : 'سناریو حذف شد.',
+                          () => api(`/scenarios/${sc.id}${force ? '?force=true' : ''}`, { method: 'DELETE' }),
+                          (result) => result.forceDeleted
+                            ? `سناریو و ${num(result.removedAttempts)} تلاش آزمایشی حذف شدند.`
+                            : result.archived ? 'سناریو به‌دلیل داشتن سابقه آرشیو شد.' : 'سناریو حذف شد.',
                         );
                       }} className="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[10px] text-red-400 hover:bg-red-500/10 disabled:opacity-40 cursor-pointer">
-                        <Trash2 className="h-3 w-3" /> {busy ? 'در حال انجام…' : attempts > 0 ? 'آرشیو' : 'حذف'}
+                        <Trash2 className="h-3 w-3" /> {busy ? 'در حال انجام…' : testCleanup && attempts > 0 ? 'حذف کامل تستی' : attempts > 0 ? 'آرشیو' : 'حذف'}
                       </button>
                     </div>
                   </div>
