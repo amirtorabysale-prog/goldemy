@@ -934,9 +934,40 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
   router.post('/questions/bulk-publish', async (req, res, next) => {
     try {
-      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 500) : [];
-      const result = await prisma.quizQuestion.updateMany({ where: { id: { in: ids }, status: { not: 'archived' }, source: { not: null }, explanation: { not: null } }, data: { status: 'published', reviewedAt: new Date() } });
-      res.json({ updated: result.count });
+      const ids = [...new Set(Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 500) : [])];
+      if (ids.length === 0) return res.status(400).json({ error: 'حداقل یک سؤال را انتخاب کن.' });
+
+      const questions = await prisma.quizQuestion.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, status: true, source: true, explanation: true },
+      });
+      const skipped = questions.flatMap((question) => {
+        const missing = [
+          question.status === 'archived' ? 'سؤال آرشیو است' : null,
+          !String(question.source || '').trim() ? 'منبع' : null,
+          !String(question.explanation || '').trim() ? 'توضیح آموزشی پاسخ' : null,
+        ].filter(Boolean);
+        return missing.length ? [{ id: question.id, missing }] : [];
+      });
+      const blocked = new Set(skipped.map((question) => question.id));
+      const eligibleIds = questions.filter((question) => !blocked.has(question.id)).map((question) => question.id);
+      const result = eligibleIds.length
+        ? await prisma.quizQuestion.updateMany({
+          where: { id: { in: eligibleIds } },
+          data: { status: 'published', reviewedAt: new Date() },
+        })
+        : { count: 0 };
+
+      await audit(req.admin, 'question.bulk_publish', {
+        detail: { requested: ids.length, updated: result.count, skipped: skipped.length },
+      });
+      res.json({
+        requested: ids.length,
+        found: questions.length,
+        updated: result.count,
+        skipped,
+        notFound: ids.filter((id) => !questions.some((question) => question.id === id)),
+      });
     } catch (err) { next(err); }
   });
 

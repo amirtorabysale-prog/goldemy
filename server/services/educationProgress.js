@@ -69,3 +69,18 @@ export function completionUpdate(progress, lesson, available, now = new Date()) 
     nextReviewAt: state.complete ? reviewDate(overallScore ?? 70, now) : null,
   };
 }
+
+
+/**
+ * قانون واحد ورود به تمرین. اگر درس آزمون منتشرشده ندارد، مرحله نظری نباید
+ * کاربر را در بن‌بست بگذارد؛ ولی مطالعه محتوا در هر حالت پیش‌نیاز است.
+ */
+export function practiceAccessDecision(progress = {}, hasPublishedQuiz = false) {
+  if (!progress.contentCompletedAt) {
+    return { allowed: false, code: 'CONTENT_REQUIRED', message: 'ابتدا آموزش این درس را کامل کن.' };
+  }
+  if (hasPublishedQuiz && !progress.theoryPassedAt) {
+    return { allowed: false, code: 'QUIZ_REQUIRED', message: 'تمرین بعد از قبولی آزمون باز می‌شود.' };
+  }
+  return { allowed: true, code: 'PRACTICE_ALLOWED', message: null };
+}

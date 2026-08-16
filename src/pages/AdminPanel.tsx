@@ -727,12 +727,176 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editSource, setEditSource] = useState('');
+  const [editExplanation, setEditExplanation] = useState('');
+  const [busy, setBusy] = useState(false);
   const bank = useResource<any>(api, `/questions?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}`, [tick, query, status]);
   const rows = bank.data?.questions ?? [];
-  return <Panel title="بانک سؤال" action={<button disabled={!selected.length} onClick={async () => { await api('/questions/bulk-publish', { method: 'POST', body: JSON.stringify({ ids: selected }) }); setSelected([]); onDone('سؤال‌های انتخابی منتشر شدند.'); }} className="text-[10px] text-emerald-300 disabled:opacity-30">انتشار گروهی ({num(selected.length)})</button>}>
-    <div className="grid sm:grid-cols-2 gap-2"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی صورت سؤال" className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" /><select value={status} onChange={(e) => setStatus(e.target.value)} className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white"><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="published">منتشرشده</option><option value="archived">آرشیو</option></select></div>
-    {!bank.data ? <Loading error={bank.error} loading={bank.loading} /> : <div className="space-y-2">{rows.map((q: any) => <div key={q.id} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-3 text-xs"><div className="flex gap-2"><input type="checkbox" checked={selected.includes(q.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, q.id] : ids.filter((id) => id !== q.id))} /><p className="flex-1 text-gray-100">{q.question}</p><span className="text-gray-500">v{q.version}</span></div><p className="mt-1 text-gray-500">{q.skill ?? q.lesson?.skill} · {q.topic ?? 'بدون موضوع'} · {q.difficulty} · {q.status}</p><div className="mt-2 flex gap-2"><button onClick={() => alert(`${q.question}\n\n${q.options.map((o: any) => o.label).join('\n')}\n\nپاسخ: ${q.correct}\n${q.explanation ?? ''}`)} className="text-sky-300">پیش‌نمایش</button><button onClick={async () => { await api(`/questions/${q.id}/copy`, { method: 'POST' }); onDone('کپی پیش‌نویس ساخته شد.'); }} className="text-amber-300">کپی</button><button onClick={async () => { await api(`/questions/${q.id}`, { method: 'PUT', body: JSON.stringify({ status: 'archived' }) }); onDone('سؤال آرشیو شد.'); }} className="text-red-300">آرشیو</button></div></div>)}</div>}
-  </Panel>;
+  const statusLabel: Record<string, string> = {
+    draft: 'پیش‌نویس',
+    published: 'منتشرشده',
+    archived: 'آرشیو',
+  };
+  const missingFields = (q: any) => [
+    !String(q.source || '').trim() ? 'منبع' : null,
+    !String(q.explanation || '').trim() ? 'توضیح آموزشی پاسخ' : null,
+  ].filter(Boolean) as string[];
+
+  const publishSelected = async () => {
+    setBusy(true);
+    try {
+      const result = await api('/questions/bulk-publish', {
+        method: 'POST',
+        body: JSON.stringify({ ids: selected }),
+      });
+      setSelected([]);
+      const firstSkipped = result.skipped?.[0];
+      onDone(result.updated > 0
+        ? `${num(result.updated)} سؤال منتشر شد${result.skipped?.length ? `؛ ${num(result.skipped.length)} سؤال ناقص ماند.` : '.'}`
+        : firstSkipped
+          ? `هیچ سؤالی منتشر نشد؛ ابتدا ${firstSkipped.missing.join(' و ')} را تکمیل کن.`
+          : 'هیچ سؤال قابل انتشاری انتخاب نشده بود.');
+    } catch (e: any) {
+      onDone(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEdit = (q: any) => {
+    setEditingId(q.id);
+    setEditSource(q.source || 'تألیف Goldemy');
+    setEditExplanation(q.explanation || '');
+  };
+
+  const save = async (q: any, publish: boolean) => {
+    setBusy(true);
+    try {
+      await api(`/questions/${q.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          source: editSource.trim(),
+          explanation: editExplanation.trim(),
+          status: publish ? 'published' : q.status,
+        }),
+      });
+      setEditingId(null);
+      onDone(publish ? 'سؤال ذخیره و منتشر شد؛ اکنون در آزمون کاربر نمایش داده می‌شود.' : 'اطلاعات سؤال ذخیره شد.');
+    } catch (e: any) {
+      onDone(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="بانک سؤال" action={
+      <button disabled={!selected.length || busy} onClick={publishSelected}
+        className="rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-[10px] font-bold text-emerald-300 disabled:opacity-30">
+        {busy ? 'در حال انتشار…' : `انتشار گروهی (${num(selected.length)})`}
+      </button>
+    }>
+      <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 px-3 py-2 text-[10px] leading-relaxed text-sky-200">
+        فقط سؤال‌های «منتشرشده» در آزمون کاربر می‌آیند. سؤال پیش‌نویس را از همین‌جا تکمیل و منتشر کن.
+      </div>
+      <div className="grid sm:grid-cols-2 gap-2">
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی صورت سؤال"
+          className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+        <select value={status} onChange={(e) => setStatus(e.target.value)}
+          className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white">
+          <option value="">همه وضعیت‌ها</option>
+          <option value="draft">پیش‌نویس</option>
+          <option value="published">منتشرشده</option>
+          <option value="archived">آرشیو</option>
+        </select>
+      </div>
+
+      {!bank.data ? <Loading error={bank.error} loading={bank.loading} /> : (
+        <div className="space-y-2">
+          {rows.map((q: any) => {
+            const missing = missingFields(q);
+            const editing = editingId === q.id;
+            return (
+              <div key={q.id} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-3 text-xs">
+                <div className="flex items-start gap-2">
+                  {q.status === 'draft' && (
+                    <input type="checkbox" checked={selected.includes(q.id)}
+                      onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, q.id] : ids.filter((id) => id !== q.id))} />
+                  )}
+                  <p className="flex-1 text-gray-100 leading-5">{q.question}</p>
+                  <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] ${
+                    q.status === 'published' ? 'border-emerald-500/30 text-emerald-300'
+                      : q.status === 'draft' ? 'border-amber-500/30 text-amber-300'
+                        : 'border-gray-700 text-gray-500'
+                  }`}>{statusLabel[q.status] ?? q.status} · v{q.version}</span>
+                </div>
+                <p className="mt-1 text-gray-500">
+                  {q.lesson?.title || 'درس نامشخص'} · {q.skill ?? q.lesson?.skill} · {q.topic ?? 'بدون موضوع'} · {q.difficulty}
+                </p>
+
+                {q.status === 'draft' && missing.length > 0 && !editing && (
+                  <p className="mt-2 rounded-lg bg-amber-500/5 px-2 py-1.5 text-[10px] text-amber-200">
+                    برای انتشار ناقص است: {missing.join('، ')}
+                  </p>
+                )}
+
+                {editing && (
+                  <div className="mt-3 space-y-2 rounded-lg border border-sky-500/25 bg-sky-500/5 p-2.5">
+                    <input value={editSource} onChange={(e) => setEditSource(e.target.value)}
+                      placeholder="منبع — مثلاً تألیف Goldemy"
+                      className="w-full rounded-lg border border-[#2a2e39] bg-[#0f131c] px-3 py-2 text-[11px] text-white outline-none" />
+                    <textarea value={editExplanation} onChange={(e) => setEditExplanation(e.target.value)}
+                      rows={2} placeholder="توضیح آموزشی پاسخ صحیح"
+                      className="w-full rounded-lg border border-[#2a2e39] bg-[#0f131c] px-3 py-2 text-[11px] leading-relaxed text-white outline-none" />
+                    <div className="flex flex-wrap gap-2">
+                      <button disabled={busy} onClick={() => save(q, false)}
+                        className="rounded-lg border border-sky-500/30 px-2.5 py-1.5 text-[10px] text-sky-300 disabled:opacity-40">
+                        ذخیره پیش‌نویس
+                      </button>
+                      <button disabled={busy || !editSource.trim() || !editExplanation.trim()} onClick={() => save(q, true)}
+                        className="rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[10px] font-black text-slate-950 disabled:opacity-35">
+                        ذخیره و انتشار
+                      </button>
+                      <button disabled={busy} onClick={() => setEditingId(null)}
+                        className="px-2.5 py-1.5 text-[10px] text-gray-400">انصراف</button>
+                    </div>
+                  </div>
+                )}
+
+                {!editing && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button onClick={() => alert(`${q.question}\n\n${q.options.map((o: any) => o.label).join('\n')}\n\nپاسخ: ${q.correct}\n${q.explanation ?? ''}`)}
+                      className="text-sky-300">پیش‌نمایش</button>
+                    {q.status === 'draft' && (
+                      <button onClick={() => {
+                        if (missing.length > 0) return startEdit(q);
+                        setEditSource(q.source);
+                        setEditExplanation(q.explanation);
+                        setEditingId(q.id);
+                      }} className="font-bold text-emerald-300">
+                        {missing.length > 0 ? 'تکمیل و انتشار' : 'بررسی و انتشار'}
+                      </button>
+                    )}
+                    <button onClick={async () => {
+                      try { await api(`/questions/${q.id}/copy`, { method: 'POST' }); onDone('کپی پیش‌نویس ساخته شد.'); }
+                      catch (e: any) { onDone(e.message); }
+                    }} className="text-amber-300">کپی</button>
+                    {q.status !== 'archived' && (
+                      <button onClick={async () => {
+                        try { await api(`/questions/${q.id}`, { method: 'PUT', body: JSON.stringify({ status: 'archived' }) }); onDone('سؤال آرشیو شد.'); }
+                        catch (e: any) { onDone(e.message); }
+                      }} className="text-red-300">آرشیو</button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
+  );
 }
 
 function CourseForm({ api, onDone }: { api: Api; onDone: (m: string) => void }) {
@@ -1098,6 +1262,8 @@ function QuestionForm({ api, lessonId, nextOrder, onDone }: { api: Api; lessonId
   const [optionsText, setOptionsText] = useState('');
   const [correct, setCorrect] = useState('');
   const [explanation, setExplanation] = useState('');
+  const [source, setSource] = useState('تألیف Goldemy');
+  const [publishNow, setPublishNow] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1109,47 +1275,88 @@ function QuestionForm({ api, lessonId, nextOrder, onDone }: { api: Api; lessonId
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      await api(`/lessons/${lessonId}/questions`, {
+      const created = await api(`/lessons/${lessonId}/questions`, {
         method: 'POST',
         body: JSON.stringify({
           question: question.trim(),
           options: lines.map((l) => ({ value: l, label: l })),
-          correct, explanation, order: nextOrder,
+          correct,
+          explanation: explanation.trim(),
+          source: source.trim(),
+          order: nextOrder,
         }),
       });
-      onDone('سؤال اضافه شد.');
-      setQuestion(''); setOptionsText(''); setCorrect(''); setExplanation('');
-    } catch (e: any) { setError(e.message); }
-    finally { setBusy(false); }
+      if (publishNow) {
+        await api(`/questions/${created.question.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'published' }),
+        });
+      }
+      onDone(publishNow
+        ? 'سؤال ذخیره و منتشر شد؛ اکنون در آزمون این درس نمایش داده می‌شود.'
+        : 'سؤال به‌صورت پیش‌نویس ذخیره شد.');
+      setQuestion('');
+      setOptionsText('');
+      setCorrect('');
+      setExplanation('');
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const ready = Boolean(
+    question.trim()
+    && lines.length >= 2
+    && correct
+    && (!publishNow || (source.trim() && explanation.trim()))
+  );
 
   return (
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-2">
-      <p className="text-[11px] font-bold text-gray-200">سؤال تازه</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-bold text-gray-200">سؤال تازه</p>
+        <span className={`rounded-md border px-2 py-1 text-[10px] ${
+          publishNow ? 'border-emerald-500/30 text-emerald-300' : 'border-amber-500/30 text-amber-300'
+        }`}>{publishNow ? 'بعد از ذخیره منتشر می‌شود' : 'پیش‌نویس می‌ماند'}</span>
+      </div>
       <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="صورت سؤال"
         className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
-      <textarea value={optionsText} onChange={(e) => setOptionsText(e.target.value)} rows={3} placeholder={'هر گزینه در یک خط'}
+      <textarea value={optionsText} onChange={(e) => setOptionsText(e.target.value)} rows={3} placeholder="هر گزینه در یک خط"
         className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
 
       {lines.length >= 2 && (
         <div className="space-y-1">
           <p className="text-[10px] text-gray-400">پاسخ درست کدام است؟</p>
-          {lines.map((l) => (
-            <button key={l} onClick={() => setCorrect(l)}
+          {lines.map((line) => (
+            <button key={line} onClick={() => setCorrect(line)}
               className={`w-full text-right px-2.5 py-1.5 rounded-lg border text-[11px] leading-5 transition-colors cursor-pointer ${
-                correct === l ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200' : 'border-[#2a2e39] bg-[#131722] text-gray-300'
-              }`}>{l}</button>
+                correct === line ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200' : 'border-[#2a2e39] bg-[#131722] text-gray-300'
+              }`}>{line}</button>
           ))}
         </div>
       )}
 
-      <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={2} placeholder="توضیح — بعد از آزمون به کاربر نشان داده می‌شود"
+      <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={2}
+        placeholder="توضیح آموزشی پاسخ صحیح — بعد از آزمون به کاربر نشان داده می‌شود"
         className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
+      <input value={source} onChange={(e) => setSource(e.target.value)}
+        placeholder="منبع سؤال — مثلاً تألیف Goldemy یا نام کتاب"
+        className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
 
+      <label className="flex items-center gap-2 rounded-lg border border-[#2a2e39] px-2.5 py-2 text-[10px] text-gray-300 cursor-pointer">
+        <input type="checkbox" checked={publishNow} onChange={(e) => setPublishNow(e.target.checked)} />
+        بلافاصله بعد از ذخیره منتشر شود و در آزمون کاربر نمایش داده شود
+      </label>
+
+      {publishNow && (!explanation.trim() || !source.trim()) && (
+        <p className="text-[10px] text-amber-300">برای انتشار، توضیح آموزشی پاسخ و منبع را کامل کن.</p>
+      )}
       {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
-      <button disabled={!question.trim() || lines.length < 2 || !correct || busy} onClick={submit}
+      <button disabled={!ready || busy} onClick={submit}
         className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
-        {busy ? '…' : lines.length < 2 ? 'دست‌کم دو گزینه بنویس' : !correct ? 'پاسخ درست را انتخاب کن' : 'افزودن سؤال'}
+        {busy ? 'در حال ذخیره…' : publishNow ? 'ذخیره و انتشار سؤال' : 'ذخیره پیش‌نویس'}
       </button>
     </div>
   );

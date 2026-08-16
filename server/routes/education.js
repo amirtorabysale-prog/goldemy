@@ -17,7 +17,7 @@ import {
 } from '../services/lessonQuiz.js';
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
 import { PRACTICE_KINDS, scoreRubric } from '../services/practiceRubric.js';
-import { lessonState, mergeStage, completionUpdate } from '../services/educationProgress.js';
+import { lessonState, mergeStage, completionUpdate, practiceAccessDecision } from '../services/educationProgress.js';
 import { randomUUID } from 'node:crypto';
 import { selectQuizQuestions, optionOrders, sessionPayload, extractWeaknesses } from '../services/quizSession.js';
 import { dominantDifficulty, spacedReviewSchedule } from '../services/spacedReview.js';
@@ -348,12 +348,22 @@ router.get('/exercises/:id', async (req, res, next) => {
   try {
     const exercise = await prisma.exercise.findFirst({
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
-      include: { dataset: true, lesson: { select: { id: true, courseId: true, order: true, skill: true, title: true, quizPassScore: true, exercisePassScore: true } } },
+      include: {
+        dataset: true,
+        lesson: {
+          select: {
+            id: true, courseId: true, order: true, skill: true, title: true,
+            quizPassScore: true, exercisePassScore: true,
+            _count: { select: { questions: { where: { status: 'published' } } } },
+          },
+        },
+      },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
     if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
-    if (!progress?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
+    const access = practiceAccessDecision(progress ?? {}, exercise.lesson._count.questions > 0);
+    if (!access.allowed) return res.status(423).json({ error: access.message, code: access.code });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
     const c = normalizeCriteria(exercise.criteria);
@@ -396,7 +406,8 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
     if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
-    if (!detailed?.theoryPassedAt) return res.status(423).json({ error: 'تمرین بعد از قبولی آزمون باز می‌شود.' });
+    const access = practiceAccessDecision(detailed ?? {}, exercise.lesson._count.questions > 0);
+    if (!access.allowed) return res.status(423).json({ error: access.message, code: access.code });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
     const isRubric = PRACTICE_KINDS.includes(exercise.kind);

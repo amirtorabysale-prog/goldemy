@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overallLessonScore, lessonState, mergeStage, reviewDate } from '../server/services/educationProgress.js';
+import {
+  lessonState,
+  mergeStage,
+  overallLessonScore,
+  practiceAccessDecision,
+  reviewDate,
+} from '../server/services/educationProgress.js';
 
 const lesson = { quizPassScore: 80, exercisePassScore: 70, arenaPassScore: 70, exerciseRequired: true, arenaRequired: true };
 
@@ -30,4 +36,20 @@ test('مرور نمره بالا دیرتر از نمره مرزی است', () =
 test('وضعیت درس فقط پیشرفت ثبت‌شده در سرور را معتبر می‌داند', () => {
   assert.equal(lessonState({ progress: { contentCompleted: true }, lesson, hasQuiz: true, hasPractice: true, hasArena: true }).nextStage, 'content');
   assert.equal(lessonState({ progress: { contentCompletedAt: new Date() }, lesson, hasQuiz: true, hasPractice: true, hasArena: true }).nextStage, 'quiz');
+});
+
+
+test('تمرین بدون آزمون منتشرشده بعد از مطالعه باز می‌شود', () => {
+  const progress = { contentCompletedAt: new Date() };
+  assert.equal(practiceAccessDecision(progress, false).allowed, true);
+});
+
+test('تمرین فقط وقتی آزمون منتشرشده وجود دارد قبولی نظری می‌خواهد', () => {
+  const progress = { contentCompletedAt: new Date() };
+  assert.equal(practiceAccessDecision(progress, true).code, 'QUIZ_REQUIRED');
+  assert.equal(practiceAccessDecision({ ...progress, theoryPassedAt: new Date() }, true).allowed, true);
+});
+
+test('مطالعه محتوا حتی در درس بدون آزمون پیش‌نیاز تمرین است', () => {
+  assert.equal(practiceAccessDecision({}, false).code, 'CONTENT_REQUIRED');
 });
