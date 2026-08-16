@@ -362,7 +362,7 @@ router.get('/exercises/:id', async (req, res, next) => {
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
     if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
-    const access = practiceAccessDecision(progress ?? {}, exercise.lesson._count.questions > 0);
+    const access = practiceAccessDecision(progress ?? {}, exercise.lesson._count.questions > 0, exercise.lesson.quizPassScore);
     if (!access.allowed) return res.status(423).json({ error: access.message, code: access.code });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
@@ -406,7 +406,7 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
     if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
-    const access = practiceAccessDecision(detailed ?? {}, exercise.lesson._count.questions > 0);
+    const access = practiceAccessDecision(detailed ?? {}, exercise.lesson._count.questions > 0, exercise.lesson.quizPassScore);
     if (!access.allowed) return res.status(423).json({ error: access.message, code: access.code });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];

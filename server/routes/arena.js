@@ -24,7 +24,7 @@ import {
 } from '../services/scenarioAttempt.js';
 import { scoreAttempt } from '../services/scenarioScore.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
-import { mergeStage, completionUpdate } from '../services/educationProgress.js';
+import { mergeStage, completionUpdate, stagePassed } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
 import { assessCandleQuality } from '../services/goldHistory.js';
 
@@ -109,7 +109,7 @@ router.get('/scenarios', async (req, res, next) => {
       orderBy: { createdAt: 'asc' },
       include: {
         dataset: { select: { timeframe: true, source: true, candles: true } },
-        lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, exerciseRequired: true, _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } },
+        lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, quizPassScore: true, exercisePassScore: true, exerciseRequired: true, _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } },
       },
     });
 
@@ -145,8 +145,8 @@ router.get('/scenarios', async (req, res, next) => {
         if (!quality.acceptable) lockReason = 'داده‌ی تاریخی این سناریو کیفیت کافی ندارد و باید توسط ادمین جایگزین شود.';
         else if (previous && !previousProgress?.completedAt) lockReason = 'ابتدا درس قبلی را کامل کن.';
         else if (s.lesson && !lessonProgress?.contentCompletedAt) lockReason = 'ابتدا محتوای این درس را کامل کن.';
-        else if (s.lesson?._count.questions > 0 && !lessonProgress?.theoryPassedAt) lockReason = 'ابتدا در آزمون این درس قبول شو.';
-        else if (s.lesson?._count.exercises > 0 && s.lesson.exerciseRequired !== false && !lessonProgress?.practicePassedAt) lockReason = 'ابتدا تمرین عملی این درس را با موفقیت تمام کن.';
+        else if (s.lesson?._count.questions > 0 && !stagePassed(lessonProgress, 'theory', s.lesson.quizPassScore)) lockReason = 'ابتدا در آزمون این درس قبول شو.';
+        else if (s.lesson?._count.exercises > 0 && s.lesson.exerciseRequired !== false && !stagePassed(lessonProgress, 'practice', s.lesson.exercisePassScore)) lockReason = 'ابتدا تمرین عملی این درس را با موفقیت تمام کن.';
         return ({
         id: s.id,
         title: s.title,
@@ -202,8 +202,10 @@ router.post('/attempts', async (req, res, next) => {
       if (previous && !previousProgress?.completedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا درس قبلی را کامل کن.' });
       const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: scenario.lesson.id } } });
       if (!progress?.contentCompletedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا محتوای درس را کامل کن.' });
-      if (scenario.lesson._count.questions > 0 && !progress.theoryPassedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا در آزمون درس قبول شو.' });
-      if (scenario.lesson._count.exercises > 0 && scenario.lesson.exerciseRequired !== false && !progress.practicePassedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا تمرین عملی درس را با موفقیت تمام کن.' });
+      // ⚠️ همان stagePassed که صفحه‌ی درس و قفل تمرین استفاده می‌کنند — سه جا،
+      // یک تعریف. جدا شدنشان یعنی صفحه یک چیز بگوید و در بسته بماند.
+      if (scenario.lesson._count.questions > 0 && !stagePassed(progress, 'theory', scenario.lesson.quizPassScore)) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا در آزمون درس قبول شو.' });
+      if (scenario.lesson._count.exercises > 0 && scenario.lesson.exerciseRequired !== false && !stagePassed(progress, 'practice', scenario.lesson.exercisePassScore)) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا تمرین عملی درس را با موفقیت تمام کن.' });
     }
 
     const active = await prisma.attempt.findFirst({
