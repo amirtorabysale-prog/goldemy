@@ -19,7 +19,7 @@ import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, assessCandleQuality, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
-import { datasetDeletionDecision, summarizeDatasetDependencies } from '../services/adminDataset.js';
+import { adminTestCleanupEnabled, datasetDeletionDecision, summarizeDatasetDependencies } from '../services/adminDataset.js';
 import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
@@ -35,9 +35,15 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   router.use(express.text({ type: ['text/csv', 'application/csv'], limit: '2mb' }));
   router.use(authMiddleware, requireAdmin);
 
+  /** قابلیت‌های خطرناک هر بار از محیط سرور خوانده می‌شوند؛ فرانت‌اند مرجع مجوز نیست. */
+  const adminCapabilities = () => ({ testCleanup: adminTestCleanupEnabled() });
+
   /** آیا کاربر جاری ادمین است — فرانت‌اند با این تصمیم می‌گیرد منو را نشان بدهد. */
   router.get('/me', (req, res) => {
-    res.json({ admin: { id: req.admin.id, phone: req.admin.phone, role: 'admin', bootstrap: req.admin.bootstrap } });
+    res.json({
+      admin: { id: req.admin.id, phone: req.admin.phone, role: 'admin', bootstrap: req.admin.bootstrap },
+      capabilities: adminCapabilities(),
+    });
   });
 
   /** نقشِ مؤثر — شماره‌های ADMIN_PHONES حتی با role=user در دیتابیس ادمین‌اند. */
@@ -368,7 +374,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         orderBy: { createdAt: 'desc' },
         include: datasetRelations,
       });
-      res.json({ datasets: rows.map(describeDataset) });
+      res.json({ datasets: rows.map(describeDataset), capabilities: adminCapabilities() });
     } catch (err) { next(err); }
   });
 
@@ -400,7 +406,16 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
       const dependencies = summarizeDatasetDependencies(dataset);
       const cascade = String(req.query.cascade || '') === 'true';
-      const decision = datasetDeletionDecision(dependencies, { cascade });
+      const force = String(req.query.force || '') === 'true';
+      const testCleanup = adminTestCleanupEnabled();
+      if (force && !testCleanup) {
+        return res.status(403).json({
+          error: 'حذف سابقه‌های کاربر غیرفعال است. این قابلیت فقط با ADMIN_TEST_CLEANUP=true در دوره تست فعال می‌شود.',
+          code: 'TEST_CLEANUP_DISABLED',
+        });
+      }
+
+      const decision = datasetDeletionDecision(dependencies, { cascade, force, testCleanup });
       if (!decision.allowed) {
         return res.status(409).json({
           error: decision.message,
@@ -410,13 +425,24 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         });
       }
 
+      let removedAttempts = 0;
       try {
-        await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
+          let attempts = 0;
+          if (force && dependencies.attemptCount > 0) {
+            const scenarioIds = dataset.scenarios.map((scenario) => scenario.id);
+            if (scenarioIds.length > 0) {
+              const deleted = await tx.attempt.deleteMany({ where: { scenarioId: { in: scenarioIds } } });
+              attempts = deleted.count;
+            }
+          }
           if (dependencies.scenarioCount > 0) {
             await tx.scenario.deleteMany({ where: { datasetId: dataset.id } });
           }
           await tx.scenarioDataset.delete({ where: { id: dataset.id } });
+          return { attempts };
         });
+        removedAttempts = result.attempts;
       } catch (error) {
         if (error?.code === 'P2003') {
           return res.status(409).json({
@@ -427,10 +453,20 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         throw error;
       }
 
-      await audit(req.admin, 'dataset.delete', {
-        detail: { id: dataset.id, title: dataset.title, scenariosRemoved: dependencies.scenarioCount },
+      await audit(req.admin, force ? 'dataset.test_cleanup' : 'dataset.delete', {
+        detail: {
+          id: dataset.id,
+          title: dataset.title,
+          scenariosRemoved: dependencies.scenarioCount,
+          attemptsRemoved: removedAttempts,
+        },
       });
-      res.json({ ok: true, removedScenarios: dependencies.scenarioCount });
+      res.json({
+        ok: true,
+        forceDeleted: force,
+        removedScenarios: dependencies.scenarioCount,
+        removedAttempts,
+      });
     } catch (err) { next(err); }
   });
 
@@ -448,7 +484,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         orderBy: { createdAt: 'desc' },
         include: adminScenarioInclude,
       });
-      res.json({ scenarios: rows.map(describeAdminScenario) });
+      res.json({ scenarios: rows.map(describeAdminScenario), capabilities: adminCapabilities() });
     } catch (err) { next(err); }
   });
 
@@ -539,8 +575,49 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
   router.delete('/scenarios/:id', async (req, res, next) => {
     try {
-      const existing = await prisma.scenario.findUnique({ where: { id: req.params.id }, include: { _count: { select: { attempts: true } } } });
+      const existing = await prisma.scenario.findUnique({
+        where: { id: req.params.id },
+        include: { _count: { select: { attempts: true } } },
+      });
       if (!existing) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+
+      const force = String(req.query.force || '') === 'true';
+      const testCleanup = adminTestCleanupEnabled();
+      if (force && !testCleanup) {
+        return res.status(403).json({
+          error: 'حذف سابقه‌های کاربر غیرفعال است. این قابلیت فقط با ADMIN_TEST_CLEANUP=true در دوره تست فعال می‌شود.',
+          code: 'TEST_CLEANUP_DISABLED',
+        });
+      }
+
+      if (existing._count.attempts > 0 && force) {
+        let removedAttempts = 0;
+        try {
+          removedAttempts = await prisma.$transaction(async (tx) => {
+            const deleted = await tx.attempt.deleteMany({ where: { scenarioId: existing.id } });
+            await tx.scenario.delete({ where: { id: existing.id } });
+            return deleted.count;
+          });
+        } catch (error) {
+          if (error?.code === 'P2003') {
+            return res.status(409).json({
+              error: 'در همین لحظه سابقه تازه‌ای برای این سناریو ثبت شد. صفحه را تازه کن و دوباره تلاش کن.',
+              code: 'DEPENDENCY_CHANGED',
+            });
+          }
+          throw error;
+        }
+        await audit(req.admin, 'scenario.test_cleanup', {
+          detail: { id: existing.id, title: existing.title, attemptsRemoved: removedAttempts },
+        });
+        return res.json({
+          ok: true,
+          archived: false,
+          forceDeleted: true,
+          removedAttempts,
+        });
+      }
+
       if (existing._count.attempts > 0) {
         const scenario = await prisma.scenario.update({
           where: { id: existing.id }, data: { status: 'ARCHIVED', archivedAt: new Date(), published: false },
@@ -548,9 +625,10 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         await audit(req.admin, 'scenario.archive', { detail: { id: existing.id, attempts: existing._count.attempts } });
         return res.json({ ok: true, archived: true, scenario });
       }
+
       await audit(req.admin, 'scenario.delete', { detail: { id: req.params.id } });
       await prisma.scenario.delete({ where: { id: req.params.id } });
-      res.json({ ok: true, archived: false });
+      res.json({ ok: true, archived: false, forceDeleted: false, removedAttempts: 0 });
     } catch (err) { next(err); }
   });
 
