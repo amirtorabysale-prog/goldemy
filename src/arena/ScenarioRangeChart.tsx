@@ -10,10 +10,11 @@ type Props = {
   criticalPoints?: Array<{ ruleId: string; candleRange: { start: number; end: number }; title: string }>;
   selectedRuleId?: string;
   onChartClick?: (index: number) => void;
+  placementMode?: boolean;
 };
 
 /** Visual range editor layered on the same chart used by the decision arena. */
-export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars, onChange, criticalPoints = [], selectedRuleId, onChartClick }: Props) {
+export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars, onChange, criticalPoints = [], selectedRuleId, onChartClick, placementMode = false }: Props) {
   const overlay = useRef<HTMLDivElement>(null);
   const last = Math.max(1, candles.length - 1);
   const pct = (index: number) => `${Math.max(0, Math.min(100, index / last * 100))}%`;
@@ -37,7 +38,17 @@ export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars,
 
   return <div className="relative" data-testid="scenario-range-chart">
     <ArenaChart candles={candles} marks={{}} />
-    <div ref={overlay} onDoubleClick={(e) => onChartClick?.(indexAt(e.clientX))} className="absolute inset-y-0 left-0 right-[56px] overflow-hidden" dir="ltr">
+    <div
+      ref={overlay}
+      onClick={(event) => {
+        if (!placementMode) return;
+        event.preventDefault();
+        onChartClick?.(indexAt(event.clientX));
+      }}
+      className={`absolute z-20 inset-y-0 left-0 right-[56px] overflow-hidden ${placementMode ? 'cursor-crosshair ring-2 ring-inset ring-fuchsia-400/70' : ''}`}
+      dir="ltr"
+      aria-label={placementMode ? 'یک کندل را برای نقطه حساس انتخاب کن' : undefined}
+    >
       <div className="absolute inset-y-0 bg-amber-400/10 border-x border-amber-300/40 pointer-events-none"
         style={{ left: pct(startIndex), width: `${Math.max(0, (endIndex - startIndex) / last * 100)}%` }} />
       <div className="absolute inset-y-0 bg-sky-400/10 pointer-events-none"
