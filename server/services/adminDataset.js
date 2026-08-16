@@ -26,14 +26,18 @@ export function summarizeDatasetDependencies(row = {}) {
   };
 }
 
-export function datasetDeletionDecision(dependencies, { cascade = false } = {}) {
-  if (dependencies.attemptCount > 0) {
-    return {
-      allowed: false,
-      code: 'HAS_ATTEMPTS',
-      message: `این دیتاست ${dependencies.attemptCount} سابقه کاربر دارد و برای حفظ نتایج قابل حذف نیست.`,
-    };
-  }
+/**
+ * فقط در دوره‌ی تست پیش از انتشار عمومی فعال می‌شود. مقدار پیش‌فرض عمداً false
+ * است تا اگر متغیر محیطی حذف یا اشتباه نوشته شد، حفاظت داده‌ها برقرار بماند.
+ */
+export function adminTestCleanupEnabled(env = process.env) {
+  return String(env.ADMIN_TEST_CLEANUP || '').trim().toLowerCase() === 'true';
+}
+
+export function datasetDeletionDecision(
+  dependencies,
+  { cascade = false, force = false, testCleanup = false } = {},
+) {
   if (dependencies.exerciseCount > 0) {
     return {
       allowed: false,
@@ -41,12 +45,23 @@ export function datasetDeletionDecision(dependencies, { cascade = false } = {}) 
       message: `این دیتاست در ${dependencies.exerciseCount} تمرین استفاده شده است. ابتدا دیتاست تمرین‌ها را عوض کن.`,
     };
   }
+  if (dependencies.attemptCount > 0 && !(force && testCleanup)) {
+    return {
+      allowed: false,
+      code: 'HAS_ATTEMPTS',
+      message: `این دیتاست ${dependencies.attemptCount} سابقه کاربر دارد و برای حفظ نتایج قابل حذف نیست.`,
+    };
+  }
   if (dependencies.scenarioCount > 0 && !cascade) {
     return {
       allowed: false,
       code: 'CONFIRM_CASCADE',
-      message: `این دیتاست به ${dependencies.scenarioCount} سناریوی بدون سابقه وصل است. حذف کامل را تأیید کن تا همه با هم پاک شوند.`,
+      message: `این دیتاست به ${dependencies.scenarioCount} سناریو وصل است. حذف کامل را تأیید کن تا همه با هم پاک شوند.`,
     };
   }
-  return { allowed: true, code: 'DELETE_ALLOWED', message: null };
+  return {
+    allowed: true,
+    code: force && testCleanup ? 'TEST_CLEANUP_ALLOWED' : 'DELETE_ALLOWED',
+    message: null,
+  };
 }
