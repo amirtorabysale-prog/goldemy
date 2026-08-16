@@ -436,17 +436,31 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
 
   // ── سناریوها ──
 
+  const adminScenarioInclude = {
+    dataset: { select: { title: true, timeframe: true, source: true } },
+    lesson: { select: { id: true, title: true } },
+    _count: { select: { attempts: true } },
+  };
+
   router.get('/scenarios', async (_req, res, next) => {
     try {
       const rows = await prisma.scenario.findMany({
         orderBy: { createdAt: 'desc' },
-        include: {
-          dataset: { select: { title: true, timeframe: true, source: true } },
-          lesson: { select: { id: true, title: true } },
-          _count: { select: { attempts: true } },
-        },
+        include: adminScenarioInclude,
       });
-      res.json({ scenarios: rows });
+      res.json({ scenarios: rows.map(describeAdminScenario) });
+    } catch (err) { next(err); }
+  });
+
+  /** جزئیات کامل یک سناریو برای بازکردن همان Draft در Scenario Studio. */
+  router.get('/scenarios/:id', async (req, res, next) => {
+    try {
+      const scenario = await prisma.scenario.findUnique({
+        where: { id: req.params.id },
+        include: adminScenarioInclude,
+      });
+      if (!scenario) return res.status(404).json({ error: 'سناریو یافت نشد.' });
+      res.json({ scenario: describeAdminScenario(scenario) });
     } catch (err) { next(err); }
   });
 
@@ -482,7 +496,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       if (!source) return res.status(404).json({ error: 'سناریو یافت نشد.' });
       if (source.status !== 'DRAFT') return res.status(400).json({ error: 'فقط پیش‌نویس قابل انتشار است.' });
       const checklist = publishChecklist(source, Array.isArray(source.dataset.candles) ? source.dataset.candles.length : 0);
-      if (!checklist.ok) return res.status(400).json({ error: checklist.error || 'چک‌لیست انتشار کامل نیست.', checklist });
+      if (!checklist.ok) return res.status(400).json({ error: checklist.message, checklist });
       const { id, dataset, createdAt, updatedAt, publishedAt, archivedAt, ...fields } = source;
       const scenario = await prisma.scenario.create({ data: { ...fields, status: 'PUBLISHED', published: true, publishedAt: new Date(), archivedAt: null } });
       await audit(req.admin, 'scenario.publish', { detail: { draftId: source.id, id: scenario.id, version: scenario.version } });
@@ -512,7 +526,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       if (publishing) {
         const dataset = await prisma.scenarioDataset.findUnique({ where: { id: check.data.datasetId }, select: { candles: true } });
         const checklist = publishChecklist(check.data, Array.isArray(dataset?.candles) ? dataset.candles.length : 0);
-        if (!checklist.ok) return res.status(400).json({ error: checklist.error || 'چک‌لیست انتشار کامل نیست.', checklist });
+        if (!checklist.ok) return res.status(400).json({ error: checklist.message, checklist });
       }
       const scenario = await prisma.scenario.update({
         where: { id: existing.id },
@@ -975,6 +989,19 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   });
 
   return router;
+}
+
+/** داده‌ی کامل نویسندگی سناریو، بدون فرستادن آرایه‌ی سنگین کندل‌ها در فهرست. */
+function describeAdminScenario(row) {
+  const { dataset, ...scenario } = row;
+  // دیتاست بعد از ساخت تغییرناپذیر است و بازه هنگام ذخیره با طول واقعی کنترل شده؛
+  // برای فهرست، دوباره آرایه سنگین کندل‌ها را از DB نمی‌خوانیم.
+  const validatedCandleCount = Math.max(1, Number(scenario.endIndex) + 1);
+  return {
+    ...scenario,
+    dataset,
+    checklist: publishChecklist(scenario, validatedCandleCount),
+  };
 }
 
 /** خلاصه‌ی دیتاست بدون آرایه‌ی کندل — آن چند صد کیلوبایت است و در فهرست لازم نیست. */

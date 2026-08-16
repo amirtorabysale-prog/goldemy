@@ -51,6 +51,17 @@ export function validateScenarioRules(input = {}, candleCount = 0) {
   return { ok: true, data: { criticalPoints: normalized.sort((a, b) => a.candleRange.start - b.candleRange.start), violations, scoringWeights: Object.fromEntries(Object.entries(weights).map(([k, v]) => [k, Number(v)])) } };
 }
 
+export const PUBLISH_CHECKLIST_LABELS = {
+  datasetRange: 'بازه معتبر دیتاست',
+  lesson: 'درس مرتبط',
+  context: 'توضیح سناریو و کندل‌های زمینه',
+  criticalPoint: 'حداقل یک نقطه حساس',
+  acceptableDecision: 'حداقل یک تصمیم قابل قبول',
+  weights: 'قوانین و مجموع وزن‌های امتیازدهی',
+  passThreshold: 'حد قبولی بین ۰ تا ۱۰۰',
+  educationalMessages: 'پیام‌های آموزشی فارسی',
+};
+
 export function publishChecklist(scenario, candleCount = 0) {
   const rules = validateScenarioRules(scenario, candleCount);
   const points = rules.ok ? rules.data.criticalPoints : [];
@@ -61,5 +72,23 @@ export function publishChecklist(scenario, candleCount = 0) {
     weights: rules.ok, passThreshold: finite(scenario.passThreshold) && Number(scenario.passThreshold) >= 0 && Number(scenario.passThreshold) <= 100,
     educationalMessages: rules.ok && points.every((p) => p.descriptionFa && p.acceptableDecisions.every((d) => d.educationalMessageFa)) && rules.data.violations.every((v) => v.educationalMessageFa),
   };
-  return { ok: Object.values(checks).every(Boolean), checks, error: rules.ok ? null : rules.error };
+  const items = Object.entries(checks).map(([key, ok]) => ({
+    key,
+    label: PUBLISH_CHECKLIST_LABELS[key],
+    ok: Boolean(ok),
+  }));
+  const missing = items.filter((item) => !item.ok).map((item) => item.label);
+  const completed = items.length - missing.length;
+  const ok = missing.length === 0;
+  const error = rules.ok ? null : rules.error;
+  return {
+    ok,
+    checks,
+    items,
+    completed,
+    total: items.length,
+    missing,
+    error,
+    message: ok ? null : (error || `برای انتشار این موارد را کامل کن: ${missing.join('، ')}`),
+  };
 }
