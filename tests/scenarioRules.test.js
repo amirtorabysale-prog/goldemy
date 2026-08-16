@@ -24,7 +24,12 @@ test('supports multiple acceptable decisions and a violation penalty', () => {
 test('rejects invalid weights, ranges and incomplete publishing', () => {
   assert.match(validateScenarioRules(rules({ scoringWeights: { skill: 10, discipline: 10, riskManagement: 10, outcome: 10 } }), 20).error, /۱۰۰/);
   assert.equal(validateScenarioRules(rules({ criticalPoints: [{ ...point(), candleRange: { start: 9, end: 2 } }] }), 20).ok, false);
-  assert.equal(publishChecklist({ ...rules(), startIndex: 0, endIndex: 10, contextBars: 10, description: '', lessonId: null, passThreshold: 70 }, 20).ok, false);
+  const incomplete = publishChecklist({ ...rules(), startIndex: 0, endIndex: 10, contextBars: 10, description: '', lessonId: null, passThreshold: 70 }, 20);
+  assert.equal(incomplete.ok, false);
+  assert.equal(incomplete.total, 8);
+  assert.equal(incomplete.completed, 6);
+  assert.deepEqual(incomplete.missing, ['درس مرتبط', 'توضیح سناریو و کندل‌های زمینه']);
+  assert.match(incomplete.message, /درس مرتبط/);
 });
 
 test('attempt snapshot contains all authored rules and weights', () => {
@@ -36,8 +41,10 @@ test('attempt snapshot contains all authored rules and weights', () => {
 test('admin APIs include immutable publish and independent clone; preview creates no attempt', async () => {
   const admin = await readFile(new URL('../server/routes/admin.js', import.meta.url), 'utf8');
   assert.match(admin, /router\.use\(authMiddleware, requireAdmin\)/); assert.match(admin, /scenarios\/:id\/clone/); assert.match(admin, /scenarios\/:id\/publish/);
+  assert.match(admin, /rows\.map\(describeAdminScenario\)/); assert.match(admin, /checklist\.message/);
   assert.match(admin, /status: 'PUBLISHED', published: true, publishedAt: new Date\(\)/);
   const ui = await readFile(new URL('../src/pages/AdminPanel.tsx', import.meta.url), 'utf8');
   const studio = ui.slice(ui.indexOf('function ScenarioStudio'), ui.indexOf('function ScenarioForm'));
   assert.doesNotMatch(studio, /\/attempt/); assert.match(studio, /هیچ Attempt/);
+  assert.match(studio, /آمادگی برای انتشار/); assert.match(studio, /تکمیل و ویرایش پیش‌نویس/);
 });

@@ -47,6 +47,7 @@ const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
 export function AdminPanel({ token, onExit }: { token: string; onExit: () => void }) {
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
+  const [studioScenarioId, setStudioScenarioId] = useState<string | null>(null);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(`/api/admin${path}`, {
@@ -81,7 +82,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => { setTab(t.id); setSelectedUser(null); }}
+            onClick={() => { setTab(t.id); setSelectedUser(null); if (t.id === 'studio') setStudioScenarioId(null); }}
             className={`flex items-center gap-1.5 px-4 py-3 text-[11px] font-bold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               tab === t.id ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-white'
             }`}
@@ -99,8 +100,16 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
           : <UserList api={api} onOpen={setSelectedUser} />)}
         {tab === 'announce' && <Announcements api={api} />}
         {tab === 'lessons' && <Lessons api={api} />}
-        {tab === 'content' && <Content api={api} onOpenStudio={() => setTab('studio')} />}
-        {tab === 'studio' && <ScenarioStudio api={api} />}
+        {tab === 'content' && <Content
+          api={api}
+          onOpenStudio={() => { setStudioScenarioId(null); setTab('studio'); }}
+          onEditScenario={(id) => { setStudioScenarioId(id); setTab('studio'); }}
+        />}
+        {tab === 'studio' && <ScenarioStudio
+          api={api}
+          scenarioId={studioScenarioId}
+          onNew={() => setStudioScenarioId(null)}
+        />}
         {tab === 'health' && <Health api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}
       </main>
@@ -1146,7 +1155,7 @@ function QuestionForm({ api, lessonId, nextOrder, onDone }: { api: Api; lessonId
   );
 }
 
-function Content({ api, onOpenStudio }: { api: Api; onOpenStudio: () => void }) {
+function Content({ api, onOpenStudio, onEditScenario }: { api: Api; onOpenStudio: () => void; onEditScenario: (id: string) => void }) {
   const [tick, setTick] = useState(0);
   const reload = () => setTick((n) => n + 1);
   const datasets = useResource<any>(api, '/datasets', [tick]);
@@ -1189,7 +1198,13 @@ function Content({ api, onOpenStudio }: { api: Api; onOpenStudio: () => void }) 
 
       <ImportForm api={api} options={options.data} onDone={(m) => { setMessage(m); reload(); }} />
       <DatasetList data={datasets} api={api} onDone={(m) => { setMessage(m); reload(); }} />
-      <ScenarioList data={scenarios} lessons={(courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? [])} api={api} onDone={(m) => { setMessage(m); reload(); }} />
+      <ScenarioList
+        data={scenarios}
+        lessons={(courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? [])}
+        api={api}
+        onEditScenario={onEditScenario}
+        onDone={(m) => { setMessage(m); reload(); }}
+      />
     </div>
   );
 }
@@ -1455,7 +1470,7 @@ function DatasetList({ data, api, onDone }: { data: any; api: Api; onDone: (m: s
 }
 
 
-function ScenarioStudio({ api }: { api: Api }) {
+function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: string | null; onNew: () => void }) {
   const datasets = useResource<any>(api, '/datasets');
   const courses = useResource<any>(api, '/courses');
   const options = useResource<any>(api, '/history/options');
@@ -1472,12 +1487,64 @@ function ScenarioStudio({ api }: { api: Api }) {
   const [criticalPoints, setCriticalPoints] = useState<any[]>([]); const [violations, setViolations] = useState<any[]>([]);
   const [weights, setWeights] = useState({ skill: 35, discipline: 25, riskManagement: 25, outcome: 15 });
   const [selectedRuleId, setSelectedRuleId] = useState(''); const [dirty, setDirty] = useState(false);
+  const [loadingScenario, setLoadingScenario] = useState(false);
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [dirty]);
   const rows = datasets.data?.datasets ?? [];
   const lessons = (courses.data?.courses ?? []).flatMap((c: any) => c.lessons ?? []);
   const chosen = rows.find((d: any) => d.id === datasetId);
   const min = options.data?.minCandles ?? 20;
   const selected = endIndex - startIndex + 1;
+  const validRange = (value: any, integer = false) => value
+    && Number.isFinite(Number(value.start))
+    && Number.isFinite(Number(value.end))
+    && Number(value.start) <= Number(value.end)
+    && (!integer || (
+      Number.isInteger(Number(value.start))
+      && Number.isInteger(Number(value.end))
+      && Number(value.start) >= 0
+      && Number(value.end) < candles.length
+    ));
+  const rulesComplete = criticalPoints.every((point) =>
+    Boolean(point.title?.trim())
+    && Boolean(point.descriptionFa?.trim())
+    && Boolean(point.testedBehavior)
+    && validRange(point.candleRange, true)
+    && (point.acceptableDecisions ?? []).every((decision: any) =>
+      ['BUY', 'SELL', 'CLOSE', 'STAY_OUT'].includes(decision.action)
+      && validRange(decision.candleRange, true)
+      && validRange(decision.priceRange)
+      && validRange(decision.stopLossRange)
+      && validRange(decision.takeProfitRange)
+      && Number.isFinite(Number(decision.maxRisk))
+      && Number(decision.maxRisk) >= 0
+      && Number.isFinite(Number(decision.score))
+      && Boolean(decision.educationalMessageFa?.trim())))
+    && violations.every((violation) =>
+      Boolean(violation.type?.trim())
+      && ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(violation.severity)
+      && validRange(violation.candleRange, true)
+      && Number.isFinite(Number(violation.penalty))
+      && Number.isFinite(Number(violation.scoreCap))
+      && Boolean(violation.educationalMessageFa?.trim()));
+  const checklistItems = [
+    { key: 'datasetRange', label: 'بازه معتبر دیتاست', ok: candles.length > 0 && startIndex >= 0 && endIndex < candles.length && startIndex < endIndex },
+    { key: 'lesson', label: 'درس مرتبط', ok: Boolean(lessonId) },
+    { key: 'context', label: 'توضیح سناریو و کندل‌های زمینه', ok: contextBars > 0 && Boolean(description.trim()) },
+    { key: 'criticalPoint', label: 'حداقل یک نقطه حساس', ok: criticalPoints.length > 0 },
+    { key: 'acceptableDecision', label: 'حداقل یک تصمیم قابل قبول', ok: criticalPoints.some((point) => point.acceptableDecisions?.length > 0) },
+    { key: 'weights', label: 'قوانین و مجموع وزن‌های امتیازدهی', ok: rulesComplete && Object.values(weights).reduce((a, b) => a + Number(b), 0) === 100 },
+    { key: 'passThreshold', label: 'حد قبولی بین ۰ تا ۱۰۰', ok: passThreshold >= 0 && passThreshold <= 100 },
+    {
+      key: 'educationalMessages',
+      label: 'پیام‌های آموزشی فارسی',
+      ok: criticalPoints.length > 0
+        && criticalPoints.every((point) => Boolean(point.descriptionFa?.trim())
+          && (point.acceptableDecisions ?? []).every((decision: any) => Boolean(decision.educationalMessageFa?.trim())))
+        && violations.every((violation) => Boolean(violation.educationalMessageFa?.trim())),
+    },
+  ];
+  const checklistCompleted = checklistItems.filter((item) => item.ok).length;
+  const checklistReady = checklistCompleted === checklistItems.length;
   const errors = [
     !title.trim() && 'عنوان فارسی را وارد کنید.', !behavior && 'رفتار هدف را انتخاب کنید.', !lessonId && 'درس مرتبط را انتخاب کنید.',
     !datasetId && 'دیتاست را انتخاب کنید.', datasetId && !chosen?.quality?.acceptable && 'کیفیت این دیتاست برای سناریوی قابل اتکا کافی نیست.',
@@ -1500,16 +1567,76 @@ function ScenarioStudio({ api }: { api: Api }) {
       setStartIndex(start); setContextBars(60); setEndIndex(Math.min(length - 1, start + Math.max(min - 1, 30)));
     } catch (e: any) { setMessage(e.message); } finally { setLoadingChart(false); }
   };
+  useEffect(() => {
+    if (!scenarioId) return;
+    let cancelled = false;
+    const loadScenario = async () => {
+      setLoadingScenario(true); setMessage(null); setCandles([]);
+      try {
+        const result = await api(`/scenarios/${scenarioId}`);
+        const scenario = result.scenario;
+        if (scenario.status !== 'DRAFT') throw new Error('فقط پیش‌نویس را می‌توان مستقیم در استودیو ویرایش کرد.');
+        const datasetResult = await api(`/datasets/${scenario.datasetId}/candles`);
+        if (cancelled) return;
+        setDatasetId(scenario.datasetId);
+        setCandles(datasetResult.candles ?? []);
+        setTitle(scenario.title ?? '');
+        setDescription(scenario.description ?? '');
+        setBehavior(scenario.testedBehavior ?? 'fomo');
+        setLessonId(scenario.lessonId ?? '');
+        setDifficulty(scenario.difficulty ?? 'medium');
+        setPassThreshold(Number(scenario.passThreshold ?? 70));
+        setMaxBars(scenario.maxBars ?? '');
+        setContextBars(Number(scenario.contextBars ?? 60));
+        setStartIndex(Number(scenario.startIndex ?? 0));
+        setEndIndex(Number(scenario.endIndex ?? 1));
+        setCriticalPoints(Array.isArray(scenario.criticalPoints) ? scenario.criticalPoints : []);
+        setViolations(Array.isArray(scenario.violations) ? scenario.violations : []);
+        setWeights(scenario.scoringWeights ?? { skill: 35, discipline: 25, riskManagement: 25, outcome: 15 });
+        setSelectedRuleId(scenario.criticalPoints?.[0]?.ruleId ?? '');
+        setDirty(false);
+      } catch (e: any) {
+        if (!cancelled) setMessage(e.message);
+      } finally {
+        if (!cancelled) setLoadingScenario(false);
+      }
+    };
+    loadScenario();
+    return () => { cancelled = true; };
+  }, [api, scenarioId]);
+
+  const startNew = () => {
+    setDatasetId(''); setCandles([]); setTitle(''); setDescription('');
+    setBehavior('fomo'); setLessonId(''); setDifficulty('medium'); setPassThreshold(70);
+    setMaxBars(''); setContextBars(60); setStartIndex(0); setEndIndex(1);
+    setCriticalPoints([]); setViolations([]);
+    setWeights({ skill: 35, discipline: 25, riskManagement: 25, outcome: 15 });
+    setSelectedRuleId(''); setMessage(null); setDirty(false);
+    onNew();
+  };
+
   const save = async () => {
     if (errors.length) return; setBusy(true); setMessage(null);
     try {
-      await api('/scenarios', { method: 'POST', body: JSON.stringify({ datasetId, title: title.trim(), description: description.trim(), testedBehavior: behavior, lessonId, difficulty, passThreshold, maxBars: maxBars || null, contextBars, startIndex, endIndex, criticalPoints, violations, scoringWeights: weights }) });
-      setMessage('سناریو با موفقیت به‌صورت پیش‌نویس ذخیره شد؛ هنوز منتشر نشده است.'); setDirty(false);
+      const payload = { datasetId, title: title.trim(), description: description.trim(), testedBehavior: behavior, lessonId, difficulty, passThreshold, maxBars: maxBars || null, contextBars, startIndex, endIndex, criticalPoints, violations, scoringWeights: weights };
+      await api(scenarioId ? `/scenarios/${scenarioId}` : '/scenarios', {
+        method: scenarioId ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      });
+      setMessage(scenarioId
+        ? 'پیش‌نویس با موفقیت به‌روزرسانی شد؛ وضعیت چک‌لیست هم تازه شد.'
+        : 'سناریو با موفقیت به‌صورت پیش‌نویس ذخیره شد؛ هنوز منتشر نشده است.');
+      setDirty(false);
     } catch (e: any) { setMessage(e.message); } finally { setBusy(false); }
   };
   return <div className="space-y-3" data-testid="scenario-studio">
-    <Panel title="Scenario Studio · ساخت تصویری سناریو" action={<span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">فقط DRAFT</span>}>
-      <p className="text-[11px] leading-6 text-gray-400">ابتدا دیتاست را انتخاب کنید، سپس دستگیره‌های سبز و قرمز را مستقیماً روی چارت بکشید.</p>
+    <Panel title={scenarioId ? 'Scenario Studio · تکمیل و ویرایش پیش‌نویس' : 'Scenario Studio · ساخت تصویری سناریو'} action={
+      <div className="flex items-center gap-2">
+        {scenarioId && <button type="button" onClick={startNew} className="rounded-lg border border-[#2a2e39] px-2.5 py-1.5 text-[10px] text-gray-300 hover:text-white cursor-pointer">سناریوی جدید</button>}
+        <span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">{scenarioId ? 'ویرایش DRAFT' : 'فقط DRAFT'}</span>
+      </div>
+    }>
+      <p className="text-[11px] leading-6 text-gray-400">{loadingScenario ? 'در حال بارگذاری پیش‌نویس…' : 'ابتدا دیتاست را انتخاب کنید، سپس دستگیره‌های سبز و قرمز را مستقیماً روی چارت بکشید.'}</p>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((d: any) => <button type="button" key={d.id} onClick={() => choose(d.id)} className={`rounded-xl border p-3 text-right ${datasetId === d.id ? 'border-amber-400 bg-amber-400/10' : 'border-[#2a2e39] bg-[#131722]'}`}>
           <b className="text-xs">{d.symbol} · {d.title}</b><p className="mt-1 text-[10px] text-gray-400">{d.source || 'نامشخص'} · {num(d.timeframe)} دقیقه · {num(d.candleCount)} کندل</p>
@@ -1529,6 +1656,29 @@ function ScenarioStudio({ api }: { api: Api }) {
       </div>
     </Panel>}
     {datasetId && <ScenarioRuleEditor points={criticalPoints} setPoints={(value: any[]) => { setCriticalPoints(value); setDirty(true); }} selected={selectedRuleId} setSelected={setSelectedRuleId} violations={violations} setViolations={(value: any[]) => { setViolations(value); setDirty(true); }} weights={weights} setWeights={(value: any) => { setWeights(value); setDirty(true); }} candleCount={candles.length} />}
+    <Panel title="آمادگی برای انتشار" action={
+      <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${checklistReady ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>
+        {num(checklistCompleted)} از {num(checklistItems.length)} تکمیل
+      </span>
+    }>
+      <div className="h-1.5 overflow-hidden rounded-full bg-[#131722]">
+        <div className={`h-full rounded-full transition-all ${checklistReady ? 'bg-emerald-400' : 'bg-amber-400'}`}
+          style={{ width: `${(checklistCompleted / checklistItems.length) * 100}%` }} />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {checklistItems.map((item) => (
+          <div key={item.key} className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[10px] ${item.ok
+            ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-300'
+            : 'border-amber-500/25 bg-amber-500/5 text-amber-200'}`}>
+            {item.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <AlertTriangle className="h-3.5 w-3.5 shrink-0" />}
+            {item.label}
+          </div>
+        ))}
+      </div>
+      <p className="text-[10px] leading-relaxed text-gray-400">
+        پیش‌نویس را هر زمان می‌توانی ذخیره کنی؛ انتشار فقط وقتی فعال می‌شود که هر ۸ مورد سبز باشند.
+      </p>
+    </Panel>
     <Panel title="اطلاعات پایه سناریو"><div className="grid gap-2 sm:grid-cols-2">
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان فارسی *" className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs" />
       <select value={behavior} onChange={(e) => setBehavior(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs">{BEHAVIORS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
@@ -1540,7 +1690,7 @@ function ScenarioStudio({ api }: { api: Api }) {
     </div>
     {errors.length > 0 && <ul className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-[11px] text-red-300">{errors.map((e) => <li key={e}>• {e}</li>)}</ul>}
     {message && <p className={`rounded-lg p-3 text-[11px] ${message.includes('موفقیت') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-red-500/10 text-red-300'}`}>{message}</p>}
-    <div className="flex flex-col gap-2 sm:flex-row"><button disabled={errors.length > 0 || busy} onClick={save} className="flex-1 rounded-lg bg-amber-400 p-2.5 text-xs font-black text-slate-900 disabled:opacity-30">{busy ? 'در حال ذخیره…' : 'ذخیره به‌صورت DRAFT'}</button><button disabled={errors.length > 0} onClick={() => setPreview(1)} className="flex-1 rounded-lg border border-sky-500/40 p-2.5 text-xs text-sky-300 disabled:opacity-30">پیش‌نمایش به‌عنوان کاربر</button></div>
+    <div className="flex flex-col gap-2 sm:flex-row"><button disabled={errors.length > 0 || busy} onClick={save} className="flex-1 rounded-lg bg-amber-400 p-2.5 text-xs font-black text-slate-900 disabled:opacity-30">{busy ? 'در حال ذخیره…' : scenarioId ? 'ذخیره تغییرات پیش‌نویس' : 'ذخیره به‌صورت DRAFT'}</button><button disabled={errors.length > 0} onClick={() => setPreview(1)} className="flex-1 rounded-lg border border-sky-500/40 p-2.5 text-xs text-sky-300 disabled:opacity-30">پیش‌نمایش به‌عنوان کاربر</button></div>
     </Panel>
     {preview > 0 && <div role="dialog" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3"><div className="w-full max-w-lg rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-5 text-center">
       <div className="mb-4 flex justify-center gap-2 text-[10px]">{['مشاهده زمینه', 'ثبت برنامه', 'میدان تصمیم'].map((s, i) => <span key={s} className={`rounded-full px-2 py-1 ${preview === i + 1 ? 'bg-sky-500 text-white' : 'bg-[#131722] text-gray-500'}`}>{s}</span>)}</div>
@@ -1694,7 +1844,7 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
   );
 }
 
-function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[]; api: Api; onDone: (m: string) => void }) {
+function ScenarioList({ data, lessons, api, onDone, onEditScenario }: { data: any; lessons: any[]; api: Api; onDone: (m: string) => void; onEditScenario: (id: string) => void }) {
   const rows = data.data?.scenarios ?? [];
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('ACTIVE');
@@ -1750,6 +1900,8 @@ function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[
                 const published = sc.status === 'PUBLISHED';
                 const archived = sc.status === 'ARCHIVED';
                 const busy = busyId === sc.id;
+                const checklist = sc.checklist ?? { ok: false, completed: 0, total: 8, missing: ['وضعیت چک‌لیست در دسترس نیست'] };
+                const checklistPercent = checklist.total ? (checklist.completed / checklist.total) * 100 : 0;
                 return (
                   <div key={sc.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3">
                     <div className="flex items-start justify-between gap-2">
@@ -1792,6 +1944,26 @@ function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[
                       </label>
                     </div>
 
+                    {draft && (
+                      <div className={`mt-3 rounded-lg border p-2.5 ${checklist.ok ? 'border-emerald-500/25 bg-emerald-500/5' : 'border-amber-500/25 bg-amber-500/5'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-[10px] font-bold ${checklist.ok ? 'text-emerald-300' : 'text-amber-200'}`}>
+                            آمادگی انتشار: {num(checklist.completed)} از {num(checklist.total)}
+                          </span>
+                          <span className="text-[10px] text-gray-500">{checklist.ok ? 'آماده انتشار' : 'نیاز به تکمیل'}</span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#131722]">
+                          <div className={`h-full rounded-full ${checklist.ok ? 'bg-emerald-400' : 'bg-amber-400'}`} style={{ width: `${checklistPercent}%` }} />
+                        </div>
+                        {!checklist.ok && (
+                          <div className="mt-2 space-y-1 text-[10px] leading-relaxed text-amber-200">
+                            <p>ناقص: {(checklist.missing ?? []).join('، ')}</p>
+                            {checklist.error && <p className="text-red-300">خطای دقیق: {checklist.error}</p>}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {!draft && (
                       <p className="mt-2 text-[10px] text-gray-500">
                         نسخه‌های منتشرشده و آرشیوی مستقیم ویرایش نمی‌شوند؛ برای تغییر، یک پیش‌نویس مستقل بساز.
@@ -1800,11 +1972,17 @@ function ScenarioList({ data, lessons, api, onDone }: { data: any; lessons: any[
 
                     <div className="flex flex-wrap gap-2 mt-2">
                       {draft && (
-                        <button disabled={busy} onClick={() => {
+                        <button disabled={busy || !checklist.ok} title={!checklist.ok ? 'ابتدا موارد ناقص چک‌لیست را تکمیل کن.' : undefined} onClick={() => {
                           if (!confirm('چک‌لیست انتشار در سرور بررسی می‌شود. این پیش‌نویس منتشر شود؟')) return;
                           run(sc.id, () => api(`/scenarios/${sc.id}/publish`, { method: 'POST' }), () => 'نسخه منتشرشده ساخته شد و پیش‌نویس دست‌نخورده ماند.');
                         }} className="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-[10px] text-emerald-300 disabled:opacity-40 cursor-pointer">
-                          <Eye className="h-3 w-3" /> منتشر کن
+                          <Eye className="h-3 w-3" /> {checklist.ok ? 'منتشر کن' : 'انتشار قفل است'}
+                        </button>
+                      )}
+                      {draft && (
+                        <button disabled={busy} onClick={() => onEditScenario(sc.id)}
+                          className="flex items-center gap-1 rounded-lg border border-amber-500/30 px-2.5 py-1.5 text-[10px] text-amber-300 hover:bg-amber-500/10 disabled:opacity-40 cursor-pointer">
+                          <PenLine className="h-3 w-3" /> {checklist.ok ? 'ویرایش در استودیو' : 'تکمیل و ویرایش'}
                         </button>
                       )}
                       <button disabled={busy} onClick={() => run(
