@@ -62,6 +62,20 @@ type QuizResult = {
 const dayLabel = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('fa-IR-u-nu-latn', { month: 'long', day: 'numeric' }) : '—';
 
+/**
+ * تمرینِ فعلی از روی چرخه‌ی تلاش‌ها — نه یک فهرست آزاد.
+ * قبول‌شدنِ *هر یک* از تمرین‌های درس کافی است (سرور هم همین قانون را دارد،
+ * server/routes/education.js). لازم نیست کاربر خودش تمرین را انتخاب کند: تلاش
+ * اول تمرینِ اول را می‌بیند؛ هر تلاشِ ناموفق، تمرینِ بعدی (نسخه‌ی دیگر) را
+ * می‌آورد؛ با تمام‌شدن لیست دوباره از اول می‌چرخد.
+ */
+function currentExercise(exercises: any[], lessonProgress: any) {
+  if (!exercises.length) return null;
+  const sorted = [...exercises].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const attempts = lessonProgress?.practiceAttempts ?? 0;
+  return sorted[attempts % sorted.length];
+}
+
 export function SkillPath({ token }: { token: string }) {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [summary, setSummary] = useState<any>(null);
@@ -370,7 +384,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
           )}
 
           {data.state.passed.content && (result ? (
-            <QuizResultView result={result} onRetry={retry} onContinue={result.passed && exercises[0] ? () => setOpenExercise(exercises[0].id) : undefined} />
+            <QuizResultView result={result} onRetry={retry} onContinue={result.passed && exercises[0] ? () => setOpenExercise(currentExercise(exercises, data.lessonProgress)?.id) : undefined} />
           ) : questions.length === 0 ? (
             <p className="rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-[12px] leading-relaxed text-sky-200">
               این درس سؤال منتشرشده ندارد؛ مرحله آزمون فعلاً الزامی نیست و بعد از مطالعه می‌توانی وارد تمرین شوی.
@@ -429,22 +443,29 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
             </section>
           ))}
 
-          {exercises.length > 0 && data.state.passed.theory && !result && (
-            <section className="space-y-2">
-              <h3 className="text-[14px] font-bold text-white flex items-center gap-2">
-                <PenLine className="h-4 w-4 text-sky-400" /> تمرین عملی
-              </h3>
-              <p className="text-[11px] text-gray-400 leading-relaxed">
-                خواندن کافی نیست. اینجا همان چیزی که خواندی را روی نمودار رسم می‌کنی و نمره‌ی هندسی می‌گیری.
-              </p>
-              {exercises.map((ex: any) => (
-                <button key={ex.id} onClick={() => setOpenExercise(ex.id)}
-                  className="w-full text-right bg-[#1e222d] border border-[#2a2e39] hover:border-sky-500/40 rounded-2xl p-4 transition-colors cursor-pointer">
-                  <span className="text-[13px] font-bold text-white">{ex.title}</span>
-                </button>
-              ))}
-            </section>
-          )}
+          {exercises.length > 0 && data.state.passed.theory && !data.state.passed.practice && !result && (() => {
+            const active = currentExercise(exercises, data.lessonProgress);
+            const attempts = data.lessonProgress?.practiceAttempts ?? 0;
+            return (
+              <section className="space-y-2">
+                <h3 className="text-[14px] font-bold text-white flex items-center gap-2">
+                  <PenLine className="h-4 w-4 text-sky-400" /> تمرین عملی
+                </h3>
+                <p className="text-[11px] text-gray-400 leading-relaxed">
+                  خواندن کافی نیست. اینجا همان چیزی که خواندی را روی نمودار پیاده می‌کنی. لازم نیست همه‌ی تمرین‌ها را
+                  پاس کنی — همین که یکی را درست انجام بدهی، این مرحله تمام است. اگر تلاشت غلط بود، نسخه‌ی دیگری از
+                  تمرین نشانت داده می‌شود.
+                </p>
+                {active && (
+                  <button onClick={() => setOpenExercise(active.id)}
+                    className="w-full text-right bg-[#1e222d] border border-[#2a2e39] hover:border-sky-500/40 rounded-2xl p-4 transition-colors cursor-pointer">
+                    <span className="text-[13px] font-bold text-white">{active.title}</span>
+                    {attempts > 0 && <span className="mr-2 text-[11px] font-bold text-amber-300">تلاش {num(attempts + 1)} — نسخه‌ی تازه</span>}
+                  </button>
+                )}
+              </section>
+            );
+          })()}
 
           {data.state.passed.practice && data.scenarios?.[0] && (
             <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(data.scenarios[0].id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
@@ -465,6 +486,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
 function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exerciseId: string; scenario?: { id: string; title: string }; lessonId: string; api: (p: string, i?: RequestInit) => Promise<any>; onBack: () => void }) {
   const [data, setData] = useState<any>(null);
   const [line, setLine] = useState<Line | null>(null);
+  const [submission, setSubmission] = useState<Record<string, string>>({});
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -477,18 +499,25 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
     return () => { cancelled = true; };
   }, [api, exerciseId]);
 
+  const ex = data?.exercise;
+  // ⚠️ رسم هندسی است یا فرم رقمی؛ سرور همین را با حضور/غیابِ ex.rubric می‌گوید
+  // (server/routes/education.js — GET /exercises/:id).
+  const isRubric = Array.isArray(ex?.rubric);
+  const rubricComplete = isRubric && ex.rubric.every((r: any) => submission[r.key] !== undefined && submission[r.key] !== '' && Number.isFinite(Number(submission[r.key])));
+
   const submit = async () => {
-    if (!line) return;
+    if (isRubric ? !rubricComplete : !line) return;
     setBusy(true); setError(null);
     try {
-      setResult(await api(`/exercises/${exerciseId}/submit`, { method: 'POST', body: JSON.stringify({ line }) }));
+      const body = isRubric
+        ? { submission: Object.fromEntries(Object.entries(submission).map(([k, v]) => [k, Number(v)])) }
+        : { line };
+      setResult(await api(`/exercises/${exerciseId}/submit`, { method: 'POST', body: JSON.stringify(body) }));
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   };
 
-  const retry = () => { setResult(null); setLine(null); };
-
-  const ex = data?.exercise;
+  const retry = () => { setResult(null); setLine(null); setSubmission({}); };
 
   return (
     <div className="space-y-4 max-w-4xl mx-auto">
@@ -517,12 +546,28 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
             <p className="inline-flex mt-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs text-sky-200">داده نمونه آموزشی{data.source ? ` · ${data.source}` : ''}</p>
           </div>
 
-          <DrawChart
-            candles={data.candles}
-            line={line}
-            onDraw={(l) => { setLine(l); setResult(null); }}
-            highlight={result ? { hits: result.breakdown?.hits, misses: result.breakdown?.misses } : undefined}
-          />
+          {isRubric ? (
+            <div className="space-y-3">
+              {data.candles?.length > 0 && <DrawChart candles={data.candles} line={null} onDraw={() => {}} />}
+              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+                {ex.rubric.map((r: any) => (
+                  <label key={r.key} className="block space-y-1.5">
+                    <span className="text-[12px] text-gray-300">{r.labelFa}{r.unit ? ` (${r.unit})` : ''}</span>
+                    <input type="number" dir="ltr" value={submission[r.key] ?? ''} disabled={Boolean(result)}
+                      onChange={(e) => { setSubmission((s) => ({ ...s, [r.key]: e.target.value })); setResult(null); }}
+                      className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-3 py-2.5 text-sm font-mono text-white outline-none focus:border-sky-500/50 disabled:opacity-60" />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <DrawChart
+              candles={data.candles}
+              line={line}
+              onDraw={(l) => { setLine(l); setResult(null); }}
+              highlight={result ? { hits: result.breakdown?.hits, misses: result.breakdown?.misses } : undefined}
+            />
+          )}
 
           {result ? (
             <div className="space-y-3">
@@ -533,17 +578,25 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                   {num(result.score)}
                 </p>
                 <p className={`text-[12px] font-bold mt-2 ${result.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
-                  {result.passed ? 'خط قابل دفاعی است.' : 'هنوز درست نیست — بازخورد را بخوان و دوباره بکش.'}
+                  {result.passed ? 'قابل دفاع است.' : isRubric ? 'هنوز درست نیست — بازخورد را بخوان و دوباره حساب کن.' : 'هنوز درست نیست — بازخورد را بخوان و دوباره بکش.'}
                 </p>
-                <p className="text-[10px] text-gray-400 mt-2">
-                  آبی: نقطه‌هایی که خطت گرفت · نارنجی: نقطه‌هایی که جا ماند
-                </p>
+                {!isRubric && (
+                  <p className="text-[10px] text-gray-400 mt-2">
+                    آبی: نقطه‌هایی که خطت گرفت · نارنجی: نقطه‌هایی که جا ماند
+                  </p>
+                )}
               </div>
 
               <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
-                <ScoreBar label="گرفتن نقاط کلیدی" value={result.breakdown?.coverage ?? 0} />
-                <ScoreBar label="رد نشدن از میان قیمت" value={result.breakdown?.cleanliness ?? 0} />
-                <ScoreBar label="جهت درست" value={result.breakdown?.direction ?? 0} />
+                {isRubric
+                  ? Object.values(result.breakdown ?? {}).filter((b: any) => typeof b === 'object' && b && 'score' in b).map((b: any, i: number) => (
+                    <ScoreBar key={i} label={b.label} value={b.score} />
+                  ))
+                  : (<>
+                    <ScoreBar label="گرفتن نقاط کلیدی" value={result.breakdown?.coverage ?? 0} />
+                    <ScoreBar label="رد نشدن از میان قیمت" value={result.breakdown?.cleanliness ?? 0} />
+                    <ScoreBar label="جهت درست" value={result.breakdown?.direction ?? 0} />
+                  </>)}
               </div>
 
               {(result.feedback ?? []).map((f: string, i: number) => (
@@ -552,10 +605,20 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 </div>
               ))}
 
-              <button onClick={retry}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
-                <RefreshCw className="h-3.5 w-3.5" /> دوباره بکش
-              </button>
+              {result.passed ? (
+                <button onClick={retry}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#2a2e39] bg-[#1e222d] text-[12px] font-bold text-gray-200 hover:text-white transition-colors cursor-pointer">
+                  <RefreshCw className="h-3.5 w-3.5" /> دوباره امتحان کن
+                </button>
+              ) : (
+                // ⚠️ عمداً همان تمرین دوباره باز نمی‌شود — با هر تلاشِ ناموفق
+                // practiceAttempts روی سرور بالا رفته، پس بازگشت به درس یعنی
+                // نسخه‌ی بعدیِ تمرین آماده‌ی نمایش است (currentExercise بالای همین فایل).
+                <button onClick={onBack}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-[12px] font-bold text-amber-200 hover:text-white transition-colors cursor-pointer">
+                  <RefreshCw className="h-3.5 w-3.5" /> بازگشت به درس — تمرین بعدی
+                </button>
+              )}
               {result.passed && (scenario ? (
                   <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">
@@ -569,9 +632,9 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 ))}
             </div>
           ) : (
-            <button disabled={!line || busy} onClick={submit}
+            <button disabled={(isRubric ? !rubricComplete : !line) || busy} onClick={submit}
               className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
-              {busy ? 'در حال بررسی…' : line ? 'ثبت خط' : 'روی چارت دو نقطه بزن'}
+              {busy ? 'در حال بررسی…' : isRubric ? (rubricComplete ? 'ثبت پاسخ' : 'همه‌ی مقادیر را وارد کن') : line ? 'ثبت خط' : 'روی چارت دو نقطه بزن'}
             </button>
           )}
         </>

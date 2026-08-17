@@ -22,6 +22,7 @@ import { importHistory, probeSources, assessCandleQuality, INTERVALS, MAX_DATASE
 import { adminTestCleanupEnabled, datasetDeletionDecision, summarizeDatasetDependencies } from '../services/adminDataset.js';
 import { normalizeOptions } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
+import { PRACTICE_KINDS } from '../services/practiceRubric.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
 import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.js';
 import { draftVersionData } from '../services/scenarioVersion.js';
@@ -650,14 +651,20 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
           lessons: {
             orderBy: { order: 'asc' },
             include: {
-              questions: { orderBy: { order: 'asc' } },
+              questionLinks: { orderBy: { order: 'asc' }, include: { question: true } },
               exercises: { orderBy: { order: 'asc' } },
               scenarios: { orderBy: { createdAt: 'asc' }, select: { id: true, title: true, published: true } },
             },
           },
         },
       });
-      res.json({ courses });
+      // ⚠️ فرانت‌اند همچنان lesson.questions می‌خواهد — پیوند بانک فقط سمت
+      // سرور است، شکل پاسخ برای پنل ادمین همان قبلی می‌ماند.
+      const shaped = courses.map((c) => ({
+        ...c,
+        lessons: c.lessons.map((l) => ({ ...l, questions: l.questionLinks.map((link) => link.question), questionLinks: undefined })),
+      }));
+      res.json({ courses: shaped });
     } catch (err) { next(err); }
   });
 
@@ -712,7 +719,11 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   });
 
   /** مهارت‌هایی که درس می‌تواند به آن‌ها وصل شود — با نقشه‌ی سناریو هم‌راستا. */
-  const SKILLS = ['trendline', 'support-resistance', 'breakout', 'pullback', 'risk-size', 'stop-loss', 'psychology'];
+  const SKILLS = [
+    'market-basics', 'candlestick-basics', 'market-structure', 'trendline', 'support-resistance',
+    'channel', 'breakout', 'pullback', 'stop-loss', 'take-profit', 'risk-size', 'leverage',
+    'psychology', 'discipline', 'review',
+  ];
   router.get('/skills', (_req, res) => res.json({ skills: SKILLS }));
 
   function validateLessonInput(input = {}, { partial = false } = {}) {
@@ -769,8 +780,8 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       if (!check.ok) return res.status(400).json({ error: check.error });
 
       if (req.body?.published === true) {
-        const counts = await prisma.lesson.findUnique({ where: { id: req.params.id }, include: { _count: { select: { questions: true, exercises: true, scenarios: true } } } });
-        if (!counts?._count.questions) return res.status(400).json({ error: 'درس بدون آزمون قابل انتشار نیست.' });
+        const counts = await prisma.lesson.findUnique({ where: { id: req.params.id }, include: { _count: { select: { questionLinks: true, exercises: true, scenarios: true } } } });
+        if (!counts?._count.questionLinks) return res.status(400).json({ error: 'درس بدون آزمون قابل انتشار نیست.' });
         if (counts.exerciseRequired && !counts._count.exercises) return res.status(400).json({ error: 'تمرین الزامی است اما تمرینی به درس وصل نشده.' });
         if (counts.arenaRequired && !counts._count.scenarios) return res.status(400).json({ error: 'میدان تصمیم الزامی است اما سناریویی به درس وصل نشده.' });
       }
@@ -827,19 +838,96 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     };
   }
 
+  /**
+   * ساخت سؤال *در دلِ* یک درس — برای سازگاری با فرم قدیمی، ولی حالا در واقع
+   * دو کار می‌کند: ساختن سؤال در بانک، و وصل کردنش به همین درس. سؤال از اینجا
+   * به بعد مال بانک است؛ هر درسِ هم‌مهارتِ دیگری هم می‌تواند بعداً پیشنهادش
+   * بگیرد و وصل کند.
+   */
   router.post('/lessons/:id/questions', async (req, res, next) => {
     try {
       const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id } });
       if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
 
-      const check = validateQuestionInput(req.body);
+      const check = validateQuestionInput({ skill: lesson.skill, ...req.body });
       if (!check.ok) return res.status(400).json({ error: check.error });
 
+      const maxOrder = await prisma.lessonQuestion.aggregate({ where: { lessonId: lesson.id }, _max: { order: true } });
       // Creation is deliberately a draft-only operation. Publishing is a
       // separate, audited admin review step (also applies to AI callers).
-      const q = await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data, status: 'draft', reviewedAt: null } });
+      const q = await prisma.quizQuestion.create({
+        data: {
+          ...check.data, status: 'draft', reviewedAt: null,
+          lessonLinks: { create: { lessonId: lesson.id, order: (maxOrder._max.order ?? -1) + 1 } },
+        },
+      });
       await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: lesson.id } });
       res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  /** ساخت سؤالِ بانک بدون وصل‌شدن فوری به هیچ درسی — برای انباشتنِ بانک از پیش. */
+  router.post('/questions', async (req, res, next) => {
+    try {
+      const check = validateQuestionInput(req.body);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+      const q = await prisma.quizQuestion.create({ data: { ...check.data, status: 'draft', reviewedAt: null } });
+      await audit(req.admin, 'question.create', { detail: { id: q.id, lessonId: null } });
+      res.json({ question: q });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * سؤال‌های بانک که با مهارت/موضوعِ این درس هم‌خوان‌اند و هنوز به آن وصل نشده‌اند.
+   * پایه‌ی «پیشنهاد از بانک» در پنل ادمین — به‌جای نوشتن سؤال از صفر برای هر درس.
+   */
+  router.get('/lessons/:id/questions/suggested', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id }, select: { id: true, skill: true } });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+      const attached = await prisma.lessonQuestion.findMany({ where: { lessonId: lesson.id }, select: { questionId: true } });
+      const excludeIds = attached.map((a) => a.questionId);
+      const questions = await prisma.quizQuestion.findMany({
+        where: {
+          status: { not: 'archived' },
+          id: { notIn: excludeIds.length ? excludeIds : undefined },
+          ...(req.query.topic ? { topic: String(req.query.topic) } : { skill: lesson.skill }),
+        },
+        orderBy: { id: 'desc' },
+        take: 60,
+      });
+      res.json({ questions });
+    } catch (err) { next(err); }
+  });
+
+  /** وصل‌کردنِ سؤال‌های موجودِ بانک به این درس — بدون کپی، همان ردیف. */
+  router.post('/lessons/:id/questions/attach', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({ where: { id: req.params.id }, select: { id: true } });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+      const ids = [...new Set(Array.isArray(req.body?.questionIds) ? req.body.questionIds.map(String) : [])];
+      if (!ids.length) return res.status(400).json({ error: 'حداقل یک سؤال را انتخاب کن.' });
+      const valid = await prisma.quizQuestion.findMany({ where: { id: { in: ids } }, select: { id: true } });
+      const maxOrder = await prisma.lessonQuestion.aggregate({ where: { lessonId: lesson.id }, _max: { order: true } });
+      let next = (maxOrder._max.order ?? -1) + 1;
+      let attached = 0;
+      for (const { id } of valid) {
+        try {
+          await prisma.lessonQuestion.create({ data: { lessonId: lesson.id, questionId: id, order: next } });
+          next++; attached++;
+        } catch (error) { if (error?.code !== 'P2002') throw error; /* از قبل وصل بوده */ }
+      }
+      await audit(req.admin, 'question.attach', { detail: { lessonId: lesson.id, attached, requested: ids.length } });
+      res.json({ attached, requested: ids.length });
+    } catch (err) { next(err); }
+  });
+
+  /** جدا کردن سؤال از این درس — خودِ سؤال در بانک و درس‌های دیگر دست‌نخورده می‌ماند. */
+  router.delete('/lessons/:id/questions/:questionId', async (req, res, next) => {
+    try {
+      await audit(req.admin, 'question.detach', { detail: { lessonId: req.params.id, questionId: req.params.questionId } });
+      await prisma.lessonQuestion.delete({ where: { lessonId_questionId: { lessonId: req.params.id, questionId: req.params.questionId } } });
+      res.json({ ok: true });
     } catch (err) { next(err); }
   });
 
@@ -854,11 +942,16 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       };
       const [total, questions, questionTexts] = await Promise.all([
         prisma.quizQuestion.count({ where }),
-        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * 50, take: 50, include: { lesson: { select: { id: true, title: true, skill: true } } } }),
+        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * 50, take: 50, include: { lessonLinks: { include: { lesson: { select: { id: true, title: true, skill: true } } } } } }),
         prisma.quizQuestion.findMany({ select: { question: true } }),
       ]);
       const duplicates = duplicateQuestionKeys(questionTexts);
-      res.json({ total, page, questions: questions.map((q) => ({ ...q, qualityFlags: questionQualityFlags(q, duplicates) })) });
+      res.json({
+        total, page,
+        questions: questions.map(({ lessonLinks, ...q }) => ({
+          ...q, lessons: lessonLinks.map((l) => l.lesson), qualityFlags: questionQualityFlags(q, duplicates),
+        })),
+      });
     } catch (err) { next(err); }
   });
 
@@ -870,7 +963,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const where = req.query.status ? { status: String(req.query.status) } : {};
       const [total, questions] = await Promise.all([
         prisma.quizQuestion.count({ where }),
-        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, select: { id: true, question: true, status: true, version: true, difficulty: true, lesson: { select: { title: true } }, reports: { orderBy: { createdAt: 'desc' }, select: { id: true, reason: true, detail: true, createdAt: true } } } }),
+        prisma.quizQuestion.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, select: { id: true, question: true, status: true, version: true, difficulty: true, lessonLinks: { select: { lesson: { select: { title: true } } } }, reports: { orderBy: { createdAt: 'desc' }, select: { id: true, reason: true, detail: true, createdAt: true } } } }),
       ]);
       const ids = questions.map((q) => q.id);
       const [exposures, reports] = ids.length ? await Promise.all([
@@ -882,7 +975,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const byExposure = new Map(exposures.map((x) => [x.questionId, x]));
       const byReport = new Map(reports.map((x) => [x.questionId, x._count._all]));
       const byCorrect = new Map(correct.map((x) => [x.questionId, x._count._all]));
-      res.json({ total, page, pageSize, questions: questions.map((q) => { const x = byExposure.get(q.id); return { ...q, metrics: qualityMetrics({ impressions: x?._count._all, answers: x?._count.answeredAt, correct: byCorrect.get(q.id), responseMs: x?._sum.responseMs, reports: byReport.get(q.id) }) }; }) });
+      res.json({ total, page, pageSize, questions: questions.map(({ lessonLinks, ...q }) => { const x = byExposure.get(q.id); return { ...q, lessonTitles: lessonLinks.map((l) => l.lesson.title), metrics: qualityMetrics({ impressions: x?._count._all, answers: x?._count.answeredAt, correct: byCorrect.get(q.id), responseMs: x?._sum.responseMs, reports: byReport.get(q.id) }) }; }) });
     } catch (err) { next(err); }
   });
 
@@ -976,7 +1069,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const rows = await prisma.quizQuestion.findMany({ orderBy: { id: 'asc' } });
       if (req.query.format !== 'csv') return res.json({ schemaVersion: 1, questions: rows });
       const quote = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-      const headers = ['lessonId','question','options','correct','explanation','skill','topic','difficulty','type','status','source','reviewedAt','version'];
+      const headers = ['question','options','correct','explanation','skill','topic','difficulty','type','status','source','reviewedAt','version'];
       res.type('text/csv').send([headers.join(','), ...rows.map((q) => headers.map((h) => quote(['options'].includes(h) ? JSON.stringify(q[h]) : q[h] instanceof Date ? q[h].toISOString() : q[h])).join(','))].join('\n'));
     } catch (err) { next(err); }
   });
@@ -987,22 +1080,29 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       try { rows = typeof req.body === 'string' ? parseQuestionCsv(req.body) : Array.isArray(req.body?.questions) ? req.body.questions : []; }
       catch (error) { return res.status(400).json({ error: error.message }); }
       if (!rows.length || rows.length > 1000) return res.status(400).json({ error: 'فایل باید بین ۱ تا ۱۰۰۰ سؤال داشته باشد.' });
-      let created = 0;
+      let created = 0; let attached = 0;
       for (const row of rows) {
-        const lesson = await prisma.lesson.findUnique({ where: { id: String(row.lessonId || '') }, select: { id: true } });
         const check = validateQuestionInput({ ...row, status: 'draft' });
-        if (!lesson || !check.ok) continue;
-        await prisma.quizQuestion.create({ data: { lessonId: lesson.id, ...check.data, status: 'draft', reviewedAt: null, version: 1 } }); created++;
+        if (!check.ok) continue;
+        // lessonId اختیاری است — اگر بود و درس واقعی بود، سؤالِ تازه هم به همان
+        // درس وصل می‌شود؛ وگرنه فقط در بانک می‌نشیند تا بعداً از پنل وصل شود.
+        const lesson = row.lessonId ? await prisma.lesson.findUnique({ where: { id: String(row.lessonId) }, select: { id: true } }) : null;
+        await prisma.quizQuestion.create({
+          data: {
+            ...check.data, status: 'draft', reviewedAt: null, version: 1,
+            ...(lesson ? { lessonLinks: { create: { lessonId: lesson.id, order: 0 } } } : {}),
+          },
+        });
+        created++; if (lesson) attached++;
       }
-      res.json({ created, status: 'draft' });
+      res.json({ created, attached, status: 'draft' });
     } catch (err) { next(err); }
   });
   /**
-   * ساخت تمرین رسم.
+   * ساخت تمرین — رسم خط روند/حمایت‌ومقاومت، یا تمرین «رقمی» (فرم عددی، بدون رسم).
    *
-   * ⚠️ نقاط کلیدی باید واقعاً درون دیتاست باشند. بدون این بررسی، تمرینی ساخته
-   * می‌شد که نقطه‌اش به کندلِ ناموجود اشاره می‌کرد و کاربر هرچه می‌کشید آن نقطه
-   * را «جامانده» می‌دید — بدون اینکه هیچ‌کس بفهمد چرا.
+   * ⚠️ نقاط کلیدی / مقدارِ درستِ رقمی، جواب تمرین‌اند. اینجا نوشته می‌شوند و
+   * هیچ‌وقت کامل به کاربر فرستاده نمی‌شوند — مسیر کاربر فقط شکلِ سؤال را می‌گوید.
    */
   router.post('/lessons/:id/exercises', async (req, res, next) => {
     try {
@@ -1012,37 +1112,61 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const title = String(req.body?.title || '').trim();
       if (!title) return res.status(400).json({ error: 'عنوان تمرین لازم است.' });
 
-      const dataset = await prisma.scenarioDataset.findUnique({
-        where: { id: String(req.body?.datasetId || '') },
-        select: { id: true, candles: true },
-      });
-      if (!dataset) return res.status(400).json({ error: 'دیتاست تمرین یافت نشد.' });
+      const kind = PRACTICE_KINDS.includes(req.body?.kind) ? req.body.kind : 'draw-trendline';
 
-      const count = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
-      const criteria = normalizeCriteria(req.body?.criteria);
-
-      if (criteria.pivots.length < 2) {
-        return res.status(400).json({ error: 'دست‌کم دو نقطه‌ی کلیدی لازم است — با یک نقطه خط تعریف نمی‌شود.' });
+      // «رقمی» چارت اختیاری دارد (فقط برای زمینه‌ی بصری)؛ رسم چارت الزامی دارد
+      // چون بدون کندل هیچ خطی معنا ندارد.
+      let dataset = null;
+      if (req.body?.datasetId || kind === 'draw-trendline') {
+        dataset = await prisma.scenarioDataset.findUnique({
+          where: { id: String(req.body?.datasetId || '') },
+          select: { id: true, candles: true },
+        });
+        if (!dataset) return res.status(400).json({ error: 'دیتاست تمرین یافت نشد.' });
       }
-      const outside = criteria.pivots.filter((p) => p >= count);
-      if (outside.length > 0) {
-        return res.status(400).json({ error: `این نقطه‌ها بیرون از دیتاست‌اند: ${outside.join('، ')}. دیتاست ${count} کندل دارد.` });
+
+      let criteria;
+      if (kind === 'draw-trendline') {
+        const count = Array.isArray(dataset.candles) ? dataset.candles.length : 0;
+        criteria = normalizeCriteria(req.body?.criteria);
+        if (criteria.pivots.length < 2) {
+          return res.status(400).json({ error: 'دست‌کم دو نقطه‌ی کلیدی لازم است — با یک نقطه خط تعریف نمی‌شود.' });
+        }
+        const outside = criteria.pivots.filter((p) => p >= count);
+        if (outside.length > 0) {
+          return res.status(400).json({ error: `این نقطه‌ها بیرون از دیتاست‌اند: ${outside.join('، ')}. دیتاست ${count} کندل دارد.` });
+        }
+      } else {
+        const rubric = Array.isArray(req.body?.criteria?.rubric) ? req.body.criteria.rubric : [];
+        if (!rubric.length) return res.status(400).json({ error: 'دست‌کم یک ردیفِ معیار لازم است.' });
+        criteria = { rubric: [] };
+        for (const row of rubric) {
+          const key = String(row?.key || '').trim();
+          const expected = Number(row?.expected);
+          const tolerance = Number(row?.tolerance);
+          const labelFa = String(row?.labelFa || '').trim();
+          const unit = row?.unit ? String(row.unit).trim() : null;
+          if (!key || !labelFa) return res.status(400).json({ error: 'هر ردیفِ معیار به کلید و برچسبِ فارسی نیاز دارد.' });
+          if (!Number.isFinite(expected)) return res.status(400).json({ error: `مقدارِ درستِ «${labelFa}» عدد نیست.` });
+          if (!(tolerance > 0)) return res.status(400).json({ error: `تلورانسِ «${labelFa}» باید عددی مثبت باشد.` });
+          criteria.rubric.push({ key, expected, tolerance, weight: Math.max(0.1, Number(row?.weight) || 1), labelFa, unit });
+        }
       }
 
       const exercise = await prisma.exercise.create({
         data: {
           lessonId: lesson.id,
-          kind: 'draw-trendline',
+          kind,
           title,
           prompt: req.body?.prompt || null,
-          datasetId: dataset.id,
+          datasetId: dataset?.id ?? null,
           criteria,
           order: Math.floor(Number(req.body?.order) || 0),
           required: req.body?.required !== false,
           published: req.body?.published !== false,
         },
       });
-      await audit(req.admin, 'exercise.create', { detail: { id: exercise.id, lessonId: lesson.id } });
+      await audit(req.admin, 'exercise.create', { detail: { id: exercise.id, lessonId: lesson.id, kind } });
       res.json({ exercise });
     } catch (err) { next(err); }
   });

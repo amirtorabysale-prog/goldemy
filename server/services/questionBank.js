@@ -17,7 +17,7 @@ export function parseQuestionCsv(input) {
   if (field || row.length) { row.push(field); rows.push(row); }
   if (quoted) throw new Error('نقل‌قول CSV بسته نشده است.');
   const headers = rows.shift()?.map((h) => h.trim()) ?? [];
-  if (!headers.includes('lessonId') || !headers.includes('question') || !headers.includes('options') || !headers.includes('correct')) throw new Error('ستون‌های الزامی CSV ناقص‌اند.');
+  if (!headers.includes('question') || !headers.includes('options') || !headers.includes('correct')) throw new Error('ستون‌های الزامی CSV ناقص‌اند.');
   return rows.filter((r) => r.some(Boolean)).map((values) => Object.fromEntries(headers.map((h, i) => [h, h === 'options' ? JSON.parse(values[i] || '[]') : values[i]])));
 }
 

@@ -40,6 +40,7 @@ import profileQuizRoutes from './routes/profile.js';
 import educationRoutes from './routes/education.js';
 import arenaRoutes from './routes/arena.js';
 import { seedEducation } from './services/seedEducation.js';
+import { seedCurriculum } from './services/seedCurriculum.js';
 import { backfillEducationProgress } from './services/backfillEducationProgress.js';
 import { createMarketRoutes } from './routes/market.js';
 import { createAdminRoutes } from './routes/admin.js';
@@ -794,10 +795,13 @@ server.listen(PORT, '0.0.0.0', () => {
 
   // ⚠️ کاشت درس‌های پایه بعد از بالا آمدن سرور انجام می‌شود و شکستش هم فقط
   // هشدار است. یک درسِ نکاشته نباید مانع بالا آمدن کل سایت شود.
-  seedEducation(prisma, Logger).then(() => backfillEducationProgress(prisma, Logger)).catch((err) => {
-    // پیام Prisma با خط خالی شروع می‌شود؛ بدون trim، لاگ فقط یک سطر خالی است.
-    Logger.warn(`⚠️ کاشت درس‌های پایه انجام نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
-  });
+  seedEducation(prisma, Logger)
+    .then(() => seedCurriculum(prisma, Logger))
+    .then(() => backfillEducationProgress(prisma, Logger))
+    .catch((err) => {
+      // پیام Prisma با خط خالی شروع می‌شود؛ بدون trim، لاگ فقط یک سطر خالی است.
+      Logger.warn(`⚠️ کاشت درس‌های پایه انجام نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
+    });
 });
 
 // ══════════════════════════════════════════════

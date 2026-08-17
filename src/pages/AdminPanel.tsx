@@ -125,7 +125,7 @@ function QuestionQuality({ api }: { api: Api }) {
   return <div className="space-y-3"><Panel title="داشبورد کیفیت آزمون" action={<select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-1 text-xs"><option value="">همه</option><option value="published">فعال</option><option value="archived">غیرفعال</option></select>}>
     {!resource.data ? <Loading loading={resource.loading} error={resource.error} /> : <div className="space-y-2">{rows.map((q: any) => <article key={q.id} className={`rounded-xl border p-3 ${q.metrics.ambiguity ? 'border-amber-500/50 bg-amber-500/5' : 'border-[#2a2e39] bg-[#131722]'}`}>
       <div className="flex items-start gap-2"><p className="flex-1 text-xs leading-6">{q.question}</p>{q.metrics.ambiguity && <span className="text-[10px] text-amber-300">مشکوک به ابهام</span>}</div>
-      <p className="text-[10px] text-gray-500">{q.lesson.title} · v{q.version} · {q.status}</p>
+      <p className="text-[10px] text-gray-500">{q.lessonTitles?.length ? q.lessonTitles.join('، ') : 'به هیچ درسی وصل نیست'} · v{q.version} · {q.status}</p>
       <div className="mt-2 grid grid-cols-2 sm:grid-cols-6 gap-1 text-center">{[
         ['نمایش', num(q.metrics.impressions)], ['صحیح', q.metrics.correctRate == null ? '—' : `${num(q.metrics.correctRate, 1)}٪`], ['رهاکردن', `${num(q.metrics.abandonRate, 1)}٪`],
         ['زمان میانگین', q.metrics.averageResponseMs == null ? '—' : `${num(q.metrics.averageResponseMs / 1000, 1)} ث`], ['دشواری واقعی', q.metrics.actualDifficulty == null ? '—' : `${num(q.metrics.actualDifficulty, 1)}٪`], ['گزارش', num(q.metrics.reports)],
@@ -832,7 +832,7 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
                   }`}>{statusLabel[q.status] ?? q.status} · v{q.version}</span>
                 </div>
                 <p className="mt-1 text-gray-500">
-                  {q.lesson?.title || 'درس نامشخص'} · {q.skill ?? q.lesson?.skill} · {q.topic ?? 'بدون موضوع'} · {q.difficulty}
+                  {q.lessons?.length ? `${num(q.lessons.length)} درس: ${q.lessons.map((l: any) => l.title).join('، ')}` : 'به هیچ درسی وصل نیست'} · {q.skill ?? 'بدون مهارت'} · {q.topic ?? 'بدون موضوع'} · {q.difficulty}
                 </p>
 
                 {q.status === 'draft' && missing.length > 0 && !editing && (
@@ -1127,12 +1127,13 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
               ))}
               <button
                 onClick={async () => {
-                  try { await api(`/questions/${q.id}`, { method: 'DELETE' }); onDone('سؤال حذف شد.'); }
+                  try { await api(`/lessons/${lesson.id}/questions/${q.id}`, { method: 'DELETE' }); onDone('سؤال از این درس جدا شد — خودش در بانک باقی ماند.'); }
                   catch (e: any) { onDone(e.message); }
                 }}
-                className="text-[10px] text-red-400 hover:underline cursor-pointer">حذف سؤال</button>
+                className="text-[10px] text-red-400 hover:underline cursor-pointer">جدا کردن از این درس</button>
             </div>
           ))}
+          <LessonQuestionPicker api={api} lessonId={lesson.id} skill={lesson.skill} onDone={onDone} />
           <QuestionForm api={api} lessonId={lesson.id} nextOrder={questions.length} onDone={onDone} />
         </div>
       )}
@@ -1141,9 +1142,11 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
         <div className="space-y-2 pt-1 border-t border-[#2a2e39]">
           {exercises.map((ex: any) => (
             <div key={ex.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-1">
-              <p className="text-[11px] text-gray-100">{ex.title}</p>
+              <p className="text-[11px] text-gray-100">{ex.title} <span className="text-gray-500">· {RUBRIC_KIND_LABELS[ex.kind] ?? (ex.kind === 'draw-trendline' ? 'رسم' : ex.kind)}</span></p>
               <p className="text-[10px] text-gray-400 font-mono" dir="ltr">
-                {ex.criteria?.direction} · pivots: {(ex.criteria?.pivots ?? []).join(', ')} · ±{ex.criteria?.tolerancePercent}%
+                {ex.kind === 'draw-trendline'
+                  ? `${ex.criteria?.direction} · pivots: ${(ex.criteria?.pivots ?? []).join(', ')} · ±${ex.criteria?.tolerancePercent}%`
+                  : (ex.criteria?.rubric ?? []).map((r: any) => `${r.labelFa}=${r.expected}±${r.tolerance}`).join(' · ')}
               </p>
               <button
                 onClick={async () => {
@@ -1166,86 +1169,219 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
  * ⚠️ نقاط کلیدی همان جواب تمرین‌اند. اینجا نوشته می‌شوند و هیچ‌وقت به کاربر
  * فرستاده نمی‌شوند — مسیر کاربر فقط تعدادشان را می‌گوید.
  */
+/** برچسبِ فارسیِ انواع تمرینِ رقمی — خودِ kind روی نمره‌دهی اثر ندارد (هر هفت‌تا
+ * از همان موتور rubric عمومی استفاده می‌کنند)، فقط برچسبِ موضوعی است. */
+const RUBRIC_KIND_LABELS: Record<string, string> = {
+  'stop-loss': 'حد ضرر', 'take-profit': 'حد سود', 'position-size': 'حجم پوزیشن',
+  entry: 'نقطه‌ی ورود', 'valid-breakout': 'شکست معتبر', channel: 'کانال قیمتی', 'support-resistance': 'حمایت/مقاومت',
+};
+
+type RubricRow = { key: string; labelFa: string; unit: string; expected: string; tolerance: string; weight: string };
+const emptyRubricRow = (): RubricRow => ({ key: '', labelFa: '', unit: '', expected: '', tolerance: '', weight: '1' });
+
 function ExerciseForm({ api, lessonId, datasets, nextOrder, onDone }: { api: Api; lessonId: string; datasets: any[]; nextOrder: number; onDone: (m: string) => void }) {
+  const [kind, setKind] = useState<'draw-trendline' | string>('draw-trendline');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [datasetId, setDatasetId] = useState('');
   const [direction, setDirection] = useState('up');
   const [pivots, setPivots] = useState('');
   const [tolerance, setTolerance] = useState('0.45');
+  const [rubricRows, setRubricRows] = useState<RubricRow[]>([emptyRubricRow()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isDraw = kind === 'draw-trendline';
   const chosen = datasets.find((d) => d.id === datasetId);
   const parsed = pivots.split(/[,،\s]+/).map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 0);
   const outside = chosen ? parsed.filter((p) => p >= (chosen.candleCount ?? 0)) : [];
+  const validRubricRows = rubricRows.filter((r) => r.key.trim() && r.labelFa.trim() && r.expected !== '' && Number(r.tolerance) > 0);
 
   const submit = async () => {
     setBusy(true); setError(null);
     try {
       await api(`/lessons/${lessonId}/exercises`, {
         method: 'POST',
-        body: JSON.stringify({
-          title: title.trim(), prompt, datasetId, order: nextOrder,
+        body: JSON.stringify(isDraw ? {
+          title: title.trim(), prompt, datasetId, order: nextOrder, kind,
           criteria: { direction, pivots: parsed, tolerancePercent: Number(tolerance) },
+        } : {
+          title: title.trim(), prompt, datasetId: datasetId || undefined, order: nextOrder, kind,
+          criteria: { rubric: validRubricRows.map((r) => ({ key: r.key.trim(), labelFa: r.labelFa.trim(), unit: r.unit.trim() || undefined, expected: Number(r.expected), tolerance: Number(r.tolerance), weight: Number(r.weight) || 1 })) },
         }),
       });
       onDone('تمرین اضافه شد.');
-      setTitle(''); setPrompt(''); setPivots('');
+      setTitle(''); setPrompt(''); setPivots(''); setRubricRows([emptyRubricRow()]);
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   };
 
+  const ready = isDraw
+    ? Boolean(title.trim() && datasetId && parsed.length >= 2 && outside.length === 0)
+    : Boolean(title.trim() && validRubricRows.length > 0);
+
   return (
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-2">
-      <p className="text-[11px] font-bold text-gray-200">تمرین رسم تازه</p>
+      <p className="text-[11px] font-bold text-gray-200">تمرین تازه</p>
 
-      {datasets.length === 0 ? (
-        <p className="text-[11px] text-gray-400">اول در تب «سناریو و داده» یک دیتاست وارد کن.</p>
+      <select value={kind} onChange={(e) => setKind(e.target.value)}
+        className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+        <option value="draw-trendline">رسم روی چارت — خط روند یا حمایت/مقاومت (خط افقی)</option>
+        {Object.entries(RUBRIC_KIND_LABELS).map(([k, label]) => <option key={k} value={k}>فرم رقمی — {label}</option>)}
+      </select>
+
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان تمرین"
+        className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+      <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="توضیح تمرین برای کاربر"
+        className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
+
+      {isDraw ? (
+        datasets.length === 0 ? (
+          <p className="text-[11px] text-gray-400">اول در تب «سناریو و داده» یک دیتاست وارد کن.</p>
+        ) : (
+          <>
+            <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)}
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+              <option value="">— دیتاست تمرین —</option>
+              {datasets.map((d) => <option key={d.id} value={d.id}>{d.title} ({d.candleCount} کندل)</option>)}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2">
+              <select value={direction} onChange={(e) => setDirection(e.target.value)}
+                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
+                <option value="up">روند صعودی (کف‌ها)</option>
+                <option value="down">روند نزولی (سقف‌ها)</option>
+                <option value="any">بدون جهت — مثلاً خط افقی حمایت/مقاومت</option>
+              </select>
+              <input value={tolerance} onChange={(e) => setTolerance(e.target.value)} dir="ltr" placeholder="تلورانس ٪"
+                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
+            </div>
+
+            <input value={pivots} onChange={(e) => setPivots(e.target.value)} dir="ltr" placeholder="شماره‌ی کندل‌های کلیدی — مثلاً: 8, 34, 62"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
+
+            <p className="text-[10px] text-gray-500 leading-relaxed">
+              این‌ها کف‌ها (یا سقف‌های) کلیدی‌اند که خط کاربر باید لمسشان کند. برای حمایت/مقاومت (خط افقی)، همه‌ی
+              نقاط را روی قیمتِ تقریباً یکسان و جهت را «بدون جهت» بگذار. جواب تمرین‌اند و هیچ‌وقت به کاربر نشان
+              داده نمی‌شوند — او فقط می‌بیند چند تا هستند.
+            </p>
+            {outside.length > 0 && <p className="text-[11px] text-red-400">این شماره‌ها بیرون از دیتاست‌اند: {outside.join('، ')}</p>}
+          </>
+        )
       ) : (
         <>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان تمرین"
-            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="توضیح تمرین برای کاربر"
-            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
-
           <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)}
             className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
-            <option value="">— دیتاست تمرین —</option>
+            <option value="">— بدون چارت، فقط توضیح متنی —</option>
             {datasets.map((d) => <option key={d.id} value={d.id}>{d.title} ({d.candleCount} کندل)</option>)}
           </select>
 
-          <div className="grid grid-cols-2 gap-2">
-            <select value={direction} onChange={(e) => setDirection(e.target.value)}
-              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 cursor-pointer">
-              <option value="up">روند صعودی (کف‌ها)</option>
-              <option value="down">روند نزولی (سقف‌ها)</option>
-            </select>
-            <label className="space-y-1">
-              <input value={tolerance} onChange={(e) => setTolerance(e.target.value)} dir="ltr" placeholder="تلورانس ٪"
-                className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
-            </label>
+          <div className="space-y-2">
+            {rubricRows.map((row, i) => (
+              <div key={i} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2 space-y-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input value={row.labelFa} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, labelFa: e.target.value } : r))}
+                    placeholder="برچسب فارسی — مثلاً حد ضرر پیشنهادی"
+                    className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] text-white outline-none" />
+                  <input value={row.key} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, key: e.target.value.replace(/\s+/g, '_') } : r))}
+                    dir="ltr" placeholder="کلید لاتین — مثلاً stopLoss"
+                    className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] font-mono text-white outline-none" />
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <input value={row.expected} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, expected: e.target.value } : r))}
+                    dir="ltr" type="number" placeholder="مقدار درست"
+                    className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] font-mono text-white outline-none" />
+                  <input value={row.tolerance} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, tolerance: e.target.value } : r))}
+                    dir="ltr" type="number" placeholder="تلورانس"
+                    className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] font-mono text-white outline-none" />
+                  <input value={row.unit} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, unit: e.target.value } : r))}
+                    placeholder="واحد — مثلاً تومان"
+                    className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] text-white outline-none" />
+                </div>
+                {rubricRows.length > 1 && (
+                  <button onClick={() => setRubricRows((rows) => rows.filter((_, j) => j !== i))}
+                    className="text-[10px] text-red-400 hover:underline cursor-pointer">حذف این ردیف</button>
+                )}
+              </div>
+            ))}
+            <button onClick={() => setRubricRows((rows) => [...rows, emptyRubricRow()])}
+              className="w-full py-1.5 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">+ ردیف معیار دیگر</button>
           </div>
-
-          <input value={pivots} onChange={(e) => setPivots(e.target.value)} dir="ltr" placeholder="شماره‌ی کندل‌های کلیدی — مثلاً: 8, 34, 62"
-            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
-
           <p className="text-[10px] text-gray-500 leading-relaxed">
-            این‌ها کف‌ها (یا سقف‌های) کلیدی‌اند که خط کاربر باید لمسشان کند. جواب تمرین‌اند و هیچ‌وقت به کاربر
-            نشان داده نمی‌شوند — او فقط می‌بیند چند تا هستند.
+            «مقدار درست» و «تلورانس» جواب تمرین‌اند و هیچ‌وقت به کاربر نشان داده نمی‌شوند — او فقط برچسب و واحد را
+            می‌بیند و یک عدد وارد می‌کند. تلورانس یعنی چقدر فاصله از مقدار درست هنوز قبول است.
           </p>
-
-          {outside.length > 0 && (
-            <p className="text-[11px] text-red-400">این شماره‌ها بیرون از دیتاست‌اند: {outside.join('، ')}</p>
-          )}
-          {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
-
-          <button disabled={!title.trim() || !datasetId || parsed.length < 2 || outside.length > 0 || busy} onClick={submit}
-            className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
-            {busy ? '…' : parsed.length < 2 ? 'دست‌کم دو نقطه‌ی کلیدی بنویس' : 'افزودن تمرین'}
-          </button>
         </>
       )}
+
+      {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
+
+      <button disabled={!ready || busy} onClick={submit}
+        className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
+        {busy ? '…' : 'افزودن تمرین'}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * پیشنهادهای بانک — سؤال‌های هم‌مهارتی که هنوز به این درس وصل نشده‌اند.
+ * به‌جای نوشتن سؤال از صفر برای هر درس، ادمین از بانکِ مشترک انتخاب می‌کند؛
+ * سؤالِ وصل‌شده کپی نمی‌شود، همان ردیف در چند درس هم‌زمان قابل استفاده است.
+ */
+function LessonQuestionPicker({ api, lessonId, skill, onDone }: { api: Api; lessonId: string; skill: string; onDone: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  const suggested = useResource<any>(api, `/lessons/${lessonId}/questions/suggested`, [tick, open]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const rows = suggested.data?.questions ?? [];
+
+  const attach = async () => {
+    setBusy(true);
+    try {
+      const result = await api(`/lessons/${lessonId}/questions/attach`, { method: 'POST', body: JSON.stringify({ questionIds: selected }) });
+      setSelected([]); setTick((n) => n + 1);
+      onDone(`${num(result.attached)} سؤال از بانک به این درس وصل شد.`);
+    } catch (e: any) { onDone(e.message); }
+    finally { setBusy(false); }
+  };
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)}
+        className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-sky-500/30 text-[11px] text-sky-300 hover:text-white transition-colors cursor-pointer">
+        <Plus className="h-3.5 w-3.5" /> انتخاب از بانک سؤال (مهارت: {skill})
+      </button>
+    );
+  }
+
+  return (
+    <div className="bg-[#1e222d] border border-sky-500/25 rounded-lg p-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-bold text-gray-200">پیشنهادهای بانک برای مهارت «{skill}»</p>
+        <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-white cursor-pointer"><X className="h-3.5 w-3.5" /></button>
+      </div>
+      {!suggested.data ? <Loading error={suggested.error} loading={suggested.loading} /> : rows.length === 0 ? (
+        <p className="text-[11px] text-gray-400">سؤال هم‌مهارتِ وصل‌نشده‌ای در بانک نیست — از فرم زیر سؤال تازه بساز.</p>
+      ) : (
+        <div className="space-y-1.5 max-h-72 overflow-y-auto">
+          {rows.map((q: any) => (
+            <label key={q.id} className="flex items-start gap-2 rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-[11px] cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={selected.includes(q.id)}
+                onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, q.id] : ids.filter((id) => id !== q.id))} />
+              <span className="flex-1 text-gray-200 leading-5">
+                {q.question}
+                <span className="block mt-0.5 text-[10px] text-gray-500">{q.topic ?? 'بدون موضوع'} · {q.difficulty} · {q.status === 'published' ? 'منتشرشده' : 'پیش‌نویس'}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      <button disabled={!selected.length || busy} onClick={attach}
+        className="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
+        {busy ? '…' : `وصل کردن ${selected.length ? `(${num(selected.length)})` : ''}`}
+      </button>
     </div>
   );
 }

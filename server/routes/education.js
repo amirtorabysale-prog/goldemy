@@ -35,7 +35,7 @@ const lessonProgressMap = async (userId) => (await prisma.lessonProgress.findMan
   .reduce((acc, row) => { acc[row.lessonId] = row; return acc; }, {});
 
 const availableOf = (lesson) => ({
-  theory: (lesson._count?.questions ?? lesson.questions?.length ?? 0) > 0,
+  theory: (lesson._count?.questionLinks ?? lesson.questions?.length ?? 0) > 0,
   practice: (lesson._count?.exercises ?? lesson.exercises?.length ?? 0) > 0,
   arena: (lesson._count?.scenarios ?? lesson.scenarios?.length ?? 0) > 0,
 });
@@ -74,7 +74,7 @@ router.get('/path', async (req, res, next) => {
         lessons: {
           where: { published: true },
           orderBy: { order: 'asc' },
-          include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+          include: { _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
         },
       },
     });
@@ -97,7 +97,7 @@ router.get('/path', async (req, res, next) => {
         // body در فهرست فرستاده نمی‌شود؛ متن کامل درس می‌تواند چند کیلوبایت باشد
         // و در این صفحه فقط عنوان و خلاصه دیده می‌شود.
         body: null,
-        questionCount: l._count.questions,
+        questionCount: l._count.questionLinks,
         exerciseCount: l._count.exercises,
         scenarioCount: l._count.scenarios,
         estimatedMinutes: l.estimatedMinutes,
@@ -151,13 +151,14 @@ router.get('/lessons/:id', async (req, res, next) => {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
       include: {
-        questions: { where: { status: 'published' }, orderBy: { order: 'asc' } },
+        questionLinks: { where: { question: { status: 'published' } }, include: { question: true }, orderBy: { order: 'asc' } },
         exercises: { where: { published: true }, orderBy: { order: 'asc' } },
         scenarios: { where: { published: true }, orderBy: { createdAt: 'asc' }, select: { id: true, title: true } },
-        _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+        _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+    lesson.questions = lesson.questionLinks.map((l) => l.question);
 
     const progress = await prisma.skillProgress.findUnique({
       where: { userId_skill: { userId: req.user.userId, skill: lesson.skill } },
@@ -188,6 +189,14 @@ router.get('/lessons/:id', async (req, res, next) => {
       }
     }
 
+    // پیشرفتِ هر تمرین جدا — کلاینت با همین تصمیم می‌گیرد کدام تمرین را بعدی
+    // نشان بدهد (به‌جای فهرست آزادِ همه‌ی تمرین‌ها). به توضیحِ practiceAttempts
+    // در پایینِ همین فایل نگاه کن.
+    const exerciseProgressRows = lesson.exercises.length
+      ? await prisma.exerciseProgress.findMany({ where: { userId: req.user.userId, exerciseId: { in: lesson.exercises.map((e) => e.id) } } })
+      : [];
+    const exerciseProgressById = new Map(exerciseProgressRows.map((p) => [p.exerciseId, p]));
+
     res.json({
       lesson: publicLesson(lesson, { progress }),
       lessonProgress: detailed,
@@ -197,7 +206,11 @@ router.get('/lessons/:id', async (req, res, next) => {
       questions: quizSession ? sessionPayload(quizSession, sessionQuestions) : [],
       // ⚠️ فقط شناسه و عنوان. معیارها (که نقاط کلیدی داخلشان است) اینجا نمی‌آیند
       // و حتی در مسیر خودِ تمرین هم فیلتر می‌شوند.
-      exercises: lesson.exercises.map((e) => ({ id: e.id, kind: e.kind, title: e.title, required: e.required })),
+      exercises: lesson.exercises.map((e) => ({
+        id: e.id, kind: e.kind, title: e.title, required: e.required, order: e.order,
+        attempts: exerciseProgressById.get(e.id)?.attempts ?? 0,
+        passedAt: exerciseProgressById.get(e.id)?.passedAt ?? null,
+      })),
       scenarios: lesson.scenarios,
     });
   } catch (err) { next(err); }
@@ -252,11 +265,12 @@ router.post('/lessons/:id/quiz', async (req, res, next) => {
     const lesson = await prisma.lesson.findFirst({
       where: { id: req.params.id, published: true, course: { published: true } },
       include: {
-        questions: { where: { status: 'published' }, orderBy: { order: 'asc' } },
-        _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
+        questionLinks: { where: { question: { status: 'published' } }, include: { question: true }, orderBy: { order: 'asc' } },
+        _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } },
       },
     });
     if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+    lesson.questions = lesson.questionLinks.map((l) => l.question);
     if (!await isLessonUnlocked(req.user.userId, lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     if (lesson.questions.length === 0) {
       return res.status(400).json({ error: 'این درس هنوز آزمونی ندارد.' });
@@ -354,7 +368,7 @@ router.get('/exercises/:id', async (req, res, next) => {
           select: {
             id: true, courseId: true, order: true, skill: true, title: true,
             quizPassScore: true, exercisePassScore: true,
-            _count: { select: { questions: { where: { status: 'published' } } } },
+            _count: { select: { questionLinks: { where: { question: { status: 'published' } } } } },
           },
         },
       },
@@ -362,11 +376,25 @@ router.get('/exercises/:id', async (req, res, next) => {
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
     if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
-    const access = practiceAccessDecision(progress ?? {}, exercise.lesson._count.questions > 0, exercise.lesson.quizPassScore);
+    const access = practiceAccessDecision(progress ?? {}, exercise.lesson._count.questionLinks > 0, exercise.lesson.quizPassScore);
     if (!access.allowed) return res.status(423).json({ error: access.message, code: access.code });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
-    const c = normalizeCriteria(exercise.criteria);
+    const isRubric = PRACTICE_KINDS.includes(exercise.kind);
+    // ⚠️ برای تمرینِ رقمی فقط کلید/برچسب/واحدِ هر ردیف می‌رود — expected و
+    // tolerance دقیقاً همان جواب‌اند و هیچ‌وقت نباید پیش از ارسالِ کاربر بیرون بروند.
+    const rubricShape = isRubric
+      ? { rubric: (Array.isArray(exercise.criteria?.rubric) ? exercise.criteria.rubric : []).map((r) => ({ key: r.key, labelFa: r.labelFa, unit: r.unit ?? null })) }
+      : (() => {
+        const c = normalizeCriteria(exercise.criteria);
+        return {
+          direction: c.direction,
+          tolerancePercent: c.tolerancePercent,
+          // تعداد نقاط گفته می‌شود، نه خودشان: «سه کف را وصل کن» راهنمایی است،
+          // «کف‌ها در کندل ۸ و ۳۴ و ۶۲ هستند» جواب است.
+          pivotCount: c.pivots.length,
+        };
+      })();
 
     res.json({
       exercise: {
@@ -375,11 +403,7 @@ router.get('/exercises/:id', async (req, res, next) => {
         title: exercise.title,
         prompt: exercise.prompt,
         lesson: exercise.lesson,
-        direction: c.direction,
-        tolerancePercent: c.tolerancePercent,
-        // تعداد نقاط گفته می‌شود، نه خودشان: «سه کف را وصل کن» راهنمایی است،
-        // «کف‌ها در کندل ۸ و ۳۴ و ۶۲ هستند» جواب است.
-        pivotCount: c.pivots.length,
+        ...rubricShape,
       },
       candles,
       source: exercise.dataset?.source ?? 'داده نمونه آموزشی',
@@ -400,13 +424,13 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       where: { id: req.params.id, lesson: { published: true, course: { published: true } } },
       include: {
         dataset: true,
-        lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
+        lesson: { include: { _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } } },
       },
     });
     if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
     if (!await isLessonUnlocked(req.user.userId, exercise.lesson)) return res.status(423).json({ error: 'ابتدا درس قبلی را کامل کن.' });
     const detailed = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } } });
-    const access = practiceAccessDecision(detailed ?? {}, exercise.lesson._count.questions > 0, exercise.lesson.quizPassScore);
+    const access = practiceAccessDecision(detailed ?? {}, exercise.lesson._count.questionLinks > 0, exercise.lesson.quizPassScore);
     if (!access.allowed) return res.status(423).json({ error: access.message, code: access.code });
 
     const candles = Array.isArray(exercise.dataset?.candles) ? exercise.dataset.candles : [];
@@ -423,15 +447,16 @@ router.post('/exercises/:id/submit', async (req, res, next) => {
       create: { userId: req.user.userId, exerciseId: exercise.id, bestScore: graded.score, lastScore: graded.score, attempts: 1, passedAt: exercisePassed ? new Date() : null },
       update: { bestScore: { set: Math.max(graded.score, (await prisma.exerciseProgress.findUnique({ where: { userId_exerciseId: { userId: req.user.userId, exerciseId: exercise.id } } }))?.bestScore ?? 0) }, lastScore: graded.score, attempts: { increment: 1 }, ...(exercisePassed ? { passedAt: new Date() } : {}) },
     });
+    // ⚠️ قانونِ قبولیِ تمرین: پاس‌کردنِ *هر یک* از تمرین‌های درس کافی است، نه
+    // همه‌شان. mergeStage همین الان روی همین ارسال practicePassedAt را ثبت
+    // می‌کند اگر نمره از کف گذشته باشد — و چون آن مهر یک‌بار ثبت شود دیگر پس
+    // گرفته نمی‌شود، نیازی به شمردنِ «همه‌ی تمرین‌های اجباری» نیست. طراحی عمدی
+    // است: کاربر تمرین ۱ را می‌بیند؛ غلط بود، تمرین ۲ (نسخه‌ی دیگر) نشان داده
+    // می‌شود؛ هر کدام را پاس کند، مرحله‌ی تمرین تمام است.
     let savedDetailed = await prisma.lessonProgress.update({
       where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } },
       data: mergeStage(detailed, 'practice', graded.score, exercise.lesson.exercisePassScore),
     });
-    const requiredExercises = await prisma.exercise.findMany({ where: { lessonId: exercise.lesson.id, published: true, required: true }, select: { id: true } });
-    const passedExercises = await prisma.exerciseProgress.count({ where: { userId: req.user.userId, exerciseId: { in: requiredExercises.map((e) => e.id) }, passedAt: { not: null } } });
-    if (passedExercises < requiredExercises.length) {
-      savedDetailed = await prisma.lessonProgress.update({ where: { userId_lessonId: { userId: req.user.userId, lessonId: exercise.lesson.id } }, data: { practicePassedAt: null, practiceBest: Math.min(savedDetailed.practiceBest ?? 0, exercise.lesson.exercisePassScore - 1) } });
-    }
     savedDetailed = await refreshCompletion(req.user.userId, exercise.lesson, savedDetailed);
 
     // مهارت درس هم به‌روز می‌شود — تمرین رسم و آزمون مفهومی هر دو همان مهارت را

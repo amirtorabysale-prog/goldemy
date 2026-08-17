@@ -423,24 +423,28 @@ model Lesson {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions    QuizQuestion[]
-  exercises    Exercise[]
-  scenarios    Scenario[]
-  progress     LessonProgress[]
-  quizAttempts QuizAttempt[]
-  quizSessions QuizSession[]
+  course        Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questionLinks LessonQuestion[]
+  exercises     Exercise[]
+  scenarios     Scenario[]
+  progress      LessonProgress[]
+  quizAttempts  QuizAttempt[]
+  quizSessions  QuizSession[]
 
   @@index([courseId, order])
   @@index([skill])
 }
 
 /**
- * سؤال مفهومی. نمره‌دهی‌اش کاملاً قطعی است و هیچ‌وقت به AI سپرده نمی‌شود.
+ * سؤال مفهومی — عضو بانک سؤال، نه قفلِ یک درس.
+ * نمره‌دهی‌اش کاملاً قطعی است و هیچ‌وقت به AI سپرده نمی‌شود.
+ *
+ * ⚠️ عمداً هیچ ارجاعی به Lesson ندارد. پیوند با درس‌ها از طریق LessonQuestion
+ * است — همان چیزی که «بانک» را بانک می‌کند: یک سؤال با skill/topic مشخص
+ * می‌تواند به چند درسِ هم‌موضوع پیشنهاد و وصل شود، نه فقط یکی.
  */
 model QuizQuestion {
   id          String    @id @default(cuid())
-  lessonId    String
   question    String
   /**
    * [{ value, label }]
@@ -458,13 +462,30 @@ model QuizQuestion {
   version     Int       @default(1)
   order       Int       @default(0)
 
-  lesson    Lesson             @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  exposures QuestionExposure[]
-  reports   QuestionReport[]
-  versions  QuestionVersion[]
+  lessonLinks LessonQuestion[]
+  exposures   QuestionExposure[]
+  reports     QuestionReport[]
+  versions    QuestionVersion[]
 
-  @@index([lessonId, order])
   @@index([status, skill, topic])
+}
+
+/**
+ * پیوند بانک سؤال به درس — چند-به-چند.
+ * order فقط ترتیب نمایش در فهرست ادمینِ همان درس است؛ روی ترتیب واقعی آزمون
+ * کاربر اثر ندارد (آن را quizSession با seed تصادفی می‌چیند).
+ */
+model LessonQuestion {
+  lessonId   String
+  questionId String
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  lesson   Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  question QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, questionId])
+  @@index([questionId])
 }
 
 /**
