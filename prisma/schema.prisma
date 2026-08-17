@@ -613,6 +613,13 @@ model Scenario {
   published           Boolean        @default(false)
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
+  /**
+   * پر است فقط برای سناریوهایی که خودِ کاربر در «تمرین آزاد» ساخته (نه ادمین).
+   * عمداً بدون رابطه‌ی رسمی به User است — دقیقاً مثل AuditLog.actorId — چون این
+   * فقط برای فیلترِ «تمرین‌های خودم» لازم است، نه یکپارچگیِ ارجاعی. هیچ‌وقت در
+   * فهرست عمومیِ /scenarios دیده نمی‌شود چون published همیشه false می‌ماند.
+   */
+  createdByUserId     String?
 
   lesson   Lesson?         @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   dataset  ScenarioDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
@@ -620,6 +627,7 @@ model Scenario {
 
   @@index([lessonId])
   @@index([testedBehavior])
+  @@index([createdByUserId])
 }
 
 /**

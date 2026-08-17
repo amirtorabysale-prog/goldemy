@@ -17,17 +17,27 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Swords, ChevronLeft, Play, Pause, SkipForward, Gauge, TrendingUp, TrendingDown, Hand, Lock,
-  Award, AlertTriangle, CheckCircle2, Flag, RefreshCw, LoaderCircle,
+  Award, AlertTriangle, CheckCircle2, Flag, RefreshCw, LoaderCircle, Compass, Bot,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
 import { ArenaChart, type ArenaCandle } from '../arena/ArenaChart';
 import { percentAtPrice, priceAtPercent } from '../trading/tpSl';
+import { PracticeTradeAnalysis, type PracticeTrade } from '../arena/PracticeTradeAnalysis';
+
+/** برچسب فارسیِ تایم‌فریم‌های قابل انتخاب در تمرین آزاد — باید با INTERVALS در goldHistory.js یکی بماند. */
+const INTERVAL_LABEL: Record<string, string> = { '1m': '۱ دقیقه', '5m': '۵ دقیقه', '15m': '۱۵ دقیقه', '1h': '۱ ساعته', '4h': '۴ ساعته' };
+/** بازه‌های آماده — روز به عقب از همین لحظه. */
+const RANGE_PRESETS: { label: string; days: number }[] = [
+  { label: '۱ روز', days: 1 }, { label: '۳ روز', days: 3 }, { label: '۷ روز', days: 7 },
+  { label: '۱۴ روز', days: 14 }, { label: '۳۰ روز', days: 30 },
+];
 
 const BEHAVIOR_LABEL: Record<string, string> = {
+  'free-practice': 'تمرین آزاد',
   fomo: 'جا ماندن از حرکت (FOMO)',
   revenge: 'معامله‌ی انتقامی',
   'stop-move': 'جابه‌جا کردن حد ضرر',
@@ -49,10 +59,12 @@ type Api = (path: string, init?: RequestInit) => Promise<any>;
 
 export function Arena({ token }: { token: string }) {
   const [list, setList] = useState<any[] | null>(null);
+  const [practiceSessions, setPracticeSessions] = useState<any[] | null>(null);
+  const [intervals, setIntervals] = useState<string[]>(['1m', '5m', '15m', '1h', '4h']);
   const [error, setError] = useState<string | null>(null);
   const requestedScenario = new URLSearchParams(window.location.search).get('scenario');
   const fromLesson = new URLSearchParams(window.location.search).get('fromLesson');
-  const [active, setActive] = useState<{ scenarioId: string; attemptId?: string } | null>(requestedScenario ? { scenarioId: requestedScenario } : null);
+  const [active, setActive] = useState<{ scenarioId: string; attemptId?: string; free?: boolean } | null>(requestedScenario ? { scenarioId: requestedScenario } : null);
 
   const api = useCallback<Api>(async (path, init) => {
     const res = await fetch(`/api/arena${path}`, {
@@ -70,14 +82,20 @@ export function Arena({ token }: { token: string }) {
   }, [token]);
 
   const load = useCallback(async () => {
-    try { setList((await api('/scenarios')).scenarios); setError(null); }
-    catch (e: any) { setError(e.message); }
+    try {
+      const [scenarios, practice] = await Promise.all([api('/scenarios'), api('/practice')]);
+      setList(scenarios.scenarios);
+      setPracticeSessions(practice.sessions);
+      if (Array.isArray(practice.intervals) && practice.intervals.length) setIntervals(practice.intervals);
+      setError(null);
+    } catch (e: any) { setError(e.message); }
   }, [api]);
 
   useEffect(() => { load(); }, [load]);
 
   if (active) {
-    return <Session scenarioId={active.scenarioId} initialAttemptId={active.attemptId} fromLesson={fromLesson} api={api} onExit={() => { setActive(null); window.history.replaceState({}, '', '/arena'); load(); }} />;
+    return <Session scenarioId={active.scenarioId} initialAttemptId={active.attemptId} free={Boolean(active.free)} fromLesson={fromLesson} api={api} token={token}
+      onExit={() => { setActive(null); window.history.replaceState({}, '', '/arena'); load(); }} />;
   }
 
   return (
@@ -99,37 +117,167 @@ export function Arena({ token }: { token: string }) {
         </div>
       )}
 
-      {list === null && !error && <p className="text-[12px] text-gray-400">در حال بارگذاری…</p>}
+      <PracticeStarter api={api} intervals={intervals} sessions={practiceSessions}
+        onStarted={(scenarioId, attemptId) => setActive({ scenarioId, attemptId, free: true })} />
 
-      {list !== null && list.length === 0 && (
-        <div className="rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-8 text-center">
-          <Flag className="h-8 w-8 text-gray-600 mx-auto mb-3" />
-          <p className="text-[13px] text-gray-300 font-bold">هنوز سناریویی منتشر نشده</p>
-          <p className="text-[11px] text-gray-400 mt-1.5">به‌زودی اولین سناریوها اینجا اضافه می‌شوند.</p>
+      <div>
+        <h3 className="text-sm font-bold text-white mb-3">سناریوهای آموزشی</h3>
+
+        {list === null && !error && <p className="text-[12px] text-gray-400">در حال بارگذاری…</p>}
+
+        {list !== null && list.length === 0 && (
+          <div className="rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-8 text-center">
+            <Flag className="h-8 w-8 text-gray-600 mx-auto mb-3" />
+            <p className="text-[13px] text-gray-300 font-bold">هنوز سناریویی منتشر نشده</p>
+            <p className="text-[11px] text-gray-400 mt-1.5">به‌زودی اولین سناریوها اینجا اضافه می‌شوند.</p>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(list ?? []).map((s) => (
+            <motion.button key={s.id} whileHover={s.locked ? undefined : { y: -2 }} disabled={s.locked}
+              onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
+              className={`text-right bg-[#1e222d] border rounded-2xl p-4 transition-colors flex flex-col gap-2 ${s.locked ? 'border-[#2a2e39] opacity-70 cursor-not-allowed' : 'border-[#2a2e39] hover:border-amber-500/40 cursor-pointer'}`}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[13px] font-bold text-white leading-6">{s.title}</span>
+                {s.locked ? <Lock className="h-4 w-4 text-gray-500 shrink-0 mt-1" /> : s.bestScore != null && <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" />}
+              </div>
+              {s.lesson && <p className="text-[11px] text-sky-300">مرتبط با درس: {s.lesson.title}</p>}
+              {s.locked && <p className="text-[11px] text-amber-300 leading-5">قفل‌شده — {s.lockReason}</p>}
+              <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
+                <span className="text-[10px] text-gray-500">{num(s.length)} کندل</span>
+                {s.bestScore != null
+                  ? <span className="text-[10px] font-bold text-emerald-400">بهترین نمره {num(s.bestScore)}</span>
+                  : <span className="text-[10px] text-amber-300">هنوز امتحان نکرده‌ای</span>}
+                {s.activeAttemptId && <span className="text-xs font-bold text-amber-300">ادامه تلاش نیمه‌تمام</span>}
+              </div>
+            </motion.button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════
+// تمرین آزاد
+// ══════════════════════════════════════════════
+
+/**
+ * کاربر خودش بازه و تایم‌فریم را انتخاب می‌کند؛ چارت PAXG (همان منبعی که
+ * سناریوهای ادمین هم استفاده می‌کنند) برای آن بازه لود می‌شود و بلافاصله یک
+ * تلاش تازه شروع می‌شود — با همان چارت، همان ابزارهای رسم، و همان مربی که
+ * ترمینال دارد.
+ */
+/** YYYY-MM-DD محلی — برای مقدار پیش‌فرضِ ورودی‌های <input type="date">. */
+const toDateInput = (date: Date) => {
+  const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, '0'), d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+function PracticeStarter({ api, intervals, sessions, onStarted }: {
+  api: Api; intervals: string[]; sessions: any[] | null;
+  onStarted: (scenarioId: string, attemptId: string) => void;
+}) {
+  const [interval, setInterval_] = useState('15m');
+  const [days, setDays] = useState<number | null>(3);
+  const [customStart, setCustomStart] = useState(() => toDateInput(new Date(Date.now() - 3 * 86400_000)));
+  const [customEnd, setCustomEnd] = useState(() => toDateInput(new Date()));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const start = async () => {
+    setBusy(true); setError('');
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      // days=null یعنی کاربر بازه‌ی دلخواهش را با تاریخ مشخص کرده، نه یکی از پیش‌فرض‌ها.
+      const startTime = days != null ? now - days * 86400 : Math.floor(new Date(`${customStart}T00:00:00`).getTime() / 1000);
+      const endTime = days != null ? now : Math.floor(new Date(`${customEnd}T23:59:59`).getTime() / 1000);
+      const data = await api('/practice', {
+        method: 'POST',
+        body: JSON.stringify({ interval, startTime, endTime }),
+      });
+      onStarted(data.scenario.id, data.attemptId);
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
+
+  const resume = (s: any) => { if (s.attemptId) onStarted(s.id, s.attemptId); };
+
+  return (
+    <div className="bg-[#1e222d] border border-amber-500/20 rounded-2xl p-4 space-y-4">
+      <div className="flex items-start gap-2.5">
+        <Compass className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+        <div>
+          <p className="text-sm font-bold text-white">تمرین آزاد</p>
+          <p className="text-[12px] text-gray-400 leading-6 mt-1">
+            خودت بازه و تایم‌فریم را انتخاب کن. چارت PAXG (طلای توکنیزه) با همه‌ی ابزارهای تحلیل لود می‌شود؛
+            تحلیل می‌کنی، معامله باز می‌کنی، و مربی هوشمند همان‌جا نقدش را می‌گوید — بدون سناریوی از‌پیش‌نوشته و بدون رفتار خاصی که سنجیده شود.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="space-y-1">
+          <span className="text-[11px] text-gray-400">تایم‌فریم</span>
+          <select value={interval} onChange={(e) => setInterval_(e.target.value)}
+            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white">
+            {intervals.map((iv) => <option key={iv} value={iv}>{INTERVAL_LABEL[iv] ?? iv}</option>)}
+          </select>
+        </label>
+        <div className="space-y-1">
+          <span className="text-[11px] text-gray-400 block">بازه</span>
+          <div className="flex gap-1.5 flex-wrap">
+            {RANGE_PRESETS.map((r) => (
+              <button key={r.days} type="button" onClick={() => setDays(r.days)}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${days === r.days ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
+                {r.label}
+              </button>
+            ))}
+            <button type="button" onClick={() => setDays(null)}
+              className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${days === null ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
+              دلخواه
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {days === null && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1">
+            <span className="text-[11px] text-gray-400">از تاریخ</span>
+            <input type="date" value={customStart} max={customEnd} onChange={(e) => setCustomStart(e.target.value)} dir="ltr"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-gray-400">تا تاریخ</span>
+            <input type="date" value={customEnd} min={customStart} max={toDateInput(new Date())} onChange={(e) => setCustomEnd(e.target.value)} dir="ltr"
+              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+          </label>
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(list ?? []).map((s) => (
-          <motion.button key={s.id} whileHover={s.locked ? undefined : { y: -2 }} disabled={s.locked}
-            onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
-            className={`text-right bg-[#1e222d] border rounded-2xl p-4 transition-colors flex flex-col gap-2 ${s.locked ? 'border-[#2a2e39] opacity-70 cursor-not-allowed' : 'border-[#2a2e39] hover:border-amber-500/40 cursor-pointer'}`}>
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[13px] font-bold text-white leading-6">{s.title}</span>
-              {s.locked ? <Lock className="h-4 w-4 text-gray-500 shrink-0 mt-1" /> : s.bestScore != null && <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" />}
-            </div>
-            {s.lesson && <p className="text-[11px] text-sky-300">مرتبط با درس: {s.lesson.title}</p>}
-            {s.locked && <p className="text-[11px] text-amber-300 leading-5">قفل‌شده — {s.lockReason}</p>}
-            <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
-              <span className="text-[10px] text-gray-500">{num(s.length)} کندل</span>
-              {s.bestScore != null
-                ? <span className="text-[10px] font-bold text-emerald-400">بهترین نمره {num(s.bestScore)}</span>
-                : <span className="text-[10px] text-amber-300">هنوز امتحان نکرده‌ای</span>}
-              {s.activeAttemptId && <span className="text-xs font-bold text-amber-300">ادامه تلاش نیمه‌تمام</span>}
-            </div>
-          </motion.button>
-        ))}
-      </div>
+      {error && <p className="text-[11px] text-red-300 leading-relaxed">{error}</p>}
+
+      <button disabled={busy} onClick={start}
+        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
+        {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+        {busy ? 'در حال آماده‌سازی چارت…' : 'شروع تمرین آزاد'}
+      </button>
+
+      {sessions != null && sessions.length > 0 && (
+        <div className="space-y-1.5 pt-1 border-t border-[#2a2e39]">
+          <p className="text-[11px] text-gray-400 pt-2">تمرین‌های آزاد قبلی</p>
+          {sessions.slice(0, 5).map((s) => (
+            <button key={s.id} onClick={() => resume(s)} disabled={!s.attemptId}
+              className="w-full flex items-center justify-between gap-2 rounded-lg bg-[#131722] border border-[#2a2e39] px-3 py-2 text-[11px] text-gray-300 hover:border-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer">
+              <span className="truncate">{s.title}</span>
+              {s.finished
+                ? <span className="text-emerald-400 font-bold shrink-0">نمره {num(s.score ?? 0)}</span>
+                : <span className="text-amber-300 shrink-0">ادامه</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -138,7 +286,9 @@ export function Arena({ token }: { token: string }) {
 // یک تلاش
 // ══════════════════════════════════════════════
 
-function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { scenarioId: string; initialAttemptId?: string; fromLesson: string | null; api: Api; onExit: () => void }) {
+function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, token, onExit }: {
+  scenarioId: string; initialAttemptId?: string; free?: boolean; fromLesson: string | null; api: Api; token: string; onExit: () => void;
+}) {
   const [state, setState] = useState<any>(null);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
@@ -154,7 +304,10 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   const planRequestRef = useRef(false);
   const actionRequestRef = useRef(false);
   // آخرین رسم‌های میدان تصمیم — فقط در پایان تلاش یک‌جا به سرور فرستاده می‌شوند.
+  // همان ref در لحظه‌ی درخواستِ تحلیل مربی هم خوانده می‌شود (فقط در تمرین آزاد).
   const drawingsRef = useRef<unknown[]>([]);
+  /** معامله‌ای که همین حالا مربی روی آن نظر می‌دهد — فقط در تمرین آزاد فعال است. */
+  const [analyzing, setAnalyzing] = useState<PracticeTrade | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,11 +398,24 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
     </div>
   </div>;
 
-  return <Playing state={state} busy={busy} error={error} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onLevels={(body) => act('/levels', body)} onNoTrade={() => act('/no-trade')} onRecover={async () => setState(await api(`/attempts/${state.attemptId}`))} onFinish={finish} onExit={onExit} onDrawingsChange={(d) => { drawingsRef.current = d; }} />;
+  return (
+    <>
+      <Playing state={state} busy={busy} error={error} free={free} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onLevels={(body) => act('/levels', body)} onNoTrade={() => act('/no-trade')} onRecover={async () => setState(await api(`/attempts/${state.attemptId}`))} onFinish={finish} onExit={onExit} onDrawingsChange={(d) => { drawingsRef.current = d; }}
+        onAnalyzeTrade={(trade) => setAnalyzing(trade)} />
+      <AnimatePresence>
+        {analyzing && (
+          <PracticeTradeAnalysis token={token} trade={analyzing} timeframe={state.scenario?.timeframe ?? 1}
+            drawings={drawingsRef.current as any} onClose={() => setAnalyzing(null)} />
+        )}
+      </AnimatePresence>
+    </>
+  );
 }
 
-function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover, onDrawingsChange }: {
+function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover, onDrawingsChange, onAnalyzeTrade }: {
   state: any; busy: boolean; error: string | null;
+  /** تمرین آزاد است، نه سناریوی ادمین — فقط این حالت دکمه‌ی «تحلیل با مربی» را نشان می‌دهد. */
+  free?: boolean;
   onAdvance: (by: number) => void;
   onOpen: (body: any) => void;
   onClose: () => void;
@@ -257,6 +423,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   onFinish: () => void;
   onExit: () => void;
   onDrawingsChange: (drawings: unknown[]) => void;
+  onAnalyzeTrade: (trade: PracticeTrade) => void;
 }) {
   const [percent, setPercent] = useState('10');
   const [leverage, setLeverage] = useState('1');
@@ -534,6 +701,23 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
             )}
           </div>
 
+          {free && (state.trades ?? []).some((t: any) => t.status === 'closed') && (
+            <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
+              <p className="text-[11px] text-gray-400">معاملات بسته‌شده</p>
+              <div className="space-y-1.5">
+                {(state.trades ?? []).filter((t: any) => t.status === 'closed').map((t: any) => (
+                  <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#131722] p-2 text-[11px]">
+                    <span className={t.type === 'buy' ? 'text-emerald-400' : 'text-red-400'}>{t.type === 'buy' ? 'خرید' : 'فروش'} · {num(t.pnl ?? 0)} ت</span>
+                    <button onClick={() => onAnalyzeTrade({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
+                      className="flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">
+                      <Bot className="h-3 w-3" /> تحلیل با مربی
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
             <p className="text-[11px] text-gray-400">تاریخچه Attempt</p>
             <div className="max-h-48 space-y-1 overflow-auto">{(state.events ?? []).map((event:any) => <div key={event.id} className="rounded bg-[#131722] p-2 text-[10px] text-gray-300">کندل {num(event.atCursor+1)} · {{open:'سفارش',close:'خروج / سود و زیان',modify:'تغییر Stop/Target',advance:'کندل بعدی','no-trade':'عدم معامله'}[event.kind] ?? event.kind}{event.payload?.pnl != null ? ` · ${num(event.payload.pnl)}` : ''}</div>)}</div>
@@ -555,22 +739,28 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () => void; fromLesson: string | null }) {
   const b = result.breakdown ?? {};
   const passThreshold = result.passThreshold;
+  // تمرین آزاد قبولی/ردی ندارد — کاربر برای خودش تمرین می‌کند، نه برای رسیدن
+  // به یک آستانه‌ی ادمینی. نمره همچنان به‌عنوان بازخورد نشان داده می‌شود، فقط
+  // بدون رنگ‌بندیِ قضاوت‌کننده و بدون خط «حد قبولی».
+  const isFreePractice = result.scenario?.testedBehavior === 'free-practice';
   const good = result.score >= passThreshold;
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
       <ArenaStepper current={3} />
       <div className={`rounded-2xl border p-6 text-center ${
-        good ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'
+        isFreePractice ? 'border-sky-500/30 bg-sky-500/5' : good ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'
       }`}>
-        <p className={`text-4xl font-black font-mono ${good ? 'text-emerald-400' : 'text-amber-400'}`}>
+        <p className={`text-4xl font-black font-mono ${isFreePractice ? 'text-sky-400' : good ? 'text-emerald-400' : 'text-amber-400'}`}>
           {num(result.score)}
         </p>
         <p className="text-[12px] text-gray-300 mt-2">
           سود و زیان این سناریو: <span className="font-mono">{num(result.pnl ?? 0)}</span>
         </p>
-        <p className="text-[11px] text-gray-400 mt-1">حد قبولی این درس: {num(passThreshold)}</p>
-        {result.scenario?.testedBehavior && (
+        {isFreePractice
+          ? <p className="text-[11px] text-gray-400 mt-1">این عدد فقط بازخورد است؛ تمرین آزاد قبولی یا ردی ندارد.</p>
+          : <p className="text-[11px] text-gray-400 mt-1">حد قبولی این درس: {num(passThreshold)}</p>}
+        {result.scenario?.testedBehavior && result.scenario.testedBehavior !== 'free-practice' && (
           <p className="text-[12px] text-sky-300 mt-3">
             رفتاری که سنجیده می‌شد: {BEHAVIOR_LABEL[result.scenario.testedBehavior] ?? result.scenario.testedBehavior}
           </p>

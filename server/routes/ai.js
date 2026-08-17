@@ -39,6 +39,26 @@ router.get('/ai-mentor/history', authMiddleware, async (req, res, next) => {
 });
 
 /**
+ * معامله‌ی تمرینیِ میدان تصمیم (ScenarioTrade) — از جمله تمرین آزاد — را به همان
+ * شکلی برمی‌گرداند که describeTrade/describeChartContext برای Trade واقعی
+ * می‌خواهند. مالکیت از طریق Attempt.userId بررسی می‌شود، نه فیلد مستقیم روی خودِ
+ * معامله (ScenarioTrade چنین ستونی ندارد).
+ *
+ * ⚠️ عمداً از جدولِ Trade جدا خوانده می‌شود، نه با آن یکی: معاملات میدان تصمیم
+ * هیچ‌وقت نباید در Trading DNA واقعیِ کاربر اثر بگذارند (schema.prisma توضیح
+ * می‌دهد چرا). اینجا فقط برای *خواندن و توضیح دادن* به مربی استفاده می‌شود.
+ */
+async function loadPracticeTrade(tradeId, userId) {
+  const trade = await prisma.scenarioTrade.findFirst({
+    where: { id: tradeId, status: 'closed', attempt: { is: { userId } } },
+  });
+  if (!trade) return null;
+  // Trade واقعی type را با حروف بزرگ نگه می‌دارد (BUY/SELL)؛ ScenarioTrade با
+  // حروف کوچک (buy/sell). describeTrade با حروف بزرگ مقایسه می‌کند.
+  return { ...trade, type: trade.type.toUpperCase() };
+}
+
+/**
  * تحلیل یک معامله‌ی مشخص توسط مربی.
  *
  * سهمیه‌ی روزانه دارد چون هر فراخوانی هزینه‌ی مدل زبانی دارد. وقتی اشتراک اضافه
@@ -52,7 +72,10 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
       return res.status(400).json({ error: 'شناسه‌ی معامله الزامی است.' });
     }
 
-    const trade = await prisma.trade.findFirst({ where: { id: tradeId, userId, status: 'closed' } });
+    // اول معامله‌ی واقعیِ ترمینال، بعد معامله‌ی تمرینیِ میدان تصمیم — دو جدول
+    // جدا با کلیدهای cuid مستقل‌اند، پس برخورد شناسه عملاً ممکن نیست.
+    const trade = (await prisma.trade.findFirst({ where: { id: tradeId, userId, status: 'closed' } }))
+      ?? (await loadPracticeTrade(tradeId, userId));
     if (!trade) return res.status(404).json({ error: 'معامله‌ی بسته‌شده‌ای با این مشخصات یافت نشد.' });
 
     // تحلیل قبلی بدون مصرف سهمیه برگردانده می‌شود

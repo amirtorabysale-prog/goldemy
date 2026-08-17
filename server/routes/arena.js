@@ -17,6 +17,7 @@
 import { Router } from 'express';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { practiceImportLimiter } from '../middleware/rateLimiter.js';
 import {
   MODES, EVENT_KINDS, attemptPayload, advanceCursor,
   priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
@@ -27,10 +28,13 @@ import { scoreArenaAnalysis } from '../services/arenaAnalysis.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate, stagePassed } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
-import { assessCandleQuality } from '../services/goldHistory.js';
+import { assessCandleQuality, importHistory, INTERVALS } from '../services/goldHistory.js';
 
 const router = Router();
 router.use(authMiddleware);
+
+/** نشانگرِ داخلیِ سناریوهای «تمرین آزاد» — هیچ‌وقت به مرورگر لو نمی‌رود مگر پس از پایان (fullScenario). */
+const FREE_PRACTICE_BEHAVIOR = 'free-practice';
 
 /** سرمایه‌ی تمرینی هر تلاش. ثابت است تا نمره‌ی همه با یک مقیاس سنجیده شود. */
 export const ARENA_BALANCE = 25_000_000;
@@ -168,6 +172,120 @@ router.get('/scenarios', async (req, res, next) => {
         },
       }); }),
       startBalance: ARENA_BALANCE,
+    });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// تمرین آزاد
+// ══════════════════════════════════════════════
+//
+// برخلاف سناریوهای بالا، اینجا خودِ کاربر بازه را انتخاب می‌کند، نه ادمین.
+// چون رازی برای نگه‌داشتن نیست (سنجشِ رفتار طبیعیِ کاربر هدف نیست، تمرینِ آزاد
+// روی چارتی است که خودش انتخاب کرده)، «سناریو» را طوری می‌سازیم که تقریباً همه‌ی
+// بازه به‌عنوان زمینه‌ی همیشه-قابل‌دیدن (contextCandles) نشان داده شود و فقط
+// آخرین کندل به‌عنوان «میدان تصمیم» (یعنی «الان») بماند. این یعنی از همان
+// موتور PLANNING→ACTIVE→FINISH و همان چارت و همان نمره‌دهی (scenarioScore.js)
+// بدون هیچ تغییری استفاده می‌شود — فقط طول سناریو یک کندل است.
+
+/** تمرین‌های آزادِ خودِ همین کاربر — برای برگشتن به یک تلاشِ نیمه‌تمام یا دیدن نمره‌های قبلی. */
+router.get('/practice', async (req, res, next) => {
+  try {
+    const rows = await prisma.scenario.findMany({
+      where: { createdByUserId: req.user.userId, testedBehavior: FREE_PRACTICE_BEHAVIOR },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      include: {
+        dataset: { select: { timeframe: true, source: true, startTime: true, endTime: true } },
+        attempts: {
+          where: { userId: req.user.userId }, orderBy: { startedAt: 'desc' }, take: 1,
+          select: { id: true, finishedAt: true, score: true },
+        },
+      },
+    });
+    res.json({
+      sessions: rows.map((s) => ({
+        id: s.id,
+        title: s.title,
+        timeframe: s.dataset?.timeframe ?? 1,
+        source: s.dataset?.source ?? null,
+        startTime: s.dataset?.startTime ?? null,
+        endTime: s.dataset?.endTime ?? null,
+        attemptId: s.attempts[0]?.id ?? null,
+        finished: Boolean(s.attempts[0]?.finishedAt),
+        score: s.attempts[0]?.score ?? null,
+      })),
+      intervals: Object.keys(INTERVALS),
+    });
+  } catch (err) { next(err); }
+});
+
+/**
+ * یک بازه‌ی دلخواه از PAXG (طلای توکنیزه‌شده — همان چیزی که سناریوهای ادمین هم
+ * از آن استفاده می‌کنند، server/services/goldHistory.js) وارد می‌شود و بلافاصله
+ * یک تلاش تازه با آن شروع می‌شود.
+ */
+router.post('/practice', practiceImportLimiter, async (req, res, next) => {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const endTime = Math.min(Number(req.body?.endTime) || now, now);
+    const result = await importHistory({ interval: req.body?.interval, startTime: req.body?.startTime, endTime });
+    if (!result.ok) {
+      const upstream = Array.isArray(result.attempts) && result.attempts.length > 0;
+      return res.status(upstream ? 502 : 400).json({ error: result.error });
+    }
+
+    const { candles } = result.dataset;
+    // ⚠️ اگر کل بازه «زمینه» باشد و فقط یک کندلِ آخر «میدان تصمیم»، طول سناریو
+    // برابر یک می‌شود. isFinished/canFinishAttempt همان لحظه‌ی شروع true
+    // برمی‌گردانند (server/services/scenarioAttempt.js) و صفحه‌ی بازی هیچ‌وقت
+    // پنل سفارش را نشان نمی‌دهد — یعنی اصلاً نمی‌شد معامله باز کرد. پس بخشی از
+    // انتهای بازه‌ی وارد‌شده را به‌عنوان میدان تصمیمِ واقعی و چندکندلی نگه
+    // می‌داریم — دقیقاً همان مکانیزمِ کندل‌به‌کندلِ سناریوهای ادمین، فقط بدون
+    // رفتار/معیار مخفی برای سنجش. سقف ۲۰۰ کندل: بازه‌های بزرگ (مثلاً ۳۰ روزه‌ی
+    // یک‌دقیقه‌ای) نباید به یک بازپخشِ چندهزارکندلی تبدیل شوند.
+    const decisionBars = Math.min(200, Math.max(15, Math.round(candles.length * 0.3)));
+    const startIndex = Math.max(0, candles.length - decisionBars);
+    const endIndex = candles.length - 1;
+    const rangeLabel = `${new Date(result.dataset.startTime * 1000).toLocaleDateString('fa-IR')} تا ${new Date(result.dataset.endTime * 1000).toLocaleDateString('fa-IR')}`;
+
+    const dataset = await prisma.scenarioDataset.create({
+      data: { title: `تمرین آزاد · ${rangeLabel}`, ...result.dataset },
+    });
+
+    const scenario = await prisma.scenario.create({
+      data: {
+        datasetId: dataset.id,
+        title: `تمرین آزاد · ${rangeLabel}`,
+        testedBehavior: FREE_PRACTICE_BEHAVIOR,
+        // هرچه پیش از میدان تصمیم است، زمینه‌ی همیشه-نمایان است.
+        contextBars: startIndex,
+        startIndex,
+        endIndex,
+        // ⚠️ عمداً true نیست: canFinishAttempt این را بدون توجه به cursor چک
+        // می‌کند (scenarioAttempt.js)، پس هر مقدارِ truthy یعنی «از همین اولین
+        // کندل قابل پایان دادن است» — و چون Playing با done=true کل پنل سفارش
+        // را پنهان می‌کند (src/pages/Arena.tsx)، یعنی هیچ‌وقت نمی‌شد معامله باز
+        // کرد. پس اینجا فقط با رسیدن cursor به آخرِ میدان تصمیم قابل پایان است،
+        // درست مثل سناریوهای ادمین.
+        allowEarlyFinish: false,
+        published: false,
+        status: 'DRAFT',
+        createdByUserId: req.user.userId,
+      },
+    });
+
+    const snapshot = createScenarioSnapshot({ ...scenario, dataset }, arenaPassThreshold(null));
+    const attempt = await prisma.attempt.create({
+      data: {
+        userId: req.user.userId, scenarioId: scenario.id, mode: MODES.ASSESS,
+        status: 'PLANNING', cursor: 0, scenarioSnapshot: snapshot,
+      },
+    });
+
+    res.json({
+      ...attemptPayload({ attempt, scenario, dataset }),
+      plan: null, balance: ARENA_BALANCE, trades: [],
     });
   } catch (err) { next(err); }
 });

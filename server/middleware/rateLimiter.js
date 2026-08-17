@@ -31,3 +31,16 @@ export const aiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+/**
+ * ساختن تمرین آزاد — هر بار حداقل یک تماس با یک سرویس بیرونی (Yahoo/Coinbase/
+ * Binance) دارد. بدون سقف، کاربر می‌تواند با ساختن پیاپیِ بازه‌های تازه این
+ * سرویس‌های رایگان را از دسترس بقیه‌ی کاربران خارج کند.
+ */
+export const practiceImportLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: { error: 'تعداد دفعات ساختن تمرین آزاد زیاد است. چند دقیقه صبر کن.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
