@@ -40,7 +40,10 @@ type Props = {
   events?: EventMark[];
   timeframe?: number;
   analysisKey?: string;
+  /** نشانگر فعلی سناریو (attempt.cursor) — مبنای مهرِ atCursor روی رسم‌های تازه. */
+  cursor?: number;
   onLevelsChange?: (levels: { stopLoss?: number; takeProfit?: number }) => void;
+  onDrawingsChange?: (drawings: Drawing[]) => void;
 };
 
 const storageKey = (attemptId?: string) => attemptId ? `goldemy:arena:drawings:${attemptId}` : null;
@@ -64,7 +67,7 @@ function restoreDrawings(attemptId?: string): Drawing[] {
 
 export function ArenaChart({
   candles, marks, contextCount = 0, planning = false, trades = [], events = [],
-  timeframe = 1, analysisKey, onLevelsChange,
+  timeframe = 1, analysisKey, cursor, onLevelsChange, onDrawingsChange,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -92,16 +95,20 @@ export function ArenaChart({
 
   const marksRef = useRef(marks);
   const levelsCbRef = useRef(onLevelsChange);
+  const cursorRef = useRef(cursor);
+  const drawingsCbRef = useRef(onDrawingsChange);
   useEffect(() => { marksRef.current = marks; }, [marks]);
   useEffect(() => { levelsCbRef.current = onLevelsChange; }, [onLevelsChange]);
+  useEffect(() => { cursorRef.current = cursor; }, [cursor]);
+  useEffect(() => { drawingsCbRef.current = onDrawingsChange; }, [onDrawingsChange]);
   useEffect(() => { toolRef.current = tool; }, [tool]);
   useEffect(() => { drawingsRef.current = drawings; }, [drawings]);
   useEffect(() => { selectedIdRef.current = selectedId; primitiveRef.current?.setSelected(selectedId); }, [selectedId]);
 
   useEffect(() => {
     const key = storageKey(analysisKey);
-    if (!key) return;
-    try { sessionStorage.setItem(key, JSON.stringify(drawings)); } catch { /* private mode/quota */ }
+    if (key) { try { sessionStorage.setItem(key, JSON.stringify(drawings)); } catch { /* private mode/quota */ } }
+    drawingsCbRef.current?.(drawings);
   }, [analysisKey, drawings]);
 
   const cancelDrawing = useCallback(() => {
@@ -216,6 +223,7 @@ export function ArenaChart({
         id: `arena_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         kind: activeTool,
         points,
+        atCursor: cursorRef.current ?? 0,
       }]);
       pendingRef.current = [];
       primitive.setPreview(null);
@@ -418,6 +426,7 @@ export function ArenaChart({
       kind: 'text',
       points: [textDraft.point],
       text: value.slice(0, 60),
+      atCursor: cursorRef.current ?? 0,
     }]);
     setTextDraft(null);
     setTool('none');

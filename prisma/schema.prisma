@@ -666,6 +666,13 @@ model Attempt {
    * Immutable scenario, dataset and grading configuration captured at start.
    */
   scenarioSnapshot Json?
+  /**
+   * رسم‌های میدان تصمیم — [{id, kind, points:[{time,price}], atCursor, text?}].
+   * فقط در پایان تلاش، همراه با finish، یک‌جا ذخیره می‌شود؛ تا آن لحظه در
+   * sessionStorage مرورگر می‌مانند. اعتماد امنیتی‌ای رویش نیست (بازپخش کندل‌ها
+   * جای دیگری تضمین می‌شود)، فقط برای سنجش تحلیل و نمایش بعدی در حالت coach.
+   */
+  drawings         Json?
 
   @@index([userId, startedAt])
   @@index([scenarioId])

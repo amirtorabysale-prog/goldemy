@@ -153,6 +153,8 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
   // two fast clicks could send the plan twice before busy disables the button.
   const planRequestRef = useRef(false);
   const actionRequestRef = useRef(false);
+  // آخرین رسم‌های میدان تصمیم — فقط در پایان تلاش یک‌جا به سرور فرستاده می‌شوند.
+  const drawingsRef = useRef<unknown[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,7 +207,11 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
     if (!state || actionRequestRef.current) return;
     actionRequestRef.current = true;
     setBusy(true); setError(null);
-    try { setResult(await api(`/attempts/${state.attemptId}/finish`, { method: 'POST' })); }
+    try {
+      setResult(await api(`/attempts/${state.attemptId}/finish`, {
+        method: 'POST', body: JSON.stringify({ drawings: drawingsRef.current }),
+      }));
+    }
     catch (e: any) { setError(e.message); } finally { actionRequestRef.current = false; setBusy(false); }
   };
 
@@ -239,10 +245,10 @@ function Session({ scenarioId, initialAttemptId, fromLesson, api, onExit }: { sc
     </div>
   </div>;
 
-  return <Playing state={state} busy={busy} error={error} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onLevels={(body) => act('/levels', body)} onNoTrade={() => act('/no-trade')} onRecover={async () => setState(await api(`/attempts/${state.attemptId}`))} onFinish={finish} onExit={onExit} />;
+  return <Playing state={state} busy={busy} error={error} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onLevels={(body) => act('/levels', body)} onNoTrade={() => act('/no-trade')} onRecover={async () => setState(await api(`/attempts/${state.attemptId}`))} onFinish={finish} onExit={onExit} onDrawingsChange={(d) => { drawingsRef.current = d; }} />;
 }
 
-function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover }: {
+function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover, onDrawingsChange }: {
   state: any; busy: boolean; error: string | null;
   onAdvance: (by: number) => void;
   onOpen: (body: any) => void;
@@ -250,6 +256,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
   onLevels: (body: any) => void; onNoTrade: () => void; onRecover: () => void;
   onFinish: () => void;
   onExit: () => void;
+  onDrawingsChange: (drawings: unknown[]) => void;
 }) {
   const [percent, setPercent] = useState('10');
   const [leverage, setLeverage] = useState('1');
@@ -370,7 +377,7 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
       {error && <ErrorBox text={error} />}
 
       <ArenaChart candles={candles} contextCount={(state.context ?? []).length} trades={state.trades ?? []} events={state.events ?? []}
-        timeframe={state.scenario?.timeframe ?? 1} analysisKey={state.attemptId}
+        timeframe={state.scenario?.timeframe ?? 1} analysisKey={state.attemptId} cursor={state.cursor} onDrawingsChange={onDrawingsChange}
         onLevelsChange={(level) => open && onLevels({ stopLoss: level.stopLoss ?? open.stopLoss, takeProfit: level.takeProfit ?? open.takeProfit })} marks={{
         entry: open?.entryPrice ?? null,
         stopLoss: open?.stopLoss ?? null,
@@ -591,6 +598,27 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
               {n.flag === 'stayed-out'
                 ? <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
                 : <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />}
+              <p className="text-[12px] text-gray-200 leading-6">{n.text}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* نمره‌ی تحلیل جدا از نمره‌ی نهایی است — فقط بازخورد است، در قبولی/عدم‌قبولی
+          سناریو دخالتی ندارد. اگر کاربر اصلاً خطی نکشیده و معامله‌ای هم نکرده،
+          چیزی برای سنجش نیست. */}
+      {result.analysis?.score != null && (
+        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+          <p className="text-[12px] font-bold text-white">تحلیلت را چقدر جدی گرفتی</p>
+          <Bar label="کیفیت خط روند" value={result.analysis.quality ?? 0} />
+          {result.analysis.alignment != null && <Bar label="پایبندی به تحلیل" value={result.analysis.alignment} />}
+          {(result.analysis.notes ?? []).map((n: any) => (
+            <div key={n.flag} className={`rounded-xl border px-4 py-3 flex items-start gap-2 ${
+              n.flag === 'aligned' ? 'border-emerald-500/25 bg-[#171d2b]' : 'border-sky-500/25 bg-[#171d2b]'
+            }`}>
+              {n.flag === 'aligned'
+                ? <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                : <AlertTriangle className="h-4 w-4 text-sky-400 shrink-0 mt-0.5" />}
               <p className="text-[12px] text-gray-200 leading-6">{n.text}</p>
             </div>
           ))}

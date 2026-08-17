@@ -23,6 +23,7 @@ import {
   canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
 import { scoreAttempt } from '../services/scenarioScore.js';
+import { scoreArenaAnalysis } from '../services/arenaAnalysis.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate, stagePassed } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
@@ -551,22 +552,35 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
 
     const fresh = await loadAttempt(attempt.id, req.user.userId);
     const pnl = realizedPnl(fresh.trades);
+    const scenarioCandles = visibleCandles(scenario.dataset, scenario, scenarioLength(scenario));
 
     const graded = scoreAttempt({
       plan: attempt.plan,
       trades: fresh.trades,
-      candles: visibleCandles(scenario.dataset, scenario, scenarioLength(scenario)),
+      candles: scenarioCandles,
       startBalance: ARENA_BALANCE,
       pnl,
       weights: attempt.scoring?.weights,
       rules: attempt.scoring?.rules,
     });
 
+    // نمره‌ی تحلیل جدا از نمره‌ی نهایی است — فقط بازخورد است، نه چیزی که در
+    // قبولی/عدم‌قبولی سناریو دخالت کند. رسم‌ها اختیاری‌اند: کاربری که اصلاً
+    // نکشیده هم باید بتواند نتیجه‌اش را ببیند.
+    const { result: analysis, sanitizedDrawings } = scoreArenaAnalysis({
+      rawDrawings: req.body?.drawings,
+      trades: fresh.trades,
+      dataset: scenario.dataset,
+      scenario,
+      candles: scenarioCandles,
+    });
+
     const saved = await prisma.attempt.update({
       where: { id: attempt.id },
       data: {
         score: graded.score,
-        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes },
+        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes, analysis },
+        drawings: sanitizedDrawings,
         finishedAt: new Date(),
         cursor: Math.max(attempt.cursor, scenarioLength(scenario) - 1),
       },
@@ -611,6 +625,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       score: graded.score,
       breakdown: graded.breakdown,
       notes: graded.notes,
+      analysis,
       pnl,
       trades: fresh.trades,
       // حالا دیگر گفتنش اشکالی ندارد — تلاش تمام شده.
