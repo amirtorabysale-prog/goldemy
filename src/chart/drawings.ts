@@ -49,10 +49,23 @@ export {
   type ChartPoint, type Drawing, type DrawingKind, type Point,
 } from './geometry';
 
-const COLOR = '#f59e0b';
-const COLOR_SELECTED = '#fbbf24';
-const COLOR_PREVIEW = 'rgba(245, 158, 11, 0.55)';
-const COLOR_FILL = 'rgba(245, 158, 11, 0.09)';
+/**
+ * هر ابزار رنگ خودش را دارد — قبلاً همه (خط روند، سطح، ناحیه، فیبوناچی، کانال)
+ * دقیقاً یک رنگِ طلایی بودند و روی چارتِ شلوغ از هم قابل تشخیص نبودند. خط‌کش
+ * قاعده‌ی خودش را دارد (سبز/قرمز بر اساسِ جهتِ حرکت) و اینجا دخالتی نمی‌کند.
+ */
+const KIND_COLOR: Record<DrawingKind, string> = {
+  trend: '#f59e0b',   // amber — ابزار اصلیِ تحلیل، همان رنگِ قبلی
+  hline: '#38bdf8',   // sky — سطح حمایت/مقاومت
+  vline: '#94a3b8',   // slate — فقط نشانه‌ی زمان، ادعای قیمتی ندارد
+  rect: '#a78bfa',    // violet — ناحیه‌ی عرضه/تقاضا
+  fib: '#2dd4bf',     // teal — فیبوناچی
+  channel: '#f472b6', // pink — کانال موازی
+  measure: '#f59e0b', // بی‌اثر: خط‌کش رنگش را از جهت حرکت می‌گیرد، نه از اینجا
+  text: '#facc15',    // yellow — یادداشت
+};
+/** سفیدِ خنثی برای انتخاب — چون حالا هر ابزار هویت رنگی خودش را دارد، رنگِ «انتخاب‌شده» نباید با هیچ‌کدام قاطی شود. */
+const COLOR_SELECTED = '#f8fafc';
 const COLOR_UP = '#10b981';
 const COLOR_DOWN = '#ef4444';
 const LABEL_BG = '#0d0f14';
@@ -60,6 +73,13 @@ const WIDTH = 1.6;
 const WIDTH_SELECTED = 2.6;
 const HANDLE_RADIUS = 4;
 const HANDLE_RADIUS_SELECTED = 5.5;
+
+/** نسخه‌ی نیمه‌شفافِ رنگ یک ابزار — برای پیش‌نمایشِ در حالِ کشیدن و بدنه‌ی ناحیه/کانال. */
+function withAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -97,7 +117,8 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
       ctx.lineJoin = 'round';
 
       for (const shape of this.shapes) {
-        const color = shape.preview ? COLOR_PREVIEW : shape.selected ? COLOR_SELECTED : COLOR;
+        const base = KIND_COLOR[shape.kind];
+        const color = shape.preview ? withAlpha(base, 0.55) : shape.selected ? COLOR_SELECTED : base;
         const lineWidth = (shape.selected ? WIDTH_SELECTED : WIDTH) * hr;
 
         ctx.strokeStyle = color;
@@ -105,7 +126,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
         ctx.lineWidth = lineWidth;
         ctx.setLineDash(shape.preview ? [6 * hr, 5 * hr] : []);
 
-        this.drawShape(ctx, shape, { hr, vr, size, color });
+        this.drawShape(ctx, shape, { hr, vr, size, color, fill: withAlpha(base, 0.09) });
 
         ctx.setLineDash([]);
         if (!shape.preview || shape.pts.length > 1) this.drawHandles(ctx, shape, hr, vr, color);
@@ -118,9 +139,9 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
   private drawShape(
     ctx: CanvasRenderingContext2D,
     shape: Shape,
-    env: { hr: number; vr: number; size: { width: number; height: number }; color: string },
+    env: { hr: number; vr: number; size: { width: number; height: number }; color: string; fill: string },
   ) {
-    const { hr, vr, size, color } = env;
+    const { hr, vr, size, color, fill } = env;
     const { kind, pts, raw } = shape;
     const line = (a: Point, b: Point) => {
       ctx.beginPath();
@@ -158,7 +179,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
         const y = Math.min(pts[0].y, pts[1].y);
         const w = Math.abs(pts[1].x - pts[0].x);
         const h = Math.abs(pts[1].y - pts[0].y);
-        ctx.fillStyle = COLOR_FILL;
+        ctx.fillStyle = fill;
         ctx.fillRect(x * hr, y * vr, w * hr, h * vr);
         ctx.fillStyle = color;
         ctx.strokeRect(x * hr, y * vr, w * hr, h * vr);
@@ -192,7 +213,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
         const p1 = { x: pts[1].x, y: pts[1].y + offset };
         line(p0, p1);
         // بدنه‌ی کانال، تا مسیر حرکت قیمت داخلش دیده شود
-        ctx.fillStyle = COLOR_FILL;
+        ctx.fillStyle = fill;
         ctx.beginPath();
         ctx.moveTo(pts[0].x * hr, pts[0].y * vr);
         ctx.lineTo(pts[1].x * hr, pts[1].y * vr);

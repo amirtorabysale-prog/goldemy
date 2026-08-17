@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   detectSwings, lineQuality, lineDirection, alignmentOf, scoreAnalysis,
+  levelQuality, zoneQuality, channelQuality,
   FLAGS, MIN_TOUCHES, ANALYSIS_WEIGHTS,
 } from '../server/services/analysisScore.js';
 
@@ -103,6 +104,50 @@ test('خط صعودی با کف‌ها سنجیده می‌شود، نه سقف�
 });
 
 // ══════════════════════════════════════════════
+// 🔴 کیفیت سطح، ناحیه و کانال — ابزارهایی که قبلاً هیچ‌وقت نمره نمی‌گرفتند
+// ══════════════════════════════════════════════
+
+test('🔴 سطحی که روی یک کفِ چرخشیِ واقعی نشسته، نمره می‌گیرد', () => {
+  const q = levelQuality(CANDLES[10].low, CANDLES);
+  assert.ok(q.score > 0, `نمره ${q.score}`);
+  assert.equal(q.arbitrary, false);
+});
+
+test('🔴 سطحی که از هیچ نقطه‌ی چرخشی رد نمی‌شود، دلبخواهی است', () => {
+  const q = levelQuality(CANDLES[10].low + 500, CANDLES);
+  assert.equal(q.score, 0);
+  assert.equal(q.arbitrary, true);
+});
+
+test('🔴 ناحیه‌ای که یک کفِ چرخشی را در بر می‌گیرد، نمره می‌گیرد', () => {
+  const q = zoneQuality(CANDLES[10].low - 5, CANDLES[10].low + 5, CANDLES);
+  assert.ok(q.score > 0, `نمره ${q.score}`);
+  assert.equal(q.arbitrary, false);
+});
+
+test('ناحیه‌ی دور از هر چرخشی، دلبخواهی است', () => {
+  const q = zoneQuality(CANDLES[10].low + 490, CANDLES[10].low + 510, CANDLES);
+  assert.equal(q.score, 0);
+});
+
+test('🔴 کانالی که هر دو مرزش کف و سقفِ واقعی را می‌گیرد، بهتر از کانالی با آفستِ اشتباه نمره می‌گیرد', () => {
+  // سقف‌های چرخشیِ همین فیکسچر (نه فرضی) در اندیس‌های ۲۰ و ۴۰ نشسته‌اند
+  // (detectSwings همین را برمی‌گرداند). آفستی که خطِ پایه را دقیقاً روی همان دو
+  // نقطه ببرد، از روی خودِ داده حساب می‌شود — نه عددی ثابت — تا با هر تغییرِ
+  // فیکسچر بی‌سروصدا چیز دیگری را نسنجد.
+  const { highs } = detectSwings(CANDLES);
+  const [i1, i2] = highs;
+  const onBaseAt = (index) => goodLine.a.price + (goodLine.b.price - goodLine.a.price) * (index - goodLine.a.index) / (goodLine.b.index - goodLine.a.index);
+  const correctOffset = CANDLES[i1].high - onBaseAt(i1);
+  assert.ok(Math.abs((onBaseAt(i2) + correctOffset) - CANDLES[i2].high) < 1e-6, 'آفست باید روی هر دو سقف یکسان باشد');
+
+  const correct = channelQuality(goodLine, correctOffset, CANDLES);
+  const wrong = channelQuality(goodLine, 0, CANDLES);
+  assert.ok(correct.score > wrong.score, `درست ${correct.score} باید از اشتباه ${wrong.score} بیشتر باشد`);
+  assert.equal(correct.arbitrary, false);
+});
+
+// ══════════════════════════════════════════════
 // 🔴 پایبندی به تحلیل
 // ══════════════════════════════════════════════
 
@@ -150,6 +195,34 @@ test('چند معامله: نسبت هم‌راستاها ملاک است', () =
     trade({ id: 'b', type: 'sell' }),
   ]);
   assert.equal(r.score, 50);
+});
+
+// ══════════════════════════════════════════════
+// 🔴 هم‌راستایی با سطح و ناحیه — نقشِ حمایت/مقاومت از قیمتِ ورود معلوم می‌شود
+// ══════════════════════════════════════════════
+
+const level = (over = {}) => ({ id: 'l1', kind: 'level', atCursor: 0, price: 4020, ...over });
+const zone = (over = {}) => ({ id: 'z1', kind: 'zone', atCursor: 0, min: 4015, max: 4025, ...over });
+
+test('🔴 ورود بالای سطح یعنی کاربر آن را حمایت می‌بیند — خرید هم‌راستاست', () => {
+  const r = alignmentOf([level()], [trade({ type: 'buy', entryPrice: 4030 })]);
+  assert.equal(r.score, 100);
+});
+
+test('🔴 ورود پایین سطح یعنی کاربر آن را مقاومت می‌بیند — فروش هم‌راستاست', () => {
+  const r = alignmentOf([level()], [trade({ type: 'sell', entryPrice: 4010 })]);
+  assert.equal(r.score, 100);
+});
+
+test('خرید زیرِ سطحی که به‌عنوان مقاومت دیده می‌شود، خلاف‌جهت است', () => {
+  const r = alignmentOf([level()], [trade({ type: 'buy', entryPrice: 4010 })]);
+  assert.equal(r.score, 0);
+  assert.ok(r.flags.includes(FLAGS.TRADED_AGAINST_LINE));
+});
+
+test('همان قاعده برای ناحیه هم برقرار است', () => {
+  const r = alignmentOf([zone()], [trade({ type: 'buy', entryPrice: 4030 })]);
+  assert.equal(r.score, 100);
 });
 
 // ══════════════════════════════════════════════
@@ -203,12 +276,25 @@ test('کشیدن خط بدون معامله، فقط کیفیتش سنجیده �
   assert.equal(r.alignment, null);
 });
 
-test('سطح افقی در سنجش خط روند دخالت نمی‌کند', () => {
+test('سطح افقی در سنجش خط روند («quality») دخالت نمی‌کند', () => {
+  // این فیلد عمداً همیشه فقط مالِ trendline می‌ماند. نمره‌ی کلیِ تحلیل اما زیر
+  // تست بعدی، از سطح هم تأثیر می‌گیرد — همان چیزی که analysisQuality نشان می‌دهد.
   const r = scoreAnalysis({
     drawings: [{ id: 'l1', kind: 'level', atCursor: 0, price: 4020 }],
     trades: [trade()], candles: CANDLES,
   });
   assert.equal(r.quality, null, 'سطح، خط روند نیست');
+});
+
+test('🔴 ولی سطح در نمره‌ی کلیِ تحلیل (analysisQuality) حساب می‌شود', () => {
+  // 🐛 قبلاً کاربری که با سطح حمایت/مقاومت تحلیل می‌کرد هیچ نمره‌ای نمی‌گرفت،
+  // انگار اصلاً چیزی نکشیده — دقیقاً همین باگ.
+  const r = scoreAnalysis({
+    drawings: [level()], trades: [trade({ type: 'buy', entryPrice: 4030 })], candles: CANDLES,
+  });
+  assert.ok(r.analysisQuality > 0, `کیفیت کلی ${r.analysisQuality}`);
+  assert.equal(r.alignment, 100);
+  assert.ok(r.score > 0, `نمره ${r.score}`);
 });
 
 test('هر علامت متن فارسی قابل‌فهم دارد', () => {

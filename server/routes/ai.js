@@ -4,7 +4,7 @@ import { MemoryEngine } from '../services/MemoryEngine.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { buildProfileSummary } from '../services/profileQuestions.js';
-import { describeTrade, describeChartContext, checkQuota } from '../services/tradeAnalysis.js';
+import { describeTrade, describeChartContext, describeAttemptAnalysis, checkQuota } from '../services/tradeAnalysis.js';
 import { buildCoachContext } from '../services/coachContext.js';
 import { INITIAL_RIAL_BALANCE } from '../services/portfolio.js';
 import { buildProgress } from '../services/levels.js';
@@ -122,6 +122,88 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
 
     await prisma.tradeAnalysis.create({
       data: { userId, tradeId, content: result.content, metadata: { question: question || null } },
+    });
+
+    res.json({ content: result.content, cached: false, quota: await quotaFor(userId) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * نقدِ کلِ یک تلاشِ میدان تصمیم (برنامه + رسم‌های چارت + معاملات) — نه فقط یک
+ * معامله‌ی مشخص. عمداً فقط برای تلاشِ *پایان‌یافته* کار می‌کند چون drawings و
+ * breakdown فقط در لحظه‌ی finish روی Attempt ذخیره می‌شوند.
+ *
+ * ⚠️ کش و سهمیه از همان جدولِ TradeAnalysis استفاده می‌کند — فقط اینجا مقدارِ
+ * ستونِ tradeId عملاً شناسه‌ی تلاش است، نه معامله. جدولِ جداگانه برای این توجیه
+ * نداشت: هر دو یک منبعِ هزینه (فراخوانی مدل زبانی) و یک سهمیه‌ی روزانه‌ی مشترک‌اند.
+ */
+router.post('/ai-mentor/analyze-attempt', authMiddleware, aiLimiter, async (req, res, next) => {
+  const userId = req.user.userId;
+  try {
+    const { attemptId, question, refresh } = req.body || {};
+    if (typeof attemptId !== 'string' || !attemptId) {
+      return res.status(400).json({ error: 'شناسه‌ی تلاش الزامی است.' });
+    }
+
+    const attempt = await prisma.attempt.findFirst({
+      where: { id: attemptId, userId },
+      include: { trades: true },
+    });
+    if (!attempt || !attempt.finishedAt) {
+      return res.status(404).json({ error: 'تلاشِ پایان‌یافته‌ای با این مشخصات یافت نشد.' });
+    }
+
+    const existing = await prisma.tradeAnalysis.findFirst({
+      where: { userId, tradeId: attemptId }, orderBy: { createdAt: 'desc' },
+    });
+    if (existing && !refresh && !question) {
+      return res.json({ content: existing.content, cached: true, quota: await quotaFor(userId) });
+    }
+
+    const quota = await quotaFor(userId);
+    if (!quota.allowed) {
+      return res.status(429).json({
+        error: `سهمیه‌ی امروزِ تحلیل شما تمام شد (${quota.limit} تحلیل در روز در سطح ${quota.level}). فردا دوباره امتحان کنید — یا با بالا بردن سطحت سهمیه‌ی بیشتری بگیر.`,
+        quota,
+      });
+    }
+
+    const [profileRows, coach] = await Promise.all([
+      prisma.profileAnswer.findMany({ where: { userId }, select: { questionId: true, value: true } }),
+      buildCoachContext(prisma, userId, { initialBalance: INITIAL_RIAL_BALANCE }),
+    ]);
+    const profileSummary = buildProfileSummary(profileRows);
+
+    const drawings = Array.isArray(attempt.drawings) ? attempt.drawings : [];
+    const chartContext = {
+      timeframe: attempt.scenarioSnapshot?.dataset?.timeframe ?? null,
+      hlines: drawings.filter((d) => d.kind === 'hline').map((d) => d.points?.[0]?.price).filter((n) => Number.isFinite(n)),
+      trendCount: drawings.filter((d) => d.kind === 'trend').length,
+      tools: drawings.map((d) => d.kind),
+      notes: drawings.filter((d) => d.kind === 'text').map((d) => d.text),
+    };
+
+    const startedAt = Date.now();
+    const result = await AiMentorService.analyzeChartAnalysis({
+      userId,
+      analysisBrief: describeAttemptAnalysis(attempt),
+      chartBrief: describeChartContext(chartContext),
+      profileBrief: profileSummary.length ? profileSummary.map((l) => `- ${l}`).join('\n') : '- چیزی نگفته است.',
+      coachBrief: coach.brief,
+      question: typeof question === 'string' ? question.trim().slice(0, 300) : null,
+    });
+    const elapsedMs = Date.now() - startedAt;
+
+    if (!result.ok) {
+      console.error(`[AttemptAnalysis] ❌ user=${userId} attempt=${attemptId} ${elapsedMs}ms — ${result.error}`);
+      return res.status(502).json({ error: result.error });
+    }
+    console.log(`[AttemptAnalysis] ✅ user=${userId} attempt=${attemptId} ${elapsedMs}ms، ${result.content.length} کاراکتر`);
+
+    await prisma.tradeAnalysis.create({
+      data: { userId, tradeId: attemptId, content: result.content, metadata: { question: question || null, kind: 'attempt' } },
     });
 
     res.json({ content: result.content, cached: false, quota: await quotaFor(userId) });

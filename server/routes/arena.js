@@ -28,7 +28,7 @@ import { scoreArenaAnalysis } from '../services/arenaAnalysis.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate, stagePassed } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
-import { assessCandleQuality, importHistory, INTERVALS } from '../services/goldHistory.js';
+import { assessCandleQuality, importHistory, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES } from '../services/goldHistory.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -216,6 +216,12 @@ router.get('/practice', async (req, res, next) => {
         score: s.attempts[0]?.score ?? null,
       })),
       intervals: Object.keys(INTERVALS),
+      // ⚠️ کلاینت باید بتواند پیش از فرستادنِ درخواست بفهمد فلان تایم‌فریم با
+      // فلان بازه اصلاً امکان‌پذیر است یا نه (مثلاً «۳۰ روز با کندل یک‌دقیقه‌ای»
+      // که همیشه بیشتر از سقف کندل است) — وگرنه فقط بعد از یک ۴۰۰ متوجه می‌شود.
+      intervalSteps: INTERVALS,
+      maxDatasetCandles: MAX_DATASET_CANDLES,
+      minScenarioCandles: MIN_SCENARIO_CANDLES,
     });
   } catch (err) { next(err); }
 });
@@ -740,6 +746,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
     }
 
     res.json({
+      attemptId: attempt.id,
       score: graded.score,
       breakdown: graded.breakdown,
       notes: graded.notes,

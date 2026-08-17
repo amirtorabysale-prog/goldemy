@@ -60,14 +60,24 @@ export function sanitizeDrawings(input) {
   })).filter((d) => d.points.length > 0);
 }
 
+/** جابه‌جاییِ قیمتِ خطِ دومِ کانال، از روی نقطه‌ی سومش — معادلِ چارت/geometry.ts:channelOffset، فقط روی محور قیمت/اندیس به‌جای پیکسل. */
+function priceChannelOffset(a, b, c) {
+  if (Math.abs(b.index - a.index) < 1e-9) return c.price - a.price;
+  const slope = (b.price - a.price) / (b.index - a.index);
+  const priceOnBase = a.price + slope * (c.index - a.index);
+  return c.price - priceOnBase;
+}
+
 /**
  * رسم‌های خام (زمان‌محور) را به شکلی که analysisScore.js می‌فهمد برمی‌گرداند.
  *
- * فقط خط روند برای سنجش تحلیل معنا دارد؛ بقیه‌ی ابزارها (سطح، فیبوناچی، ...)
- * اینجا نادیده گرفته می‌شوند — دقیقاً همان قاعده‌ای که analysisScore.js با
- * فیلترِ kind === 'trendline' پیاده کرده.
+ * 🐛 قبلاً فقط خط روند (trend) عبور می‌کرد و بقیه‌ی ابزارها — سطح (hline)، ناحیه
+ * (rect) و کانال (channel) — نادیده گرفته می‌شدند، یعنی کاربری که با آن‌ها
+ * تحلیل می‌کرد هیچ نمره‌ای نمی‌گرفت. حالا هر چهار ابزار به شکلِ متناظرشان در
+ * analysisScore.js نگاشت می‌شوند؛ فقط ابزارهایی که ادعای جهت‌دار درباره‌ی قیمت
+ * ندارند (فیبوناچی، خط‌کش، یادداشت، خط عمودی) بیرون می‌مانند.
  *
- * ⚠️ atCursor از خودِ مرورگر می‌آید (لحظه‌ای که کاربر خط را کشید، به روایت
+ * ⚠️ atCursor از خودِ مرورگر می‌آید (لحظه‌ای که کاربر رسم را کشید، به روایت
  * آخرین cursor سرور که کلاینت می‌دید). بر خلاف بازپخشِ کندل‌ها، اینجا مرز
  * امنیتیِ سختی لازم نیست — این فقط بازخورد آموزشی است، نه چیزی که جلوی دیدنِ
  * آینده را بگیرد. رسمی که atCursor نداشته باشد به‌عنوان «بعد از همه‌چیز کشیده
@@ -80,17 +90,34 @@ export function mapDrawingsToLines(drawings, dataset, scenario) {
 
   const toScenarioIndex = (time) => timeToDatasetIndex(time, candles, step) - startIndex;
 
-  return drawings
-    .filter((d) => d.kind === 'trend' && d.points.length >= 2)
-    .map((d) => ({
-      id: d.id,
-      kind: 'trendline',
-      atCursor: d.atCursor ?? Infinity,
-      line: {
-        a: { index: toScenarioIndex(d.points[0].time), price: d.points[0].price },
-        b: { index: toScenarioIndex(d.points[1].time), price: d.points[1].price },
-      },
-    }));
+  const out = [];
+  for (const d of drawings) {
+    const atCursor = d.atCursor ?? Infinity;
+
+    if (d.kind === 'trend' && d.points.length >= 2) {
+      out.push({
+        id: d.id, kind: 'trendline', atCursor,
+        line: {
+          a: { index: toScenarioIndex(d.points[0].time), price: d.points[0].price },
+          b: { index: toScenarioIndex(d.points[1].time), price: d.points[1].price },
+        },
+      });
+    } else if (d.kind === 'hline' && d.points.length >= 1) {
+      out.push({ id: d.id, kind: 'level', atCursor, price: d.points[0].price });
+    } else if (d.kind === 'rect' && d.points.length >= 2) {
+      out.push({
+        id: d.id, kind: 'zone', atCursor,
+        min: Math.min(d.points[0].price, d.points[1].price),
+        max: Math.max(d.points[0].price, d.points[1].price),
+      });
+    } else if (d.kind === 'channel' && d.points.length >= 3) {
+      const a = { index: toScenarioIndex(d.points[0].time), price: d.points[0].price };
+      const b = { index: toScenarioIndex(d.points[1].time), price: d.points[1].price };
+      const c = { index: toScenarioIndex(d.points[2].time), price: d.points[2].price };
+      out.push({ id: d.id, kind: 'channel', atCursor, line: { a, b }, offset: priceChannelOffset(a, b, c) });
+    }
+  }
+  return out;
 }
 
 /**

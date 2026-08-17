@@ -27,6 +27,7 @@ import { num } from '../lib/format';
 import { ArenaChart, type ArenaCandle } from '../arena/ArenaChart';
 import { percentAtPrice, priceAtPercent } from '../trading/tpSl';
 import { PracticeTradeAnalysis, type PracticeTrade } from '../arena/PracticeTradeAnalysis';
+import { AttemptAiReview } from '../arena/AttemptAiReview';
 
 /** برچسب فارسیِ تایم‌فریم‌های قابل انتخاب در تمرین آزاد — باید با INTERVALS در goldHistory.js یکی بماند. */
 const INTERVAL_LABEL: Record<string, string> = { '1m': '۱ دقیقه', '5m': '۵ دقیقه', '15m': '۱۵ دقیقه', '1h': '۱ ساعته', '4h': '۴ ساعته' };
@@ -61,6 +62,11 @@ export function Arena({ token }: { token: string }) {
   const [list, setList] = useState<any[] | null>(null);
   const [practiceSessions, setPracticeSessions] = useState<any[] | null>(null);
   const [intervals, setIntervals] = useState<string[]>(['1m', '5m', '15m', '1h', '4h']);
+  // پیش‌فرض‌ها دقیقاً با INTERVALS/MAX_DATASET_CANDLES/MIN_SCENARIO_CANDLES در
+  // server/services/goldHistory.js یکی‌اند؛ با رسیدن پاسخ /practice به‌روز می‌شوند
+  // تا کلاینت بدون حدس زدن بداند کدام ترکیبِ تایم‌فریم/بازه اصلاً ممکن است.
+  const [intervalSteps, setIntervalSteps] = useState<Record<string, number>>({ '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 });
+  const [candleBounds, setCandleBounds] = useState({ min: 20, max: 5000 });
   const [error, setError] = useState<string | null>(null);
   const requestedScenario = new URLSearchParams(window.location.search).get('scenario');
   const fromLesson = new URLSearchParams(window.location.search).get('fromLesson');
@@ -87,6 +93,13 @@ export function Arena({ token }: { token: string }) {
       setList(scenarios.scenarios);
       setPracticeSessions(practice.sessions);
       if (Array.isArray(practice.intervals) && practice.intervals.length) setIntervals(practice.intervals);
+      if (practice.intervalSteps) setIntervalSteps(practice.intervalSteps);
+      if (practice.maxDatasetCandles || practice.minScenarioCandles) {
+        setCandleBounds((b) => ({
+          min: practice.minScenarioCandles ?? b.min,
+          max: practice.maxDatasetCandles ?? b.max,
+        }));
+      }
       setError(null);
     } catch (e: any) { setError(e.message); }
   }, [api]);
@@ -117,7 +130,7 @@ export function Arena({ token }: { token: string }) {
         </div>
       )}
 
-      <PracticeStarter api={api} intervals={intervals} sessions={practiceSessions}
+      <PracticeStarter api={api} intervals={intervals} intervalSteps={intervalSteps} candleBounds={candleBounds} sessions={practiceSessions}
         onStarted={(scenarioId, attemptId) => setActive({ scenarioId, attemptId, free: true })} />
 
       <div>
@@ -175,8 +188,9 @@ const toDateInput = (date: Date) => {
   return `${y}-${m}-${d}`;
 };
 
-function PracticeStarter({ api, intervals, sessions, onStarted }: {
-  api: Api; intervals: string[]; sessions: any[] | null;
+function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions, onStarted }: {
+  api: Api; intervals: string[]; intervalSteps: Record<string, number>; candleBounds: { min: number; max: number };
+  sessions: any[] | null;
   onStarted: (scenarioId: string, attemptId: string) => void;
 }) {
   const [interval, setInterval_] = useState('15m');
@@ -186,7 +200,21 @@ function PracticeStarter({ api, intervals, sessions, onStarted }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const step = intervalSteps[interval] ?? 900;
+  const customDays = Math.max(1, Math.round(
+    (new Date(`${customEnd}T23:59:59`).getTime() - new Date(`${customStart}T00:00:00`).getTime()) / 86400_000
+  ));
+  const activeDays = days ?? customDays;
+  // تخمینِ تعداد کندل — دقیقاً همان چیزی که سرور با آن رد یا قبول می‌کند
+  // (server/services/goldHistory.js:validateImportRequest)، تا کاربر پیش از
+  // فرستادنِ درخواست بفهمد این ترکیب اصلاً ممکن است یا نه.
+  const estimatedCandles = Math.ceil((activeDays * 86400) / step);
+  const tooMany = estimatedCandles > candleBounds.max;
+  const tooFew = estimatedCandles < candleBounds.min;
+  const rangeInvalid = tooMany || tooFew;
+
   const start = async () => {
+    if (rangeInvalid) return;
     setBusy(true); setError('');
     try {
       const now = Math.floor(Date.now() / 1000);
@@ -227,12 +255,17 @@ function PracticeStarter({ api, intervals, sessions, onStarted }: {
         <div className="space-y-1">
           <span className="text-[11px] text-gray-400 block">بازه</span>
           <div className="flex gap-1.5 flex-wrap">
-            {RANGE_PRESETS.map((r) => (
-              <button key={r.days} type="button" onClick={() => setDays(r.days)}
-                className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${days === r.days ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
-                {r.label}
-              </button>
-            ))}
+            {RANGE_PRESETS.map((r) => {
+              const candles = Math.ceil((r.days * 86400) / step);
+              const disabled = candles > candleBounds.max || candles < candleBounds.min;
+              return (
+                <button key={r.days} type="button" disabled={disabled} onClick={() => setDays(r.days)}
+                  title={disabled ? (candles > candleBounds.max ? 'با این تایم‌فریم خیلی زیاد است' : 'با این تایم‌فریم خیلی کم است') : undefined}
+                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors ${disabled ? 'cursor-not-allowed opacity-30 border-[#2a2e39] bg-[#131722] text-gray-500' : 'cursor-pointer'} ${!disabled && days === r.days ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : !disabled ? 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white' : ''}`}>
+                  {r.label}
+                </button>
+              );
+            })}
             <button type="button" onClick={() => setDays(null)}
               className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${days === null ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
               دلخواه
@@ -256,9 +289,17 @@ function PracticeStarter({ api, intervals, sessions, onStarted }: {
         </div>
       )}
 
-      {error && <p className="text-[11px] text-red-300 leading-relaxed">{error}</p>}
+      {/* تخمینِ کندل، همیشه دیده می‌شود — تا کاربر پیش از زدنِ دکمه بفهمد این
+          ترکیب جواب می‌دهد یا نه، نه اینکه فقط بعد از خطا متوجه شود. */}
+      <p className={`text-[11px] ${rangeInvalid ? 'text-amber-300' : 'text-gray-500'}`}>
+        {tooMany && `این بازه با تایم‌فریم ${INTERVAL_LABEL[interval] ?? interval} حدود ${num(estimatedCandles)} کندل می‌شود — بیشتر از سقفِ ${num(candleBounds.max)}. تایم‌فریم را بزرگ‌تر کن یا بازه را کوتاه‌تر.`}
+        {tooFew && `این بازه با تایم‌فریم ${INTERVAL_LABEL[interval] ?? interval} فقط حدود ${num(estimatedCandles)} کندل می‌شود — کمتر از حداقلِ ${num(candleBounds.min)}. بازه را بلندتر بگیر یا تایم‌فریم را کوچک‌تر.`}
+        {!rangeInvalid && `≈ ${num(estimatedCandles)} کندل`}
+      </p>
 
-      <button disabled={busy} onClick={start}
+      {error && <p className="text-[11px] text-red-300 leading-relaxed whitespace-pre-line">{error}</p>}
+
+      <button disabled={busy || rangeInvalid} onClick={start}
         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
         {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         {busy ? 'در حال آماده‌سازی چارت…' : 'شروع تمرین آزاد'}
@@ -373,7 +414,7 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
     window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn);
   }, [state?.status, state?.finished]);
 
-  if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} />;
+  if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} token={token} />;
   if (!state) return <div className="space-y-4 max-w-2xl mx-auto"><BackLink onClick={onExit} />{error ? <ErrorBox text={error} /> : <p className="text-sm text-gray-300">در حال آماده‌سازی بازار…</p>}</div>;
 
   if (state.status === 'PLANNING') return <div className="space-y-5 max-w-5xl mx-auto" dir="rtl">
@@ -736,7 +777,8 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
 // نتیجه
 // ══════════════════════════════════════════════
 
-function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () => void; fromLesson: string | null }) {
+function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit: () => void; fromLesson: string | null; token: string }) {
+  const [showAiReview, setShowAiReview] = useState(false);
   const b = result.breakdown ?? {};
   const passThreshold = result.passThreshold;
   // تمرین آزاد قبولی/ردی ندارد — کاربر برای خودش تمرین می‌کند، نه برای رسیدن
@@ -799,8 +841,14 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
           چیزی برای سنجش نیست. */}
       {result.analysis?.score != null && (
         <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
-          <p className="text-[12px] font-bold text-white">تحلیلت را چقدر جدی گرفتی</p>
-          <Bar label="کیفیت خط روند" value={result.analysis.quality ?? 0} />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] font-bold text-white">تحلیلت را چقدر جدی گرفتی</p>
+            <button onClick={() => setShowAiReview(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5 text-[11px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">
+              <Bot className="h-3.5 w-3.5" /> نظر هوش مصنوعی
+            </button>
+          </div>
+          <Bar label="کیفیت تحلیل" value={result.analysis.analysisQuality ?? result.analysis.quality ?? 0} />
           {result.analysis.alignment != null && <Bar label="پایبندی به تحلیل" value={result.analysis.alignment} />}
           {(result.analysis.notes ?? []).map((n: any) => (
             <div key={n.flag} className={`rounded-xl border px-4 py-3 flex items-start gap-2 ${
@@ -836,6 +884,12 @@ function ResultView({ result, onExit, fromLesson }: { result: any; onExit: () =>
           دیدن جمع‌بندی مهارت
         </button>
       )}
+      <AnimatePresence>
+        {showAiReview && result.attemptId && (
+          <AttemptAiReview token={token} attemptId={result.attemptId} score={result.score} pnl={result.pnl ?? 0}
+            onClose={() => setShowAiReview(false)} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

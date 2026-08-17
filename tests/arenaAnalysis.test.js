@@ -112,9 +112,43 @@ test('🔴 startIndex غیرصفر از اندیسِ سناریو کم می‌ش
   assert.ok(Math.abs(line.line.b.index - 45) < 1e-6, `اندیس ${line.line.b.index}`);
 });
 
-test('ابزارهای غیر از خط روند نادیده گرفته می‌شوند', () => {
+test('🔴 سطح (حمایت/مقاومت) هم مثل خط روند نگاشت می‌شود، نه فقط trend', () => {
+  // قبلاً فقط trend عبور می‌کرد؛ کاربری که با خط افقیِ حمایت/مقاومت تحلیل
+  // می‌کرد، هیچ نمره‌ای نمی‌گرفت.
   const drawings = sanitizeDrawings([
-    { id: 'h1', kind: 'hline', points: [{ time: timeAt(10), price: 4010 }] },
+    { id: 'h1', kind: 'hline', atCursor: 5, points: [{ time: timeAt(10), price: 4010 }] },
+  ]);
+  const [level] = mapDrawingsToLines(drawings, dataset(), scenario());
+  assert.equal(level.kind, 'level');
+  assert.equal(level.price, 4010);
+});
+
+test('🔴 ناحیه (رکت) به بازه‌ی [کف،سقف] نگاشت می‌شود', () => {
+  const drawings = sanitizeDrawings([{
+    id: 'r1', kind: 'rect', atCursor: 5,
+    points: [{ time: timeAt(10), price: 4050 }, { time: timeAt(20), price: 4010 }],
+  }]);
+  const [zone] = mapDrawingsToLines(drawings, dataset(), scenario());
+  assert.equal(zone.kind, 'zone');
+  assert.equal(zone.min, 4010);
+  assert.equal(zone.max, 4050);
+});
+
+test('🔴 کانال به یک خط پایه به‌علاوه‌ی آفستِ قیمتیِ نقطه‌ی سوم نگاشت می‌شود', () => {
+  const drawings = sanitizeDrawings([{
+    id: 'c1', kind: 'channel', atCursor: 5,
+    points: [
+      { time: timeAt(10), price: 4010 }, { time: timeAt(50), price: 4050 },
+      { time: timeAt(10), price: 4070 }, // شصت واحد بالاتر از خطِ پایه در همان اندیس
+    ],
+  }]);
+  const [channel] = mapDrawingsToLines(drawings, dataset(), scenario());
+  assert.equal(channel.kind, 'channel');
+  assert.ok(Math.abs(channel.offset - 60) < 1e-6, `آفست ${channel.offset}`);
+});
+
+test('ابزارهای بدون ادعای جهت‌دار (یادداشت) نادیده گرفته می‌شوند', () => {
+  const drawings = sanitizeDrawings([
     { id: 't1', kind: 'text', points: [{ time: timeAt(10), price: 4010 }], text: 'یادداشت' },
   ]);
   assert.deepEqual(mapDrawingsToLines(drawings, dataset(), scenario()), []);

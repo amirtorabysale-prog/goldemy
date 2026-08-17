@@ -208,12 +208,15 @@ test('🔴 وقتی همه‌ی منابع کم‌داده‌اند، دیتاس
   const { fetchImpl } = fakeNet({
     'yahoo': okJson(yahooBody(NOW, 9, 60)),
     'coinbase': okJson(coinbaseBody(NOW, 18, 60)),
+    'okx': okJson({ code: '0', data: [] }),
+    'kucoin': okJson({ code: '200000', data: [] }),
+    'gateio': okJson([]),
     'binance': okJson(binanceBody(NOW, 4, 60)),
   });
   const r = await importHistory({ interval: '1m', startTime: NOW, endTime: NOW + 30 * 60, fetchImpl });
 
   assert.equal(r.ok, false, 'ذخیره‌ی یک دیتاستِ کوتاه فقط بن‌بست را عقب می‌اندازد');
-  assert.equal(r.attempts.length, 3);
+  assert.equal(r.attempts.length, SOURCES.length);
 });
 
 test('دقیقاً به اندازه‌ی کف، قابل قبول است', async () => {
@@ -256,12 +259,15 @@ test('🔴 بایننسِ مسدود (۴۵۱) به منبع بعدی می‌رس
   const { fetchImpl } = fakeNet({
     'yahoo': throwNetwork('getaddrinfo ENOTFOUND'),
     'coinbase': failStatus(451),
+    'okx': failStatus(451),
+    'kucoin': failStatus(451),
+    'gateio': failStatus(451),
     'binance': failStatus(451),
   });
   const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 30 * 300, fetchImpl });
 
   assert.equal(r.ok, false);
-  assert.equal(r.attempts.length, 3, 'هر سه منبع امتحان شدند');
+  assert.equal(r.attempts.length, SOURCES.length, 'همه‌ی منابع امتحان شدند');
   assert.ok(/محدودیت جغرافیایی/.test(r.error), 'باید بگوید چرا مسدود است، نه فقط «خطا»');
 });
 
@@ -269,6 +275,9 @@ test('🔴 وقتی همه شکست می‌خورند، دلیلِ هر کدام
   const { fetchImpl } = fakeNet({
     'yahoo': failStatus(500),
     'coinbase': throwNetwork('connect ETIMEDOUT'),
+    'okx': failStatus(503),
+    'kucoin': failStatus(503),
+    'gateio': failStatus(503),
     'binance': failStatus(451),
   });
   const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 30 * 300, fetchImpl });
@@ -277,17 +286,22 @@ test('🔴 وقتی همه شکست می‌خورند، دلیلِ هر کدام
   for (const source of SOURCES) {
     assert.ok(r.error.includes(source.label), `${source.label} باید در پیام باشد`);
   }
-  assert.equal(r.attempts.length, 3);
+  assert.equal(r.attempts.length, SOURCES.length);
 });
 
-test('منبعی که بازه را پشتیبانی نمی‌کند، رد می‌شود نه اینکه داده‌ی غلط بدهد', async () => {
-  // فقط بایننس چهارساعته دارد
-  const { fetchImpl, calls } = fakeNet({ 'binance': okJson(binanceBody(NOW, 30, 14400)) });
+test('🔴 منابعی که این تایم‌فریم را ندارند، رد می‌شوند نه اینکه داده‌ی غلط بدهند', async () => {
+  // یاهو و کوین‌بیس چهارساعته ندارند؛ اوکی‌اکس، کوکوین، گیت و بایننس دارند.
+  const { fetchImpl, calls } = fakeNet({
+    'okx': failStatus(500),
+    'kucoin': failStatus(500),
+    'gateio': failStatus(500),
+    'binance': okJson(binanceBody(NOW, 30, 14400)),
+  });
   const r = await importHistory({ interval: '4h', startTime: NOW, endTime: NOW + 30 * 14400, fetchImpl });
 
   assert.equal(r.ok, true);
   assert.match(r.dataset.source, /Binance/);
-  assert.ok(calls.every((u) => u.includes('binance')), 'به منابع بدون پشتیبانی اصلاً زنگ نمی‌زند');
+  assert.ok(!calls.some((u) => u.includes('yahoo') || u.includes('coinbase')), 'به منابع بدون پشتیبانیِ ۴ساعته اصلاً زنگ نمی‌زند');
   assert.ok(r.attempts.some((a) => /پشتیبانی نمی‌کند/.test(a.error)));
 });
 
@@ -316,6 +330,65 @@ test('🔴 ترتیب غیرمعمول ستون‌های کوین‌بیس در�
   });
   const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 25 * 300, fetchImpl });
   assert.deepEqual(r.dataset.candles[0], { time: NOW, low: 4000, high: 4200, open: 4050, close: 4150 });
+});
+
+test('🔴 ترتیب ستون‌های اوکی‌اکس درست خوانده می‌شود', async () => {
+  // OKX نزولی (جدید به قدیم) می‌دهد و ترتیب استانداردِ [ts, o, h, l, c] دارد
+  const rows = Array.from({ length: 25 }, (_, i) => [
+    String((NOW + (24 - i) * 300) * 1000), '4100', '4110', '4090', '4105', '1', '1', '1', '1',
+  ]);
+  const { fetchImpl } = fakeNet({
+    'yahoo': failStatus(500), 'coinbase': failStatus(500),
+    'okx': okJson({ code: '0', data: rows }),
+  });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 25 * 300, fetchImpl });
+  assert.equal(r.ok, true);
+  assert.match(r.dataset.source, /OKX/);
+  assert.deepEqual(r.dataset.candles[0], { time: NOW, open: 4100, high: 4110, low: 4090, close: 4105 });
+});
+
+test('🔴 کدِ خطای اوکی‌اکس (با HTTP ۲۰۰) شکستِ همان منبع حساب می‌شود', async () => {
+  const { fetchImpl } = fakeNet({
+    'yahoo': failStatus(500), 'coinbase': failStatus(500),
+    'okx': okJson({ code: '51001', msg: 'Instrument ID does not exist.', data: [] }),
+    'kucoin': failStatus(500),
+    'gateio': okJson(Array.from({ length: 25 }, (_, i) => [
+      String(NOW + i * 300), '1', '4105', '4110', '4090', '4100', '1', 'true',
+    ])),
+  });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 25 * 300, fetchImpl });
+  assert.equal(r.ok, true);
+  assert.match(r.dataset.source, /Gate/);
+  const okxAttempt = r.attempts.find((a) => /OKX/.test(a.source));
+  assert.match(okxAttempt.error, /Instrument ID/);
+});
+
+test('🔴 ترتیبِ ستون‌های کوکوین (باز، بسته، سقف، کف) درست خوانده می‌شود', async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => [
+    String(NOW + (24 - i) * 300), '4100', '4105', '4110', '4090', '1', '1',
+  ]);
+  const { fetchImpl } = fakeNet({
+    'yahoo': failStatus(500), 'coinbase': failStatus(500), 'okx': failStatus(500),
+    'kucoin': okJson({ code: '200000', data: rows }),
+  });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 25 * 300, fetchImpl });
+  assert.equal(r.ok, true);
+  assert.match(r.dataset.source, /KuCoin/);
+  assert.deepEqual(r.dataset.candles[0], { time: NOW, open: 4100, close: 4105, high: 4110, low: 4090 });
+});
+
+test('🔴 ترتیبِ ستون‌های گیت‌آی‌او (حجم، بسته، سقف، کف، باز) درست خوانده می‌شود', async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => [
+    String(NOW + i * 300), '10', '4105', '4110', '4090', '4100', '1', 'true',
+  ]);
+  const { fetchImpl } = fakeNet({
+    'yahoo': failStatus(500), 'coinbase': failStatus(500), 'okx': failStatus(500), 'kucoin': failStatus(500),
+    'gateio': okJson(rows),
+  });
+  const r = await importHistory({ interval: '5m', startTime: NOW, endTime: NOW + 25 * 300, fetchImpl });
+  assert.equal(r.ok, true);
+  assert.match(r.dataset.source, /Gate/);
+  assert.deepEqual(r.dataset.candles[0], { time: NOW, close: 4105, high: 4110, low: 4090, open: 4100 });
 });
 
 test('زمانِ میلی‌ثانیه‌ای بایننس به ثانیه تبدیل می‌شود', async () => {

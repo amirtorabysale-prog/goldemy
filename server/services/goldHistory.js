@@ -278,8 +278,131 @@ const binance = {
   },
 };
 
-/** ترتیب امتحان: از در دسترس‌ترین به محدودترین. */
-export const SOURCES = [yahoo, coinbase, binance];
+/**
+ * OKX — PAXG/USDT.
+ *
+ * برخلاف بایننس، از آی‌پی آمریکا مسدود نیست. تاریخچه‌ی عمیق‌ترش از طریق
+ * history-candles می‌آید (نه market/candles که فقط چند صد کندلِ اخیر را می‌دهد)
+ * — با after صفحه‌بندی می‌شود: هر صفحه، کندل‌های قدیمی‌تر از قدیمی‌ترین کندلِ
+ * صفحه‌ی قبل را می‌دهد.
+ *
+ * ⚠️ کد HTTP همیشه ۲۰۰ است، حتی برای خطا — باید فیلد code خودِ پاسخ را چک کرد.
+ */
+const okx = {
+  id: 'okx',
+  label: 'OKX (PAXG-USDT)',
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '4h': '4H' },
+  pageSize: 300,
+
+  async fetchRange({ interval, from, to, fetchImpl }) {
+    const bar = this.intervals[interval];
+    const out = [];
+    let after = (to + 1) * 1000;
+    const minTime = from * 1000;
+    const maxPages = Math.ceil(MAX_DATASET_CANDLES / this.pageSize) + 2;
+
+    for (let page = 0; page < maxPages && after > minTime; page++) {
+      const url = `https://www.okx.com/api/v5/market/history-candles?instId=PAXG-USDT&bar=${bar}&after=${after}&limit=${this.pageSize}`;
+      const data = await getJson(url, fetchImpl);
+      if (data?.code !== '0') throw new Error(data?.msg || `کد ${data?.code}`);
+      const rows = data.data;
+      if (!Array.isArray(rows) || rows.length === 0) break;
+
+      for (const r of rows) {
+        if (!Array.isArray(r) || r.length < 5) continue;
+        const time = Math.floor(Number(r[0]) / 1000);
+        if (time < from) continue;
+        out.push({ time, open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]) });
+      }
+
+      const oldest = Number(rows[rows.length - 1][0]);
+      if (!(oldest < after)) break; // پیشرفتی نشد
+      after = oldest;
+    }
+    return out;
+  },
+};
+
+/**
+ * KuCoin — PAXG/USDT.
+ *
+ * تا هزار و پانصد کندل در یک تماس می‌دهد، پس بازه‌های معمولیِ تمرین آزاد اغلب
+ * یک تماس بیشتر لازم ندارند.
+ *
+ * ⚠️ ترتیب ستون‌های کندل غیرمعمول است: [زمان، باز، بسته، سقف، کف، حجم، گردش]
+ * — باز و بسته قبل از سقف و کف می‌آیند، برخلاف بقیه‌ی منابع.
+ */
+const kucoin = {
+  id: 'kucoin',
+  label: 'KuCoin (PAXG-USDT)',
+  intervals: { '1m': '1min', '5m': '5min', '15m': '15min', '1h': '1hour', '4h': '4hour' },
+  pageSize: 1500,
+
+  async fetchRange({ interval, from, to, step, fetchImpl }) {
+    const type = this.intervals[interval];
+    const out = [];
+    const span = step * this.pageSize;
+
+    for (let start = from; start < to; start += span) {
+      const end = Math.min(to, start + span);
+      const url = `https://api.kucoin.com/api/v1/market/candles?type=${type}&symbol=PAXG-USDT&startAt=${start}&endAt=${end}`;
+      const data = await getJson(url, fetchImpl);
+      if (data?.code !== '200000') throw new Error(data?.msg || `کد ${data?.code}`);
+      const rows = data.data;
+      if (!Array.isArray(rows)) break;
+
+      for (const r of rows) {
+        if (!Array.isArray(r) || r.length < 5) continue;
+        out.push({ time: Number(r[0]), open: Number(r[1]), close: Number(r[2]), high: Number(r[3]), low: Number(r[4]) });
+      }
+      if (out.length > MAX_DATASET_CANDLES) break;
+    }
+    return out;
+  },
+};
+
+/**
+ * Gate.io — PAXG/USDT.
+ *
+ * حداکثر هزار کندل در هر تماس (سخت‌گیرانه‌تر از حدِ page: بازه‌ی گسترده‌تر با
+ * خطای صریح رد می‌شود، نه بریده)، پس هر صفحه دقیقاً به همان محدوده بریده می‌شود.
+ *
+ * ⚠️ ترتیب ستون‌ها: [زمان، حجمِ نقل‌شونده، بسته، سقف، کف، باز، حجمِ پایه، بسته‌شده؟]
+ */
+const gateio = {
+  id: 'gateio',
+  label: 'Gate.io (PAXG-USDT)',
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h' },
+  pageSize: 1000,
+
+  async fetchRange({ interval, from, to, fetchImpl }) {
+    const iv = this.intervals[interval];
+    const out = [];
+    const span = INTERVALS[interval] * this.pageSize;
+
+    for (let start = from; start < to; start += span) {
+      const end = Math.min(to, start + span);
+      const url = `https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=PAXG_USDT&interval=${iv}&from=${start}&to=${end}`;
+      const rows = await getJson(url, fetchImpl);
+      if (!Array.isArray(rows)) break;
+      for (const r of rows) {
+        if (!Array.isArray(r) || r.length < 6) continue;
+        out.push({ time: Number(r[0]), close: Number(r[2]), high: Number(r[3]), low: Number(r[4]), open: Number(r[5]) });
+      }
+      if (out.length > MAX_DATASET_CANDLES) break;
+    }
+    return out;
+  },
+};
+
+/**
+ * ترتیب امتحان: از در دسترس‌ترین به محدودترین.
+ *
+ * 🐛 با فقط سه منبع، وقتی یکی نرخ‌محدود می‌شد یا از IP سرور مسدود بود، کاربر
+ * برای بازه‌های عادی هم گاهی خطای «هیچ منبعی جواب نداد» می‌گرفت. حالا شش منبع
+ * پشت سر هم امتحان می‌شوند — هر شش هم‌زمان رد شدن عملاً بعید است.
+ */
+export const SOURCES = [yahoo, coinbase, okx, kucoin, gateio, binance];
 
 // ══════════════════════════════════════════════
 // اعتبارسنجی و واردکردن

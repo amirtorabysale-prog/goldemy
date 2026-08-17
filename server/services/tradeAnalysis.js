@@ -123,6 +123,49 @@ export function describeTrade(trade) {
   return lines.join('\n');
 }
 
+/** برچسبِ فارسیِ جهتِ برنامه‌ی میدان تصمیم — باید با BIAS در src/pages/Arena.tsx یکی بماند. */
+const BIAS_LABEL = { up: 'صعودی — دنبال خرید بود', down: 'نزولی — دنبال فروش بود', neutral: 'خنثی — منتظر تأیید بود' };
+
+/**
+ * خلاصه‌ی کل تحلیل و تصمیم‌گیریِ یک تلاشِ میدان تصمیم — برای پرامپت.
+ *
+ * برخلاف describeTrade که یک معامله‌ی مشخص را توضیح می‌دهد، این تابع کل تلاش را
+ * می‌بیند: برنامه‌ای که پیش از دیدن کندل نوشته، معاملاتی که باز کرده، و نمره‌ای
+ * که موتورِ قطعیِ سایت (server/services/analysisScore.js) به تحلیل و پایبندی‌اش
+ * داده — تا مربی به‌جای حدس زدن از صفر، همان چیزی را نقد کند که سایت هم دیده.
+ */
+export function describeAttemptAnalysis(attempt) {
+  const lines = [];
+  const plan = attempt.plan || {};
+
+  if (plan.bias) lines.push(`جهتِ برنامه‌ریزی‌شده پیش از دیدن میدان تصمیم: ${BIAS_LABEL[plan.bias] ?? plan.bias}`);
+  if (plan.entryConditions) lines.push(`شرایط ورودی که خودش پیشاپیش نوشته: «${String(plan.entryConditions).slice(0, 200)}»`);
+  if (plan.invalidationConditions) lines.push(`شرایط ابطال تحلیل که خودش نوشته: «${String(plan.invalidationConditions).slice(0, 200)}»`);
+
+  const trades = Array.isArray(attempt.trades) ? attempt.trades : [];
+  if (trades.length === 0) {
+    lines.push('هیچ معامله‌ای باز نکرده — فقط چارت را تحلیل کرده.');
+  } else {
+    const summary = trades.map((t) => {
+      const dir = t.type === 'buy' ? 'خرید' : 'فروش';
+      const outcome = t.pnl != null ? `${t.pnl >= 0 ? 'سود' : 'زیان'} ${Math.abs(t.pnl).toLocaleString('en-US')} تومان` : 'باز مانده';
+      return `${dir} (${outcome}${t.stopLoss == null ? '، بدون حد ضرر' : ''})`;
+    });
+    lines.push(`${trades.length} معامله باز کرده: ${summary.join('؛ ')}`);
+  }
+
+  const b = attempt.breakdown;
+  if (b) {
+    lines.push(`نمره‌ی موتورِ قطعیِ سایت: پایبندی به برنامه ${b.discipline ?? '—'}، انضباط ریسک ${b.risk ?? '—'}، نتیجه ${b.outcome ?? '—'} (هر سه از صد).`);
+    if (b.analysis?.analysisQuality != null) lines.push(`کیفیتِ چیزی که روی چارت کشیده (سیستمی، از روی برخوردش با کف/سقف‌های واقعی): ${b.analysis.analysisQuality} از صد.`);
+    if (b.analysis?.alignment != null) lines.push(`چقدر معامله‌اش با همان تحلیلی که کشیده هم‌جهت بوده (سیستمی): ${b.analysis.alignment} از صد.`);
+    const allNotes = [...(b.notes ?? []), ...(b.analysis?.notes ?? [])].map((n) => n?.text).filter(Boolean);
+    if (allNotes.length > 0) lines.push(`نکاتی که موتورِ امتیازدهی گرفته: ${allNotes.join(' ')}`);
+  }
+
+  return lines.length > 0 ? lines.join('\n') : 'هیچ برنامه، معامله یا تحلیلی برای این تلاش ثبت نشده.';
+}
+
 /** آیا کاربر امروز هنوز سهمیه دارد؟ */
 export function checkQuota(usedToday, limit = FREE_DAILY_ANALYSES) {
   const remaining = Math.max(0, limit - usedToday);

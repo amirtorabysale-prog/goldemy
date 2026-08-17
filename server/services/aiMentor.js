@@ -249,6 +249,79 @@ ${COACH_RULES}
       clearTimeout(timeoutHandle);
     }
   }
+
+  /**
+   * نقدِ کلِ یک تلاشِ میدان تصمیم (به‌خصوص تمرین آزاد) — نه یک معامله‌ی مشخص،
+   * بلکه برنامه، رسم‌های روی چارت، و نمره‌ی قطعیِ سایت با هم.
+   *
+   * ⚠️ عمداً جدا از analyzeTrade است، نه یک if داخل همان تابع: پرامپت‌ها موضوع
+   * متفاوتی دارند (کلِ تحلیل، نه یک معامله) و قاطی‌شان کردن هر دو را ضعیف می‌کرد.
+   */
+  static async analyzeChartAnalysis({ userId, analysisBrief, chartBrief, profileBrief, coachBrief, question }) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return { ok: false, error: 'سرویس هوش مصنوعی روی سرور پیکربندی نشده است.' };
+
+    const prompt = `شما 'حاج مهدی' مربی بازار طلای آبشده هستید و می‌خواهید تحلیلِ یک تلاشِ کاملِ «میدان تصمیم» را نقد کنید — نه فقط یک معامله، بلکه کل کاری که کاربر پیش از تصمیم‌گیری روی چارت انجام داده.
+
+خلاصه‌ی تلاش (برنامه، معاملات، نمره‌ی موتورِ قطعیِ سایت):
+${analysisBrief}
+
+کاری که کاربر روی چارت کرده بود:
+${chartBrief}
+
+آنچه کاربر درباره‌ی خودش گفته:
+${profileBrief}
+
+# پرونده‌ی این کاربر
+${coachBrief}
+${question ? `\nسؤال مشخص کاربر: «${question}»` : ''}
+
+یک تحلیل بنویس با این ساختار و دقیقاً همین ترتیب، هر بخش با تیتر کوتاه:
+
+**تحلیل روی چارت**: خط، سطح، ناحیه یا کانالی که کشیده واقعاً روی کف/سقف‌های معتبر بوده یا دلبخواهی؟ اگر چیزی نکشیده، همین را رک بگو.
+**پایبندی**: معامله‌اش (اگر معامله‌ای بوده) با همان تحلیل و برنامه‌ای که نوشته بود می‌خواند یا نه.
+**مدیریت ریسک**: حجم و حد ضرر نسبت به برنامه‌اش منطقی بود؟
+**درس این تلاش**: یک جمله‌ی مشخص و قابل اجرا برای دفعه‌ی بعد.
+
+${COACH_RULES}
+
+قواعد مخصوص این تحلیل:
+- صادق باش. اگر تحلیلش واقعاً روی داده‌های واقعی بازار بوده بگو خوب بوده؛ تعریف الکی به کاربر ضرر می‌زند.
+- عددهای نمره‌ی سیستم را که در خلاصه آمده به کاربر یادآوری کن، نه اینکه نادیده‌شان بگیری یا دوباره از صفر حدس بزنی.
+- لحن را با آنچه کاربر درباره‌ی خودش گفته تنظیم کن.
+- حداکثر ۲۵۰ کلمه.`;
+
+    const deadline = Date.now() + ANALYSIS_BUDGET_MS;
+    let timeoutHandle;
+    try {
+      const targetModelName = await resolveModelName(apiKey);
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const model = genAI.getGenerativeModel({
+        model: targetModelName,
+        systemInstruction: 'شما مربی دلسوز و رک بازار طلای آبشده هستید که تحلیل‌ها را بی‌تعارف نقد می‌کند.',
+      });
+
+      const timeoutPromise = new Promise((_, reject) => {
+        const remaining = Math.max(2000, deadline - Date.now());
+        timeoutHandle = setTimeout(() => reject(new Error('TIMEOUT')), remaining);
+      });
+
+      const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
+      const text = result.response.text().trim();
+      if (!text) return { ok: false, error: 'پاسخی از مربی دریافت نشد.' };
+      return { ok: true, content: text };
+    } catch (error) {
+      console.error(`AI Attempt Analysis Error [user=${userId}]:`, error.message);
+      const isTimeout = error.message === 'TIMEOUT' || error.name === 'TimeoutError';
+      if (isTimeout) {
+        return { ok: false, error: 'مربی به‌موقع جواب نداد. یک بار دیگر بزن — معمولاً بار دوم می‌گیرد.' };
+      }
+      const detail = IS_PRODUCTION ? '' : ` (جزئیات: ${String(error.message).slice(0, 60)})`;
+      return { ok: false, error: `ارتباط با سرویس هوش مصنوعی برقرار نشد.${detail}` };
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  }
 }
 
 export { AiMentorService };
