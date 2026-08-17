@@ -49,6 +49,7 @@ export function PositionZoneOverlay({
 }) {
   const [geoById, setGeoById] = useState<Record<string, Geo>>({});
   const [scaleWidth, setScaleWidth] = useState(56);
+  const [paneHeight, setPaneHeight] = useState(400);
   const marksRef = useRef(marks);
   marksRef.current = marks;
   const geoCacheRef = useRef<Record<string, Geo>>({});
@@ -79,6 +80,10 @@ export function PositionZoneOverlay({
         let width = scaleWidth;
         try { width = chart.priceScale('right').width() || scaleWidth; } catch { /* نسخه‌ی بدون این متد */ }
         if (Math.abs(width - scaleWidth) > 0.5) setScaleWidth(width);
+
+        let height = paneHeight;
+        try { height = chart.paneSize().height || paneHeight; } catch { /* نسخه‌ی بدون این متد */ }
+        if (Math.abs(height - paneHeight) > 0.5) setPaneHeight(height);
       } else if (Object.keys(geoCacheRef.current).length > 0) {
         geoCacheRef.current = {};
         setGeoById({});
@@ -94,7 +99,11 @@ export function PositionZoneOverlay({
   if (marks.length === 0) return null;
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-[4]" style={{ right: scaleWidth }}>
+    // overflow-hidden: قیمت‌های حد سود/ضرر می‌توانند بیرون از بازه‌ی خودکارِ محور
+    // قیمت بیفتند (مخصوصاً در تمرین آزاد که کاربر خودش درصد را انتخاب می‌کند)،
+    // آن‌وقت priceToCoordinate مختصاتی بیرون از پنل برمی‌گرداند. بدون این کلیپ،
+    // ناحیه‌ی رنگی و برچسبش از چارت بیرون می‌زدند؛ حالا حداکثر به لبه می‌چسبند.
+    <div className="pointer-events-none absolute inset-0 z-[4] overflow-hidden" style={{ right: scaleWidth }}>
       {marks.map((mark) => {
         const geo = geoById[mark.id];
         if (!geo) return null;
@@ -105,32 +114,47 @@ export function PositionZoneOverlay({
           : riskPercent && rewardPercent ? rewardPercent / riskPercent : null;
         const dashed = mark.preview;
 
+        // اگر ورود/حد ضرر/حد سود بیرون از بازه‌ی دیدِ محور قیمت بیفتند (مخصوصاً
+        // در تمرین آزاد که کاربر خودش درصد را انتخاب می‌کند)، مختصات پیکسلی هم
+        // بیرون از پنل می‌شوند. با گیر انداختنِ لبه‌های جعبه داخل ۰..paneHeight
+        // نه فقط رنگ بلکه برچسبش هم — که نسبت به همان لبه جا می‌گیرد — همیشه
+        // چسبیده به داخل چارت می‌ماند، نه شناور بیرونش.
+        const clampY = (y: number) => Math.max(0, Math.min(paneHeight, y));
+
         return (
           <Fragment key={mark.id}>
-            {geo.slY != null && (
-              <div
-                className={`absolute left-0 right-0 bg-red-500/[0.14] border-red-500/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
-                style={{ top: Math.min(geo.entryY, geo.slY), height: Math.max(1, Math.abs(geo.entryY - geo.slY)) }}
-              >
-                <span className="absolute left-1.5 top-1 whitespace-nowrap rounded bg-[#131722]/90 px-1.5 py-0.5 text-[11px] font-bold text-red-300">
-                  ریسک{riskPercent != null ? ` ${fmtPercent(riskPercent)}٪` : ''}{mark.riskAmount ? ` · ${fmtMoney(mark.riskAmount)}` : ''}
-                </span>
-              </div>
-            )}
-            {geo.tpY != null && (
-              <div
-                className={`absolute left-0 right-0 bg-emerald-500/[0.14] border-emerald-500/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
-                style={{ top: Math.min(geo.entryY, geo.tpY), height: Math.max(1, Math.abs(geo.entryY - geo.tpY)) }}
-              >
-                <span className="absolute left-1.5 bottom-1 whitespace-nowrap rounded bg-[#131722]/90 px-1.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                  سود{rewardPercent != null ? ` ${fmtPercent(rewardPercent)}٪` : ''}{mark.rewardAmount ? ` · ${fmtMoney(mark.rewardAmount)}` : ''}
-                </span>
-              </div>
-            )}
+            {geo.slY != null && (() => {
+              const top = clampY(Math.min(geo.entryY, geo.slY));
+              const bottom = clampY(Math.max(geo.entryY, geo.slY));
+              return (
+                <div
+                  className={`absolute left-0 right-0 bg-red-500/[0.14] border-red-500/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
+                  style={{ top, height: Math.max(1, bottom - top) }}
+                >
+                  <span className="absolute left-1.5 top-1 whitespace-nowrap rounded bg-[#131722]/90 px-1.5 py-0.5 text-[11px] font-bold text-red-300">
+                    ریسک{riskPercent != null ? ` ${fmtPercent(riskPercent)}٪` : ''}{mark.riskAmount ? ` · ${fmtMoney(mark.riskAmount)}` : ''}
+                  </span>
+                </div>
+              );
+            })()}
+            {geo.tpY != null && (() => {
+              const top = clampY(Math.min(geo.entryY, geo.tpY));
+              const bottom = clampY(Math.max(geo.entryY, geo.tpY));
+              return (
+                <div
+                  className={`absolute left-0 right-0 bg-emerald-500/[0.14] border-emerald-500/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
+                  style={{ top, height: Math.max(1, bottom - top) }}
+                >
+                  <span className="absolute left-1.5 bottom-1 whitespace-nowrap rounded bg-[#131722]/90 px-1.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                    سود{rewardPercent != null ? ` ${fmtPercent(rewardPercent)}٪` : ''}{mark.rewardAmount ? ` · ${fmtMoney(mark.rewardAmount)}` : ''}
+                  </span>
+                </div>
+              );
+            })()}
             {rr != null && (
               <div
                 className="absolute whitespace-nowrap rounded-md border border-amber-500/40 bg-[#131722]/95 px-2 py-1 text-[11px] font-bold text-amber-300"
-                style={{ top: Math.max(2, geo.entryY - 24), left: 6 }}
+                style={{ top: Math.max(2, Math.min(paneHeight - 28, clampY(geo.entryY) - 24)), left: 6 }}
               >
                 R:R ۱ به {fmtPercent(rr)}
               </div>
