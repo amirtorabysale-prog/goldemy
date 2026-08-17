@@ -18,12 +18,13 @@ import {
   ColorType,
   type IChartApi,
   type ISeriesApi,
+  type IPriceLine,
   type UTCTimestamp,
 } from 'lightweight-charts';
 
 import { X } from 'lucide-react';
 
-import type { Candle } from '../types';
+import type { Candle, OrderType } from '../types';
 import type { Timeframe } from './candles';
 import {
   DrawingsPrimitive, POINTS_NEEDED, buildTimeIndex, logicalToTime,
@@ -31,6 +32,26 @@ import {
 } from './drawings';
 import type { ChartTool } from './tools';
 import { TOOL_LABEL } from './tools';
+import { PositionZoneOverlay, type PositionZoneMark } from './positionZone';
+
+/** یک پوزیشن باز — همان چیزی که روی چارت با خط ورود/حد ضرر/حد سود مشخص می‌شود. */
+export type ChartPosition = {
+  id: string;
+  type: OrderType;
+  entryPrice: number;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+};
+
+/** پیش‌نمایشِ فرم سفارش — پیش از ثبت، همان‌طور که کاربر درصد را عوض می‌کند. */
+export type ChartPreview = {
+  side: OrderType;
+  entry: number;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+  riskAmount?: number | null;
+  rewardAmount?: number | null;
+};
 
 /**
  * نمای پیش‌فرض چارت: چند کندل آخر، نه همه‌ی تاریخچه.
@@ -56,6 +77,7 @@ function frameRecent(chart: IChartApi | null, total: number) {
 
 export function MazneChart({
   candles, timeframe, tool, drawings, magnet, onAddDrawing, onUpdate, onRemove, onToolDone, resetSignal, onVisibleCountChange,
+  positions, preview,
 }: {
   candles: Candle[];
   timeframe: Timeframe;
@@ -73,11 +95,17 @@ export function MazneChart({
   resetSignal: number;
   /** تعداد کندلی که همین حالا جلوی چشم کاربر است — مربی برای تحلیل لازمش دارد. */
   onVisibleCountChange?: (count: number) => void;
+  /** پوزیشن‌های باز — خط ورود/حد ضرر/حد سود هرکدام روی چارت کشیده می‌شود. */
+  positions?: ChartPosition[];
+  /** پیش‌نمایشِ فرم سفارش، پیش از ثبت — با نقطه‌چین از پوزیشن باز جدا می‌شود. */
+  preview?: ChartPreview | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const primitiveRef = useRef<DrawingsPrimitive | null>(null);
+  /** خط‌های ورود/حد ضرر/حد سودِ پوزیشن‌های باز و پیش‌نمایش — هر بار از نو ساخته می‌شوند. */
+  const positionLinesRef = useRef<IPriceLine[]>([]);
   /** نقاطی که تا حالا برای رسمِ در جریان زده شده‌اند. */
   const pendingRef = useRef<ChartPoint[]>([]);
 
@@ -444,6 +472,32 @@ export function MazneChart({
     setSelectedId((id) => (id && drawings.some((d) => d.id === id) ? id : null));
   }, [drawings]);
 
+  // خط‌های افقیِ ورود/حد ضرر/حد سود — هم برای پوزیشن‌های واقعاً باز، هم پیش‌نمایشِ فرم سفارش.
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    for (const line of positionLinesRef.current) series.removePriceLine(line);
+    positionLinesRef.current = [];
+
+    const add = (price: number, color: string, title: string, dashed: boolean) =>
+      positionLinesRef.current.push(series.createPriceLine({
+        price, color, lineWidth: dashed ? 1 : 2, lineStyle: dashed ? 3 : 2, axisLabelVisible: true, title,
+      }));
+
+    for (const position of positions ?? []) {
+      const sideLabel = position.type === 'BUY' ? 'خرید' : 'فروش';
+      add(position.entryPrice, position.type === 'BUY' ? '#10b981' : '#ef4444', `ورود ${sideLabel}`, false);
+      if (position.stopLoss != null) add(position.stopLoss, '#ef4444', 'حد ضرر', false);
+      if (position.takeProfit != null) add(position.takeProfit, '#10b981', 'حد سود', false);
+    }
+
+    if (preview) {
+      if (preview.stopLoss != null) add(preview.stopLoss, '#ef4444', 'حد ضرر (پیش‌نمایش)', true);
+      if (preview.takeProfit != null) add(preview.takeProfit, '#10b981', 'حد سود (پیش‌نمایش)', true);
+      if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, '#38bdf8', 'ورود (پیش‌نمایش)', true);
+    }
+  }, [positions, preview]);
+
   const commitText = () => {
     if (!textDraft) return;
     const value = textDraft.value.trim();
@@ -462,6 +516,16 @@ export function MazneChart({
   const selected = drawings.find((d) => d.id === selectedId) || null;
   const needed = tool !== 'none' ? POINTS_NEEDED[tool] : 0;
 
+  const zoneMarks: PositionZoneMark[] = [
+    ...(positions ?? []).filter((p) => p.stopLoss != null || p.takeProfit != null).map((p) => ({
+      id: `pos-${p.id}`, entry: p.entryPrice, stopLoss: p.stopLoss, takeProfit: p.takeProfit,
+    })),
+    ...(preview && (preview.stopLoss != null || preview.takeProfit != null) ? [{
+      id: 'preview', entry: preview.entry, stopLoss: preview.stopLoss, takeProfit: preview.takeProfit,
+      riskAmount: preview.riskAmount, rewardAmount: preview.rewardAmount, preview: true,
+    }] : []),
+  ];
+
   // نشانگر باید بگوید چه کاری ممکن است: روی یک رسم «قابل گرفتن»، و حین کشیدن
   // «در حال گرفتن». بدون این، کاربر نمی‌فهمد که خط اصلاً جابه‌جا می‌شود.
   return (
@@ -470,6 +534,8 @@ export function MazneChart({
         : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''
     }`}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+
+      <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 
       {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با نوار ابزار تداخل نکند */}
       {hover && (

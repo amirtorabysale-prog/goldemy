@@ -488,8 +488,8 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
                 <div className="space-y-3 rounded-xl border border-[#2a2e39] bg-[#171b25] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-gray-200">حد سود و ضرر</span>
-                    <div className="flex rounded-lg bg-[#0f131c] p-0.5 text-[9px]">
+                    <span className="text-[12px] font-bold text-gray-200">حد سود و ضرر</span>
+                    <div className="flex rounded-lg bg-[#0f131c] p-0.5 text-[11px]">
                       {(['percent', 'price'] as const).map((mode) => <button key={mode} type="button" onClick={() => {
                         if (mode === levelMode) return;
                         setLevelMode(mode); setStopLoss(''); setTakeProfit(''); setStopLossPercent(''); setTakeProfitPercent('');
@@ -499,31 +499,31 @@ function Playing({ state, busy, error, onAdvance, onOpen, onClose, onFinish, onE
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label className="space-y-1.5 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-2.5">
-                      <span className="flex items-center justify-between text-[10px]"><b className="text-red-300">حد ضرر</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
+                      <span className="flex items-center justify-between text-[11px]"><b className="text-red-300">حد ضرر</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
                       {levelMode === 'percent' ? (
-                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-red-500/50"><input type="number" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[12px] font-mono text-white outline-none" /><span className="text-[10px] text-gray-500">٪</span></div>
+                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-red-500/50"><input type="number" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[13px] font-mono text-white outline-none" /><span className="text-[11px] text-gray-500">٪</span></div>
                       ) : (
-                        <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-red-500/50" />
+                        <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[13px] font-mono text-white outline-none focus:border-red-500/50" />
                       )}
-                      <p className="text-[9px] text-red-300/80">{stopLevel ? `قیمت ${num(stopLevel, 2)}${stopPercentPreview != null ? ` · ${num(stopPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
+                      <p className="text-[11px] text-red-300/80">{stopLevel ? `قیمت ${num(stopLevel, 2)}${stopPercentPreview != null ? ` · ${num(stopPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
                     </label>
 
                     <label className="space-y-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-2.5">
-                      <span className="flex items-center justify-between text-[10px]"><b className="text-emerald-300">حد سود</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
+                      <span className="flex items-center justify-between text-[11px]"><b className="text-emerald-300">حد سود</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
                       {levelMode === 'percent' ? (
-                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-emerald-500/50"><input type="number" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[12px] font-mono text-white outline-none" /><span className="text-[10px] text-gray-500">٪</span></div>
+                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-emerald-500/50"><input type="number" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[13px] font-mono text-white outline-none" /><span className="text-[11px] text-gray-500">٪</span></div>
                       ) : (
-                        <input type="number" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-emerald-500/50" />
+                        <input type="number" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[13px] font-mono text-white outline-none focus:border-emerald-500/50" />
                       )}
-                      <p className="text-[9px] text-emerald-300/80">{targetLevel ? `قیمت ${num(targetLevel, 2)}${targetPercentPreview != null ? ` · ${num(targetPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
+                      <p className="text-[11px] text-emerald-300/80">{targetLevel ? `قیمت ${num(targetLevel, 2)}${targetPercentPreview != null ? ` · ${num(targetPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
                     </label>
                   </div>
-                  {levelMode === 'percent' && <div className="grid grid-cols-4 gap-1.5">{[0.5, 1, 2, 3].map((value) => <button key={value} type="button" onClick={() => { setStopLossPercent(String(value)); setTakeProfitPercent(String(value * 2)); }} className="rounded-lg border border-[#2a2e39] bg-[#131722] py-1.5 text-[9px] text-gray-400 transition-colors hover:border-amber-500/40 hover:text-amber-300">ریسک {value}٪</button>)}</div>}
+                  {levelMode === 'percent' && <div className="grid grid-cols-4 gap-1.5">{[0.5, 1, 2, 3].map((value) => <button key={value} type="button" onClick={() => { setStopLossPercent(String(value)); setTakeProfitPercent(String(value * 2)); }} className="rounded-lg border border-[#2a2e39] bg-[#131722] py-1.5 text-[11px] text-gray-400 transition-colors hover:border-amber-500/40 hover:text-amber-300">ریسک {value}٪</button>)}</div>}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[10px] text-gray-400"><span>ورود: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>نسبت سود به زیان: <b className="text-white">{risk ? num(reward/risk,2) : '—'}</b></span></div>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[11px] text-gray-400"><span>ورود: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>ریسک به ریوارد: <b className="text-amber-300">{risk ? `۱ : ${num(reward/risk,2)}` : '—'}</b></span></div>
 
-                {levelError && <p className="flex items-center gap-1.5 text-[10px] text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{levelError}</p>}
+                {levelError && <p className="flex items-center gap-1.5 text-[11px] text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{levelError}</p>}
                 <button disabled={busy || Boolean(levelError)} onClick={submitOpen}
                   className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[12px] font-black transition-all active:scale-[0.99] disabled:opacity-30 ${side === 'buy' ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-[0_0_18px_rgba(16,185,129,0.15)]' : 'bg-red-500 text-white hover:bg-red-400 shadow-[0_0_18px_rgba(239,68,68,0.15)]'}`}>
                   {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : side === 'buy' ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}

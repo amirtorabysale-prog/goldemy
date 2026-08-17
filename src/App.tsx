@@ -101,7 +101,7 @@ import { num, gatewayErrorMessage } from './lib/format';
 import { playSyntheticSound } from './lib/sound';
 import { collectPrices, type LivePrices } from './lib/priceReporter';
 
-import { MazneChart } from './chart/MazneChart';
+import { MazneChart, type ChartPreview } from './chart/MazneChart';
 import { ChartToolRail, type ChartTool } from './chart/tools';
 import { TradingViewPanel } from './chart/TradingViewPanel';
 import { MiniPnlChart } from './chart/MiniPnlChart';
@@ -188,6 +188,8 @@ function MainApp() {
   const [chartReset, setChartReset] = useState(0);
   /** تعداد کندلِ جلوی چشم کاربر — بخشی از بافتاری که به مربی داده می‌شود. */
   const [visibleCandles, setVisibleCandles] = useState(0);
+  /** پیش‌نمایشِ حد سود/ضررِ فرم سفارش، پیش از ثبت — روی چارت به‌صورت ناحیه‌ی نقطه‌چین دیده می‌شود. */
+  const [orderPreview, setOrderPreview] = useState<ChartPreview | null>(null);
   /** پنجره‌ی تحلیل معامله توسط مربی. */
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null);
   const [analysisQuestion, setAnalysisQuestion] = useState('');
@@ -1573,6 +1575,8 @@ function MainApp() {
                               onToolDone={handleToolDone}
                               resetSignal={chartReset}
                               onVisibleCountChange={setVisibleCandles}
+                              positions={userState?.positions}
+                              preview={orderPreview}
                             />
                           : <ChartSkeleton
                               message={candles.length === 0
@@ -1598,6 +1602,7 @@ function MainApp() {
                       currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance}
                       onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice}
                       breaches={dailyPlan?.breaches ?? null}
+                      onPreviewChange={setOrderPreview}
                       /* ⚠️ نوار پیمان *داخل* کارت می‌رود، نه بالای آن. بیرونش، ارتفاع
                          ستون از ۵۵۰ پیکسلِ کارت بیشتر می‌شد و دکمه‌ی خرید زیر پنل
                          پایینی می‌رفت — همان دسته باگی که یک‌بار با حد سود/ضرر رخ داد. */

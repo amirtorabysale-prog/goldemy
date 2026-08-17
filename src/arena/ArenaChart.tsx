@@ -18,6 +18,7 @@ import {
   type Drawing, type ChartPoint,
 } from '../chart/drawings';
 import { ChartToolRail, TOOL_LABEL, type ChartTool } from '../chart/tools';
+import { PositionZoneOverlay, type PositionZoneMark } from '../chart/positionZone';
 
 export type ArenaCandle = { time: number; open: number; high: number; low: number; close: number };
 
@@ -436,6 +437,10 @@ export function ArenaChart({
   const needed = tool === 'none' ? 0 : POINTS_NEEDED[tool];
   const hoverUp = hover ? hover.close >= hover.open : true;
 
+  const zoneMarks: PositionZoneMark[] = marks.entry != null && (marks.stopLoss != null || marks.takeProfit != null)
+    ? [{ id: 'open-trade', entry: marks.entry, stopLoss: marks.stopLoss, takeProfit: marks.takeProfit }]
+    : [];
+
   return (
     <div className="space-y-2">
       <div className="flex flex-col lg:flex-row gap-2">
@@ -460,6 +465,8 @@ export function ArenaChart({
 
         <div className={`relative flex-1 min-w-0 ${dragging ? '[&_canvas]:cursor-grabbing' : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''}`}>
           <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-[#2a2e39]" />
+
+          <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 
           {hover && (
             <div className="pointer-events-none absolute left-2 top-2 z-10 flex flex-wrap gap-x-3 rounded-lg border border-[#2a2e39] bg-[#131722]/90 px-2.5 py-1.5 text-[11px] font-mono" dir="ltr">
