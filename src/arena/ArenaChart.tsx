@@ -417,6 +417,27 @@ export function ArenaChart({
     if (marks.entry != null) add(marks.entry, marks.side === 'sell' ? '#f59e0b' : '#38bdf8', 'ورود');
     if (marks.stopLoss != null) add(marks.stopLoss, '#ef4444', 'حد ضرر');
     if (marks.takeProfit != null) add(marks.takeProfit, '#10b981', 'حد سود');
+
+    // ⚠️ همان مشکلِ MazneChart: محدوده‌ی خودکارِ محور قیمت فقط از روی کندل‌ها
+    // حساب می‌شود و از وجود حد ضرر/حد سود بی‌خبر است. بدون این، ناحیه‌ی رنگیِ
+    // PositionZoneOverlay می‌تواند از پنل چارت بیرون بزند.
+    const zoneValues: number[] = [];
+    if (marks.entry != null && (marks.stopLoss != null || marks.takeProfit != null)) {
+      zoneValues.push(marks.entry);
+      if (marks.stopLoss != null) zoneValues.push(marks.stopLoss);
+      if (marks.takeProfit != null) zoneValues.push(marks.takeProfit);
+    }
+    const zoneRange = zoneValues.length > 0 ? { min: Math.min(...zoneValues), max: Math.max(...zoneValues) } : null;
+
+    series.applyOptions({
+      autoscaleInfoProvider: (baseImplementation) => {
+        const base = baseImplementation();
+        if (!zoneRange) return base;
+        const minValue = Math.min(zoneRange.min, base?.priceRange?.minValue ?? zoneRange.min);
+        const maxValue = Math.max(zoneRange.max, base?.priceRange?.maxValue ?? zoneRange.max);
+        return { priceRange: { minValue, maxValue }, margins: base?.margins };
+      },
+    });
   }, [marks.entry, marks.side, marks.stopLoss, marks.takeProfit]);
 
   const commitText = () => {

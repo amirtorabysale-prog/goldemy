@@ -496,6 +496,39 @@ export function MazneChart({
       if (preview.takeProfit != null) add(preview.takeProfit, '#10b981', 'حد سود (پیش‌نمایش)', true);
       if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, '#38bdf8', 'ورود (پیش‌نمایش)', true);
     }
+
+    // ⚠️ محدوده‌ی دیدِ محور قیمت فقط از روی کندل‌های پیدا حساب می‌شود — از
+    // وجود این خط‌ها بی‌خبر است. اگر حد سود/ضرر (که بر مبنای درصدِ قیمت است، نه
+    // پیکسل) از بازه‌ی دیدِ فعلی جلوتر بزند، priceToCoordinate در
+    // PositionZoneOverlay مختصاتی بیرون از پنل برمی‌گرداند و ناحیه‌ی رنگی از
+    // ترمینال بیرون می‌زند. راه‌حل درست — همان‌طور که ابزار Long/Short خودِ
+    // تریدینگ‌ویو رفتار می‌کند — این است که محدوده‌ی خودکارِ محور قیمت را طوری
+    // بازنویسی کنیم که همیشه ورود/حد ضرر/حد سود را هم در بر بگیرد؛ کندل‌ها خودشان
+    // کوچک می‌شوند تا جا باز شود، بدون این‌که کاربر مجبور باشد دستی زوم را کم کند.
+    const zoneValues: number[] = [];
+    for (const position of positions ?? []) {
+      zoneValues.push(position.entryPrice);
+      if (position.stopLoss != null) zoneValues.push(position.stopLoss);
+      if (position.takeProfit != null) zoneValues.push(position.takeProfit);
+    }
+    if (preview && (preview.stopLoss != null || preview.takeProfit != null)) {
+      zoneValues.push(preview.entry);
+      if (preview.stopLoss != null) zoneValues.push(preview.stopLoss);
+      if (preview.takeProfit != null) zoneValues.push(preview.takeProfit);
+    }
+    const zoneRange = zoneValues.length > 0
+      ? { min: Math.min(...zoneValues), max: Math.max(...zoneValues) }
+      : null;
+
+    series.applyOptions({
+      autoscaleInfoProvider: (baseImplementation) => {
+        const base = baseImplementation();
+        if (!zoneRange) return base;
+        const minValue = Math.min(zoneRange.min, base?.priceRange?.minValue ?? zoneRange.min);
+        const maxValue = Math.max(zoneRange.max, base?.priceRange?.maxValue ?? zoneRange.max);
+        return { priceRange: { minValue, maxValue }, margins: base?.margins };
+      },
+    });
   }, [positions, preview]);
 
   const commitText = () => {
