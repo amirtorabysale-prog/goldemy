@@ -69,7 +69,7 @@ export function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawing
   return (
     <div className="flex lg:flex-col gap-1 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1 overflow-x-auto lg:overflow-visible">
       {CHART_TOOLS.map(({ id, label, hint, Icon }) => (
-        <button key={id} onClick={() => onPick(id)} title={`${label} — ${hint}`} aria-label={label} className={btn(tool === id)}>
+        <button key={id} data-tour={`chart-tool-${id}`} onClick={() => onPick(id)} title={`${label} — ${hint}`} aria-label={label} className={btn(tool === id)}>
           <Icon className="h-4 w-4" />
         </button>
       ))}
@@ -77,6 +77,7 @@ export function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawing
       <div className="shrink-0 lg:w-full lg:h-px w-px h-9 bg-[#2a2e39] lg:my-1 mx-1 lg:mx-0" />
 
       <button
+        data-tour="chart-tool-magnet"
         onClick={onToggleMagnet}
         title={magnet ? 'آهنربا روشن است: نقطه‌ها روی قیمت کندل می‌چسبند' : 'آهنربا خاموش است: نقطه‌ها دقیقاً همان‌جا که زدی می‌نشینند'}
         aria-label="آهنربا"
@@ -85,7 +86,7 @@ export function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawing
         <Magnet className="h-4 w-4" />
       </button>
 
-      <button onClick={onReset} title="بازگشت به نمای پیش‌فرض (زوم و جابه‌جایی)" aria-label="نمای اولیه" className={btn(false)}>
+      <button data-tour="chart-tool-reset" onClick={onReset} title="بازگشت به نمای پیش‌فرض (زوم و جابه‌جایی)" aria-label="نمای اولیه" className={btn(false)}>
         <RefreshCw className="h-4 w-4" />
       </button>
 

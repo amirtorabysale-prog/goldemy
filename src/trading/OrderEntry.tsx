@@ -127,12 +127,12 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
     // ثابت بودنش یعنی وقتی پنل حد سود/ضرر باز می‌شود، محتوا از کادر بیرون می‌زند و
     // بریده می‌شود — پس آنجا ارتفاع به اندازه‌ی محتوا رشد می‌کند.
     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl flex flex-col xl:h-[550px] overflow-hidden select-none">
-      <div className="flex border-b border-[#2a2e39] bg-[#131722]/50">
+      <div data-tour="terminal-order-type" className="flex border-b border-[#2a2e39] bg-[#131722]/50">
         <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[12px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-400 border-transparent hover:text-white'}`}>بازار</button>
         <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[12px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-amber-400 border-amber-400 bg-white/5' : 'text-gray-400 border-transparent hover:text-white'}`}>با سقف قیمت</button>
       </div>
 
-      <div className="flex p-3 gap-2">
+      <div data-tour="terminal-buy-sell" className="flex p-3 gap-2">
         <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-[#131722] text-gray-400 hover:text-white border border-[#2a2e39]'}`}>خرید</button>
         <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-[#131722] text-gray-400 hover:text-white border border-[#2a2e39]'}`}>فروش</button>
       </div>
@@ -179,7 +179,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           </p>
         )}
 
-        <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-amber-500/50 transition-colors">
+        <div data-tour="terminal-amount" className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-3 focus-within:border-amber-500/50 transition-colors">
           <span className="text-gray-400 text-[12px] w-16">مقدار</span>
           <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" step="0.1" min="0.1" />
           <span className="text-gray-400 text-[12px] mr-2">گرم</span>

@@ -54,6 +54,7 @@ import {
   Sparkles,
   RefreshCw,
   Gem,
+  Compass,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -105,6 +106,7 @@ import { HugoProvider, useHugo } from './hugo/HugoProvider';
 import { HugoAvatar } from './hugo/HugoAvatar';
 import { reactionForClosedTrade } from './hugo/reactions';
 import { JourneyCard, WelcomeGate, JourneyFinale } from './onboarding/Journey';
+import { HugoTourProvider, type HugoTourApi } from './hugo/tour/HugoTourProvider';
 
 // ── ماژول‌های موضوعی ──
 import { BACKEND_URL, REPORT_INTERVAL_MS, AI_STARTERS, NEXT_ACTION_TONE } from './lib/constants';
@@ -182,6 +184,10 @@ function MainApp() {
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('goldemy_auth_token') || '');
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>('positions');
+  // ⚠️ Context نمی‌تواند این‌جا مصرف شود: HugoTourProvider خودش داخل همین
+  // JSX نصب می‌شود، پس MainApp والدِ آن است، نه فرزندش. کنترلِ replay از
+  // طریق onReady به این ref می‌رسد — نگاه کنید به پایینِ فایل.
+  const hugoTourApiRef = useRef<HugoTourApi | null>(null);
   const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'order'>('chart');
   const [showMobileBook, setShowMobileBook] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>(1);
@@ -944,6 +950,16 @@ function MainApp() {
   const onboardingOpen = quiz?.stage === 'onboarding' && !!quiz.questions[quizIndex];
 
   /**
+   * شرطِ شروعِ خودکارِ تورِ هوگو — «تازه‌وارد واقعی»، نه «هنوز این قابلیتِ
+   * تازه را ندیده». همان معیارِ doneCount === 0 که showWelcome استفاده
+   * می‌کند، منهای welcomeSeen (چون رد کردنِ مودالِ خوش‌آمد به معنیِ قدیمی
+   * بودنِ کاربر نیست) و به‌علاوه‌ی این‌که هیچ مودالِ دیگری روی صفحه نباشد —
+   * وگرنه تور روی چک‌این یا سؤال‌های آشنایی سوار می‌شود.
+   */
+  const hugoTourEligible = !!journey && journey.doneCount === 0 && !journey.completed && !journey.skipped
+    && !showWelcome && !onboardingOpen && !showCheckIn;
+
+  /**
    * چک‌این صبح یک‌بار در روز خودش باز می‌شود.
    *
    * «بعداً» فقط تا پایان همان روز اثر دارد — با کلید روزِ تهران ذخیره می‌شود،
@@ -1319,8 +1335,19 @@ function MainApp() {
   }
 
   return (
+    <HugoTourProvider
+      route={route}
+      navigate={navigate}
+      eligible={hugoTourEligible}
+      context={{ totalTrades }}
+      sideEffects={{
+        'show-positions-tab': () => setBottomTab('positions'),
+        'show-history-tab': () => setBottomTab('history'),
+      }}
+      onReady={(api) => { hugoTourApiRef.current = api; }}
+    >
     <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc] font-sans flex flex-col select-none" dir="rtl">
-      
+
       {/* ── MOBILE DRAWER / SIDEBAR ── */}
       <AnimatePresence>
         {isDrawerOpen && (
@@ -1547,6 +1574,12 @@ function MainApp() {
                       >
                         <Brain className="w-4 h-4 text-purple-400" /> ترید دی‌ان‌ای
                       </button>
+                      <button
+                        onClick={() => { hugoTourApiRef.current?.replay(); setAccountMenuOpen(false); }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
+                      >
+                        <Compass className="w-4 h-4 text-amber-400" /> راهنمای محیط گلدمی
+                      </button>
                       {isAdmin && (
                         <button
                           onClick={() => { navigate('admin'); setAccountMenuOpen(false); }}
@@ -1589,7 +1622,7 @@ function MainApp() {
         <aside className="hidden md:flex w-[220px] bg-[#1e222d] border-l border-[#2a2e39] fixed right-0 top-14 bottom-0 flex-col z-40">
           <div className="py-4 px-3 space-y-1 flex-1">
             {navItems.map(item => { const Icon = item.icon; const isActive = route === item.id; return (
-              <button key={item.id} onClick={() => navigate(item.id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold' : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'}`}>
+              <button key={item.id} data-tour={`nav-${item.id}`} onClick={() => navigate(item.id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold' : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'}`}>
                 <Icon className="h-4 w-4" /><span>{item.label}</span>
               </button>
             ); })}
@@ -1636,7 +1669,7 @@ function MainApp() {
                       نیستند — جایشان نوار عمودیِ کنار چارت است، مثل ابزارهای حرفه‌ای. */}
                   <div className="flex flex-wrap items-center gap-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1.5">
                     {chartView === 'mazne' && (
-                      <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
+                      <div data-tour="terminal-timeframe" className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
                         {TIMEFRAMES.map((tf) => (
                           <button
                             key={tf.value}
@@ -1711,7 +1744,7 @@ function MainApp() {
                     {/* ⚠️ عمداً flex-1 بدون قید نیست: در چیدمان ستونیِ موبایل،
                         flex-1 یعنی flex-basis صفر روی محور عمودی و ارتفاع ثابت را
                         بی‌اثر می‌کند — چارت تا ضخامت یک خط جمع می‌شود. */}
-                    <div className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
+                    <div data-tour="terminal-chart" className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
                       {chartView === 'mazne' ? (
                         tfCandles.length > 0
                           ? <MazneChart
@@ -1742,7 +1775,7 @@ function MainApp() {
                 </div>
 
                 {/* ۲. دفتر سفارشات — فقط دسکتاپ (نسخه‌ی موبایل زیر فرم سفارش است) */}
-                <div className="hidden xl:block xl:w-[15%] h-[550px]">
+                <div data-tour="terminal-orderbook" className="hidden xl:block xl:w-[15%] h-[550px]">
                   {orderBook && tick ? <OrderBookPanel orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <OrderBookSkeleton />}
                 </div>
 
@@ -1794,7 +1827,7 @@ function MainApp() {
               </div>
               
               {/* موقعیت‌های باز و تاریخچه */}
-              <div ref={positionsSectionRef} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4 scroll-mt-20">
+              <div ref={positionsSectionRef} data-tour="terminal-positions" className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4 scroll-mt-20">
                 <div className="border-b border-[#2a2e39] bg-[#131722]/50 px-4 flex gap-4">
                    <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
                    <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>تاریخچه معاملات</button>
@@ -2661,6 +2694,7 @@ function MainApp() {
         {showFinale && <JourneyFinale onClose={() => setShowFinale(false)} />}
       </AnimatePresence>
     </div>
+    </HugoTourProvider>
   );
 }
 
