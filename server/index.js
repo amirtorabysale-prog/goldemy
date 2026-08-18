@@ -40,6 +40,7 @@ import profileQuizRoutes from './routes/profile.js';
 import educationRoutes from './routes/education.js';
 import arenaRoutes from './routes/arena.js';
 import supportRoutes from './routes/support.js';
+import onboardingRoutes from './routes/onboarding.js';
 import { seedEducation } from './services/seedEducation.js';
 import { seedCurriculum } from './services/seedCurriculum.js';
 import { backfillEducationProgress } from './services/backfillEducationProgress.js';
@@ -756,6 +757,7 @@ app.use('/api', profileQuizRoutes);
 app.use('/api/education', educationRoutes);
 app.use('/api/arena', arenaRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/onboarding', onboardingRoutes);
 
 // ✅ بدون این، مسیرهای ناشناخته‌ی /api به catch-all پایین می‌رسیدند و
 // به‌جای ۴۰۴ صفحه‌ی HTML برمی‌گرداندند (که در فرانت‌اند خطای parse می‌داد).

@@ -1,0 +1,253 @@
+/**
+ * Goldemy — حضور هوگو در کل سایت
+ *
+ * یک Provider که هر جای برنامه بتواند بگوید «این اتفاق افتاد» و هوگو واکنش
+ * نشان دهد، به‌علاوه‌ی خودِ ویجت شناوری که او را نشان می‌دهد.
+ *
+ * چرا context و نه یک کامپوننت در هر صفحه: واکنش‌ها از همه‌جا می‌آیند — از
+ * بسته شدن یک معامله در پوسته، از نتیجه‌ی آزمون در مسیر آموزش، از پایان یک
+ * تلاش در میدان تصمیم. اگر هر صفحه هوگوی خودش را داشت، کاربر هنگام جابه‌جایی
+ * بین صفحه‌ها چند هوگوی ناهماهنگ می‌دید.
+ *
+ * ⚠️ اولویت، جدی است: یک «حد ضرر نگذاشتی» (اولویت ۸) نباید با یک «هنوز
+ * این‌جایی؟» (اولویت ۲) از صفحه پاک شود. واکنشِ کم‌اهمیت‌تر وقتی حرف مهم‌تری
+ * روی صفحه است، اصلاً نمایش داده نمی‌شود.
+ *
+ * ⚠️ قابل خاموش کردن است و انتخابش می‌ماند. یک مربی که نشود ساکتش کرد، از
+ * کمک به مزاحمت تبدیل می‌شود — و کاربری که راهی برای ساکت کردنش ندارد، کل
+ * سایت را می‌بندد.
+ */
+
+import {
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
+} from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { X, Volume2, VolumeX } from 'lucide-react';
+
+import { HugoAvatar } from './HugoAvatar';
+import { TONE_STYLE, moodTone, type HugoMood } from './moods';
+import { hugoReaction, type HugoEvent, type HugoReaction } from './reactions';
+
+const MUTE_KEY = 'goldemy_hugo_muted';
+
+type Speech = HugoReaction & { id: number };
+
+interface HugoApi {
+  /** واکنش به یک رویدادِ شناخته‌شده. */
+  react: (event: HugoEvent) => void;
+  /** جمله‌ی دلخواه — برای متن‌هایی که از سرور می‌آیند (مثل جمله‌ی قدمِ مسیر). */
+  say: (input: { mood: HugoMood; line: string; ttl?: number; priority?: number; action?: HugoReaction['action'] }) => void;
+  muted: boolean;
+  setMuted: (v: boolean) => void;
+  dismiss: () => void;
+  /**
+   * حضورِ ویجت شناور.
+   *
+   * ⚠️ جدا از muted است و عمداً: muted انتخابِ کاربر است و می‌ماند، این یکی
+   * تصمیمِ صفحه است. در صفحه‌ی ورود و پنل مدیریت، هوگو کاری ندارد جز اینکه
+   * جلوی دکمه‌ها را بگیرد — پس همان‌جا برداشته می‌شود، بی‌آنکه انتخاب کاربر
+   * دست بخورد.
+   */
+  setActive: (v: boolean) => void;
+}
+
+const HugoContext = createContext<HugoApi | null>(null);
+
+/** خارج از Provider هم نباید چیزی بشکند — مثلاً در تست یا در صفحه‌ی لندینگ. */
+const NOOP: HugoApi = {
+  react: () => {}, say: () => {}, muted: false,
+  setMuted: () => {}, dismiss: () => {}, setActive: () => {},
+};
+
+export function useHugo(): HugoApi {
+  return useContext(HugoContext) ?? NOOP;
+}
+
+export function HugoProvider({
+  children,
+  onNavigate,
+  enabled = true,
+}: {
+  children: ReactNode;
+  /** برای دکمه‌های پیشنهادیِ هوگو. */
+  onNavigate?: (route: string) => void;
+  /** در صفحه‌ی ورود و پنل ادمین، هوگو حضور ندارد. */
+  enabled?: boolean;
+}) {
+  const [speech, setSpeech] = useState<Speech | null>(null);
+  const [muted, setMutedState] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
+  const [active, setActive] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const counter = useRef(0);
+  // برای مقایسه‌ی اولویت بدون وابسته کردن useCallback به speech — وگرنه هر
+  // جمله‌ی تازه، تابع react را می‌سازد و افکت‌های وابسته دوباره اجرا می‌شوند.
+  const live = useRef<Speech | null>(null);
+
+  const clearTimer = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+  };
+
+  const dismiss = useCallback(() => {
+    clearTimer();
+    live.current = null;
+    setSpeech(null);
+  }, []);
+
+  const push = useCallback((r: HugoReaction) => {
+    if (!enabled || muted || !r.line) return;
+    // حرف مهم‌تر روی صفحه است؟ حرف کم‌اهمیت‌تر اصلاً نوبت نمی‌گیرد.
+    if (live.current && live.current.priority > r.priority) return;
+
+    clearTimer();
+    const next: Speech = { ...r, id: ++counter.current };
+    live.current = next;
+    setSpeech(next);
+    if (r.ttl > 0) {
+      timer.current = setTimeout(() => {
+        // فقط همین جمله را پاک کن؛ اگر در این فاصله جمله‌ی تازه‌ای آمده، دست نزن.
+        if (live.current?.id === next.id) { live.current = null; setSpeech(null); }
+      }, r.ttl);
+    }
+  }, [enabled, muted]);
+
+  const react = useCallback((event: HugoEvent) => { push(hugoReaction(event)); }, [push]);
+
+  const say = useCallback<HugoApi['say']>((input) => {
+    push({
+      mood: input.mood,
+      line: input.line,
+      ttl: input.ttl ?? 9000,
+      priority: input.priority ?? 5,
+      ...(input.action ? { action: input.action } : {}),
+    });
+  }, [push]);
+
+  const setMuted = useCallback((v: boolean) => {
+    setMutedState(v);
+    localStorage.setItem(MUTE_KEY, String(v));
+    if (v) dismiss();
+  }, [dismiss]);
+
+  useEffect(() => clearTimer, []);
+
+  // ⚠️ جمله‌ی جاری عمداً در این شیء نیست.
+  //
+  // اگر بود، با هر حرفی که هوگو می‌زند هویت api عوض می‌شد و هر افکتی که به آن
+  // وابسته است دوباره اجرا می‌شد — یعنی یک واکنش می‌توانست خودش را دوباره
+  // صدا بزند و در حلقه بیفتد. مصرف‌کننده‌ها فقط «بگو این اتفاق افتاد» را لازم
+  // دارند؛ نمایشِ جمله کار خودِ ویجت است.
+  const api = useMemo<HugoApi>(() => ({
+    react, say, muted, setMuted, dismiss, setActive,
+  }), [react, say, muted, setMuted, dismiss]);
+
+  return (
+    <HugoContext.Provider value={api}>
+      {children}
+      {enabled && active && (
+        <HugoCompanion speech={speech} muted={muted} setMuted={setMuted} dismiss={dismiss} onNavigate={onNavigate} />
+      )}
+    </HugoContext.Provider>
+  );
+}
+
+/**
+ * ویجت شناور.
+ *
+ * جای ثابتی دارد (پایین-چپ، بالای دکمه‌ی پشتیبانی) تا کاربر بداند هوگو کجاست.
+ * وقتی حرفی ندارد، فقط خودش است — کوچک و آرام؛ وقتی حرفی دارد، حباب باز می‌شود.
+ */
+function HugoCompanion({
+  speech, muted, setMuted, dismiss, onNavigate,
+}: {
+  speech: Speech | null;
+  muted: boolean;
+  setMuted: (v: boolean) => void;
+  dismiss: () => void;
+  onNavigate?: (route: string) => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const mood = speech?.mood ?? 'idle';
+  const tone = TONE_STYLE[moodTone(mood)];
+
+  if (muted) {
+    return (
+      <button
+        onClick={() => setMuted(false)}
+        title="روشن کردن هوگو"
+        className="fixed bottom-20 left-5 z-[60] w-10 h-10 rounded-full bg-[#1e222d] border border-[#2a2e39] text-gray-500 hover:text-amber-400 flex items-center justify-center shadow-lg cursor-pointer"
+      >
+        <VolumeX className="h-4 w-4" />
+      </button>
+    );
+  }
+
+  return (
+    // ⚠️ این ظرف عمداً ltr است، هرچند متنِ داخلش فارسی است: هوگو باید به لبه‌ی
+    // چپِ صفحه بچسبد و حباب از او به سمت راست باز شود. در ظرفِ rtl، اولین فرزند
+    // به راست می‌رود و هوگو وسطِ صفحه معلق می‌ماند. خودِ حباب dir="rtl" دارد.
+    <div
+      className="fixed bottom-20 left-4 sm:left-5 z-[60] flex items-end gap-2 max-w-[calc(100vw-2rem)]"
+      dir="ltr"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <div className="relative shrink-0">
+        <motion.div
+          initial={{ scale: 0.7, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', damping: 14, stiffness: 220 }}
+          className={`rounded-full bg-[#1a1d26]/90 backdrop-blur border border-amber-500/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1`}
+        >
+          <HugoAvatar mood={mood} size={56} />
+        </motion.div>
+
+        {/* دکمه‌ی ساکت کردن — فقط وقتی موس روی هوگوست، تا در حالت عادی شلوغ نکند */}
+        <AnimatePresence>
+          {hovered && (
+            <motion.button
+              initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}
+              onClick={() => setMuted(true)}
+              title="ساکت کردن هوگو"
+              className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#131722] border border-[#2a2e39] text-gray-400 hover:text-white flex items-center justify-center cursor-pointer"
+            >
+              <Volume2 className="h-3 w-3" />
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <AnimatePresence>
+        {speech && (
+          <motion.div
+            key={speech.id}
+            dir="rtl"
+            initial={{ opacity: 0, x: -14, y: 6, scale: 0.94 }}
+            animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+            exit={{ opacity: 0, x: -14, scale: 0.94 }}
+            transition={{ type: 'spring', damping: 18, stiffness: 260 }}
+            className={`relative w-[13.5rem] sm:w-64 shrink rounded-2xl rounded-bl-sm border backdrop-blur-md p-3 pl-7 shadow-xl shadow-black/40 ${tone.bubble}`}
+          >
+            <button
+              onClick={dismiss}
+              className="absolute top-2 left-2 p-0.5 text-gray-500 hover:text-white cursor-pointer"
+              title="بستن"
+            >
+              <X className="h-3 w-3" />
+            </button>
+
+            <p className={`text-[11px] leading-relaxed font-medium ${tone.text}`}>{speech.line}</p>
+
+            {speech.action && onNavigate && (
+              <button
+                onClick={() => { onNavigate(speech.action!.route); dismiss(); }}
+                className="mt-2.5 w-full text-[11px] font-bold py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 transition-colors cursor-pointer"
+              >
+                {speech.action.label}
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

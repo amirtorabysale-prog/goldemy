@@ -22,6 +22,12 @@ model User {
   // این فقط برای نشانِ «گزارش تازه» است.
   lastReportSeen  String?
   isVerified      Boolean   @default(false)
+  // ── مسیر شروع ──
+  // خودِ قدم‌ها ذخیره نمی‌شوند؛ از داده‌ی واقعی خوانده می‌شوند
+  // (server/services/onboardingJourney.js توضیح می‌دهد چرا). این دو فقط
+  // تصمیم‌های خودِ کاربرند: «فعلاً پنهانش کن» و «کِی تمام شد».
+  journeySkippedAt   DateTime?
+  journeyCompletedAt DateTime?
   // ── اشتراک ──
   // هیچ درگاه پرداختی وصل نیست: کاربر از صفحه‌ی قیمت‌گذاری درخواست می‌دهد (یک
   // IssueReport با category=subscription)، و ادمین بعد از احراز پرداخت همین‌جا

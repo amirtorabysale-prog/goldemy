@@ -85,7 +85,7 @@ export function AttemptAiReview({
               </div>
               <div>
                 <h3 className="text-sm font-black text-white leading-tight flex items-center gap-1.5">
-                  نقدِ حاج مهدی <Sparkles className="h-3.5 w-3.5 text-purple-300" />
+                  نقدِ هوگو <Sparkles className="h-3.5 w-3.5 text-purple-300" />
                 </h3>
                 <p className="text-[11px] text-gray-400">روی کلِ این تلاش — برنامه، تحلیل و معاملات</p>
               </div>
