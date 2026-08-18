@@ -28,6 +28,7 @@ import { ArenaChart, type ArenaCandle } from '../arena/ArenaChart';
 import { percentAtPrice, priceAtPercent } from '../trading/tpSl';
 import { PracticeTradeAnalysis, type PracticeTrade } from '../arena/PracticeTradeAnalysis';
 import { AttemptAiReview } from '../arena/AttemptAiReview';
+import { useHugo } from '../hugo/HugoProvider';
 
 /** برچسب فارسیِ تایم‌فریم‌های قابل انتخاب در تمرین آزاد — باید با INTERVALS در goldHistory.js یکی بماند. */
 const INTERVAL_LABEL: Record<string, string> = { '1m': '۱ دقیقه', '5m': '۵ دقیقه', '15m': '۱۵ دقیقه', '1h': '۱ ساعته', '4h': '۴ ساعته' };
@@ -330,6 +331,7 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
 function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, token, onExit }: {
   scenarioId: string; initialAttemptId?: string; free?: boolean; fromLesson: string | null; api: Api; token: string; onExit: () => void;
 }) {
+  const hugo = useHugo();
   const [state, setState] = useState<any>(null);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
@@ -402,9 +404,15 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
     actionRequestRef.current = true;
     setBusy(true); setError(null);
     try {
-      setResult(await api(`/attempts/${state.attemptId}/finish`, {
+      const done = await api(`/attempts/${state.attemptId}/finish`, {
         method: 'POST', body: JSON.stringify({ drawings: drawingsRef.current }),
-      }));
+      });
+      setResult(done);
+      // ⚠️ تمرین آزاد قبولی/ردی ندارد، پس هوگو هم دربارهٔ نمره‌اش قضاوت نمی‌کند —
+      // همان قاعده‌ای که ResultView برای رنگ‌بندی دارد.
+      if (done?.scenario?.testedBehavior !== 'free-practice' && typeof done?.passThreshold === 'number') {
+        hugo.react(done.score >= done.passThreshold ? 'arena_good' : 'arena_weak');
+      }
     }
     catch (e: any) { setError(e.message); } finally { actionRequestRef.current = false; setBusy(false); }
   };

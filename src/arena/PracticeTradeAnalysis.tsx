@@ -105,7 +105,7 @@ export function PracticeTradeAnalysis({
                 <Bot className="h-4.5 w-4.5 text-purple-400" />
               </div>
               <div>
-                <h3 className="text-sm font-black text-white leading-tight">نقدِ حاج مهدی</h3>
+                <h3 className="text-sm font-black text-white leading-tight">نقدِ هوگو</h3>
                 <p className="text-[11px] text-gray-400">روی همین معامله‌ی تمرین آزاد</p>
               </div>
             </div>

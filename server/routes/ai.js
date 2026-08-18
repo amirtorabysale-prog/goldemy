@@ -287,7 +287,7 @@ router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {
     console.error('AI Route Error:', error.message);
     res.status(502).json({
       uiResponse: {
-        mentorName: 'حاج مهدی',
+        mentorName: 'هوگو',
         greeting: 'مشکلی پیش اومده رفیق.',
         shortAnswer: 'متاسفانه ارتباط بک‌اند من با سیستم مرکزی قطع شد.',
         visualBlocks: [],

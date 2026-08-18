@@ -24,6 +24,7 @@ import {
 import { num } from '../lib/format';
 import { parseQuizDraft, quizDraftKey, serializeQuizDraft } from '../lib/quizDraft';
 import { DrawChart, type Line } from '../practice/DrawChart';
+import { useHugo } from '../hugo/HugoProvider';
 
 type Progress = {
   score: number;
@@ -248,6 +249,7 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
 }
 
 function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: string, i?: RequestInit) => Promise<any>; onBack: () => void }) {
+  const hugo = useHugo();
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -291,6 +293,8 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
         body: JSON.stringify({ answers, quizSessionId: data?.quizSessionId }),
       });
       setResult(r);
+      // هوگو نتیجه را همان‌جا می‌بیند — قبولی تبریک دارد و ردی، دلداری.
+      hugo.react(r?.passed ? 'quiz_passed' : 'quiz_failed');
       localStorage.removeItem(quizDraftKey(data?.quizSessionId));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e: any) { setError(e.message); }

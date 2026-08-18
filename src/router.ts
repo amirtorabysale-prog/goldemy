@@ -91,3 +91,21 @@ export function useRoute(): [RouteId, (next: RouteId) => void] {
 
   return [route, navigate];
 }
+
+/**
+ * جابه‌جایی از بیرونِ درختِ کامپوننتی که useRoute در آن است.
+ *
+ * دکمه‌های پیشنهادیِ هوگو (src/hugo/HugoProvider.tsx) در ویجت شناورند و به
+ * تابع navigate دسترسی ندارند. به‌جای پاس دادن آن از چند لایه بالاتر، همان
+ * کاری را می‌کند که دکمه‌ی بازگشت مرورگر می‌کند: آدرس را عوض می‌کند و یک
+ * popstate می‌فرستد — و useRoute که از قبل به popstate گوش می‌دهد، خودش
+ * هماهنگ می‌شود.
+ */
+export function navigateTo(next: RouteId): void {
+  const path = ROUTES[next];
+  if (window.location.pathname !== path) {
+    window.history.pushState({ route: next }, '', path);
+  }
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}

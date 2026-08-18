@@ -80,8 +80,9 @@ import type {
   Mission,
   ProfileQuestion,
   ProfileQuizState,
+  JourneyState,
 } from './types';
-import { useRoute, type RouteId } from './router';
+import { useRoute, navigateTo, type RouteId } from './router';
 import { aggregateCandles, mergeCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
 import type { Drawing } from './chart/drawings';
 import {
@@ -96,6 +97,14 @@ import { SkillPath } from './pages/SkillPath';
 import { Arena } from './pages/Arena';
 import { Pricing } from './pages/Pricing';
 import { LandingPage } from './pages/LandingPage';
+
+// ── هوگو: مربی سایت ──
+// در همه‌ی بخش‌ها حاضر است و به رفتار کاربر واکنش نشان می‌دهد. جدولِ واکنش‌ها
+// در src/hugo/reactions.ts است؛ این‌جا فقط رویدادهای واقعی به آن وصل می‌شوند.
+import { HugoProvider, useHugo } from './hugo/HugoProvider';
+import { HugoAvatar } from './hugo/HugoAvatar';
+import { reactionForClosedTrade } from './hugo/reactions';
+import { JourneyCard, WelcomeGate, JourneyFinale } from './onboarding/Journey';
 
 // ── ماژول‌های موضوعی ──
 import { BACKEND_URL, REPORT_INTERVAL_MS, AI_STARTERS, NEXT_ACTION_TONE } from './lib/constants';
@@ -225,6 +234,20 @@ function MainApp() {
   const positionsSectionRef = useRef<HTMLDivElement>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
+  // ── مسیر شروع + هوگو ──
+  // مسیر، وضعیتش را از سرور می‌گیرد (هیچ قدمی سمت کلاینت «تمام‌شده» نمی‌شود) و
+  // هوگو همان API واکنش‌هاست که Provider در پایین همین فایل فراهم می‌کند.
+  const hugo = useHugo();
+  // هندلر WebSocket یک‌بار ساخته می‌شود و برای همیشه همان می‌ماند؛ اگر مستقیم به
+  // hugo بچسبد، بعد از اولین رندر به نسخه‌ی کهنه‌اش گیر می‌کند (مثلاً کاربر
+  // هوگو را ساکت کرده ولی هندلر هنوز نسخه‌ی قبل از ساکت شدن را دارد).
+  const hugoRef = useRef(hugo);
+  hugoRef.current = hugo;
+  const [journey, setJourney] = useState<JourneyState | null>(null);
+  /** مودال خوش‌آمد فقط یک‌بار روی هر مرورگر باز می‌شود؛ رفرش صفحه دوباره بازش نکند. */
+  const [welcomeSeen, setWelcomeSeen] = useState(() => localStorage.getItem('goldemy_hugo_welcomed') === 'true');
+  const [showFinale, setShowFinale] = useState(false);
+
   // 🚀 گاوصندوق قیمت‌های لایو فرانت‌اند (برای بلاک کردن دیتای اشتباه سرور)
   const livePricesRef = useRef<LivePrices>({ usd: null, gold: null });
 
@@ -334,6 +357,9 @@ function MainApp() {
           if (msg.data.message.includes('تسویه شد')) {
             playSyntheticSound(msg.data.type === 'success' ? 'profit' : 'loss', isMuted);
           }
+          // کال مارجین از هر ضرر دیگری جدا است: تحلیل اشتباه نبوده، اندازه‌ی
+          // ریسک اشتباه بوده — و هوگو باید همین را بگوید، نه یک دلداریِ کلی.
+          if (msg.data.message.includes('کال مارجین')) hugoRef.current.react('liquidation');
         }
       } catch (e) {}
     };
@@ -410,6 +436,12 @@ function MainApp() {
     // اهرم هم مثل قیمت، سمت سرور دوباره اعتبارسنجی می‌شود.
     sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice, takeProfit, stopLoss, leverage } });
     playSyntheticSound('order', isMuted);
+
+    // ⚠️ هوگو این‌جا حرف می‌زند نه بعد از بسته شدن معامله: نبودِ حد ضرر را باید
+    // *الان* گفت که هنوز قابل جبران است. بعد از ضرر، همین جمله فقط سرزنش است.
+    if (leverage && leverage >= 10) hugoRef.current.react('high_leverage');
+    else if (!stopLoss) hugoRef.current.react('trade_no_stop');
+    else hugoRef.current.react('trade_opened');
   };
 
   const handleClosePosition = (id: string) => {
@@ -901,23 +933,32 @@ function MainApp() {
   }, [isLoggedIn, authToken, totalTrades]);
 
   /**
+   * مودال خوش‌آمد.
+   *
+   * فقط برای کسی که واقعاً تازه است: هنوز هیچ قدمی نرفته، مسیر را کنار نگذاشته،
+   * و روی این مرورگر یک‌بار هم آن را ندیده. کاربری که از قبل کار کرده، به‌جای
+   * مودال، همان کارت مسیر را در داشبورد می‌بیند.
+   */
+  const showWelcome = !!journey && !welcomeSeen && !journey.skipped && !journey.completed && journey.doneCount === 0;
+
+  const onboardingOpen = quiz?.stage === 'onboarding' && !!quiz.questions[quizIndex];
+
+  /**
    * چک‌این صبح یک‌بار در روز خودش باز می‌شود.
    *
    * «بعداً» فقط تا پایان همان روز اثر دارد — با کلید روزِ تهران ذخیره می‌شود،
    * نه یک پرچم دائمی. وگرنه کاربری که یک‌بار رد کرده، دیگر هیچ‌وقت پیمان
    * نمی‌بندد و کل حلقه برایش خاموش می‌ماند.
    */
-  const onboardingOpen = quiz?.stage === 'onboarding' && !!quiz.questions[quizIndex];
-
   useEffect(() => {
     if (!dailyPlan || dailyPlan.plan) return;
     if (localStorage.getItem('goldemy_checkin_skipped') === dailyPlan.today) return;
     // ⚠️ کاربر تازه، سؤال‌های آشنایی اولیه را هم دارد. اگر هر دو با هم باز
     // شوند، دو مودال روی هم می‌نشینند و اولین برخورد کاربر با سایت یک دیوار
     // پرسش می‌شود. چک‌این صبر می‌کند تا آشنایی اولیه تمام شود.
-    if (onboardingOpen) return;
+    if (onboardingOpen || showWelcome) return;
     setShowCheckIn(true);
-  }, [dailyPlan, onboardingOpen]);
+  }, [dailyPlan, onboardingOpen, showWelcome]);
 
   const submitPlan = useCallback(async (input: { bias: DayBias; maxLoss: number; maxTrades: number; note: string }) => {
     if (!authToken) return;
@@ -1002,6 +1043,112 @@ function MainApp() {
       setQuizSaving(false);
     }
   };
+
+  // ══════════════════════════════════════════════
+  // مسیر شروع
+  //
+  // کاربر تازه با هفت بخشِ آماده روبه‌رو است و هیچ‌کدام نمی‌گویند «از کجا شروع
+  // کن». مسیر شروع همان چیزی است که دولینگو دارد: چهار قدم مرتب که هرکدام با
+  // *انجام دادن* باز می‌شوند. وضعیتش کاملاً سمت سرور محاسبه می‌شود
+  // (server/services/onboardingJourney.js) — این‌جا فقط نمایش و واکشی است.
+  // ══════════════════════════════════════════════
+
+  const loadJourney = useCallback(async () => {
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      if (!token) return;
+      const res = await fetch(`${BACKEND_URL}/api/onboarding/journey`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data: JourneyState = await res.json();
+      setJourney(data);
+      if (data.justCompleted) setShowFinale(true);
+    } catch { /* مسیر شروع اختیاری است — نبودنش نباید داشبورد را بشکند */ }
+  }, [authToken]);
+
+  const onDashboard = route === 'dashboard';
+
+  // هر قدم با کارِ واقعی بسته می‌شود، پس مسیر بعد از همان کارها دوباره خوانده
+  // می‌شود: معامله‌ی تازه، پاسخ به سؤال آشنایی، و برگشتن به داشبورد (که بعد از
+  // میدان تصمیم یا یک درس اتفاق می‌افتد).
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    loadJourney();
+  }, [isLoggedIn, loadJourney, totalTrades, quiz?.stage, onDashboard]);
+
+  // هوگو در صفحه‌ی ورود و پنل مدیریت حضور ندارد: آن‌جا حرفی برای گفتن ندارد و
+  // فقط جلوی دکمه‌ها را می‌گیرد.
+  useEffect(() => {
+    hugo.setActive(isLoggedIn && route !== 'admin');
+  }, [hugo, isLoggedIn, route]);
+
+  /**
+   * تبریکِ بسته شدن یک قدم.
+   *
+   * ⚠️ عدد قبلی در ref نگه داشته می‌شود نه state: با state، هر تبریک خودش یک
+   * رندر می‌سازد و رندر دوباره افکت را می‌دواند — نتیجه‌اش تبریکِ تکراری بود.
+   */
+  const journeyDoneRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!journey) return;
+    const previous = journeyDoneRef.current;
+    journeyDoneRef.current = journey.doneCount;
+    // اولین بار فقط عدد را ثبت کن؛ کارهایی که *قبلاً* انجام شده‌اند تبریک ندارند.
+    if (previous === null || journey.doneCount <= previous) return;
+    hugo.react(journey.completed ? 'journey_complete' : 'journey_step_done');
+  }, [journey, hugo]);
+
+  const startJourney = useCallback(() => {
+    localStorage.setItem('goldemy_hugo_welcomed', 'true');
+    setWelcomeSeen(true);
+    const step = journey?.steps.find((s) => s.status === 'current');
+    // قدم اول روی خودِ داشبورد انجام می‌شود (سؤال‌های آشنایی)، پس جابه‌جایی لازم نیست.
+    if (step && step.route !== 'dashboard') navigate(step.route);
+  }, [journey, navigate]);
+
+  /** «فعلاً نه» — مسیر پنهان می‌شود، پاک نمی‌شود. از حساب کاربری برمی‌گردد. */
+  const skipJourney = useCallback(async () => {
+    localStorage.setItem('goldemy_hugo_welcomed', 'true');
+    setWelcomeSeen(true);
+    setJourney((j) => (j ? { ...j, skipped: true, active: false } : j));
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      await fetch(`${BACKEND_URL}/api/onboarding/journey/skip`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch { /* اگر ثبت نشد، دفعه‌ی بعد دوباره پیشنهاد می‌شود — بی‌ضرر */ }
+  }, [authToken]);
+
+  const resumeJourney = useCallback(async () => {
+    try {
+      const token = authToken || localStorage.getItem('goldemy_auth_token');
+      const res = await fetch(`${BACKEND_URL}/api/onboarding/journey/resume`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) setJourney(await res.json());
+    } catch { addToast('برگرداندن مسیر ناموفق بود.', 'error'); }
+  }, [authToken]);
+
+  /**
+   * واکنش هوگو به بسته شدن هر معامله.
+   *
+   * ⚠️ «ضرر بزرگ» نسبت به دارایی سنجیده می‌شود نه عدد مطلق — منطقش در
+   * src/hugo/reactions.ts است تا قابل تست بماند.
+   *
+   * ⚠️ اولین وضعیتی که از سرور می‌آید، تاریخچه است نه رویداد. اگر برایش واکنش
+   * نشان می‌داد، هر بار که کاربر وارد سایت می‌شد، هوگو برای معامله‌ی هفته‌ی
+   * پیش ناراحت می‌شد.
+   */
+  const lastClosedTradeRef = useRef<string | null>(null);
+  useEffect(() => {
+    const latest = userState?.completedTrades?.[0];
+    if (!latest) return;
+    if (lastClosedTradeRef.current === null) { lastClosedTradeRef.current = latest.id; return; }
+    if (lastClosedTradeRef.current === latest.id) return;
+    lastClosedTradeRef.current = latest.id;
+
+    const equity = (userState?.rialBalance ?? 0) + (userState?.blockedMargin ?? 0);
+    hugo.react(reactionForClosedTrade({ pnl: latest.pnl, equity }));
+  }, [userState, hugo]);
 
   const saveProfile = async () => {
     setProfileSaving(true);
@@ -1778,6 +1925,29 @@ function MainApp() {
           {/* ════ DASHBOARD PAGE ════ */}
           {route === 'dashboard' && (
             <div className="space-y-5 max-w-5xl mx-auto">
+              {/* ── مسیر شروع ──
+                  بالاتر از «قدم بعدی» می‌نشیند و تا وقتی تمام نشده، همان قدم بعدیِ
+                  واقعیِ کاربر است. با تمام شدن یا کنار گذاشتنش، خودش از داشبورد
+                  می‌رود و جای اصلی را به کارت «الان چه کار کنم؟» می‌دهد. */}
+              {journey?.active && (
+                <JourneyCard state={journey} onGo={navigate} onSkip={skipJourney} />
+              )}
+
+              {/* مسیر کنار گذاشته شده — یک خط، نه یک کارت؛ ولی راه برگشت باز است. */}
+              {journey && journey.skipped && !journey.completed && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-4 py-2.5">
+                  <span className="text-[11px] text-gray-400">
+                    مسیر شروع را کنار گذاشته‌ای — {journey.doneCount} از {journey.total} قدم رفته.
+                  </span>
+                  <button
+                    onClick={resumeJourney}
+                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer shrink-0"
+                  >
+                    برگردان
+                  </button>
+                </div>
+              )}
+
               {/* ── کارت «الان چه کار کنم؟» — قلب داشبورد ── */}
               {nextAction && (
                 <div className={`relative overflow-hidden rounded-2xl border p-6 sm:p-7 ${NEXT_ACTION_TONE[nextAction.tone].shell}`}>
@@ -2168,10 +2338,13 @@ function MainApp() {
                 {aiMessages.length === 0 ? (
                   <div className="py-8 space-y-5">
                     <div className="text-center space-y-2">
-                      <div className="bg-purple-500/15 border border-purple-500/30 rounded-full w-14 h-14 flex items-center justify-center mx-auto">
-                        <Bot className="w-7 h-7 text-purple-400" />
+                      {/* همان هوگویی که در کل سایت کنار کاربر است — نه یک آیکن
+                          عمومی. اگر چهره‌اش این‌جا فرق می‌کرد، کاربر با دو
+                          «مربی» طرف می‌شد. */}
+                      <div className="w-20 h-20 mx-auto flex items-center justify-center">
+                        <HugoAvatar mood="happy" size={76} />
                       </div>
-                      <h4 className="text-sm font-bold text-white">سلام، من حاج مهدی‌ام</h4>
+                      <h4 className="text-sm font-bold text-white">سلام، من هوگوام</h4>
                       <p className="text-[11px] text-gray-400 max-w-sm mx-auto leading-relaxed">
                         رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
                       </p>
@@ -2278,7 +2451,7 @@ function MainApp() {
           فقط سه سؤال، و همان لحظه‌ی اول. بیشتر از این در ثبت‌نام، کاربر را فراری
           می‌دهد؛ بقیه‌ی سؤال‌ها روزهای بعد و در دل استفاده‌ی عادی پرسیده می‌شوند. */}
       <AnimatePresence>
-        {quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
+        {!showWelcome && quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" dir="rtl">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
             <motion.div
@@ -2343,7 +2516,7 @@ function MainApp() {
                       <Bot className="h-4.5 w-4.5 text-purple-400" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-black text-white leading-tight">نقدِ حاج مهدی</h3>
+                      <h3 className="text-sm font-black text-white leading-tight">نقدِ هوگو</h3>
                       <p className="text-[11px] text-gray-400">روی همین معامله، نه نصیحت کلی</p>
                     </div>
                   </div>
@@ -2467,10 +2640,39 @@ function MainApp() {
           <DayReviewModal review={dailyPlan.review} streak={dailyPlan.streak} onClose={() => setShowDayReview(false)} />
         )}
       </AnimatePresence>
+
+      {/* ── اولین برخورد: هوگو خودش را معرفی می‌کند و مسیر را نشان می‌دهد ──
+          ⚠️ پیش از سؤال‌های آشنایی می‌آید نه بعدش: اول باید معلوم شود کاربر کجا
+          آمده، بعد از او سؤال پرسیده شود. به همین دلیل هم مودال سؤال‌ها تا وقتی
+          این باز است، بسته می‌ماند. */}
+      <AnimatePresence>
+        {showWelcome && journey && (
+          <WelcomeGate
+            state={journey}
+            name={displayName || null}
+            onStart={startJourney}
+            onSkip={skipJourney}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── جشن پایان مسیر — سرور تضمین می‌کند فقط یک‌بار ── */}
+      <AnimatePresence>
+        {showFinale && <JourneyFinale onClose={() => setShowFinale(false)} />}
+      </AnimatePresence>
     </div>
   );
 }
 
 export default function App() {
-  return <ErrorBoundary><MainApp /></ErrorBoundary>;
+  return (
+    <ErrorBoundary>
+      {/* هوگو باید *بالای* پوسته باشد تا هم پوسته و هم صفحه‌های داخلی بتوانند
+          واکنش بفرستند. جابه‌جایی‌اش از navigateTo استفاده می‌کند، چون ویجت
+          شناور بیرون از دسترسِ navigateِ پوسته است (src/router.ts). */}
+      <HugoProvider onNavigate={(route) => navigateTo(route as RouteId)}>
+        <MainApp />
+      </HugoProvider>
+    </ErrorBoundary>
+  );
 }

@@ -5,6 +5,8 @@
 // (server/index.js و server/services/marketEngine.js) می‌فرستد یکی باشد.
 // ══════════════════════════════════════════════
 
+import type { RouteId } from './router';
+
 export type OrderType = 'BUY' | 'SELL';
 
 /** سرور در پیام‌های INIT و TICK می‌فرستد. */
@@ -416,4 +418,41 @@ export interface LevelProgress {
   xpForNextLevel: number;
   percent: number;
   missions: Mission[];
+}
+
+// ══════════════════════════════════════════════
+// مسیر شروع — از GET /api/onboarding/journey می‌آید.
+// قدم‌ها در server/services/onboardingJourney.js تعریف شده‌اند و وضعیتشان از
+// روی کارهای واقعیِ کاربر خوانده می‌شود، نه از یک پرچمِ ذخیره‌شده.
+// ══════════════════════════════════════════════
+
+export type JourneyStepId = 'profile' | 'arena' | 'terminal' | 'academy';
+
+export interface JourneyStep {
+  id: JourneyStepId;
+  order: number;
+  title: string;
+  kicker: string;
+  description: string;
+  cta: string;
+  reward: string;
+  route: RouteId;
+  status: 'done' | 'current' | 'locked';
+  goal: { current: number; target: number };
+  hugo: { mood: string; line: string };
+}
+
+export interface JourneyState {
+  steps: JourneyStep[];
+  total: number;
+  doneCount: number;
+  percent: number;
+  currentStepId: JourneyStepId | null;
+  completed: boolean;
+  /** فقط یک‌بار true است — سرور بلافاصله لحظه‌ی پایان را مهر می‌زند. */
+  justCompleted: boolean;
+  completedAt: string | null;
+  skipped: boolean;
+  active: boolean;
+  headline: { mood: string; line: string };
 }
