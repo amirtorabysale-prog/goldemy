@@ -90,8 +90,15 @@ export function HugoTourProvider({
   useEffect(() => {
     if (autoStartTried.current) return;
     if (!eligible || status !== 'not_started' || running) return;
-    autoStartTried.current = true;
     const t = setTimeout(() => {
+      // ⚠️ پرچم *داخلِ* تایمر ست می‌شود، نه بیرونش.
+      //
+      // بیرون که بود، هر تغییرِ وابستگی در این ۹۰۰ میلی‌ثانیه cleanup را
+      // می‌دواند و تایمر پاک می‌شد، ولی اجرای بعدیِ افکت به‌خاطر همان پرچمِ
+      // ست‌شده در همان خط اول برمی‌گشت — یعنی تور برای همیشه در سکوت می‌مرد.
+      // حالا اگر شرط لحظه‌ای قطع شود، تایمر لغو و با برگشتنِ شرط دوباره
+      // تنظیم می‌شود.
+      autoStartTried.current = true;
       setStatus('in_progress');
       setIndex(0);
     }, AUTO_START_DELAY_MS);

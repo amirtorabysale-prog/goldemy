@@ -188,6 +188,10 @@ function MainApp() {
   // JSX نصب می‌شود، پس MainApp والدِ آن است، نه فرزندش. کنترلِ replay از
   // طریق onReady به این ref می‌رسد — نگاه کنید به پایینِ فایل.
   const hugoTourApiRef = useRef<HugoTourApi | null>(null);
+  // ⚠️ ref برای صدا زدنِ replay کافی است ولی برای *تصمیم‌گیریِ رندر* نه — تغییرِ
+  // ref رندر نمی‌سازد. مودال‌های دیگر باید بدانند تور روی صفحه است یا نه، پس
+  // وضعیتش جدا در state هم نگه داشته می‌شود.
+  const [tourStatus, setTourStatus] = useState<HugoTourApi['status']>('not_started');
   const [mobileTerminalTab, setMobileTerminalTab] = useState<'chart' | 'order'>('chart');
   const [showMobileBook, setShowMobileBook] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>(1);
@@ -950,14 +954,33 @@ function MainApp() {
   const onboardingOpen = quiz?.stage === 'onboarding' && !!quiz.questions[quizIndex];
 
   /**
-   * شرطِ شروعِ خودکارِ تورِ هوگو — «تازه‌وارد واقعی»، نه «هنوز این قابلیتِ
-   * تازه را ندیده». همان معیارِ doneCount === 0 که showWelcome استفاده
-   * می‌کند، منهای welcomeSeen (چون رد کردنِ مودالِ خوش‌آمد به معنیِ قدیمی
-   * بودنِ کاربر نیست) و به‌علاوه‌ی این‌که هیچ مودالِ دیگری روی صفحه نباشد —
-   * وگرنه تور روی چک‌این یا سؤال‌های آشنایی سوار می‌شود.
+   * شرطِ شروعِ خودکارِ تورِ هوگو.
+   *
+   * ⚠️ «تازه‌وارد» با قدم‌های *واقعیِ* محصول سنجیده می‌شود (میدان تصمیم،
+   * ترمینال، آموزش) نه با doneCount.
+   *
+   * 🐛 پیش‌تر شرط `doneCount === 0` بود و تور هیچ‌وقت اجرا نمی‌شد: جواب دادن
+   * به سه سؤالِ آشنایی خودش قدم اولِ مسیر را می‌بندد و doneCount را ۱ می‌کند،
+   * پس تنها پنجره‌ای که تور مجاز بود، همان لحظه‌ای بود که مودالِ خوش‌آمد و
+   * سؤال‌ها جلویش را گرفته بودند — و تا آن‌ها بسته می‌شدند، شرط برای همیشه از
+   * بین رفته بود.
+   *
+   * ⚠️ این‌جا فقط مودالِ خوش‌آمد مسدودکننده است، نه سؤال‌ها و نه چک‌این: در
+   * ترتیبِ تازه آن دو *پشتِ* تور می‌ایستند (tourHoldsScreen پایین‌تر). اگر
+   * این‌جا هم به آن‌ها نگاه می‌شد، دو طرف منتظر هم می‌ماندند و هیچ‌کدام باز
+   * نمی‌شد.
    */
-  const hugoTourEligible = !!journey && journey.doneCount === 0 && !journey.completed && !journey.skipped
-    && !showWelcome && !onboardingOpen && !showCheckIn;
+  const hugoTourEligible = !!journey && !journey.completed && !journey.skipped && !showWelcome
+    && journey.steps.every((s) => s.id === 'profile' || s.status !== 'done');
+
+  /**
+   * تور روی صفحه است یا همین حالا می‌خواهد بیاید؟
+   *
+   * ترتیبِ اولین ورود: خوش‌آمد ← تور ← سؤال‌های آشنایی ← چک‌این. سؤال‌ها و
+   * چک‌این با همین پرچم صبر می‌کنند تا تور تمام (یا رد) شود؛ وگرنه روی
+   * اسپاتلایتِ تور می‌نشینند و کاربر دو چیز هم‌زمان جلوی رویش دارد.
+   */
+  const tourHoldsScreen = tourStatus === 'in_progress' || (tourStatus === 'not_started' && hugoTourEligible);
 
   /**
    * چک‌این صبح یک‌بار در روز خودش باز می‌شود.
@@ -972,9 +995,9 @@ function MainApp() {
     // ⚠️ کاربر تازه، سؤال‌های آشنایی اولیه را هم دارد. اگر هر دو با هم باز
     // شوند، دو مودال روی هم می‌نشینند و اولین برخورد کاربر با سایت یک دیوار
     // پرسش می‌شود. چک‌این صبر می‌کند تا آشنایی اولیه تمام شود.
-    if (onboardingOpen || showWelcome) return;
+    if (onboardingOpen || showWelcome || tourHoldsScreen) return;
     setShowCheckIn(true);
-  }, [dailyPlan, onboardingOpen, showWelcome]);
+  }, [dailyPlan, onboardingOpen, showWelcome, tourHoldsScreen]);
 
   const submitPlan = useCallback(async (input: { bias: DayBias; maxLoss: number; maxTrades: number; note: string }) => {
     if (!authToken) return;
@@ -1344,7 +1367,7 @@ function MainApp() {
         'show-positions-tab': () => setBottomTab('positions'),
         'show-history-tab': () => setBottomTab('history'),
       }}
-      onReady={(api) => { hugoTourApiRef.current = api; }}
+      onReady={(api) => { hugoTourApiRef.current = api; setTourStatus(api.status); }}
     >
     <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc] font-sans flex flex-col select-none" dir="rtl">
 
@@ -2484,7 +2507,7 @@ function MainApp() {
           فقط سه سؤال، و همان لحظه‌ی اول. بیشتر از این در ثبت‌نام، کاربر را فراری
           می‌دهد؛ بقیه‌ی سؤال‌ها روزهای بعد و در دل استفاده‌ی عادی پرسیده می‌شوند. */}
       <AnimatePresence>
-        {!showWelcome && quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
+        {!showWelcome && !tourHoldsScreen && quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" dir="rtl">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
             <motion.div
@@ -2658,7 +2681,13 @@ function MainApp() {
 
       {/* ── چک‌این صبح ── */}
       <AnimatePresence>
-        {showCheckIn && (
+        {/* ⚠️ دیده شدنِ چک‌این *مشتق* است، نه فقط یک پرچمِ قفل‌شده.
+            🐛 پیش‌تر فقط به showCheckIn نگاه می‌شد و چون پیمانِ روز زودتر از
+            وضعیتِ مسیر می‌رسید، چک‌این در همان پنجره‌ی کوتاه باز می‌شد و دیگر
+            بسته نمی‌شد — نتیجه‌اش این بود که تور و مودال خوش‌آمد روی یک چک‌این
+            بازِ زیرشان می‌نشستند. حالا هر کدام از این‌ها که روی صفحه باشد،
+            چک‌این کنار می‌رود و بعدش خودش برمی‌گردد. */}
+        {showCheckIn && !showWelcome && !tourHoldsScreen && !onboardingOpen && (
           <DailyCheckIn
             initial={dailyPlan?.plan ?? null}
             onSubmit={submitPlan} onSkip={skipCheckIn}
