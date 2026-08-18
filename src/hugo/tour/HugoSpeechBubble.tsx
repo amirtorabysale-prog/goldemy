@@ -52,7 +52,9 @@ export function HugoSpeechBubble({
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 8 }}
       transition={{ type: 'spring', damping: 20, stiffness: 260 }}
-      className="relative w-[min(19rem,88vw)] rounded-2xl border border-amber-500/25 bg-[#1a1d26]/95 backdrop-blur-md p-4 shadow-2xl shadow-black/50"
+      /* min-w-0 و flex-1: بدونشان حباب در فلکسِ گروه کوچک نمی‌شود و هوگو را
+         روی صفحه‌های باریک از لبه‌ی صفحه بیرون هل می‌دهد. */
+      className="relative w-[min(19rem,88vw)] min-w-0 flex-1 rounded-2xl border border-amber-500/25 bg-[#1a1d26]/95 backdrop-blur-md p-4 shadow-2xl shadow-black/50"
     >
       {/* 🐛 z-10 لازم است: ردیفِ عنوانِ پایین‌تر با اینکه pl-5 دارد، جعبه‌اش از
           x=0 شروع می‌شود و چون *بعد* از این دکمه می‌آید، رویدادِ اشاره‌گر را

@@ -28,13 +28,23 @@ const FIND_MAX_MS = 2200;
 const BUBBLE_W = 300;
 const BUBBLE_H = 190;
 
+/**
+ * اولین نمونه‌ی *دیده‌شونده‌ی* یک هدف.
+ *
+ * ⚠️ همه‌ی نمونه‌ها بررسی می‌شوند، نه فقط اولی. یک هدف می‌تواند دو بار در صفحه
+ * باشد و هر بار برای یک اندازه‌ی صفحه: مثلاً `nav-terminal` هم در کشوی موبایل
+ * است و هم در سایدبارِ دسکتاپ، و `terminal-orderbook` هم ستونِ دسکتاپ است و هم
+ * بخشِ جمع‌شونده‌ی موبایل. با querySelector تنها، روی دسکتاپ نمونه‌ی *موبایلِ*
+ * پنهان برمی‌گشت، رد می‌شد، و تور هدفش را «پیدانشده» اعلام می‌کرد.
+ */
 function findVisible(selector: string): HTMLElement | null {
-  const el = document.querySelector<HTMLElement>(selector);
-  if (!el) return null;
-  const rect = el.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) return null;
-  if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return null;
-  return el;
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
+    return el;
+  }
+  return null;
 }
 
 function bestPlacement(rect: DOMRect): TourPlacement {
