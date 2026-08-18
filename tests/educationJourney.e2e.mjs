@@ -14,7 +14,12 @@ if (!user || !admin || !lessonId) {
   const adminRow = await prisma.user.create({ data: { phone: `e2e-admin-${suffix}`, role: 'admin', isVerified: true } });
   const course = await prisma.course.create({ data: { slug: `e2e-${suffix}`, title: 'E2E', published: true } });
   const lesson = await prisma.lesson.create({ data: { courseId: course.id, skill: `e2e-${suffix}`, title: 'E2E lesson', published: true, exerciseRequired: false, arenaRequired: false } });
-  await prisma.quizQuestion.createMany({ data: ['آزمون یک', 'آزمون دو', 'آزمون سه'].map((question, order) => ({ lessonId: lesson.id, question, order, options: [{ value: 'a', label: 'الف' }, { value: 'b', label: 'ب' }], correct: 'a', status: 'published' })) });
+  // ⚠️ سؤال دیگر عضو یک درس نیست، عضو بانک است؛ پیوند با درس از LessonQuestion
+  // می‌گذرد (مهاجرت question_bank_decouple). پس اول سؤال ساخته می‌شود و بعد وصل.
+  const questions = await Promise.all(['آزمون یک', 'آزمون دو', 'آزمون سه'].map((question, order) => prisma.quizQuestion.create({
+    data: { question, order, options: [{ value: 'a', label: 'الف' }, { value: 'b', label: 'ب' }], correct: 'a', status: 'published' },
+  })));
+  await prisma.lessonQuestion.createMany({ data: questions.map((q, order) => ({ lessonId: lesson.id, questionId: q.id, order })) });
   const secret = process.env.JWT_SECRET || 'test_secret';
   user = jwt.sign({ userId: userRow.id, phone: userRow.phone, type: 'access' }, secret);
   admin = jwt.sign({ userId: adminRow.id, phone: adminRow.phone, type: 'access' }, secret);
@@ -37,8 +42,20 @@ const [first, duplicate] = await Promise.all([call(`/api/education/lessons/${les
 assert.deepEqual([first.status, duplicate.status].sort(), [200, 409], 'دوبار کلیک باید دقیقاً یک تلاش بسازد');
 const exposure = await prisma.questionExposure.findUnique({ where: { sessionId_questionId: { sessionId, questionId: reportedQuestion.id } } });
 assert.notEqual(exposure.responseMs, 3_599_999, 'زمان دست‌کاری‌شده مرورگر نباید ذخیره شود');
-const quality = await call('/api/admin/questions/quality?page=1', admin); assert.equal(quality.status, 200);
-const qualityQuestion = quality.body.questions.find((q) => q.id === reportedQuestion.id);
-assert.ok(qualityQuestion?.metrics.impressions >= 1); assert.equal(qualityQuestion.reports[0].detail, 'صورت سؤال دو برداشت دارد.');
+// ⚠️ فهرست کیفیت صفحه‌بندی‌شده است و بانک سؤال حالا صدها ردیفِ سیدشده دارد، پس
+// سؤالِ این تست هیچ تضمینی ندارد در صفحه‌ی اول باشد. صفحه‌ها جلو می‌روند تا پیدا
+// شود — همان کاری که ادمین در پنل می‌کند.
+const findQuality = async () => {
+  for (let page = 1; ; page += 1) {
+    const res = await call(`/api/admin/questions/quality?page=${page}`, admin);
+    assert.equal(res.status, 200);
+    const hit = res.body.questions.find((q) => q.id === reportedQuestion.id);
+    if (hit) return hit;
+    if (page * res.body.pageSize >= res.body.total) return null;
+  }
+};
+const qualityQuestion = await findQuality();
+assert.ok(qualityQuestion, 'سؤال گزارش‌شده در فهرست کیفیت ادمین پیدا نشد');
+assert.ok(qualityQuestion.metrics.impressions >= 1); assert.equal(qualityQuestion.reports[0].detail, 'صورت سؤال دو برداشت دارد.');
 await prisma.$disconnect();
 console.log('✅ تراکنش دوبارثبت، زمان سرور، گزارش سؤال و جزئیات ادمین');
