@@ -154,6 +154,15 @@ type AnalysisState = {
 // ══════════════════════════════════════════════
 // MAIN APP COMPONENT
 // ══════════════════════════════════════════════
+/**
+ * چیدمانِ دسکتاپ فعال است؟ — همان نقطه‌ی شکستِ `md` در تیلویند.
+ *
+ * تور برای آماده‌کردنِ رابط پیش از هر قدم لازمش دارد: زیر این عرض، ناوبری در
+ * کشوی بازشونده است نه سایدبارِ ثابت، پس هدف‌های `nav-*` تا کشو باز نشود
+ * اصلاً روی صفحه نیستند.
+ */
+const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+
 function MainApp() {
   const [tick, setTick] = useState<MarketTick | null>(null);
   const [orderBook, setOrderBook] = useState<OrderBook | null>(null);
@@ -1363,7 +1372,16 @@ function MainApp() {
       navigate={navigate}
       eligible={hugoTourEligible}
       context={{ totalTrades }}
+      /* ⚠️ چیدمانِ موبایل با دسکتاپ یکی نیست و بیشترِ هدف‌های تور روی موبایل
+         *وجود ندارند* مگر اینکه اول رابط آماده شود: ناوبری در کشوست نه سایدبار،
+         و ترمینال دو تب دارد. این‌ها همان آماده‌سازی‌اند. روی دسکتاپ بیشترشان
+         بی‌اثرند چون همه‌چیز از قبل روی صفحه است. */
       sideEffects={{
+        'reveal-nav': () => { if (!isDesktop()) setIsDrawerOpen(true); },
+        'hide-nav': () => setIsDrawerOpen(false),
+        'show-chart-tab': () => { setIsDrawerOpen(false); setMobileTerminalTab('chart'); },
+        'show-order-tab': () => { setIsDrawerOpen(false); setMobileTerminalTab('order'); },
+        'show-orderbook': () => { setMobileTerminalTab('order'); setShowMobileBook(true); },
         'show-positions-tab': () => setBottomTab('positions'),
         'show-history-tab': () => setBottomTab('history'),
       }}
@@ -1410,6 +1428,7 @@ function MainApp() {
                   return (
                     <button 
                       key={item.id} 
+                      data-tour={`nav-${item.id}`}
                       onClick={() => {
                         navigate(item.id);
                         setIsDrawerOpen(false);
@@ -1831,8 +1850,11 @@ function MainApp() {
                     />
                   ) : <OrderEntrySkeleton />}
 
-                  {/* دفتر سفارشات فشرده — فقط موبایل، جمع‌شونده و پیش‌فرض بسته */}
-                  <div className="xl:hidden mt-3">
+                  {/* دفتر سفارشات فشرده — فقط موبایل، جمع‌شونده و پیش‌فرض بسته.
+                      ⚠️ همان data-tour ستونِ دسکتاپ را دارد: تور هدفش را با
+                      «اولین نمونه‌ی دیده‌شونده» پیدا می‌کند، پس روی هر اندازه‌ی
+                      صفحه خودش نسخه‌ی درست را برمی‌دارد. */}
+                  <div data-tour="terminal-orderbook" className="xl:hidden mt-3">
                     <button
                       onClick={() => setShowMobileBook((v) => !v)}
                       className="w-full flex items-center justify-between bg-[#1e222d] border border-[#2a2e39] rounded-xl px-4 py-3 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"

@@ -31,8 +31,16 @@ import type { RouteId } from '../../router';
 /** همان کلیدی که HugoProvider برای سکوتِ صدای تایپ استفاده می‌کند — یک تنظیمِ صوتیِ واحد برای کل هوگو. */
 const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
 const AUTO_START_DELAY_MS = 900;
-/** پهنای تخمینیِ گروهِ هوگو+حباب — هم برای انتخابِ جهت، هم برای وسط‌چینیِ قدم‌های standalone. */
-const GROUP_W = 380;
+/**
+ * پهنای گروهِ هوگو+حباب.
+ *
+ * 🐛 پیش‌تر یک عددِ ثابتِ ۳۸۰ بود و روی موبایل کلِ گروه از صفحه بیرون می‌زد:
+ * سقفِ clamp می‌شد `innerWidth - 380 - 12` که روی یک گوشیِ ۳۹۰ پیکسلی منفی
+ * است، پس Math.min همیشه همان عددِ منفی را برمی‌گرداند و هوگو نصفه بیرون
+ * می‌ماند. حالا روی صفحه‌های باریک، گروه به اندازه‌ی صفحه جمع می‌شود.
+ */
+const GROUP_W_MAX = 380;
+const groupWidth = () => Math.min(GROUP_W_MAX, window.innerWidth - 24);
 
 export interface HugoTourApi {
   status: TourStatus;
@@ -246,6 +254,7 @@ function TourOverlay({
   // خودش transform را از روی animate={{scale}} می‌سازد و هر transform خامی
   // که این‌جا در style بگذاریم را overwrite می‌کند — یعنی وسط‌چینی با
   // درصد+ترنسفرم در عمل کار نمی‌کند.
+  const GROUP_W = groupWidth();
   const centeredLeft = Math.max(12, window.innerWidth / 2 - GROUP_W / 2);
 
   let anchorStyle: React.CSSProperties;
@@ -256,16 +265,18 @@ function TourOverlay({
     // ⚠️ هدف می‌تواند از خودِ ویوپورت بلندتر باشد (مثلاً بخشی که پیش از
     // مرکز کردنش هنوز کاملاً اسکرول نشده) — بدونِ این clamp، rect.top/bottom
     // می‌تواند بیرون از صفحه بیفتد و حباب اصلاً قابل‌کلیک نشود.
-    const clampLeft = (l: number) => Math.min(Math.max(l, 12), window.innerWidth - GROUP_W - 12);
+    // ⚠️ سقفِ clamp خودش با max(12, …) محافظت می‌شود: اگر گروه از صفحه پهن‌تر
+    // باشد، سقف منفی می‌شود و بدونِ این محافظ، عنصر به بیرونِ صفحه پرت می‌شد.
+    const clampLeft = (l: number) => Math.min(Math.max(l, 12), Math.max(12, window.innerWidth - GROUP_W - 12));
     const clampTop = (t: number) => Math.min(Math.max(t, 12), window.innerHeight - GROUP_H - 12);
     if (placement === 'bottom') {
       anchorStyle = { top: clampTop(targetRect.bottom + 22), left: clampLeft(targetRect.left + targetRect.width / 2 - GROUP_W / 2) };
     } else if (placement === 'top') {
       anchorStyle = { top: clampTop(targetRect.top - 210), left: clampLeft(targetRect.left + targetRect.width / 2 - GROUP_W / 2) };
     } else if (placement === 'right') {
-      anchorStyle = { top: clampTop(targetRect.top + targetRect.height / 2 - 40), left: Math.min(targetRect.right + 22, window.innerWidth - GROUP_W - 12) };
+      anchorStyle = { top: clampTop(targetRect.top + targetRect.height / 2 - 40), left: clampLeft(targetRect.right + 22) };
     } else {
-      anchorStyle = { top: clampTop(targetRect.top + targetRect.height / 2 - 40), left: Math.max(targetRect.left - GROUP_W - 22, 12) };
+      anchorStyle = { top: clampTop(targetRect.top + targetRect.height / 2 - 40), left: clampLeft(targetRect.left - GROUP_W - 22) };
     }
   } else {
     // هنوز در حالِ پیدا کردنِ هدف — چیزی نشان نده تا لحظه‌ای که آماده شود (نه پیش از رسیدنِ اسکرول).
@@ -295,7 +306,7 @@ function TourOverlay({
         <motion.div
           className="fixed z-[145] flex items-start gap-2"
           dir="ltr"
-          style={{ width: 380, ...anchorStyle }}
+          style={{ width: GROUP_W, ...anchorStyle }}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
@@ -303,7 +314,7 @@ function TourOverlay({
         >
           <div className="relative shrink-0">
             <div className="rounded-full bg-[#1a1d26]/90 backdrop-blur border border-amber-500/25 ring-4 ring-amber-500/20 shadow-xl shadow-black/40 p-1">
-              <HugoAvatar mood={step.mood} size={56} />
+              <HugoAvatar mood={step.mood} size={GROUP_W < 340 ? 44 : 56} />
             </div>
             {!showCentered && targetRect && <HugoPointer angleDeg={angle} reduceMotion={reduceMotion} />}
           </div>
