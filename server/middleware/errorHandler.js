@@ -19,11 +19,13 @@ export function errorHandler(err, req, res, next) {
 
   // ۳. خطاهای عمومی و مدیریت‌نشده
   const statusCode = err.statusCode || 500;
-  
-  // در محیط واقعی (Production) خطاهای داخلی را به کاربر نشان نمی‌دهیم تا امنیت حفظ شود
-  const message = process.env.NODE_ENV === 'production'
-    ? 'خطای داخلی سرور. لطفاً دقایقی دیگر دوباره تلاش کنید.'
-    : err.message || 'خطای سیستم';
+
+  // پیام خام خطا (اغلب انگلیسی و برای کاربر نامفهوم) فقط در حالت توسعه نمایش داده
+  // می‌شود. پیش‌فرض امن است — اگر NODE_ENV روی هاست تنظیم نشده باشد (مثلاً فراموش
+  // شدنِ متغیر NODE_ENV=production روی Railway)، باز هم چیزی به کاربر لو نمی‌رود.
+  const message = process.env.NODE_ENV === 'development'
+    ? err.message || 'خطای سیستم'
+    : 'خطای داخلی سرور. لطفاً دقایقی دیگر دوباره تلاش کنید.';
 
   return sendError(statusCode, message);
 }

@@ -114,7 +114,7 @@ router.get('/scenarios', async (req, res, next) => {
       orderBy: { createdAt: 'asc' },
       include: {
         dataset: { select: { timeframe: true, source: true, candles: true } },
-        lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, quizPassScore: true, exercisePassScore: true, exerciseRequired: true, _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } },
+        lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, quizPassScore: true, exercisePassScore: true, exerciseRequired: true, _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } } } } } },
       },
     });
 
@@ -150,7 +150,7 @@ router.get('/scenarios', async (req, res, next) => {
         if (!quality.acceptable) lockReason = 'داده‌ی تاریخی این سناریو کیفیت کافی ندارد و باید توسط ادمین جایگزین شود.';
         else if (previous && !previousProgress?.completedAt) lockReason = 'ابتدا درس قبلی را کامل کن.';
         else if (s.lesson && !lessonProgress?.contentCompletedAt) lockReason = 'ابتدا محتوای این درس را کامل کن.';
-        else if (s.lesson?._count.questions > 0 && !stagePassed(lessonProgress, 'theory', s.lesson.quizPassScore)) lockReason = 'ابتدا در آزمون این درس قبول شو.';
+        else if (s.lesson?._count.questionLinks > 0 && !stagePassed(lessonProgress, 'theory', s.lesson.quizPassScore)) lockReason = 'ابتدا در آزمون این درس قبول شو.';
         else if (s.lesson?._count.exercises > 0 && s.lesson.exerciseRequired !== false && !stagePassed(lessonProgress, 'practice', s.lesson.exercisePassScore)) lockReason = 'ابتدا تمرین عملی این درس را با موفقیت تمام کن.';
         return ({
         id: s.id,
@@ -307,7 +307,7 @@ router.post('/attempts', async (req, res, next) => {
   try {
     const scenario = await prisma.scenario.findFirst({
       where: { id: String(req.body?.scenarioId || ''), published: true, status: 'PUBLISHED', archivedAt: null },
-      include: { dataset: true, lesson: { include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } } } } } } },
+      include: { dataset: true, lesson: { include: { _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } } } } } } },
     });
     if (!scenario) return res.status(404).json({ error: 'سناریوی درخواستی یافت نشد یا هنوز منتشر نشده است.' });
     const quality = assessCandleQuality(scenario.dataset?.candles, (scenario.dataset?.timeframe ?? 1) * 60);
@@ -329,7 +329,7 @@ router.post('/attempts', async (req, res, next) => {
       if (!progress?.contentCompletedAt) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا محتوای درس را کامل کن.' });
       // ⚠️ همان stagePassed که صفحه‌ی درس و قفل تمرین استفاده می‌کنند — سه جا،
       // یک تعریف. جدا شدنشان یعنی صفحه یک چیز بگوید و در بسته بماند.
-      if (scenario.lesson._count.questions > 0 && !stagePassed(progress, 'theory', scenario.lesson.quizPassScore)) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا در آزمون درس قبول شو.' });
+      if (scenario.lesson._count.questionLinks > 0 && !stagePassed(progress, 'theory', scenario.lesson.quizPassScore)) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا در آزمون درس قبول شو.' });
       if (scenario.lesson._count.exercises > 0 && scenario.lesson.exerciseRequired !== false && !stagePassed(progress, 'practice', scenario.lesson.exercisePassScore)) return res.status(423).json({ error: 'این سناریو قفل است؛ ابتدا تمرین عملی درس را با موفقیت تمام کن.' });
     }
 
@@ -717,7 +717,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
     if (scenario.lessonId) {
       const lesson = await prisma.lesson.findUnique({
         where: { id: scenario.lessonId },
-        include: { _count: { select: { questions: { where: { status: 'published' } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
+        include: { _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
       });
       if (lesson?.skill) {
         const detailed = await prisma.lessonProgress.upsert({
@@ -728,7 +728,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
           where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
           data: mergeStage(detailed, 'arena', graded.score, lesson.arenaPassScore),
         });
-        const available = { theory: lesson._count.questions > 0, practice: lesson._count.exercises > 0, arena: lesson._count.scenarios > 0 };
+        const available = { theory: lesson._count.questionLinks > 0, practice: lesson._count.exercises > 0, arena: lesson._count.scenarios > 0 };
         savedProgress = await prisma.lessonProgress.update({
           where: { userId_lessonId: { userId: req.user.userId, lessonId: lesson.id } },
           data: completionUpdate(savedProgress, lesson, available),
