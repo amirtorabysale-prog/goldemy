@@ -21,14 +21,18 @@
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { X, Volume2, VolumeX } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { X, Volume2, VolumeX, Volume1 } from 'lucide-react';
 
 import { HugoAvatar } from './HugoAvatar';
-import { TONE_STYLE, moodTone, type HugoMood } from './moods';
+import { TONE_STYLE, MOOD_VOICE, moodTone, type HugoMood } from './moods';
 import { hugoReaction, type HugoEvent, type HugoReaction } from './reactions';
+import { useTypewriter } from './useTypewriter';
+import { playTypeTick } from './typeSound';
 
 const MUTE_KEY = 'goldemy_hugo_muted';
+/** جدا از MUTE_KEY عمداً: خاموش کردنِ کلِ هوگو با خاموش کردنِ فقط صدای تایپ فرق دارد. */
+const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
 
 type Speech = HugoReaction & { id: number };
 
@@ -166,8 +170,29 @@ function HugoCompanion({
   onNavigate?: (route: string) => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(() => localStorage.getItem(SOUND_MUTE_KEY) === 'true');
+  const reduceMotion = useReducedMotion();
   const mood = speech?.mood ?? 'idle';
   const tone = TONE_STYLE[moodTone(mood)];
+  const voice = MOOD_VOICE[mood];
+  const VoiceIcon = voice.icon;
+
+  const toggleSound = useCallback(() => {
+    setSoundMuted((v) => {
+      const next = !v;
+      localStorage.setItem(SOUND_MUTE_KEY, String(next));
+      return next;
+    });
+  }, []);
+
+  // ⚠️ resetKey جدا از line است: دو رویدادِ پشتِ‌سرهم می‌توانند عیناً همان
+  // جمله را بگویند (مثلاً «journey_complete» یک جمله‌ی ثابت دارد). بدونِ
+  // resetKey، هوک متن را «قبلاً تایپ شده» می‌دید و یک‌جا نشانش می‌داد.
+  const { shown, done } = useTypewriter(speech?.line ?? '', {
+    enabled: !!speech && !reduceMotion,
+    resetKey: speech?.id,
+    onTick: () => { if (!soundMuted) playTypeTick(); },
+  });
 
   if (muted) {
     return (
@@ -193,6 +218,7 @@ function HugoCompanion({
     >
       <div className="relative shrink-0">
         <motion.div
+          key={speech?.id ?? 'idle'}
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', damping: 14, stiffness: 220 }}
@@ -225,25 +251,49 @@ function HugoCompanion({
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={{ opacity: 0, x: -14, scale: 0.94 }}
             transition={{ type: 'spring', damping: 18, stiffness: 260 }}
-            className={`relative w-[13.5rem] sm:w-64 shrink rounded-2xl rounded-bl-sm border backdrop-blur-md p-3 pl-7 shadow-xl shadow-black/40 ${tone.bubble}`}
+            className={`relative w-[13.5rem] sm:w-64 shrink rounded-2xl rounded-bl-sm border backdrop-blur-md p-3 pl-10 shadow-xl shadow-black/40 ${tone.bubble}`}
           >
-            <button
-              onClick={dismiss}
-              className="absolute top-2 left-2 p-0.5 text-gray-500 hover:text-white cursor-pointer"
-              title="بستن"
-            >
-              <X className="h-3 w-3" />
-            </button>
-
-            <p className={`text-[11px] leading-relaxed font-medium ${tone.text}`}>{speech.line}</p>
-
-            {speech.action && onNavigate && (
+            <div className="absolute top-2 left-2 flex items-center gap-2">
               <button
+                onClick={toggleSound}
+                className="p-0.5 text-gray-500 hover:text-white cursor-pointer"
+                title={soundMuted ? 'روشن کردن صدای تایپ' : 'ساکت کردن صدای تایپ'}
+              >
+                {soundMuted ? <VolumeX className="h-3 w-3" /> : <Volume1 className="h-3 w-3" />}
+              </button>
+              <button
+                onClick={dismiss}
+                className="p-0.5 text-gray-500 hover:text-white cursor-pointer"
+                title="بستن"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 mb-1 opacity-80">
+              <VoiceIcon className={`h-3 w-3 shrink-0 ${tone.text}`} />
+              <span className={`text-[10px] font-bold ${tone.text}`}>{voice.label}</span>
+            </div>
+
+            <p className={`text-[11px] leading-relaxed font-medium ${tone.text}`}>
+              {shown}
+              {!done && (
+                <span
+                  aria-hidden="true"
+                  className={`inline-block w-[2px] h-[11px] align-middle mr-0.5 ${tone.text} bg-current animate-pulse`}
+                />
+              )}
+            </p>
+
+            {speech.action && onNavigate && done && (
+              <motion.button
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
                 onClick={() => { onNavigate(speech.action!.route); dismiss(); }}
                 className="mt-2.5 w-full text-[11px] font-bold py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 transition-colors cursor-pointer"
               >
                 {speech.action.label}
-              </button>
+              </motion.button>
             )}
           </motion.div>
         )}

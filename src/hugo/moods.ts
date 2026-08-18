@@ -12,6 +12,8 @@
  * ⚠️ شناسه‌ها نباید عوض شوند — در واکنش‌ها و تست‌ها به همین نام‌ها ارجاع می‌شود.
  */
 
+import { AlertTriangle, CheckCircle2, GraduationCap, Droplets, Brain, type LucideIcon } from 'lucide-react';
+
 export type HugoMood =
   | 'idle'
   | 'happy'
@@ -59,3 +61,30 @@ export const TONE_STYLE: Record<HugoTone, { bubble: string; text: string; ring: 
 };
 
 export const moodTone = (mood: HugoMood): HugoTone => MOODS[mood]?.tone ?? 'neutral';
+
+/**
+ * لحنِ گفت‌وگو — آیکون و برچسبی که بالای حبابِ گفت‌وگو نشان داده می‌شود.
+ *
+ * از TONE_STYLE جداست چون آن‌جا فقط ۴ تُنِ رنگی هست، ولی گفت‌وگو باید پنج حسِ
+ * جدا را نشان بدهد: هشدار، موفقیت، نگران، در حال فکر، و «مربی» — لحنِ
+ * پیش‌فرضی که بقیه‌ی حالت‌ها (آرام، متعجب، سردرگم، بازیگوش) به آن برمی‌گردند.
+ */
+export interface MoodVoice { label: string; icon: LucideIcon }
+
+const COACH: MoodVoice = { label: 'مربی', icon: GraduationCap };
+const SUCCESS: MoodVoice = { label: 'موفقیت', icon: CheckCircle2 };
+const WARNING: MoodVoice = { label: 'هشدار', icon: AlertTriangle };
+
+export const MOOD_VOICE: Record<HugoMood, MoodVoice> = {
+  idle: COACH,
+  happy: SUCCESS,
+  proud: SUCCESS,
+  celebrate: SUCCESS,
+  sad: WARNING,
+  surprised: COACH,
+  angry: WARNING,
+  worried: { label: 'نگران', icon: Droplets },
+  confused: COACH,
+  playful: COACH,
+  thinking: { label: 'در حال فکر', icon: Brain },
+};
