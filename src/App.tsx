@@ -53,6 +53,7 @@ import {
   Globe2,
   Sparkles,
   RefreshCw,
+  Gem,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -93,6 +94,7 @@ import { AdminPanel } from './pages/AdminPanel';
 import { AccountPage } from './pages/AccountPage';
 import { SkillPath } from './pages/SkillPath';
 import { Arena } from './pages/Arena';
+import { Pricing } from './pages/Pricing';
 import { LandingPage } from './pages/LandingPage';
 
 // ── ماژول‌های موضوعی ──
@@ -121,6 +123,7 @@ import { DnaRadar, TONE_COLORS } from './dna/DnaRadar';
 
 import { AnnouncementBanner, type Announcement } from './shell/AnnouncementBanner';
 import { ErrorBoundary } from './shell/ErrorBoundary';
+import { SupportWidget } from './shell/SupportWidget';
 
 /** یک دور گفتگو با مربی درباره‌ی یک معامله‌ی مشخص. */
 type AnalysisTurn = { question: string | null; content: string };
@@ -1148,6 +1151,7 @@ function MainApp() {
     { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
     { id: 'academy', label: 'مسیر آموزش مهارت', icon: GraduationCap },
     { id: 'arena', label: 'میدان تصمیم', icon: Swords },
+    { id: 'pricing', label: 'اشتراک', icon: Gem },
   ];
 
   // نام کوتاه و حرف اول، برای آواتار هدر
@@ -2244,9 +2248,16 @@ function MainApp() {
               onLogout={doLogout}
             />
           )}
+
+          {/* ════ PRICING PAGE ════ */}
+          {route === 'pricing' && (
+            <Pricing token={authToken} plan={profile?.plan} planExpiresAt={profile?.planExpiresAt} />
+          )}
           </PageFade>
         </main>
       </div>
+
+      <SupportWidget token={authToken} page={route} />
 
       {/* پرده‌ی جابه‌جایی — با هر تغییر مسیر یک‌بار پخش می‌شود */}
       <RouteTransition routeKey={route} />

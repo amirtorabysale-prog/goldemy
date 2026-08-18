@@ -67,6 +67,10 @@ router.get('/profile', async (req, res) => {
       createdAt: user.createdAt, tradingDNA: user.tradingDNA,
       progress,
       avatars: avatarsForLevel(progress.level),
+      // صفحه‌ی قیمت‌گذاری از همین دو فیلد «پلن فعلی» را نشان می‌دهد — بدون
+      // درخواست جدا. role اینجا نمی‌آید چون این پاسخ همان‌جایی است که فرانت‌اند
+      // برای هر کاربر (نه فقط ادمین) صدا می‌زند.
+      plan: user.plan, planExpiresAt: user.planExpiresAt,
     });
   } catch (err) {
     res.status(500).json({ error: 'خطای سرور.' });

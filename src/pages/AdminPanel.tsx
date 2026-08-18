@@ -15,6 +15,7 @@ import {
   Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
   AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
   GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown, PenLine,
+  LifeBuoy, Gem, Send,
   type LucideIcon,
 } from 'lucide-react';
 import { ScenarioRangeChart } from '../arena/ScenarioRangeChart';
@@ -30,13 +31,14 @@ const timeLabel = (iso: string) =>
 
 const reportReasonLabel: Record<string, string> = { ambiguous: 'مبهم', incorrect: 'اشتباه', outdated: 'قدیمی', other: 'سایر' };
 
-type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'lessons' | 'studio' | 'content' | 'health' | 'audit';
+type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'support' | 'lessons' | 'studio' | 'content' | 'health' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'overview', label: 'داشبورد', Icon: Activity },
   { id: 'quality', label: 'کیفیت آزمون', Icon: Flag },
   { id: 'users', label: 'کاربران', Icon: Users },
   { id: 'announce', label: 'اعلان سراسری', Icon: Megaphone },
+  { id: 'support', label: 'پشتیبانی', Icon: LifeBuoy },
   { id: 'lessons', label: 'درس و آزمون', Icon: BookOpen },
   { id: 'content', label: 'مدیریت داده و سناریو', Icon: GraduationCap },
   { id: 'studio', label: 'ساخت سناریو', Icon: PenLine },
@@ -48,6 +50,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [studioScenarioId, setStudioScenarioId] = useState<string | null>(null);
+  const [openReports, setOpenReports] = useState<number | null>(null);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(`/api/admin${path}`, {
@@ -65,6 +68,14 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
     }
     return data;
   }, [token]);
+
+  const reloadOpenReports = useCallback(() => {
+    api('/support/open-count').then((d) => setOpenReports(d.count)).catch(() => {});
+  }, [api]);
+
+  // ⚠️ فقط یک‌بار در بازشدنِ پنل، نه با هر تعویض تب — تا نشانِ روی تب همیشه
+  // به‌اندازه‌ی کافی تازه باشد بدون اینکه هر کلیک یک درخواست اضافه بزند.
+  useEffect(() => { reloadOpenReports(); }, [reloadOpenReports]);
 
   return (
     <div className="min-h-screen bg-[#131722] text-white" dir="rtl">
@@ -88,6 +99,9 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
             }`}
           >
             <t.Icon className="h-3.5 w-3.5" /> {t.label}
+            {t.id === 'support' && Boolean(openReports) && (
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">{openReports}</span>
+            )}
           </button>
         ))}
       </nav>
@@ -99,6 +113,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
           ? <UserDetail api={api} id={selectedUser} onBack={() => setSelectedUser(null)} />
           : <UserList api={api} onOpen={setSelectedUser} />)}
         {tab === 'announce' && <Announcements api={api} />}
+        {tab === 'support' && <SupportReports api={api} onChange={reloadOpenReports} />}
         {tab === 'lessons' && <Lessons api={api} />}
         {tab === 'content' && <Content
           api={api}
@@ -315,6 +330,9 @@ function UserList({ api, onOpen }: { api: Api; onOpen: (id: string) => void }) {
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-mono text-[12px] text-white">{u.phone}</span>
                     {u.role === 'admin' && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400 shrink-0">ادمین</span>}
+                    {u.plan && u.plan !== 'free' && (!u.planExpiresAt || new Date(u.planExpiresAt) > new Date()) && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-300 shrink-0">{PLAN_LABEL[u.plan] ?? u.plan}</span>
+                    )}
                     {u.displayName && <span className="text-[11px] text-gray-400 truncate">{u.displayName}</span>}
                   </div>
                   <span className="text-[10px] text-gray-400 shrink-0">{dateLabel(u.createdAt)}</span>
@@ -389,6 +407,62 @@ function DangerAction({ label, phone, description, confirmLabel, onConfirm, Icon
   );
 }
 
+const PLAN_LABEL: Record<string, string> = { free: 'رایگان', silver: 'نقره‌ای', gold: 'طلایی' };
+
+/**
+ * فعال‌سازی دستیِ پلن — تنها راهِ خرید اشتراک تا وقتی درگاه پرداختی وصل نشده.
+ * ادمین صرف‌نظر از این فیلد همیشه سقفِ همه‌ی پلن‌ها را دارد (server/services/plans.js)،
+ * پس این فرم روی خودِ ادمین بی‌اثر است — دقیقاً برای همین طراحی شده.
+ */
+function PlanEditor({ user, act }: { user: any; act: (path: string, init: RequestInit, ok: string) => Promise<void> }) {
+  const [plan, setPlan] = useState(user.plan ?? 'free');
+  const [expiresAt, setExpiresAt] = useState(user.planExpiresAt ? new Date(user.planExpiresAt).toISOString().slice(0, 10) : '');
+  const [busy, setBusy] = useState(false);
+
+  const active = user.plan && user.plan !== 'free' && (!user.planExpiresAt || new Date(user.planExpiresAt) > new Date());
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await act('/users/' + user.id + '/plan', {
+        method: 'POST',
+        body: JSON.stringify({ plan, expiresAt: expiresAt || null }),
+      }, `پلن به «${PLAN_LABEL[plan]}» تغییر کرد.`);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Panel title="اشتراک">
+      <div className="flex items-center gap-2">
+        <Gem className="h-3.5 w-3.5 text-amber-400" />
+        <p className="text-[11px] text-gray-300">
+          پلن فعلی: <span className={`font-bold ${active ? 'text-amber-400' : 'text-gray-400'}`}>{PLAN_LABEL[user.plan] ?? 'رایگان'}</span>
+          {active && user.planExpiresAt && <span className="text-gray-500"> — تا {dateLabel(user.planExpiresAt)}</span>}
+          {active && !user.planExpiresAt && <span className="text-gray-500"> — همیشگی</span>}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-end gap-2 mt-2">
+        <label className="space-y-1">
+          <span className="text-[10px] text-gray-400 block">پلن تازه</span>
+          <select value={plan} onChange={(e) => setPlan(e.target.value)}
+            className="bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-xs">
+            {Object.entries(PLAN_LABEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-[10px] text-gray-400 block">انقضا (خالی = همیشگی)</span>
+          <input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} dir="ltr"
+            className="bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-xs text-white" />
+        </label>
+        <button disabled={busy} onClick={submit}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
+          <Send className="h-3.5 w-3.5" /> ثبت پلن
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
 function UserDetail({ api, id, onBack }: { api: Api; id: string; onBack: () => void }) {
   const { data, error, loading, reload } = useResource<any>(api, `/users/${id}`);
   const [message, setMessage] = useState<string | null>(null);
@@ -425,6 +499,8 @@ function UserDetail({ api, id, onBack }: { api: Api; id: string; onBack: () => v
           <Stat label="تحلیل AI" value={num(analysesCount)} tone="text-purple-300" />
         </div>
       </Panel>
+
+      <PlanEditor user={user} act={act} />
 
       <Panel title="پرتفو">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -645,6 +721,91 @@ function Announcements({ api }: { api: Api }) {
                 </div>
               );
             })}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+
+// ══════════════════════════════════════════════
+// 🆘 پشتیبانی
+// ══════════════════════════════════════════════
+
+const REPORT_CATEGORY: Record<string, { label: string; className: string }> = {
+  bug: { label: 'مشکل', className: 'border-red-500/40 bg-red-500/10 text-red-300' },
+  subscription: { label: 'اشتراک', className: 'border-amber-500/40 bg-amber-500/10 text-amber-300' },
+  other: { label: 'سایر', className: 'border-sky-500/40 bg-sky-500/10 text-sky-300' },
+};
+
+const REPORT_STATUS: Record<string, string> = { open: 'باز', reviewed: 'بررسی‌شده', resolved: 'حل‌شده' };
+
+/**
+ * گزارش‌هایی که کاربران از هر صفحه‌ای می‌فرستند (src/shell/SupportWidget.tsx).
+ * عکس/فیلم اینجا نیست — اگر کاربر فرستاده باشد، دستی در تلگرام و با همین
+ * trackingCode پیدا می‌شود.
+ */
+function SupportReports({ api, onChange }: { api: Api; onChange: () => void }) {
+  const [status, setStatus] = useState('open');
+  const [page, setPage] = useState(1);
+  const [tick, setTick] = useState(0);
+  const resource = useResource<any>(api, `/support/reports?status=${status}&page=${page}`, [status, page, tick]);
+  const rows = resource.data?.reports ?? [];
+
+  const setReportStatus = async (id: string, next: string) => {
+    await api(`/support/reports/${id}/status`, { method: 'POST', body: JSON.stringify({ status: next }) });
+    setTick((n) => n + 1);
+    onChange();
+  };
+
+  return (
+    <div className="space-y-3">
+      <Panel title="گزارش‌های پشتیبانی" action={
+        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-1 text-xs">
+          <option value="open">باز</option>
+          <option value="reviewed">بررسی‌شده</option>
+          <option value="resolved">حل‌شده</option>
+          <option value="">همه</option>
+        </select>
+      }>
+        {!resource.data ? <Loading loading={resource.loading} error={resource.error} /> : rows.length === 0 ? (
+          <p className="text-[11px] text-gray-400 py-6 text-center">گزارشی در این وضعیت نیست.</p>
+        ) : (
+          <div className="space-y-2">
+            {rows.map((r: any) => {
+              const cat = REPORT_CATEGORY[r.category] ?? REPORT_CATEGORY.other;
+              return (
+                <div key={r.id} className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${cat.className}`}>{cat.label}</span>
+                      <span className="text-[11px] text-gray-300 font-bold truncate">{r.page}</span>
+                      <span className="text-[10px] text-gray-500 font-mono" dir="ltr">{r.trackingCode}</span>
+                    </div>
+                    <span className="text-[10px] text-gray-500 shrink-0">{timeLabel(r.createdAt)}</span>
+                  </div>
+                  <p className="text-[11px] text-gray-200 leading-relaxed whitespace-pre-line">{r.message}</p>
+                  <p className="text-[10px] text-gray-500 font-mono">{r.user?.phone}{r.user?.displayName ? ` · ${r.user.displayName}` : ''}</p>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {(['open', 'reviewed', 'resolved'] as const).filter((s) => s !== r.status).map((s) => (
+                      <button key={s} onClick={() => setReportStatus(r.id, s)}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white hover:border-amber-500/40 cursor-pointer">
+                        علامت‌گذاری «{REPORT_STATUS[s]}»
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {resource.data && resource.data.total > resource.data.pageSize && (
+          <div className="flex justify-between pt-1">
+            <button disabled={page === 1} onClick={() => setPage((p) => p - 1)} className="text-[11px] text-gray-400 disabled:opacity-30 cursor-pointer">قبلی</button>
+            <span className="text-[11px] text-gray-500">صفحه {num(page)}</span>
+            <button disabled={page * resource.data.pageSize >= resource.data.total} onClick={() => setPage((p) => p + 1)} className="text-[11px] text-gray-400 disabled:opacity-30 cursor-pointer">بعدی</button>
           </div>
         )}
       </Panel>

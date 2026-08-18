@@ -8,22 +8,32 @@ datasource db {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  phone          String   @unique
-  email          String?
-  displayName    String?
+  id              String    @id @default(cuid())
+  phone           String    @unique
+  email           String?
+  displayName     String?
   // تصویر اختصاصیِ آپلودشده — هنوز استفاده نمی‌شود، برای وقتی که آپلود اضافه شود.
-  avatarUrl      String?
+  avatarUrl       String?
   // یکی از آواتارهای آماده (server/services/avatars.js). بعضی‌شان با سطح باز می‌شوند.
-  avatarId       String?
-  role           String   @default("user")
+  avatarId        String?
+  role            String    @default("user")
   // آخرین هفته‌ای که کاربر گزارشش را دیده (کلید تاریخِ شنبه). خودِ گزارش ذخیره
   // نمی‌شود — هر بار از روی معاملات واقعی ساخته می‌شود تا هیچ‌وقت بیات نشود.
   // این فقط برای نشانِ «گزارش تازه» است.
-  lastReportSeen String?
-  isVerified     Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  lastReportSeen  String?
+  isVerified      Boolean   @default(false)
+  // ── اشتراک ──
+  // هیچ درگاه پرداختی وصل نیست: کاربر از صفحه‌ی قیمت‌گذاری درخواست می‌دهد (یک
+  // IssueReport با category=subscription)، و ادمین بعد از احراز پرداخت همین‌جا
+  // پلن را دستی فعال می‌کند (server/services/plans.js توضیح می‌دهد چرا).
+  // نقشِ admin همیشه سقفِ همه‌ی محدودیت‌ها را دارد، صرف‌نظر از این دو فیلد —
+  // این پنل خودِ ادمین باید بدون هیچ قفلی قابل تست باشد.
+  plan            String    @default("free")
+  // null یعنی همیشگی. ادمین می‌تواند هنگام فعال‌سازی یک تاریخ انقضا هم بگذارد.
+  planExpiresAt   DateTime?
+  planActivatedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   // ارتباط کاربر با شناسنامه ژنتیکی‌اش
   tradingDNA UserTradingDNA?
@@ -52,6 +62,36 @@ model User {
   questionExposures QuestionExposure[]
   questionReports   QuestionReport[]
   exerciseProgress  ExerciseProgress[]
+  issueReports      IssueReport[]
+}
+
+/**
+ * گزارش مشکل / درخواست پشتیبانی — از هر صفحه‌ی سایت قابل ارسال است.
+ * ⚠️ فقط متن اینجا ذخیره می‌شود. عکس/فیلم روی سرور آپلود نمی‌شود — کاربر آن را
+ * مستقیم به آیدی تلگرانِ پشتیبانی می‌فرستد (SUPPORT_TELEGRAM_USERNAME) و
+ * trackingCode را ضمیمه می‌کند تا ادمین بفهمد آن پیام مال کدام گزارش است.
+ * راه‌اندازیِ آپلود/بات تلگرام برای این مرحله زیادی است؛ وقتی حجم گزارش‌ها
+ * توجیه کرد می‌شود اضافه‌اش کرد.
+ */
+model IssueReport {
+  id           String    @id @default(cuid())
+  userId       String
+  // bug | subscription | other — دسته‌ی «subscription» از صفحه‌ی قیمت‌گذاری
+  // می‌آید و هیچ فرقی با یک گزارش عادی ندارد جز برچسبی که در پنل ادمین رنگ
+  // جداگانه می‌گیرد.
+  category     String    @default("bug")
+  page         String
+  message      String    @db.Text
+  trackingCode String    @unique
+  // open | reviewed | resolved
+  status       String    @default("open")
+  adminNote    String?
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
 }
 
 model UserTradingDNA {
@@ -235,7 +275,7 @@ model MarketCandle {
  */
 model MarketHistoryCandle {
   time       Int
-  timeframe Int
+  timeframe  Int
   open       Int
   high       Int
   low        Int
@@ -438,7 +478,6 @@ model Lesson {
 /**
  * سؤال مفهومی — عضو بانک سؤال، نه قفلِ یک درس.
  * نمره‌دهی‌اش کاملاً قطعی است و هیچ‌وقت به AI سپرده نمی‌شود.
- *
  * ⚠️ عمداً هیچ ارجاعی به Lesson ندارد. پیوند با درس‌ها از طریق LessonQuestion
  * است — همان چیزی که «بانک» را بانک می‌کند: یک سؤال با skill/topic مشخص
  * می‌تواند به چند درسِ هم‌موضوع پیشنهاد و وصل شود، نه فقط یکی.
@@ -660,30 +699,34 @@ model Scenario {
  * آزمایش به کاربر گفته می‌شود.
  */
 model Attempt {
-  id         String    @id @default(cuid())
-  userId     String
-  scenarioId String?
-  exerciseId String?
+  id          String    @id @default(cuid())
+  userId      String
+  scenarioId  String?
+  exerciseId  String?
   /**
    * assess = ارزیابی بدون دخالت · coach = حالت اصلاح با راهنمایی
    */
-  mode       String    @default("assess")
+  mode        String    @default("assess")
   /**
    * برنامه‌ای که کاربر *پیش از* شروع نوشته — مبنای سنجش پایبندی.
    */
-  plan       Json?
-  /** PLANNING تا زمان قفل Pre-plan؛ سپس ACTIVE. */
-  status     String    @default("PLANNING")
-  /** مبدأ واقعی سنجش زمان تصمیم‌گیری. */
+  plan        Json?
+  /**
+   * PLANNING تا زمان قفل Pre-plan؛ سپس ACTIVE.
+   */
+  status      String    @default("PLANNING")
+  /**
+   * مبدأ واقعی سنجش زمان تصمیم‌گیری.
+   */
   activatedAt DateTime?
-  cursor     Int       @default(0)
-  score      Int?
+  cursor      Int       @default(0)
+  score       Int?
   /**
    * نتیجه‌ی نمره‌دهی قطعی، تفکیک‌شده.
    */
-  breakdown  Json?
-  startedAt  DateTime  @default(now())
-  finishedAt DateTime?
+  breakdown   Json?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   scenario Scenario?       @relation(fields: [scenarioId], references: [id], onDelete: Restrict)

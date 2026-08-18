@@ -40,6 +40,7 @@ git push -u origin main
 | :--- | :--- | :--- |
 | `NODE_ENV` | `production` | فعال‌سازی حالت اجرایی توزیع‌شده و بهینه شده |
 | `GEMINI_API_KEY` | `کلید_API_شما` | کلید دسترسی به هوش مصنوعی گوگل برای فعال‌سازی بخش تحلیل‌گر و مربی معاملاتی (حاج مرتضی) |
+| `SUPPORT_TELEGRAM_USERNAME` | `@your_support_id` | آیدی تلگرامی که کاربران عکس/فیلمِ گزارش مشکل را برایش می‌فرستند |
 
 > 💡 **توجه:** پلتفرم Railway متغیر پورت `PORT` را به طور خودکار به برنامه تزریق می‌کند و سرور Express بومی ما آن را مستقیماً دریافت و روی هاست `0.0.0.0` گوش می‌دهد. نیازی به تعریف دستی آن نیست.
 
@@ -87,6 +88,7 @@ Go to the **Variables** tab of your service in Railway and add the following var
 | :--- | :--- | :--- |
 | `NODE_ENV` | `production` | Activates optimized production builds and static asset serving |
 | `GEMINI_API_KEY` | `YOUR_API_KEY` | Required to power Haj Morteza (AI Gold Market Mentor) |
+| `SUPPORT_TELEGRAM_USERNAME` | `@your_support_id` | Telegram ID users send issue-report screenshots/videos to |
 
 > 💡 **Note:** The `PORT` variable is automatically assigned and injected by Railway. Our Express server binds dynamically to this port on host `0.0.0.0`. No manual setup is needed for the port.
 

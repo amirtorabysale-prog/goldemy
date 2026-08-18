@@ -376,6 +376,8 @@ export interface UserProfile {
   createdAt: string;
   progress?: LevelProgress;
   avatars?: AvatarOption[];
+  plan?: string;
+  planExpiresAt?: string | null;
 }
 
 export interface AvatarOption {

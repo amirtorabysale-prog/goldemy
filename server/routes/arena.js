@@ -29,6 +29,7 @@ import { attemptConfiguration, createScenarioSnapshot } from '../services/scenar
 import { mergeStage, completionUpdate, stagePassed } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
 import { assessCandleQuality, importHistory, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES } from '../services/goldHistory.js';
+import { loadPlanUser, limitsFor } from '../services/plans.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -233,6 +234,22 @@ router.get('/practice', async (req, res, next) => {
  */
 router.post('/practice', practiceImportLimiter, async (req, res, next) => {
   try {
+    // ⚠️ پیش از هر تماس با سرویس بیرونی بررسی می‌شود: رد کردنِ یک درخواست که
+    // قرار است رد شود نباید سهمیه‌ی رایگانِ همان سرویس‌های بیرونی را مصرف کند.
+    const planUser = await loadPlanUser(prisma, req.user.userId);
+    const limits = limitsFor(planUser);
+    if (Number.isFinite(limits.freePracticeLifetime)) {
+      const used = await prisma.scenario.count({
+        where: { createdByUserId: req.user.userId, testedBehavior: FREE_PRACTICE_BEHAVIOR },
+      });
+      if (used >= limits.freePracticeLifetime) {
+        return res.status(402).json({
+          error: `سهمیه‌ی «تمرین آزاد» پلن رایگان (${limits.freePracticeLifetime} بار) تمام شده. برای تمرین بیشتر اشتراک تهیه کن.`,
+          upgrade: true,
+        });
+      }
+    }
+
     const now = Math.floor(Date.now() / 1000);
     const endTime = Math.min(Number(req.body?.endTime) || now, now);
     const result = await importHistory({ interval: req.body?.interval, startTime: req.body?.startTime, endTime });
@@ -343,6 +360,29 @@ router.post('/attempts', async (req, res, next) => {
         ...attemptPayload({ attempt: resumed, scenario: resumed.scenario, dataset: resumed.scenario.dataset }),
         plan: resumed.plan, balance: ARENA_BALANCE + realizedPnl(resumed.trades), trades: resumed.trades,
       });
+    }
+
+    // ⚠️ فقط شروعِ تلاشِ *تازه* شمرده می‌شود، نه بازیابی یک تلاشِ نیمه‌تمام
+    // (بالاتر با return برمی‌گردد) — وگرنه رفرش صفحه هم سهمیه مصرف می‌کرد.
+    const planUser = await loadPlanUser(prisma, req.user.userId);
+    const limits = limitsFor(planUser);
+    if (Number.isFinite(limits.dailyAttempts)) {
+      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+      // ⚠️ عمداً «تمرین آزاد» را نمی‌شمارد — آن سهمیه‌ی خودش را دارد
+      // (freePracticeLifetime، بالاتر در POST /practice). اگر اینجا شمرده
+      // می‌شد، تمرین آزاد سهمیه‌ی سناریوهای آموزشیِ همان روز را می‌خورد.
+      const startedToday = await prisma.attempt.count({
+        where: {
+          userId: req.user.userId, startedAt: { gte: dayStart },
+          scenario: { testedBehavior: { not: FREE_PRACTICE_BEHAVIOR } },
+        },
+      });
+      if (startedToday >= limits.dailyAttempts) {
+        return res.status(402).json({
+          error: `سهمیه‌ی امروزِ شروعِ سناریوی آموزشی (${limits.dailyAttempts} بار در پلن رایگان) تمام شده. فردا دوباره امتحان کن یا اشتراک تهیه کن.`,
+          upgrade: true,
+        });
+      }
     }
 
     // اجرای اول همیشه ارزیابی است. حالت اصلاح فقط بعد از یک‌بار تمام کردن باز

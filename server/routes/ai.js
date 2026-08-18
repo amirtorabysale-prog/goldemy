@@ -9,6 +9,7 @@ import { buildCoachContext } from '../services/coachContext.js';
 import { INITIAL_RIAL_BALANCE } from '../services/portfolio.js';
 import { buildProgress } from '../services/levels.js';
 import { levelStatsFor } from './user.js';
+import { loadPlanUser, limitsFor } from '../services/plans.js';
 import prisma from '../config/db.js';
 
 /** برچسب فارسی احساس‌ها — باید با EMOTIONS در فرانت‌اند یکی بماند. */
@@ -215,18 +216,23 @@ router.post('/ai-mentor/analyze-attempt', authMiddleware, aiLimiter, async (req,
 /**
  * سهمیه‌ی امروزِ کاربر برای تحلیل معامله.
  *
- * سقف از سطح کاربر می‌آید، نه یک عدد ثابت — این همان چیزی است که بالا رفتن سطح
- * را به یک پاداش واقعی تبدیل می‌کند، نه یک نشانِ تزئینی. وقتی اشتراک اضافه شود،
- * فقط یک شرط دیگر به همین‌جا اضافه می‌شود.
+ * سقفِ پایه از سطح کاربر می‌آید — همان چیزی که بالا رفتن سطح را به یک پاداش
+ * واقعی تبدیل می‌کند، نه یک نشانِ تزئینی — و اشتراک رویش *اضافه* می‌شود، نه
+ * جایگزینش. یعنی یک کاربرِ منضبطِ سطح بالا با پلن رایگان همچنان بیشتر از یک
+ * تازه‌وارد با پلن نقره‌ای سهمیه دارد؛ اشتراک فقط تندتر می‌کند، مسیر انضباط را
+ * دور نمی‌زند.
  */
 async function quotaFor(userId) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const [usedToday, progress] = await Promise.all([
+  const [usedToday, progress, planUser] = await Promise.all([
     prisma.tradeAnalysis.count({ where: { userId, createdAt: { gte: start } } }),
     levelStatsFor(userId).then(buildProgress),
+    loadPlanUser(prisma, userId),
   ]);
-  return { ...checkQuota(usedToday, progress.analysesPerDay), level: progress.level };
+  const bonus = limitsFor(planUser).analysisBonusPerDay;
+  const limit = Number.isFinite(bonus) ? progress.analysesPerDay + bonus : Infinity;
+  return { ...checkQuota(usedToday, limit), level: progress.level };
 }
 
 router.post('/ai-mentor', authMiddleware, aiLimiter, async (req, res) => {

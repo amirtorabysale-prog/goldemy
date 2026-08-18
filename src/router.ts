@@ -23,6 +23,7 @@ export const ROUTES = {
   profile: '/dna',
   academy: '/academy',
   arena: '/arena',
+  pricing: '/pricing',
   account: '/account',
   admin: '/admin',
 } as const;
@@ -30,13 +31,14 @@ export const ROUTES = {
 export type RouteId = keyof typeof ROUTES;
 
 /** عنوان تب مرورگر برای هر بخش — بخشی از حس «سایت درست‌وحسابی». */
-const TITLES: Record<RouteId, string> = {
+export const TITLES: Record<RouteId, string> = {
   dashboard: 'داشبورد',
   terminal: 'ترمینال معاملاتی',
   'ai-mentor': 'مربی هوشمند',
   profile: 'ترید دی‌ان‌ای',
   academy: 'مسیر آموزش مهارت',
   arena: 'میدان تصمیم',
+  pricing: 'اشتراک',
   account: 'حساب کاربری',
   admin: 'پنل مدیریت',
 };

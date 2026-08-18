@@ -238,14 +238,22 @@ export async function seedEducation(prisma, logger = console) {
           body: TRENDLINE_BODY,
           order: 1,
           published: true,
-          questions: {
-            create: TRENDLINE_QUESTIONS.map((q, i) => ({ ...q, order: i })),
-          },
         }],
       },
     },
     include: { lessons: true },
   });
+
+  // ⚠️ سؤال‌ها عضو بانکِ مشترکِ QuizQuestion‌اند، نه فرزندِ مستقیمِ Lesson — پس
+  // با یک create تودرتو ساخته نمی‌شوند و باید جدا ساخته و از طریق LessonQuestion
+  // وصل شوند (همان الگوی seedCurriculum.js → ensureBankQuestions).
+  for (let i = 0; i < TRENDLINE_QUESTIONS.length; i++) {
+    const q = TRENDLINE_QUESTIONS[i];
+    const question = await prisma.quizQuestion.create({
+      data: { ...q, skill: 'trendline', status: 'published', source: 'تألیف Goldemy', reviewedAt: new Date() },
+    });
+    await prisma.lessonQuestion.create({ data: { lessonId: course.lessons[0].id, questionId: question.id, order: i } });
+  }
 
   // همان تابعِ مشترک، تا مسیر «دوره‌ی تازه» و مسیر «دوره‌ی موجود» هیچ‌وقت از هم
   // جدا نیفتند. شکستش نباید کل کاشت را از بین ببرد — درس بدون تمرین هم کار می‌کند.

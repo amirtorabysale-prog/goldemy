@@ -28,8 +28,10 @@ import { qualityMetrics, versionSnapshot } from '../services/questionAnalytics.j
 import { draftVersionData } from '../services/scenarioVersion.js';
 import { publishChecklist, validateScenarioRules } from '../services/scenarioRules.js';
 import { backfillMarketHistory, marketHistoryCoverage } from '../services/marketHistory.js';
+import { PLAN_IDS } from '../services/plans.js';
 
 const USER_PAGE_SIZE = 25;
+const REPORT_PAGE_SIZE = 25;
 
 export function createAdminRoutes({ getTick, getWsClientCount }) {
   const router = express.Router();
@@ -104,7 +106,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
           // که بعداً به User اضافه شود خودبه‌خود لو می‌رفت.
           select: {
             id: true, phone: true, displayName: true, role: true, isVerified: true,
-            createdAt: true, avatarId: true,
+            createdAt: true, avatarId: true, plan: true, planExpiresAt: true,
             tradingDNA: { select: { totalTrades: true, winRate: true, disciplineScore: true } },
             _count: { select: { trades: true, aiMessages: true, tradeAnalyses: true } },
           },
@@ -124,6 +126,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         select: {
           id: true, phone: true, displayName: true, email: true, role: true, isVerified: true,
           createdAt: true, avatarId: true, tradingDNA: true,
+          plan: true, planExpiresAt: true, planActivatedAt: true,
         },
       });
       if (!user) return res.status(404).json({ error: 'کاربر یافت نشد.' });
@@ -171,6 +174,41 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       await prisma.user.update({ where: { id }, data: { role } });
       await audit(req.admin, 'role.change', { targetId: id, targetPhone: target.phone, detail: { from: target.role, to: role } });
       res.json({ ok: true, role });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ── فعال‌سازی دستیِ اشتراک ──
+   *
+   * هیچ درگاه پرداختی وصل نیست؛ این تنها راهِ فعال‌شدنِ یک پلن است — بعد از
+   * احراز پرداخت (بیرون از سایت، معمولاً از روی گزارشِ category=subscription
+   * در تب پشتیبانی). expiresAt اختیاری است؛ خالی یعنی همیشگی.
+   */
+  router.post('/users/:id/plan', async (req, res, next) => {
+    try {
+      const id = req.params.id;
+      const plan = req.body?.plan;
+      if (!PLAN_IDS.includes(plan)) return res.status(400).json({ error: 'پلن نامعتبر است.' });
+
+      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, phone: true, plan: true } });
+      if (!target) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+
+      let planExpiresAt = null;
+      if (req.body?.expiresAt) {
+        const parsed = new Date(req.body.expiresAt);
+        if (Number.isNaN(parsed.getTime())) return res.status(400).json({ error: 'تاریخ انقضا نامعتبر است.' });
+        planExpiresAt = parsed;
+      }
+
+      await prisma.user.update({
+        where: { id },
+        data: { plan, planExpiresAt, planActivatedAt: plan === 'free' ? null : new Date() },
+      });
+      await audit(req.admin, 'plan.change', {
+        targetId: id, targetPhone: target.phone,
+        detail: { from: target.plan, to: plan, expiresAt: planExpiresAt },
+      });
+      res.json({ ok: true, plan, planExpiresAt });
     } catch (err) { next(err); }
   });
 
@@ -254,6 +292,60 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       await audit(req.admin, 'announcement.delete', { detail: { id: req.params.id } });
       await prisma.announcement.delete({ where: { id: req.params.id } });
       res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  // ══════════════════════════════════════════════
+  // 🆘 پشتیبانی (گزارش مشکل / درخواست اشتراک)
+  // ══════════════════════════════════════════════
+
+  /** فقط برای نشانِ روی تبِ ناوبری — سبک نگه داشته شده تا با هر رفرشِ منو صدا زدنش مشکلی نسازد. */
+  router.get('/support/open-count', async (_req, res, next) => {
+    try {
+      res.json({ count: await prisma.issueReport.count({ where: { status: 'open' } }) });
+    } catch (err) { next(err); }
+  });
+
+  router.get('/support/reports', async (req, res, next) => {
+    try {
+      const status = ['open', 'reviewed', 'resolved'].includes(req.query.status) ? req.query.status : undefined;
+      const page = Math.max(1, parseInt(req.query.page) || 1);
+      const where = status ? { status } : {};
+
+      const [total, rows] = await Promise.all([
+        prisma.issueReport.count({ where }),
+        prisma.issueReport.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * REPORT_PAGE_SIZE,
+          take: REPORT_PAGE_SIZE,
+          include: { user: { select: { phone: true, displayName: true } } },
+        }),
+      ]);
+
+      res.json({ total, page, pageSize: REPORT_PAGE_SIZE, reports: rows });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/support/reports/:id/status', async (req, res, next) => {
+    try {
+      const status = req.body?.status;
+      if (!['open', 'reviewed', 'resolved'].includes(status)) return res.status(400).json({ error: 'وضعیت نامعتبر است.' });
+
+      const current = await prisma.issueReport.findUnique({ where: { id: req.params.id } });
+      if (!current) return res.status(404).json({ error: 'گزارش یافت نشد.' });
+
+      const adminNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim().slice(0, 500) : undefined;
+      const updated = await prisma.issueReport.update({
+        where: { id: current.id },
+        data: {
+          status,
+          resolvedAt: status === 'resolved' ? new Date() : null,
+          ...(adminNote !== undefined ? { adminNote } : {}),
+        },
+      });
+      await audit(req.admin, 'support.status', { targetId: current.id, detail: { from: current.status, to: status } });
+      res.json({ report: updated });
     } catch (err) { next(err); }
   });
 
