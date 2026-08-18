@@ -54,9 +54,13 @@ export function HugoSpeechBubble({
       transition={{ type: 'spring', damping: 20, stiffness: 260 }}
       className="relative w-[min(19rem,88vw)] rounded-2xl border border-amber-500/25 bg-[#1a1d26]/95 backdrop-blur-md p-4 shadow-2xl shadow-black/50"
     >
+      {/* 🐛 z-10 لازم است: ردیفِ عنوانِ پایین‌تر با اینکه pl-5 دارد، جعبه‌اش از
+          x=0 شروع می‌شود و چون *بعد* از این دکمه می‌آید، رویدادِ اشاره‌گر را
+          می‌بلعید و ✕ کلیک‌ناپذیر بود — کاربر فقط با Escape یا دکمه‌ی پاورقی
+          می‌توانست تور را ببندد. */}
       <button
         onClick={onSkip}
-        className="absolute top-3 left-3 p-0.5 text-gray-500 hover:text-white cursor-pointer"
+        className="absolute top-3 left-3 z-10 p-0.5 text-gray-500 hover:text-white cursor-pointer"
         title="رد کردن راهنما"
         aria-label="رد کردن راهنما"
       >
