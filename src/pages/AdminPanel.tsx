@@ -15,12 +15,13 @@ import {
   Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
   AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
   GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown, PenLine,
-  LifeBuoy, Gem, Send, Palette, HeartPulse,
+  LifeBuoy, Gem, Send, Palette, HeartPulse, Bot,
   type LucideIcon,
 } from 'lucide-react';
 import { ScenarioRangeChart } from '../arena/ScenarioRangeChart';
 import { ContentManager } from './admin/ContentManager';
 import { ReliabilityCenter } from './admin/ReliabilityCenter';
+import { MarketingCenter } from './admin/MarketingCenter';
 
 const num = (n: number | null | undefined, d = 0) =>
   new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
@@ -33,7 +34,7 @@ const timeLabel = (iso: string) =>
 
 const reportReasonLabel: Record<string, string> = { ambiguous: 'مبهم', incorrect: 'اشتباه', outdated: 'قدیمی', other: 'سایر' };
 
-type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'support' | 'lessons' | 'studio' | 'content' | 'cms' | 'health' | 'reliability' | 'audit';
+type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'support' | 'lessons' | 'studio' | 'content' | 'cms' | 'marketing' | 'health' | 'reliability' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'overview', label: 'داشبورد', Icon: Activity },
@@ -45,6 +46,7 @@ const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'content', label: 'مدیریت داده و سناریو', Icon: GraduationCap },
   { id: 'studio', label: 'ساخت سناریو', Icon: PenLine },
   { id: 'cms', label: 'مدیریت محتوا و ظاهر', Icon: Palette },
+  { id: 'marketing', label: 'مرکز بازاریابی هوشمند', Icon: Bot },
   { id: 'health', label: 'سلامت سامانه', Icon: Wifi },
   { id: 'reliability', label: 'سلامت سیستم', Icon: HeartPulse },
   { id: 'audit', label: 'سیاهه', Icon: Shield },
@@ -130,6 +132,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
           onNew={() => setStudioScenarioId(null)}
         />}
         {tab === 'cms' && <ContentManager api={api} />}
+        {tab === 'marketing' && <MarketingCenter api={api} />}
         {tab === 'health' && <Health api={api} />}
         {tab === 'reliability' && <ReliabilityCenter api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}

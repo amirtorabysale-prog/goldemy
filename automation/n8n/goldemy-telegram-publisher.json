@@ -1,0 +1,215 @@
+{
+  "name": "Goldemy — Telegram Publisher",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "goldemy-telegram-publish",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-in",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-200, 300],
+      "webhookId": "goldemy-telegram-publish"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "secret-match",
+              "leftValue": "={{$json[\"headers\"][\"x-goldemy-automation-secret\"]}}",
+              "rightValue": "={{$env.N8N_WEBHOOK_SECRET}}",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-secret",
+      "name": "Secret Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [40, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "has-content-id",
+              "leftValue": "={{$json[\"body\"][\"contentId\"]}}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            },
+            {
+              "id": "has-chat-id",
+              "leftValue": "={{$json[\"body\"][\"channel\"][\"chatId\"]}}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            },
+            {
+              "id": "has-message",
+              "leftValue": "={{$json[\"body\"][\"message\"]}}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-payload",
+      "name": "Payload Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [280, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": \"invalid secret\" } }}",
+        "options": { "responseCode": 401 }
+      },
+      "id": "respond-unauthorized",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [280, 500]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": \"invalid payload\" } }}",
+        "options": { "responseCode": 400 }
+      },
+      "id": "respond-bad-request",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [520, 500]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"accepted\": true } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "respond-accepted",
+      "name": "Respond 200 (accepted)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [520, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{$json[\"body\"][\"channel\"][\"chatId\"]}}",
+        "text": "={{$json[\"body\"][\"message\"]}}",
+        "additionalFields": {
+          "parse_mode": "={{$json[\"body\"][\"parseMode\"] || 'HTML'}}",
+          "disable_web_page_preview": false
+        }
+      },
+      "id": "telegram-send",
+      "name": "Telegram — Send Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [760, 200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Goldemy Marketing Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.GOLDEMY_CALLBACK_URL}}/api/internal/marketing/publish-result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Goldemy-Automation-Secret", "value": "={{$env.N8N_WEBHOOK_SECRET}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"contentId\": $('Webhook').item.json.body.contentId, \"success\": true, \"telegramMessageId\": String($json.message_id || $json.result?.message_id || ''), \"error\": null } }}",
+        "options": {}
+      },
+      "id": "report-success",
+      "name": "Report Success to Goldemy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.GOLDEMY_CALLBACK_URL}}/api/internal/marketing/publish-result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Goldemy-Automation-Secret", "value": "={{$env.N8N_WEBHOOK_SECRET}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"contentId\": $('Webhook').item.json.body.contentId, \"success\": false, \"telegramMessageId\": null, \"error\": String($json.error?.message || $json.error || 'ارسال به تلگرام پس از تلاش‌های مکرر ناموفق بود') } }}",
+        "options": {}
+      },
+      "id": "report-failure",
+      "name": "Report Failure to Goldemy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 320]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Secret Valid?", "type": "main", "index": 0 }]]
+    },
+    "Secret Valid?": {
+      "main": [
+        [{ "node": "Payload Valid?", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401", "type": "main", "index": 0 }]
+      ]
+    },
+    "Payload Valid?": {
+      "main": [
+        [{ "node": "Respond 200 (accepted)", "type": "main", "index": 0 }],
+        [{ "node": "Respond 400", "type": "main", "index": 0 }]
+      ]
+    },
+    "Respond 200 (accepted)": {
+      "main": [[{ "node": "Telegram — Send Message", "type": "main", "index": 0 }]]
+    },
+    "Telegram — Send Message": {
+      "main": [
+        [{ "node": "Report Success to Goldemy", "type": "main", "index": 0 }],
+        [{ "node": "Report Failure to Goldemy", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tehran"
+  },
+  "meta": {
+    "instanceId": "goldemy-telegram-publisher"
+  }
+}

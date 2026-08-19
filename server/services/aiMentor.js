@@ -1,16 +1,13 @@
 import { COACH_RULES } from './coachContext.js';
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { buildDnaInsights } from './dnaInsights.js';
+import { resolveModelName } from './aiModel.js';
 
 const AI_TIMEOUT_MS = 30000;
 /** بودجه‌ی کلِ تحلیل یک معامله — شاملِ کشف نام مدل، نه فقط تولید متن. */
 const ANALYSIS_BUDGET_MS = 28000;
-const MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // نتیجه‌ی کشف مدل ۶ ساعت کش می‌شود
-const PREFERRED_MODELS = ['gemini-1.5-flash', 'gemini-1.5-pro'];
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
-
-let modelCache = { name: null, at: 0 };
 
 const responseSchema = {
   type: SchemaType.OBJECT,
@@ -52,30 +49,6 @@ const fallbackResponse = (shortAnswer) => ({
   },
   dnaUpdate: {},
 });
-
-/** نام بهترین مدل در دسترس را برمی‌گرداند (با کش، تا به ازای هر پیام یک درخواست اضافه به گوگل نرود). */
-async function resolveModelName(apiKey) {
-  if (modelCache.name && Date.now() - modelCache.at < MODEL_CACHE_TTL_MS) {
-    return modelCache.name;
-  }
-
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, {
-    signal: AbortSignal.timeout(10000),
-  });
-  const data = await response.json();
-  if (!Array.isArray(data?.models)) throw new Error('MODEL_LIST_UNAVAILABLE');
-
-  const available = data.models
-    .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
-    .map((m) => m.name.replace('models/', ''));
-
-  if (available.length === 0) throw new Error('NO_MODEL_ENABLED');
-
-  const selected = PREFERRED_MODELS.find((name) => available.includes(name)) || available[0];
-  modelCache = { name: selected, at: Date.now() };
-  console.log(`[AI Engine] 🎯 Selected model: ${selected} (cached for 6h)`);
-  return selected;
-}
 
 class AiMentorService {
   static async getResponse({ userId, userMessage, userDNA = {}, chatHistory = [], userProfile = [], coachBrief = '' }) {

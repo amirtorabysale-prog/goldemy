@@ -51,6 +51,10 @@ import { seedCurriculum } from './services/seedCurriculum.js';
 import { backfillEducationProgress } from './services/backfillEducationProgress.js';
 import { createMarketRoutes } from './routes/market.js';
 import { createAdminRoutes } from './routes/admin.js';
+import { createMarketingRoutes } from './routes/marketing.js';
+import createMarketingCallbackRoutes from './routes/marketingCallback.js';
+import { runSchedulerTick } from './services/marketing/scheduler.js';
+import { runPlannerTick } from './services/marketing/planner.js';
 
 // ══════════════════════════════════════════════
 // 🛡️ Logging
@@ -512,6 +516,29 @@ const marketInterval = setInterval(() => {
     });
 }, OPTIMIZED_TICK_INTERVAL);
 
+// ══════════════════════════════════════════════
+// 📣 مرکز بازاریابی هوشمند — صف/زمان‌بند + برنامه‌ریزِ روزانه
+// عمداً حلقه‌ی جدا از marketInterval: خطای اینجا نباید تیکِ قیمتِ زنده را کند کند
+// یا با آن قاطی شود. هر دو تابع خودشان kill switch (MarketingSetting) را چک
+// می‌کنند؛ وقتی خاموش است فوراً برمی‌گردند.
+// ══════════════════════════════════════════════
+const MARKETING_SCHEDULER_INTERVAL_MS = 60_000;
+const MARKETING_PLANNER_INTERVAL_MS = 15 * 60_000;
+
+const marketingSchedulerInterval = setInterval(() => {
+  runSchedulerTick().catch((err) => {
+    Logger.error('marketing scheduler tick failed', err);
+    reportSystemFailure(err, { severity: SEVERITY.HIGH, feature: 'marketing-scheduler-tick' });
+  });
+}, MARKETING_SCHEDULER_INTERVAL_MS);
+
+const marketingPlannerInterval = setInterval(() => {
+  runPlannerTick().catch((err) => {
+    Logger.error('marketing planner tick failed', err);
+    reportSystemFailure(err, { severity: SEVERITY.HIGH, feature: 'marketing-planner-tick' });
+  });
+}, MARKETING_PLANNER_INTERVAL_MS);
+
 // اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند
 const heartbeatInterval = setInterval(() => {
   wss.clients.forEach((client) => {
@@ -761,6 +788,10 @@ app.use('/api/admin', createAdminRoutes({
   getTick: () => marketEngine.currentTick,
   getWsClientCount: () => [...wss.clients].filter((c) => c.readyState === 1).length,
 }));
+// 📣 مرکز بازاریابی هوشمند — ادمین (احراز هویت داخلِ خودِ روتر) و Callback داخلیِ
+// n8n (بدون احراز هویتِ کاربر؛ با Secretِ مشترک تأیید می‌شود — marketingCallback.js).
+app.use('/api/admin/marketing', createMarketingRoutes());
+app.use('/api/internal/marketing', createMarketingCallbackRoutes());
 // اعلان فعال — عمداً بدون احراز هویت و فقط-خواندنی: نوار اطلاع‌رسانی باید حتی
 // پیش از ورود هم دیده شود (مثلاً «امشب سرویس قطع است»).
 app.get('/api/announcement', async (req, res) => {
@@ -854,6 +885,8 @@ const gracefulShutdown = async (signal) => {
   clearInterval(goldInterval);
   clearInterval(usdInterval);
   clearInterval(heartbeatInterval);
+  clearInterval(marketingSchedulerInterval);
+  clearInterval(marketingPlannerInterval);
 
   const forceExit = setTimeout(() => {
     Logger.error('⚠️ هشدار: فرآیند توقف طولانی شد. توقف اجباری سیستم!');

@@ -1038,3 +1038,129 @@ model SkillProgress {
   @@unique([userId, skill])
   @@index([userId])
 }
+
+// ══════════════════════════════════════════════════════════════════════════
+// 📣 مرکز بازاریابی هوشمند — Telegram (server/services/marketing/*)
+// ══════════════════════════════════════════════════════════════════════════
+//
+// معماری: Goldemy مالکِ داده و منطق است. n8n فقط orchestration/ارسال به تلگرام/
+// retry/گزارش تحویل را انجام می‌دهد. ⚠️ هیچ توکنِ بات تلگرام اینجا ذخیره نمی‌شود —
+// فقط داخل Credential Store خودِ n8n. Goldemy هرگز مستقیم به Telegram API وصل
+// نمی‌شود (docs/MARKETING_AUTOMATION.md).
+
+/**
+ * یک کانال تلگرامیِ گلدمی. از ابتدا چندکاناله طراحی شده — هیچ فرضی روی تعداد
+ * یا نوع کانال نیست.
+ */
+model MarketingChannel {
+  id               String    @id @default(cuid())
+  name             String
+  slug             String    @unique
+  telegramChatId   String
+  telegramUsername String?
+  description      String?
+  contentCategory  String
+  tone             String    @default("friendly")
+  language         String    @default("fa")
+  isActive         Boolean   @default(true)
+  // MANUAL | APPROVAL | FULL_AUTO — پیش‌فرض همیشه APPROVAL (server/services/marketing/channels.js)
+  autoPublishMode  String    @default("APPROVAL")
+  postingFrequency String?
+  // ["09:00","18:30"]
+  preferredTimes   Json      @default("[]")
+  maxPostsPerDay   Int       @default(3)
+  forbiddenWords   Json      @default("[]")
+  forbiddenTopics  Json      @default("[]")
+  toneNotes        String?
+  aiPromptTemplate String?
+  maxLength        Int       @default(700)
+  // none | low | normal | high
+  emojiLevel       String    @default("normal")
+  allowHashtags    Boolean   @default(false)
+  defaultCta       String?
+  goldemyLinkPath  String?
+  // ── وضعیتِ اتصال — نمایش داده می‌شود، نه توکن ──
+  lastTestAt       DateTime?
+  lastTestOk       Boolean?
+  lastTestError    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  contents  MarketingContent[]
+  planItems MarketingPlanItem[]
+
+  @@index([isActive])
+}
+
+/**
+ * یک واحدِ محتوا برای یک کانال — از تولید تا انتشار، یک ردیف با تاریخچه‌ی status.
+ * ⚠️ id همین ردیف، خودِ کلیدِ idempotency است که به n8n و از آن به callback
+ * فرستاده می‌شود؛ نیازی به فیلد جدا نیست.
+ */
+model MarketingContent {
+  id                String    @id @default(cuid())
+  channelId         String
+  // EDUCATIONAL|PRODUCT_FEATURE|HUGO_TIP|QUIZ|POLL|ANNOUNCEMENT|RELEASE_NOTE|
+  // RISK_MANAGEMENT|PSYCHOLOGY|MARKET_NEWS|GOLDEMY_STATS|ENGAGEMENT
+  type              String
+  topic             String?
+  title             String?
+  body              String    @db.Text
+  cta               String?
+  mediaUrl          String?
+  // DRAFT|REVIEW|APPROVED|SCHEDULED|PUBLISHING|PUBLISHED|FAILED|CANCELLED
+  status            String    @default("DRAFT")
+  scheduledAt       DateTime?
+  publishedAt       DateTime?
+  telegramMessageId String?
+  aiGenerated       Boolean   @default(false)
+  aiPromptVersion   String?
+  qualityScore      Int?
+  qualityIssues     Json?
+  utmCampaign       String?
+  createdBy         String?
+  approvedBy        String?
+  failureCode       String?
+  failureMessage    String?
+  retryCount        Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  channel MarketingChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, status])
+  @@index([status, scheduledAt])
+}
+
+/**
+ * برنامه‌ریزیِ هفتگیِ محتوا — یک نوع‌محتوا به‌ازای هر روزِ هفته برای هر کانال.
+ * planner.js روزانه از روی همین جدول Draft می‌سازد (server/services/marketing/planner.js).
+ */
+model MarketingPlanItem {
+  id          String   @id @default(cuid())
+  channelId   String
+  // 0..6 — همان مقدارِ JS Date#getDay() محاسبه‌شده در Asia/Tehran
+  dayOfWeek   Int
+  contentType String
+  topic       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  channel MarketingChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, dayOfWeek])
+}
+
+/**
+ * کلیدِ خاموش/روشنِ سراسریِ اتوماسیونِ مارکتینگ — تک‌ردیفی (id ثابت "global").
+ * پیش‌فرض false: نبودِ ردیف هم یعنی خاموش — امن‌ترین حالتِ شروع.
+ * ⚠️ فقط زمان‌بندی و Full-Auto را کنترل می‌کند؛ انتشار دستی (اقدام صریح ادمین
+ * با تأییدِ دومرحله‌ای در UI) از این کلید عبور نمی‌کند.
+ */
+model MarketingSetting {
+  id                String   @id @default("global")
+  automationEnabled Boolean  @default(false)
+  updatedBy         String?
+  updatedAt         DateTime @updatedAt
+}
