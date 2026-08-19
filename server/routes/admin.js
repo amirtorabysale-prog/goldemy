@@ -34,6 +34,9 @@ import {
   updateContentItem, revertContentToDefault, revertContentToHistory, ContentValidationError,
 } from '../services/siteContent.js';
 import { NAMESPACES } from '../services/siteContentRegistry.js';
+import { reliabilityHealth } from '../services/reliability.js';
+import { listIncidents, updateIncidentStatus, INCIDENT_STATUSES } from '../services/incidents.js';
+import { SEVERITY_LEVELS } from '../services/severity.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -87,6 +90,37 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         ...healthReport({ tick: getTick(), wsClients: getWsClientCount(), env: process.env }),
         tables: { candles, historyCandles, plans, commitments, auditLogs: logs },
       });
+    } catch (err) { next(err); }
+  });
+
+  // ══════════════════════════════════════════════
+  // 🩺 سلامت سیستم — سنجه‌های واقعی + حوادثِ داخلی
+  // این جایگزینِ Sentry نیست؛ فقط لایه‌ی عملیاتیِ گلدمی رویش (server/services/reliability.js).
+  // ══════════════════════════════════════════════
+  router.get('/reliability/health', async (_req, res, next) => {
+    try {
+      res.json(await reliabilityHealth({ tick: getTick(), wsClients: getWsClientCount(), env: process.env }));
+    } catch (err) { next(err); }
+  });
+
+  router.get('/incidents', async (req, res, next) => {
+    try {
+      const status = INCIDENT_STATUSES.includes(req.query.status) ? req.query.status : undefined;
+      const severity = SEVERITY_LEVELS.includes(req.query.severity) ? req.query.severity : undefined;
+      const page = Math.max(1, parseInt(req.query.page) || 1);
+      res.json(await listIncidents({ status, severity, page }));
+    } catch (err) { next(err); }
+  });
+
+  router.post('/incidents/:id/status', async (req, res, next) => {
+    try {
+      const updated = await updateIncidentStatus(req.params.id, {
+        status: req.body?.status,
+        notes: req.body?.notes,
+        actor: req.admin,
+      });
+      await audit(req.admin, 'incident.status', { targetId: req.params.id, detail: { status: req.body?.status } });
+      res.json(updated);
     } catch (err) { next(err); }
   });
 

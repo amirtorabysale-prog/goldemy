@@ -12,6 +12,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import { LifeBuoy, X, Send, Copy, CheckCircle2 } from 'lucide-react';
 import { BACKEND_URL } from '../lib/constants';
 import { TITLES, type RouteId } from '../router';
+import { getCorrelationId } from '../lib/correlationId';
+import { APP_RELEASE } from '../lib/release';
+import { getLastSentryEventId } from '../lib/sentry';
 
 export function SupportWidget({ token, page }: { token: string; page: RouteId }) {
   const [open, setOpen] = useState(false);
@@ -32,10 +35,23 @@ export function SupportWidget({ token, page }: { token: string; page: RouteId })
     if (!trimmed) { setError('توضیح مشکل را بنویس.'); return; }
     setBusy(true); setError('');
     try {
+      // ⚠️ correlationId هم در هدر می‌رود (سرور همان را به‌عنوان correlationIdِ
+      // همین درخواست می‌پذیرد — server/middleware/correlationId.js) هم در بدنه،
+      // تا زنجیره‌ی «گزارش کاربر ← درخواست سرور ← خطای Sentry ← لاگ سرور» با
+      // یک شناسه‌ی واحد قابل ردیابی باشد.
+      const correlationId = getCorrelationId();
       const res = await fetch(`${BACKEND_URL}/api/support/reports`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ page: TITLES[page], message: trimmed, category: 'bug' }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Correlation-Id': correlationId,
+        },
+        body: JSON.stringify({
+          page: TITLES[page], message: trimmed, category: 'bug',
+          userAgent: navigator.userAgent, appRelease: APP_RELEASE,
+          sentryEventId: getLastSentryEventId(),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'ارسال گزارش ممکن نشد.');

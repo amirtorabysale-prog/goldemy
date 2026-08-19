@@ -15,11 +15,12 @@ import {
   Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
   AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
   GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown, PenLine,
-  LifeBuoy, Gem, Send, Palette,
+  LifeBuoy, Gem, Send, Palette, HeartPulse,
   type LucideIcon,
 } from 'lucide-react';
 import { ScenarioRangeChart } from '../arena/ScenarioRangeChart';
 import { ContentManager } from './admin/ContentManager';
+import { ReliabilityCenter } from './admin/ReliabilityCenter';
 
 const num = (n: number | null | undefined, d = 0) =>
   new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
@@ -32,7 +33,7 @@ const timeLabel = (iso: string) =>
 
 const reportReasonLabel: Record<string, string> = { ambiguous: 'مبهم', incorrect: 'اشتباه', outdated: 'قدیمی', other: 'سایر' };
 
-type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'support' | 'lessons' | 'studio' | 'content' | 'cms' | 'health' | 'audit';
+type Tab = 'overview' | 'quality' | 'users' | 'announce' | 'support' | 'lessons' | 'studio' | 'content' | 'cms' | 'health' | 'reliability' | 'audit';
 
 const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'overview', label: 'داشبورد', Icon: Activity },
@@ -45,6 +46,7 @@ const TABS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'studio', label: 'ساخت سناریو', Icon: PenLine },
   { id: 'cms', label: 'مدیریت محتوا و ظاهر', Icon: Palette },
   { id: 'health', label: 'سلامت سامانه', Icon: Wifi },
+  { id: 'reliability', label: 'سلامت سیستم', Icon: HeartPulse },
   { id: 'audit', label: 'سیاهه', Icon: Shield },
 ];
 
@@ -129,6 +131,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
         />}
         {tab === 'cms' && <ContentManager api={api} />}
         {tab === 'health' && <Health api={api} />}
+        {tab === 'reliability' && <ReliabilityCenter api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}
       </main>
     </div>
@@ -791,6 +794,14 @@ function SupportReports({ api, onChange }: { api: Api; onChange: () => void }) {
                   </div>
                   <p className="text-[11px] text-gray-200 leading-relaxed whitespace-pre-line">{r.message}</p>
                   <p className="text-[10px] text-gray-500 font-mono">{r.user?.phone}{r.user?.displayName ? ` · ${r.user.displayName}` : ''}</p>
+                  {/* بافتارِ سلامت سیستم — برای وصل‌کردن این گزارش به خطای واقعی در Sentry/لاگ سرور. */}
+                  {(r.correlationId || r.appRelease || r.userAgent) && (
+                    <div className="text-[10px] text-gray-500 space-y-0.5 border-t border-[#2a2e39]/60 pt-1.5">
+                      {r.correlationId && <p dir="ltr" className="font-mono">correlationId: {r.correlationId}</p>}
+                      {r.appRelease && <p dir="ltr" className="font-mono">{r.appRelease}</p>}
+                      {r.userAgent && <p className="truncate" title={r.userAgent}>{r.userAgent}</p>}
+                    </div>
+                  )}
                   <div className="flex gap-1.5 flex-wrap">
                     {(['open', 'reviewed', 'resolved'] as const).filter((s) => s !== r.status).map((s) => (
                       <button key={s} onClick={() => setReportStatus(r.id, s)}

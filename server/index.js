@@ -33,6 +33,10 @@ import { scoreTrade } from './services/accuracy.js';
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { correlationIdMiddleware } from './middleware/correlationId.js';
+import { initSentry } from './services/sentry.js';
+import { reportSystemFailure } from './services/incidentReporter.js';
+import { SEVERITY } from './services/severity.js';
 import authRoutes from './routes/auth.js';
 import aiRoutes from './routes/ai.js';
 import userRoutes from './routes/user.js';
@@ -61,6 +65,10 @@ if (!process.env.JWT_SECRET) {
   Logger.error('🔥 CRITICAL FATAL ERROR: JWT_SECRET is missing in environment variables!');
   process.exit(1);
 }
+
+// هرچه زودتر — بدون SENTRY_DSN کاملاً بی‌اثر است (server/services/sentry.js).
+initSentry();
+
 const JWT_SECRET = process.env.JWT_SECRET;
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -139,6 +147,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
+app.use(correlationIdMiddleware);
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use(generalLimiter);
@@ -339,6 +348,7 @@ async function checkTakeProfitStopLoss(currentPrice) {
       // کاربر خودش هم‌زمان دستی تسویه کرده — نه خطا، فقط رقابت بی‌ضرر روی زمان.
       if (err instanceof OrderError) continue;
       Logger.error('TP/SL auto-settle failed', err);
+      reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'auto-settlement-tp-sl', userId: position.userId });
       continue;
     }
 
@@ -390,6 +400,7 @@ async function checkLiquidations(currentPrice) {
     } catch (err) {
       if (err instanceof OrderError) continue;
       Logger.error('liquidation settle failed', err);
+      reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'auto-settlement-liquidation', userId: position.userId });
       continue;
     }
 
@@ -488,7 +499,12 @@ const marketInterval = setInterval(() => {
   // باید با حد ضرر خودش خارج شود نه با کال مارجین.
   checkTakeProfitStopLoss(result.tick.price)
     .then(() => checkLiquidations(result.tick.price))
-    .catch((err) => Logger.error('auto-settle failed', err));
+    .catch((err) => {
+      Logger.error('auto-settle failed', err);
+      // این خطا از داخلِ هیچ حلقه‌ای نیامده (آن‌ها خودشان catch دارند) —
+      // یعنی یک چیزِ سیستمی خراب است، مثلاً خودِ کوئریِ اولیه به دیتابیس نرسیده.
+      reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'market-tick-loop' });
+    });
 }, OPTIMIZED_TICK_INTERVAL);
 
 // اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند
@@ -717,6 +733,10 @@ wss.on('connection', (ws) => {
       }
     } catch (err) {
       Logger.error('WS Action Error:', err);
+      // این‌جا یعنی یک دستورِ کاربر (ثبت سفارش، بستن پوزیشن و…) به‌طور غیرمنتظره
+      // شکست خورد — نه یک خطای اعتبارسنجیِ عادی (آن‌ها با notify مدیریت می‌شوند
+      // و اصلاً این catch را نمی‌رسند).
+      reportSystemFailure(err, { severity: SEVERITY.HIGH, feature: 'ws-action', route: 'ws:message', userId: ws.userId });
       notify(ws, 'خطای داخلی سرور در پردازش درخواست.', 'error');
     }
   });
@@ -853,10 +873,14 @@ process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 process.on('uncaughtException', (error) => {
   Logger.error('💥 خطای پیش‌بینی نشده (Uncaught Exception):', error);
+  // best-effort: سرور دارد خاموش می‌شود، منتظرِ تمام‌شدنِ ارسال نمی‌مانیم.
+  reportSystemFailure(error, { severity: SEVERITY.CRITICAL, feature: 'uncaught-exception' });
   gracefulShutdown('uncaughtException');
 });
 
 // ⚠️ یک promise رد شده نباید کل سرور را خاموش کند (رفتار قبلی، باعث قطعی سرویس می‌شد).
 process.on('unhandledRejection', (reason) => {
   Logger.error('💥 پرامیسِ هندل‌نشده (Unhandled Rejection)', reason);
+  const err = reason instanceof Error ? reason : new Error(String(reason));
+  reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'unhandled-rejection' });
 });

@@ -11,6 +11,12 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      // 'hidden': فایلِ .map ساخته می‌شود (برای آپلود دستی به Sentry،
+      // docs/OBSERVABILITY.md) ولی هیچ sourceMappingURL در باندلِ عمومی نیست —
+      // منبعِ اصلیِ کد برای کاربرِ نهایی قابل‌مشاهده نمی‌ماند.
+      sourcemap: 'hidden' as const,
+    },
     server: {
       // اضافه کردن دامنه برای رفع خطای Blocked request
       allowedHosts: ['goldemy.org'],

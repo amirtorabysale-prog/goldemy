@@ -95,9 +95,53 @@ model IssueReport {
   createdAt    DateTime  @default(now())
   resolvedAt   DateTime?
 
+  // ── سلامت سیستم — همبستگیِ گزارش کاربر با خطای واقعی (فاز ۲) ──
+  // همه‌ی این‌ها اختیاری و افزایشی‌اند: گزارشِ قبل از این فاز هم دقیقاً مثل
+  // قبل کار می‌کند. correlationId زنجیره‌ی «گزارش کاربر → درخواست سرور →
+  // خطای Sentry → لاگ سرور» را قابل ردیابی می‌کند.
+  correlationId String?
+  userAgent     String?
+  appRelease    String?
+  sentryEventId String?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
+  @@index([correlationId])
+}
+
+/**
+ * رکورد داخلیِ حادثه — نه جایگزینِ Sentry، فقط لایه‌ی عملیاتیِ گلدمی رویش.
+ * فقط خطاهای HIGH/CRITICAL خودکار این‌جا می‌نشینند (server/services/incidents.js
+ * توضیح می‌دهد چرا)؛ MEDIUM/LOW فقط در Sentry/لاگ می‌مانند تا این جدول شلوغ نشود.
+ * fingerprint یعنی «همین خطا، از همین مسیر» — تکرارها occurrences را زیاد
+ * می‌کنند، نه ردیف تازه می‌سازند.
+ */
+model Incident {
+  id              String    @id @default(cuid())
+  fingerprint     String
+  title           String
+  severity        String // CRITICAL | HIGH | MEDIUM | LOW
+  source          String // server | client
+  route           String?
+  status          String    @default("NEW") // NEW | INVESTIGATING | FIXED | IGNORED
+  firstSeenAt     DateTime  @default(now())
+  lastSeenAt      DateTime  @default(now())
+  occurrences     Int       @default(1)
+  /**
+   * فهرستِ userId های متمایزِ دیده‌شده، حداکثر ۲۰۰ تا (server/services/incidents.js).
+   * عدد «کاربران درگیر» از طولِ همین آرایه محاسبه می‌شود — یک منبع حقیقت،
+   * نه دو شمارنده‌ی جدا که می‌توانند از هم جدا بیفتند.
+   */
+  affectedUserIds Json      @default("[]")
+  release         String?
+  sentryEventId   String?
+  notes           String?
+  resolvedAt      DateTime?
+  resolvedBy      String?
+
+  @@unique([fingerprint])
+  @@index([status, severity, lastSeenAt])
 }
 
 model UserTradingDNA {
@@ -414,7 +458,6 @@ model SiteContent {
  * تاریخچه‌ی تغییرات محتوا — فقط‌خواندنی و کامل، برای بازگردانی به هر نسخه‌ی قبلی.
  * الگویش دقیقاً مثل QuestionVersion است: هر ویرایش، پیش از اعمال، یک عکسِ فوری
  * از حالتِ قبلی می‌سازد.
- *
  * ⚠️ contentId عمداً بدون رابطه‌ی رسمی به SiteContent است — دقیقاً مثل
  * AuditLog.actorId. «بازگردانی به پیش‌فرض» ردیفِ SiteContent را حذف می‌کند
  * (schema همین فایل، بالاتر)؛ اگر این‌جا رابطه‌ی onDelete:Cascade می‌بود، همان

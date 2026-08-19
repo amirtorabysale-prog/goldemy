@@ -1,10 +1,15 @@
+import { classifyServerError } from '../services/severity.js';
+import { reportSystemFailure } from '../services/incidentReporter.js';
+
 export function errorHandler(err, req, res, next) {
   // لاگ کردن خطا برای دیباگ در سرور
-  console.error(`[ERROR] ${req.method} ${req.path}:`, err.message);
+  console.error(`[ERROR] ${req.method} ${req.path} (${req.correlationId || '—'}):`, err.message);
 
   // تابع کمکی برای ارسال پاسخ یکپارچه (استانداردسازی)
+  // correlationId همیشه در پاسخ می‌آید — حتی خطاهای ۴xx — تا کاربر بتواند
+  // همین کد را در گزارش مشکل بدهد و پشتیبانی مستقیم به همین درخواست برسد.
   const sendError = (status, message) => {
-    return res.status(status).json({ success: false, error: message });
+    return res.status(status).json({ success: false, error: message, correlationId: req.correlationId || null });
   };
 
   // ۱. خطای فرمت بدنه درخواست (JSON نامعتبر)
@@ -20,12 +25,25 @@ export function errorHandler(err, req, res, next) {
   // ۳. خطاهای عمومی و مدیریت‌نشده
   const statusCode = err.statusCode || 500;
 
-  // پیام خام خطا (اغلب انگلیسی و برای کاربر نامفهوم) فقط در حالت توسعه نمایش داده
-  // می‌شود. پیش‌فرض امن است — اگر NODE_ENV روی هاست تنظیم نشده باشد (مثلاً فراموش
-  // شدنِ متغیر NODE_ENV=production روی Railway)، باز هم چیزی به کاربر لو نمی‌رود.
+  // پیام خام خطا (اغلب انگلیسی و برای کاربر نامفهوم، و گاهی حاویِ جزئیاتِ
+  // داخلیِ Prisma/مسیرِ سرور) فقط در حالت توسعه نمایش داده می‌شود. پیش‌فرض امن
+  // است — اگر NODE_ENV روی هاست تنظیم نشده باشد (مثلاً فراموش شدنِ متغیر
+  // NODE_ENV=production روی Railway)، باز هم چیزی به کاربر لو نمی‌رود.
   const message = process.env.NODE_ENV === 'development'
     ? err.message || 'خطای سیستم'
     : 'خطای داخلی سرور. لطفاً دقایقی دیگر دوباره تلاش کنید.';
+
+  // 🎯 fire-and-forget — گزارش‌دهی به Sentry/Incident هرگز نباید پاسخِ کاربر را
+  // کند کند یا بشکند. فقط خطاهای واقعیِ سرور (۵xx) گزارش می‌شوند؛ خطای
+  // اعتبارسنجیِ کاربر (۴xx) حادثه‌ی سیستمی نیست.
+  if (statusCode >= 500) {
+    reportSystemFailure(err, {
+      severity: classifyServerError(err, req),
+      route: req.path,
+      userId: req.user?.userId,
+      correlationId: req.correlationId,
+    });
+  }
 
   return sendError(statusCode, message);
 }

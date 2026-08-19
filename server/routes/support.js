@@ -19,6 +19,9 @@ router.use(authMiddleware);
 const CATEGORIES = ['bug', 'subscription', 'other'];
 const MESSAGE_MAX = 2000;
 const PAGE_MAX = 80;
+const USER_AGENT_MAX = 300;
+const RELEASE_MAX = 60;
+const SENTRY_EVENT_ID_MAX = 40;
 
 /** بدون شماره‌های شبیه‌به‌هم (۰/O، ۱/I) — قرار است دستی در تلگرام تایپ شود. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -57,12 +60,25 @@ router.post('/reports', generalLimiter, async (req, res, next) => {
     if (!message) return res.status(400).json({ error: 'توضیح مشکل را بنویس.' });
     if (message.length > MESSAGE_MAX) return res.status(400).json({ error: `توضیح حداکثر ${MESSAGE_MAX} نویسه.` });
 
+    // ── بافتارِ سلامت سیستم — اختیاری، فقط برای ردیابیِ «این گزارش مالِ کدام
+    // درخواست/خطای واقعی بود» (server/services/incidentReporter.js توضیح می‌دهد
+    // چرا correlationId مهم است). هیچ‌کدام کاربر را مسدود نمی‌کند اگر خالی باشند.
+    const userAgent = String(req.body?.userAgent || '').trim().slice(0, USER_AGENT_MAX) || null;
+    const appRelease = String(req.body?.appRelease || '').trim().slice(0, RELEASE_MAX) || null;
+    const sentryEventId = String(req.body?.sentryEventId || '').trim().slice(0, SENTRY_EVENT_ID_MAX) || null;
+
     const trackingCode = await uniqueTrackingCode();
     await prisma.issueReport.create({
-      data: { userId: req.user.userId, category, page, message, trackingCode },
+      data: {
+        userId: req.user.userId, category, page, message, trackingCode,
+        // correlationId از میان‌افزار می‌آید (server/middleware/correlationId.js)، نه از بدنه‌ی
+        // درخواست — چون این مقدار باید همان چیزی باشد که در پاسخِ همین درخواست و در لاگ سرور ثبت شده.
+        correlationId: req.correlationId || null,
+        userAgent, appRelease, sentryEventId,
+      },
     });
 
-    res.json({ trackingCode, telegram: supportTelegram() });
+    res.json({ trackingCode, telegram: supportTelegram(), correlationId: req.correlationId || null });
   } catch (err) { next(err); }
 });
 
