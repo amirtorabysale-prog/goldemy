@@ -139,6 +139,11 @@ app.use(helmet({
         'https://scanner.tradingview.com',
         'https://www.google-analytics.com', 'https://*.google-analytics.com',
         'https://*.clarity.ms', 'https://c.bing.com',
+        // 🐛 بدون این، Sentry فرانت‌اند هیچ رویدادی نمی‌فرستاد — نه چون کدش خراب
+        // بود، چون CSP بی‌صدا هر fetch/XHR/beacon به دامنه‌ی ingestِ Sentry را
+        // مسدود می‌کرد. دامنه‌ی دقیق به‌جای سازمان (o<id>.ingest.<region>.sentry.io)
+        // است و می‌تواند بین ریجن‌ها فرق کند، پس عمداً کل زیردامنه‌های sentry.io مجازند.
+        'https://*.sentry.io', 'https://sentry.io',
       ],
       frameSrc: ['https://s.tradingview.com', 'https://www.tradingview.com'],
       upgradeInsecureRequests: IS_PRODUCTION ? [] : null,

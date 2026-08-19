@@ -34,6 +34,9 @@ export function initSentry() {
     replaysSessionSampleRate: Number(import.meta.env.VITE_SENTRY_REPLAY_SAMPLE_RATE ?? 0),
     replaysOnErrorSampleRate: Number(import.meta.env.VITE_SENTRY_REPLAY_ON_ERROR_SAMPLE_RATE ?? 0.1),
     sendDefaultPii: false,
+    // ⚠️ TEMP — فقط برای تشخیصِ باگِ CSP که جلوی رسیدنِ رویداد به Sentry را
+    // می‌گرفت؛ لاگِ فعالیتِ SDK را در کنسولِ مرورگر نشان می‌دهد. بعد از تأیید حذف شود.
+    debug: true,
   });
 }
 

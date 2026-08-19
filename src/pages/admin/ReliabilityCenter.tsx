@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity, AlertTriangle, CheckCircle2, RefreshCw, Server, Database, TrendingUp,
-  ShieldCheck, Bot, ExternalLink, X, Clock, Users,
+  ShieldCheck, Bot, ExternalLink, X, Clock, Users, Bug,
 } from 'lucide-react';
+// ⚠️ TEMP — فقط برای تأییدِ زنده‌ی رفعِ باگِ CSP (بعد از تأیید حذف شود؛ ببین SentryVerificationPanel پایین‌تر).
+import * as Sentry from '@sentry/react';
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
 
@@ -186,6 +188,32 @@ function IncidentRow({ api, incident, onChanged }: { api: Api; incident: any; on
   );
 }
 
+/**
+ * ⚠️ TEMP — فقط برای تأییدِ زنده‌بودنِ Sentry فرانت‌اند بعد از رفعِ باگِ CSP
+ * (connect-src قبلاً دامنه‌ی ingestِ Sentry را مسدود می‌کرد). بعد از تأیید در
+ * داشبورد Sentry، این کامپوننت و ایمپورتِ Sentry بالای فایل حذف می‌شوند.
+ */
+function SentryVerificationPanel() {
+  const [sent, setSent] = useState<string | null>(null);
+  return (
+    <Panel title="TEMP — تأیید Sentry فرانت‌اند">
+      <p className="text-[11px] text-gray-400 leading-relaxed">
+        این دکمه موقت است — فقط برای تأیید این‌که بعد از رفعِ CSP، مرورگر واقعاً درخواست به Sentry می‌فرستد.
+      </p>
+      <button
+        onClick={() => {
+          const eventId = Sentry.captureException(new Error('Goldemy frontend Sentry verification'));
+          setSent(eventId);
+        }}
+        className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20 text-[11px] font-bold transition-colors cursor-pointer"
+      >
+        <Bug className="h-3.5 w-3.5" /> ارسال خطای آزمایشی به Sentry
+      </button>
+      {sent && <p dir="ltr" className="text-[10px] text-emerald-300 font-mono mt-2">sent, eventId: {sent}</p>}
+    </Panel>
+  );
+}
+
 export function ReliabilityCenter({ api }: { api: Api }) {
   const [health, setHealth] = useState<any>(null);
   const [healthError, setHealthError] = useState('');
@@ -217,6 +245,7 @@ export function ReliabilityCenter({ api }: { api: Api }) {
       ) : (
         <>
           <OverallStatus status={health.status} onRefresh={() => setTick((n) => n + 1)} />
+          <SentryVerificationPanel />{/* TEMP — حذف بعد از تأیید */}
 
           <Panel title="سرویس‌ها">
             <ServicesGrid services={health.services} />
