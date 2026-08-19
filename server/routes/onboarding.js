@@ -13,6 +13,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import prisma from '../config/db.js';
 import { pendingOnboarding } from '../services/profileQuestions.js';
 import { journeyState, journeyHeadline } from '../services/onboardingJourney.js';
+import { resolvePublicContent } from '../services/siteContent.js';
 
 const router = Router();
 
@@ -56,8 +57,8 @@ async function signalsFor(userId) {
 router.get('/journey', async (req, res, next) => {
   try {
     const userId = req.user.userId;
-    const signals = await signalsFor(userId);
-    const state = journeyState(signals);
+    const [signals, contentOverrides] = await Promise.all([signalsFor(userId), resolvePublicContent('onboarding')]);
+    const state = journeyState(signals, contentOverrides);
 
     if (state.justCompleted) {
       const completedAt = new Date();
@@ -97,7 +98,8 @@ router.post('/journey/resume', async (req, res, next) => {
       where: { id: req.user.userId },
       data: { journeySkippedAt: null },
     });
-    const state = journeyState(await signalsFor(req.user.userId));
+    const [signals, contentOverrides] = await Promise.all([signalsFor(req.user.userId), resolvePublicContent('onboarding')]);
+    const state = journeyState(signals, contentOverrides);
     res.json({ ...state, headline: journeyHeadline(state) });
   } catch (err) {
     next(err);

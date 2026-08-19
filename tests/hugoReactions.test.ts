@@ -57,3 +57,19 @@ test('دارایی صفر یا نامعتبر باعث تقسیم بر صفر ن
   assert.equal(reactionForClosedTrade({ pnl: -50_000, equity: 0 }), 'trade_loss');
   assert.equal(reactionForClosedTrade({ pnl: -50_000, equity: -10 }), 'trade_loss');
 });
+
+// ══════════════════════════════════════════════
+// بازنویسیِ خط از «مدیریت محتوا و ظاهر» (HugoProvider آن را از سرور می‌خواند)
+// ══════════════════════════════════════════════
+
+test('overrideLines معتبر جایگزین جمله‌های پیش‌فرض می‌شود', () => {
+  const r = hugoReaction('welcome', 0, ['یک سلامِ تازه از ادمین']);
+  assert.equal(r.line, 'یک سلامِ تازه از ادمین');
+  // حالت و اولویت و ttl از جدولِ اصلی می‌آیند، نه از override.
+  assert.equal(r.mood, hugoReaction('welcome', 0).mood);
+});
+
+test('overrideLines خالی یا نامعتبر نادیده گرفته می‌شود و پیش‌فرض جایش را می‌گیرد', () => {
+  assert.equal(hugoReaction('welcome', 0, []).line, hugoReaction('welcome', 0).line);
+  assert.equal(hugoReaction('welcome', 0, undefined).line, hugoReaction('welcome', 0).line);
+});

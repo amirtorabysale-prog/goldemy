@@ -212,19 +212,25 @@ const TABLE: Record<HugoEvent, Variant> = {
  *
  * `seed` برای تست است: با seed مشخص، خروجی قطعی می‌شود. بدون آن، تصادفی —
  * که همان چیزی است که هوگو را از یک ضبط‌صوت جدا می‌کند.
+ *
+ * `overrideLines` از «مدیریت محتوا و ظاهر» می‌آید (HugoProvider آن را از
+ * /api/content/hugo می‌خواند و اینجا پاس می‌دهد) — این فایل عمداً خودش fetch
+ * نمی‌کند تا خالص و قابل‌تستِ بدون رندر بماند. آرایه‌ی خالی/نامعتبر یعنی نادیده
+ * گرفته شود و جمله‌های پیش‌فرضِ همین فایل استفاده شوند.
  */
-export function hugoReaction(event: HugoEvent, seed?: number): HugoReaction {
+export function hugoReaction(event: HugoEvent, seed?: number, overrideLines?: string[]): HugoReaction {
   const variant = TABLE[event];
   if (!variant) {
     return { mood: 'idle', line: '', ttl: 0, priority: 0 };
   }
+  const lines = Array.isArray(overrideLines) && overrideLines.length > 0 ? overrideLines : variant.lines;
   const index = seed === undefined
-    ? Math.floor(Math.random() * variant.lines.length)
-    : Math.abs(Math.floor(seed)) % variant.lines.length;
+    ? Math.floor(Math.random() * lines.length)
+    : Math.abs(Math.floor(seed)) % lines.length;
 
   return {
     mood: variant.mood,
-    line: variant.lines[index],
+    line: lines[index],
     ttl: variant.ttl,
     priority: variant.priority,
     ...(variant.action ? { action: variant.action } : {}),

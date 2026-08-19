@@ -154,10 +154,14 @@ function progressFor(step, signals) {
  * انجام شده انکار کند.
  *
  * @param {JourneySignals} signals
+ * @param {Record<string, string>} [contentOverrides] — از «مدیریت محتوا و ظاهر»
+ *   (namespace=onboarding)؛ کلید هر فیلد `steps.<id>.<field>` است. نبودِ کلید
+ *   یعنی همان متنِ پیش‌فرضِ بالا دست‌نخورده می‌ماند.
  */
-export function journeyState(signals = {}) {
+export function journeyState(signals = {}, contentOverrides = {}) {
   const skipped = Boolean(signals.skippedAt);
   const storedCompletedAt = signals.completedAt || null;
+  const text = (step, fieldName) => contentOverrides[`steps.${step.id}.${fieldName}`] ?? step[fieldName];
 
   const steps = [];
   let currentAssigned = false;
@@ -175,11 +179,11 @@ export function journeyState(signals = {}) {
     steps.push({
       id: step.id,
       order: step.order,
-      title: step.title,
-      kicker: step.kicker,
-      description: step.description,
-      cta: step.cta,
-      reward: step.reward,
+      title: text(step, 'title'),
+      kicker: text(step, 'kicker'),
+      description: text(step, 'description'),
+      cta: text(step, 'cta'),
+      reward: text(step, 'reward'),
       route: step.route,
       status,
       goal: { current: Math.min(current, step.target), target: step.target },

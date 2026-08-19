@@ -29,6 +29,11 @@ import { draftVersionData } from '../services/scenarioVersion.js';
 import { publishChecklist, validateScenarioRules } from '../services/scenarioRules.js';
 import { backfillMarketHistory, marketHistoryCoverage } from '../services/marketHistory.js';
 import { PLAN_IDS } from '../services/plans.js';
+import {
+  listContentForAdmin, getContentItem, getContentHistory,
+  updateContentItem, revertContentToDefault, revertContentToHistory, ContentValidationError,
+} from '../services/siteContent.js';
+import { NAMESPACES } from '../services/siteContentRegistry.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -1311,6 +1316,71 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         heaviest: heaviest.map(([id, count]) => ({ count, user: users.find((u) => u.id === id) ?? { id } })),
       });
     } catch (err) { next(err); }
+  });
+
+  // ── مدیریت محتوا و ظاهر ──
+  //
+  // فقط کلیدهای رجیستری‌شده در siteContentRegistry.js قابل خواندن/نوشتن‌اند —
+  // همان چیزی که تضمین می‌کند ادمین از این راه به هیچ تنظیمِ امنیتی، منطق
+  // معاملاتی یا داده‌ی کاربر دسترسی پیدا نکند.
+  router.get('/content', async (req, res, next) => {
+    try {
+      const namespace = NAMESPACES.includes(req.query.namespace) ? req.query.namespace : undefined;
+      const items = await listContentForAdmin({ namespace, q: req.query.q });
+      res.json({ items, namespaces: NAMESPACES });
+    } catch (err) { next(err); }
+  });
+
+  router.get('/content/:namespace/:key', async (req, res, next) => {
+    try {
+      const item = await getContentItem(req.params.namespace, req.params.key);
+      if (!item) return res.status(404).json({ error: 'یافت نشد.' });
+      res.json(item);
+    } catch (err) { next(err); }
+  });
+
+  router.get('/content/:namespace/:key/history', async (req, res, next) => {
+    try {
+      const history = await getContentHistory(req.params.namespace, req.params.key);
+      if (history === null) return res.status(404).json({ error: 'یافت نشد.' });
+      res.json({ history });
+    } catch (err) { next(err); }
+  });
+
+  router.put('/content/:namespace/:key', async (req, res, next) => {
+    try {
+      const item = await updateContentItem(req.params.namespace, req.params.key, req.body?.value, req.admin);
+      await audit(req.admin, 'content.update', { detail: { namespace: req.params.namespace, key: req.params.key } });
+      res.json(item);
+    } catch (err) {
+      if (err instanceof ContentValidationError) {
+        return res.status(err.notFound ? 404 : 400).json({ error: err.message });
+      }
+      next(err);
+    }
+  });
+
+  router.post('/content/:namespace/:key/revert', async (req, res, next) => {
+    try {
+      const item = await revertContentToDefault(req.params.namespace, req.params.key, req.admin);
+      if (!item) return res.status(404).json({ error: 'یافت نشد.' });
+      await audit(req.admin, 'content.revert-default', { detail: { namespace: req.params.namespace, key: req.params.key } });
+      res.json(item);
+    } catch (err) { next(err); }
+  });
+
+  router.post('/content/:namespace/:key/revert/:historyId', async (req, res, next) => {
+    try {
+      const item = await revertContentToHistory(req.params.namespace, req.params.key, req.params.historyId, req.admin);
+      if (!item) return res.status(404).json({ error: 'یافت نشد.' });
+      await audit(req.admin, 'content.revert-history', {
+        detail: { namespace: req.params.namespace, key: req.params.key, historyId: req.params.historyId },
+      });
+      res.json(item);
+    } catch (err) {
+      if (err instanceof ContentValidationError) return res.status(400).json({ error: err.message });
+      next(err);
+    }
   });
 
   return router;

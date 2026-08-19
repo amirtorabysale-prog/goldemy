@@ -12,11 +12,24 @@ import {
   Activity,
   Brain,
   Bot,
+  Send,
+  Instagram,
+  LifeBuoy,
 } from 'lucide-react';
 
 import { AnimatedLogoMark } from '../ui/LogoTransition';
+import { useSiteContent, pick } from '../lib/useSiteContent';
 
 export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
+  const { items: footerItems } = useSiteContent('footer');
+  const { items: landingItems } = useSiteContent('landing');
+  const footerText = pick(footerItems, 'text', 'گلدِمی یک محیط تمرینی است. هیچ پول واقعی‌ای جابه‌جا نمی‌شود و هیچ توصیه‌ی سرمایه‌گذاری داده نمی‌شود.');
+  const footerCtaLabel = pick(footerItems, 'ctaLabel', 'شروع رایگان ←');
+  const supportUrl = pick(footerItems, 'supportUrl', '');
+  const telegramUrl = pick(footerItems, 'telegramUrl', '');
+  const instagramUrl = pick(footerItems, 'instagramUrl', '');
+  const headerCta = pick(landingItems, 'headerCta', 'ورود');
+
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -75,7 +88,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
             <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 object-contain" />
             <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
           </div>
-          <a href="#login" className="text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 px-4 py-2 rounded-lg transition-colors">ورود</a>
+          <a href="#login" className="text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 px-4 py-2 rounded-lg transition-colors">{headerCta}</a>
         </div>
       </header>
 
@@ -149,10 +162,29 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
 
       <footer className="border-t border-[#2a2e39]">
         <div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-[11px] text-gray-400">
-            گلدِمی یک محیط تمرینی است. هیچ پول واقعی‌ای جابه‌جا نمی‌شود و هیچ توصیه‌ی سرمایه‌گذاری داده نمی‌شود.
-          </p>
-          <a href="#login" className="text-xs font-bold text-amber-400 hover:text-amber-300">شروع رایگان ←</a>
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+            <p className="text-[11px] text-gray-400">{footerText}</p>
+            {(supportUrl || telegramUrl || instagramUrl) && (
+              <div className="flex items-center gap-3">
+                {supportUrl && (
+                  <a href={supportUrl} target="_blank" rel="noopener noreferrer" title="پشتیبانی" className="text-gray-500 hover:text-amber-400 transition-colors">
+                    <LifeBuoy className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                {telegramUrl && (
+                  <a href={telegramUrl} target="_blank" rel="noopener noreferrer" title="تلگرام" className="text-gray-500 hover:text-sky-400 transition-colors">
+                    <Send className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                {instagramUrl && (
+                  <a href={instagramUrl} target="_blank" rel="noopener noreferrer" title="اینستاگرام" className="text-gray-500 hover:text-pink-400 transition-colors">
+                    <Instagram className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+          <a href="#login" className="text-xs font-bold text-amber-400 hover:text-amber-300">{footerCtaLabel}</a>
         </div>
       </footer>
     </div>

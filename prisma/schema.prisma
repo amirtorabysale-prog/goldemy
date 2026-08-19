@@ -8,20 +8,20 @@ datasource db {
 }
 
 model User {
-  id              String    @id @default(cuid())
-  phone           String    @unique
-  email           String?
-  displayName     String?
+  id                 String    @id @default(cuid())
+  phone              String    @unique
+  email              String?
+  displayName        String?
   // تصویر اختصاصیِ آپلودشده — هنوز استفاده نمی‌شود، برای وقتی که آپلود اضافه شود.
-  avatarUrl       String?
+  avatarUrl          String?
   // یکی از آواتارهای آماده (server/services/avatars.js). بعضی‌شان با سطح باز می‌شوند.
-  avatarId        String?
-  role            String    @default("user")
+  avatarId           String?
+  role               String    @default("user")
   // آخرین هفته‌ای که کاربر گزارشش را دیده (کلید تاریخِ شنبه). خودِ گزارش ذخیره
   // نمی‌شود — هر بار از روی معاملات واقعی ساخته می‌شود تا هیچ‌وقت بیات نشود.
   // این فقط برای نشانِ «گزارش تازه» است.
-  lastReportSeen  String?
-  isVerified      Boolean   @default(false)
+  lastReportSeen     String?
+  isVerified         Boolean   @default(false)
   // ── مسیر شروع ──
   // خودِ قدم‌ها ذخیره نمی‌شوند؛ از داده‌ی واقعی خوانده می‌شوند
   // (server/services/onboardingJourney.js توضیح می‌دهد چرا). این دو فقط
@@ -34,12 +34,12 @@ model User {
   // پلن را دستی فعال می‌کند (server/services/plans.js توضیح می‌دهد چرا).
   // نقشِ admin همیشه سقفِ همه‌ی محدودیت‌ها را دارد، صرف‌نظر از این دو فیلد —
   // این پنل خودِ ادمین باید بدون هیچ قفلی قابل تست باشد.
-  plan            String    @default("free")
+  plan               String    @default("free")
   // null یعنی همیشگی. ادمین می‌تواند هنگام فعال‌سازی یک تاریخ انقضا هم بگذارد.
-  planExpiresAt   DateTime?
-  planActivatedAt DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  planExpiresAt      DateTime?
+  planActivatedAt    DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   // ارتباط کاربر با شناسنامه ژنتیکی‌اش
   tradingDNA UserTradingDNA?
@@ -380,6 +380,60 @@ model Announcement {
   createdAt DateTime @default(now())
 
   @@index([active, createdAt])
+}
+
+/**
+ * محتوای قابل‌ویرایشِ ادمین — سیستم «مدیریت محتوا و ظاهر».
+ * فقط کلید/فضای‌نامی که در server/services/siteContentRegistry.js تعریف شده
+ * می‌تواند اینجا ردیف بگیرد؛ سرور هر (namespace,key) ناشناخته را رد می‌کند —
+ * این آلوولیست، نه این جدول، همان چیزی است که جلوی نوشتنِ کلیدهای دلخواه
+ * (تنظیمات امنیتی، منطق معاملاتی و…) را می‌گیرد.
+ * یک ردیف تا وقتی ادمین آن را ویرایش نکرده اصلاً وجود ندارد. نبودنش یعنی
+ * «مقدار پیش‌فرضِ کد را نشان بده» — همان مقداری که همین امروز، پیش از این
+ * سیستم، در کد بود. این هم فال‌بکِ امن در قطعیِ دیتابیس است و هم تضمین می‌کند
+ * راه‌اندازیِ اولیه‌ی این سیستم هیچ متنی را روی سایت عوض نمی‌کند.
+ */
+model SiteContent {
+  id             String   @id @default(cuid())
+  namespace      String
+  key            String
+  /**
+   * شکل و اعتبارسنجیِ value را نوعِ ثبت‌شده در registry تعیین می‌کند، نه این ستون.
+   */
+  value          Json
+  updatedBy      String?
+  updatedByPhone String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([namespace, key])
+  @@index([namespace])
+}
+
+/**
+ * تاریخچه‌ی تغییرات محتوا — فقط‌خواندنی و کامل، برای بازگردانی به هر نسخه‌ی قبلی.
+ * الگویش دقیقاً مثل QuestionVersion است: هر ویرایش، پیش از اعمال، یک عکسِ فوری
+ * از حالتِ قبلی می‌سازد.
+ *
+ * ⚠️ contentId عمداً بدون رابطه‌ی رسمی به SiteContent است — دقیقاً مثل
+ * AuditLog.actorId. «بازگردانی به پیش‌فرض» ردیفِ SiteContent را حذف می‌کند
+ * (schema همین فایل، بالاتر)؛ اگر این‌جا رابطه‌ی onDelete:Cascade می‌بود، همان
+ * حذف کل تاریخچه‌ی همین کلید را هم با خودش می‌برد — یعنی درست همان لحظه‌ای که
+ * تاریخچه بیشترین ارزش را دارد (بعد از یک بازگردانی)، خودش پاک می‌شد. تاریخچه
+ * با (namespace,key) خوانده می‌شود، نه با دنبال‌کردنِ رابطه.
+ */
+model SiteContentHistory {
+  id             String   @id @default(cuid())
+  contentId      String
+  namespace      String
+  key            String
+  oldValue       Json?
+  newValue       Json
+  changedBy      String
+  changedByPhone String
+  createdAt      DateTime @default(now())
+
+  @@index([namespace, key, createdAt])
 }
 
 model OtpRecord {

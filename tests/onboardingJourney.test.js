@@ -82,6 +82,21 @@ test('هر قدم یک جمله‌ی هوگو دارد و جمله‌ی پس ا�
   assert.notEqual(before.steps[0].hugo.line, after.steps[0].hugo.line);
 });
 
+test('بازنویسیِ محتوا از «مدیریت محتوا و ظاهر» فقط فیلدهای همان قدم را عوض می‌کند', () => {
+  const overrides = { 'steps.profile.title': 'عنوان تازه', 'steps.profile.cta': 'دکمه‌ی تازه' };
+  const state = journeyState(fresh, overrides);
+  assert.equal(state.steps[0].title, 'عنوان تازه');
+  assert.equal(state.steps[0].cta, 'دکمه‌ی تازه');
+  // فیلدهای بازنویسی‌نشده و قدم‌های دیگر دست‌نخورده می‌مانند.
+  assert.equal(state.steps[0].kicker, 'قدم اول');
+  assert.equal(state.steps[1].title, 'یک تصمیم بگیر');
+});
+
+test('بدون contentOverrides، رفتار دقیقاً مثل قبل از این سیستم است', () => {
+  const state = journeyState(fresh);
+  assert.equal(state.steps[0].title, 'بگو کی هستی');
+});
+
 test('سرتیتر با وضعیت مسیر عوض می‌شود', () => {
   assert.equal(journeyHeadline(journeyState(fresh)).mood, 'playful');
 

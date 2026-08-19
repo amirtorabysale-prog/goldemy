@@ -29,10 +29,14 @@ import { TONE_STYLE, MOOD_VOICE, moodTone, type HugoMood } from './moods';
 import { hugoReaction, type HugoEvent, type HugoReaction } from './reactions';
 import { useTypewriter } from './useTypewriter';
 import { playTypeTick } from './typeSound';
+import { BACKEND_URL } from '../lib/constants';
 
 const MUTE_KEY = 'goldemy_hugo_muted';
 /** جدا از MUTE_KEY عمداً: خاموش کردنِ کلِ هوگو با خاموش کردنِ فقط صدای تایپ فرق دارد. */
 const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
+/** فقط همین رویدادها از «مدیریت محتوا و ظاهر» قابل‌بازنویسی‌اند — بقیه‌ی جدولِ
+ *  reactions.ts دست‌نخورده می‌ماند تا این فهرست کوچک و مرورپذیر بماند. */
+const OVERRIDABLE_HUGO_EVENTS = ['welcome', 'journey_complete', 'journey_idle'] as const;
 
 type Speech = HugoReaction & { id: number };
 
@@ -83,6 +87,26 @@ export function HugoProvider({
   const [active, setActive] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counter = useRef(0);
+  /** بازنویسیِ چند رویدادِ کلیدی از پنل ادمین؛ نبودش (خطای شبکه یا هنوز نیامده)
+   *  یعنی جمله‌های پیش‌فرضِ reactions.ts دقیقاً مثل قبل استفاده می‌شوند. */
+  const [hugoOverrides, setHugoOverrides] = useState<Partial<Record<HugoEvent, string[]>>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${BACKEND_URL}/api/content/hugo`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.items) return;
+        const next: Partial<Record<HugoEvent, string[]>> = {};
+        for (const event of OVERRIDABLE_HUGO_EVENTS) {
+          const lines = data.items[event];
+          if (Array.isArray(lines) && lines.length > 0) next[event] = lines;
+        }
+        setHugoOverrides(next);
+      })
+      .catch(() => { /* شبکه در دسترس نبود — جمله‌های پیش‌فرض همین‌طور می‌مانند */ });
+    return () => { cancelled = true; };
+  }, []);
   // برای مقایسه‌ی اولویت بدون وابسته کردن useCallback به speech — وگرنه هر
   // جمله‌ی تازه، تابع react را می‌سازد و افکت‌های وابسته دوباره اجرا می‌شوند.
   const live = useRef<Speech | null>(null);
@@ -114,7 +138,10 @@ export function HugoProvider({
     }
   }, [enabled, muted]);
 
-  const react = useCallback((event: HugoEvent) => { push(hugoReaction(event)); }, [push]);
+  const react = useCallback(
+    (event: HugoEvent) => { push(hugoReaction(event, undefined, hugoOverrides[event])); },
+    [push, hugoOverrides],
+  );
 
   const say = useCallback<HugoApi['say']>((input) => {
     push({

@@ -41,6 +41,7 @@ import educationRoutes from './routes/education.js';
 import arenaRoutes from './routes/arena.js';
 import supportRoutes from './routes/support.js';
 import onboardingRoutes from './routes/onboarding.js';
+import contentRoutes from './routes/content.js';
 import { seedEducation } from './services/seedEducation.js';
 import { seedCurriculum } from './services/seedCurriculum.js';
 import { backfillEducationProgress } from './services/backfillEducationProgress.js';
@@ -750,6 +751,12 @@ app.get('/api/announcement', async (req, res) => {
     res.json({ announcement: null });
   }
 });
+// ⚠️ عمداً پیش از `app.use('/api', profileQuizRoutes)` می‌آید: آن روتر روی
+// «/api» بدون مسیر مشخص نصب شده و خودش هم `router.use(authMiddleware)` بدون
+// مسیر دارد — یعنی هر درخواستی که به آن برسد، حتی مسیرهای این‌جا، اول با آن
+// احرازِ هویت رد می‌شود و هرگز به مسیرهای بعدی (مثل همین‌جا) نمی‌رسد. مسیر
+// عمومیِ محتوا باید زودتر از آن ثبت شود، وگرنه همیشه ۴۰۱ می‌گیرد.
+app.use('/api/content', contentRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api', aiRoutes);
 app.use('/api/user', userRoutes);
