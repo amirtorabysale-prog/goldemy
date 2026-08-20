@@ -273,15 +273,22 @@ function HugoCompanion({
       onMouseLeave={() => setHovered(false)}
     >
       <div className="relative shrink-0">
-        <motion.div
+        {/* ⚠️ خودِ هوگو حالا درِ ورودِ مربی هوشمند هم هست — قبلاً یک ردیفِ جدا در
+            سایدبار بود؛ یک راهِ ورود برای یک قابلیت، به‌جای دو تا. */}
+        <motion.button
           key={speech?.id ?? 'idle'}
+          type="button"
+          data-tour="hugo-companion"
+          onClick={() => onNavigate?.('ai-mentor')}
+          title="با مربی هوشمند صحبت کن"
+          aria-label="با مربی هوشمند صحبت کن"
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', damping: 14, stiffness: 220 }}
-          className={`rounded-full bg-[#1a1d26]/90 backdrop-blur border border-amber-500/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1`}
+          className={`rounded-full bg-[#1a1d26]/90 backdrop-blur border border-amber-500/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1 cursor-pointer`}
         >
           <HugoAvatar mood={mood} size={56} />
-        </motion.div>
+        </motion.button>
 
         {/* دکمه‌ی ساکت کردن — فقط وقتی موس روی هوگوست، تا در حالت عادی شلوغ نکند */}
         <AnimatePresence>

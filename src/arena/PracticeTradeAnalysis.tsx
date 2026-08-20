@@ -9,11 +9,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Bot, Send, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
 
 import { num } from '../lib/format';
 import { AnalysisText } from '../coach/MentorMessage';
 import { MentorThinking } from '../ui/Loading';
+import { HugoAvatar } from '../hugo/HugoAvatar';
 import type { Drawing } from '../chart/drawings';
 
 export type PracticeTrade = {
@@ -101,8 +102,8 @@ export function PracticeTradeAnalysis({
         <div className="shrink-0 p-5 pb-3.5 border-b border-[#2a2e39]">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center">
-                <Bot className="h-4.5 w-4.5 text-purple-400" />
+              <div className="w-9 h-9 rounded-full bg-purple-500/10 border border-purple-500/30 flex items-center justify-center overflow-hidden">
+                <HugoAvatar mood={loading ? 'thinking' : 'idle'} size={30} />
               </div>
               <div>
                 <h3 className="text-sm font-black text-white leading-tight">نقدِ هوگو</h3>

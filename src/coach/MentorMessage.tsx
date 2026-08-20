@@ -5,9 +5,10 @@
  * اینجا فقط رندر می‌شود.
  */
 
-import { Bot, Brain, MessageCircle } from 'lucide-react';
+import { Brain, MessageCircle } from 'lucide-react';
 
 import type { AiChatMessage } from '../types';
+import { HugoAvatar } from '../hugo/HugoAvatar';
 
 /**
  * متن تحلیل مربی — تیترهای بخش‌ها با **ستاره** می‌آیند.
@@ -36,8 +37,8 @@ export function MentorMessage({ msg, onFollowUp }: { msg: AiChatMessage; onFollo
 
   return (
     <div className="flex gap-2.5 justify-start">
-      <div className="bg-purple-500/20 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 mt-0.5">
-        <Bot className="w-4 h-4 text-purple-400" />
+      <div className="bg-purple-500/10 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
+        <HugoAvatar mood="idle" size={28} animated={false} />
       </div>
       <div className="max-w-[85%] space-y-2">
         <div className="bg-[#1e222d] text-gray-200 border border-[#2a2e39] p-3.5 rounded-2xl rounded-tr-sm text-xs leading-loose whitespace-pre-wrap">

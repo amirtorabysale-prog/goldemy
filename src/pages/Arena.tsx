@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Swords, ChevronLeft, Play, Pause, SkipForward, Gauge, TrendingUp, TrendingDown, Hand, Lock,
-  Award, AlertTriangle, CheckCircle2, Flag, RefreshCw, LoaderCircle, Compass, Bot,
+  Award, AlertTriangle, CheckCircle2, Flag, RefreshCw, LoaderCircle, Compass, Bot, Sparkles, Telescope,
 } from 'lucide-react';
 
 import { num } from '../lib/format';
@@ -450,7 +450,13 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
   return (
     <>
       <Playing state={state} busy={busy} error={error} free={free} onAdvance={(by) => act('/advance', { by })} onOpen={(body) => act('/open', body)} onClose={() => act('/close')} onLevels={(body) => act('/levels', body)} onNoTrade={() => act('/no-trade')} onRecover={async () => setState(await api(`/attempts/${state.attemptId}`))} onFinish={finish} onExit={onExit} onDrawingsChange={(d) => { drawingsRef.current = d; }}
-        onAnalyzeTrade={(trade) => setAnalyzing(trade)} />
+        onAnalyzeTrade={(trade) => setAnalyzing(trade)}
+        onAnalyzeTradeDeep={() => hugo.say({
+          mood: 'thinking',
+          line: 'تحلیل عمیق داره آماده می‌شه — با نقطه‌ی ورود دقیق‌تر و نقاط پیشنهادی. فعلاً از «ساده» استفاده کن.',
+          ttl: 9000,
+          priority: 5,
+        })} />
       <AnimatePresence>
         {analyzing && (
           <PracticeTradeAnalysis token={token} trade={analyzing} timeframe={state.scenario?.timeframe ?? 1}
@@ -461,9 +467,9 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
   );
 }
 
-function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover, onDrawingsChange, onAnalyzeTrade }: {
+function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose, onFinish, onExit, onLevels, onNoTrade, onRecover, onDrawingsChange, onAnalyzeTrade, onAnalyzeTradeDeep }: {
   state: any; busy: boolean; error: string | null;
-  /** تمرین آزاد است، نه سناریوی ادمین — فقط این حالت دکمه‌ی «تحلیل با مربی» را نشان می‌دهد. */
+  /** تمرین آزاد است، نه سناریوی ادمین — فقط این حالت دکمه‌های تحلیل را نشان می‌دهد. */
   free?: boolean;
   onAdvance: (by: number) => void;
   onOpen: (body: any) => void;
@@ -473,6 +479,8 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
   onExit: () => void;
   onDrawingsChange: (drawings: unknown[]) => void;
   onAnalyzeTrade: (trade: PracticeTrade) => void;
+  /** تحلیل عمیق — هنوز به API دقیق وصل نیست، فقط پیامِ «به‌زودی» می‌دهد. */
+  onAnalyzeTradeDeep: (trade: PracticeTrade) => void;
 }) {
   const [percent, setPercent] = useState('10');
   const [leverage, setLeverage] = useState('1');
@@ -757,10 +765,17 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
                 {(state.trades ?? []).filter((t: any) => t.status === 'closed').map((t: any) => (
                   <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#131722] p-2 text-[11px]">
                     <span className={t.type === 'buy' ? 'text-emerald-400' : 'text-red-400'}>{t.type === 'buy' ? 'خرید' : 'فروش'} · {num(t.pnl ?? 0)} ت</span>
-                    <button onClick={() => onAnalyzeTrade({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
-                      className="flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">
-                      <Bot className="h-3 w-3" /> تحلیل با مربی
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => onAnalyzeTrade({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
+                        className="flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">
+                        <Sparkles className="h-3 w-3" /> ساده
+                      </button>
+                      <button onClick={() => onAnalyzeTradeDeep({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
+                        title="تحلیل عمیق — با نقطه‌ی ورود دقیق و نقاط پیشنهادی (به‌زودی)"
+                        className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer">
+                        <Telescope className="h-3 w-3" /> عمیق
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

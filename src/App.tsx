@@ -47,7 +47,6 @@ import {
   Brain,
   GraduationCap,
   Swords,
-  Bot,
   Volume2,
   VolumeX,
   Globe2,
@@ -55,6 +54,7 @@ import {
   RefreshCw,
   Gem,
   Compass,
+  Telescope,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -698,6 +698,20 @@ function MainApp() {
     setAnalysisQuestion('');
     setAnalysis({ trade, turns: [], loading: true, error: '', quota: null });
     requestAnalysis(trade, null);
+  };
+
+  /**
+   * تحلیل عمیق — هنوز به API دقیق (نقطه‌ی ورود ایده‌آل، نقاط پیشنهادی) وصل
+   * نیست؛ فعلاً فقط با صدای هوگو به کاربر می‌گوید در راه است، به‌جای اینکه
+   * دکمه بی‌جواب بماند یا قفل نشان بدهد.
+   */
+  const openDeepAnalysis = (_trade: CompletedTrade) => {
+    hugo.say({
+      mood: 'thinking',
+      line: 'تحلیل عمیق داره آماده می‌شه — با نقطه‌ی ورود دقیق‌تر و نقاط پیشنهادی. فعلاً از «تحلیل ساده» استفاده کن.',
+      ttl: 9000,
+      priority: 5,
+    });
   };
 
   const totalPnl = useMemo(() => userState?.pnl || 0, [userState]);
@@ -1376,10 +1390,14 @@ function MainApp() {
     }
   };
 
+  /**
+   * ⚠️ «مربی هوشمند» عمداً این‌جا نیست: به‌جای ردیفِ سایدبار، حالا با کلیک
+   * روی خودِ هوگو (گوشه‌ی پایین-چپ، همیشه روی صفحه) باز می‌شود — یک راهِ
+   * ورود، نه دو تا برای یک چیز.
+   */
   const navItems: { id: RouteId; label: string; icon: typeof Home }[] = [
     { id: 'dashboard', label: 'داشبورد', icon: Home },
     { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
-    { id: 'ai-mentor', label: 'مربی هوشمند', icon: MessageCircle },
     { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
     { id: 'academy', label: 'مسیر آموزش مهارت', icon: GraduationCap },
     { id: 'arena', label: 'میدان تصمیم', icon: Swords },
@@ -1967,7 +1985,7 @@ function MainApp() {
                        <>
                        {/* ⚠️ موبایل کارت می‌گیرد، نه جدول.
                            جدول min-w-[560px] دارد و داخل overflow-x-auto است، یعنی روی
-                           موبایل ستون آخر — دکمه‌ی «تحلیل کن» — بیرون از کادر می‌افتد و
+                           موبایل ستون آخر — دکمه‌های «ساده/عمیق» — بیرون از کادر می‌افتد و
                            کاربر باید افقی اسکرول کند تا پیدایش کند. مهم‌ترین دکمه‌ی این
                            بخش نباید پشت یک اسکرول پنهان باشد. */}
                        <div className="sm:hidden space-y-2.5">
@@ -1990,12 +2008,21 @@ function MainApp() {
                                {t.accuracy
                                  ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
                                  : <span className="text-[11px] text-gray-400">بدون امتیاز</span>}
-                               <button
-                                 onClick={() => openAnalysis(t)}
-                                 className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-500/40 bg-purple-500/15 text-purple-200 active:bg-purple-500/30 transition-colors cursor-pointer text-[11px] font-bold shrink-0"
-                               >
-                                 <Sparkles className="h-3.5 w-3.5" /> تحلیل کن
-                               </button>
+                               <div className="flex items-center gap-1.5 shrink-0">
+                                 <button
+                                   onClick={() => openAnalysis(t)}
+                                   className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-500/40 bg-purple-500/15 text-purple-200 active:bg-purple-500/30 transition-colors cursor-pointer text-[11px] font-bold"
+                                 >
+                                   <Sparkles className="h-3.5 w-3.5" /> ساده
+                                 </button>
+                                 <button
+                                   onClick={() => openDeepAnalysis(t)}
+                                   title="تحلیل عمیق — به‌زودی"
+                                   className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-200 active:bg-amber-500/25 transition-colors cursor-pointer text-[11px] font-bold"
+                                 >
+                                   <Telescope className="h-3.5 w-3.5" /> عمیق
+                                 </button>
+                               </div>
                              </div>
                            </div>
                          ))}
@@ -2019,13 +2046,22 @@ function MainApp() {
                                      : <span className="text-[11px] text-gray-400">—</span>}
                                  </td>
                                  <td className="py-2.5">
-                                   <button
-                                     onClick={() => openAnalysis(t)}
-                                     className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
-                                     title="مربی همین معامله را جزئی تحلیل می‌کند"
-                                   >
-                                     <Sparkles className="h-3 w-3" /> تحلیل کن
-                                   </button>
+                                   <div className="flex items-center gap-1.5">
+                                     <button
+                                       onClick={() => openAnalysis(t)}
+                                       className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+                                       title="مربی همین معامله را جزئی تحلیل می‌کند"
+                                     >
+                                       <Sparkles className="h-3 w-3" /> ساده
+                                     </button>
+                                     <button
+                                       onClick={() => openDeepAnalysis(t)}
+                                       className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+                                       title="تحلیل عمیق — با نقطه‌ی ورود دقیق و نقاط پیشنهادی (به‌زودی)"
+                                     >
+                                       <Telescope className="h-3 w-3" /> عمیق
+                                     </button>
+                                   </div>
                                  </td>
                                </tr>
                                );
@@ -2105,8 +2141,8 @@ function MainApp() {
                 <div className="bg-gradient-to-l from-purple-500/10 via-[#1e222d] to-[#1e222d] border border-purple-500/25 rounded-2xl p-5">
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0">
-                        <Bot className="w-4 h-4 text-purple-400" />
+                      <div className="w-8 h-8 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0 overflow-hidden">
+                        <HugoAvatar mood="idle" size={28} animated={false} />
                       </div>
                       <div>
                         <p className="text-[11px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
@@ -2334,7 +2370,7 @@ function MainApp() {
                   {dnaProfile && <DnaProfilePanel state={dnaProfile} />}
 
                   <div className="bg-gradient-to-l from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-5 flex gap-4">
-                    <div className="bg-purple-500/20 p-3 rounded-full h-fit shrink-0"><Bot className="h-5 w-5 text-purple-400" /></div>
+                    <div className="bg-purple-500/10 p-1.5 rounded-full h-fit shrink-0 overflow-hidden"><HugoAvatar mood="idle" size={36} animated={false} /></div>
                     <div className="space-y-3 flex-1">
                       <div>
                         <h3 className="text-base font-bold text-white">مهم‌ترین بینش این هفته</h3>
@@ -2495,8 +2531,8 @@ function MainApp() {
                 )}
                 {aiLoading && (
                   <div className="flex gap-2.5 items-center">
-                    <div className="bg-purple-500/20 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0">
-                      <Bot className="w-4 h-4 text-purple-400" />
+                    <div className="bg-purple-500/10 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 overflow-hidden">
+                      <HugoAvatar mood="thinking" size={28} />
                     </div>
                     <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl rounded-tr-sm px-3.5 py-3 flex gap-1">
                       {[0, 150, 300].map((delay) => (
@@ -2631,8 +2667,8 @@ function MainApp() {
               <div className="shrink-0 p-5 pb-3.5 border-b border-[#2a2e39]">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center">
-                      <Bot className="h-4.5 w-4.5 text-purple-400" />
+                    <div className="w-9 h-9 rounded-full bg-purple-500/10 border border-purple-500/30 flex items-center justify-center overflow-hidden">
+                      <HugoAvatar mood={analysis.loading ? 'thinking' : 'idle'} size={30} />
                     </div>
                     <div>
                       <h3 className="text-sm font-black text-white leading-tight">نقدِ هوگو</h3>

@@ -107,9 +107,11 @@ const ADVANCED_INTRO: HugoTourStep = {
 
 const ADVANCED_SIDEBAR: HugoTourStep[] = [
   {
-    id: 'sidebar-ai-mentor', route: 'dashboard', target: '[data-tour="nav-ai-mentor"]',
-    mood: 'playful', title: 'مربی هوشمند', pointDirection: 'auto', group: 'advanced', sideEffectId: 'reveal-nav',
-    message: 'هر وقت چیزی برات مبهم بود، من اینجام! معامله‌هات رو بررسی می‌کنم و کمکت می‌کنم بهتر تصمیم بگیری.',
+    // ⚠️ مربی هوشمند دیگر ردیفِ سایدبار ندارد — از خودِ هوگو (پایین-چپِ صفحه،
+    // همیشه روی صفحه) باز می‌شود، برای همین هدفِ این قدم هم همان‌جاست.
+    id: 'sidebar-ai-mentor', route: 'dashboard', target: '[data-tour="hugo-companion"]',
+    mood: 'playful', title: 'مربی هوشمند', pointDirection: 'auto', group: 'advanced',
+    message: 'هر وقت چیزی برات مبهم بود، فقط رو خودم کلیک کن! معامله‌هات رو بررسی می‌کنم و کمکت می‌کنم بهتر تصمیم بگیری.',
   },
   {
     id: 'sidebar-trade-dna', route: 'dashboard', target: '[data-tour="nav-profile"]',
