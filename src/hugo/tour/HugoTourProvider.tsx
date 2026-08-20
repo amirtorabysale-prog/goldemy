@@ -6,10 +6,15 @@
  * (MainApp) وجود دارد، نیازی به تفکیکِ بیشتر نبود.
  *
  * دو تورِ مستقل را مدیریت می‌کند، نه یکی: quickstart (برای کاربرِ تازه) و
- * advanced (بعد از اولین معامله یا اولین درسِ کامل‌شده). هر کدام وضعیتِ خودش
- * را جدا در localStorage نگه می‌دارد (tourStorage.ts، کلید‌بندی‌شده) و
- * activeTour مشخص می‌کند کدام‌یک همین الان روی صفحه است — هیچ‌وقت هر دو
- * هم‌زمان.
+ * advanced (بعد از اولین معامله یا اولین درسِ کامل‌شده). activeTour مشخص
+ * می‌کند کدام‌یک همین الان روی صفحه است — هیچ‌وقت هر دو هم‌زمان.
+ *
+ * ⚠️ وضعیتِ resume به حساب کاربر بسته است، نه فقط مرورگر (tourApi.ts →
+ * /api/user/hugo-tour-state): با ورود، اول از سرور خوانده می‌شود؛ تا آن لحظه
+ * (stateLoaded) نه auto-start می‌زند نه چیزی رندر می‌کند — وگرنه لحظه‌ای با
+ * حالتِ محلیِ کهنه (یا حتی مالِ حسابِ قبلیِ همین مرورگر) شروع می‌شد. localStorage
+ * (tourStorage.ts) فقط یک کش می‌ماند: برای رسمِ آنیِ همان تب و برای وقتی شبکه
+ * در دسترس نیست.
  *
  * ⚠️ eligible/advancedTrigger از بیرون می‌آیند: این فایل نمی‌داند «کاربرِ
  * تازه» یا «اولین معامله» یعنی چه — App.tsx تصمیم می‌گیرد، این‌جا فقط اجرا
@@ -25,8 +30,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { HugoAvatar } from '../HugoAvatar';
 import { useHugo } from '../HugoProvider';
 import { QUICKSTART_STEPS, ADVANCED_STEPS, FINALE_STEP_ID } from './steps';
-import type { TourContext, TourStatus, TourId, HugoTourStep } from './types';
+import type { TourContext, TourStatus, TourState, TourId, HugoTourStep } from './types';
 import { loadTourState, saveTourState } from './tourStorage';
+import { fetchServerTourState, pushServerTourState, logTourEvent } from './tourApi';
 import { useTourTarget } from './useTourTarget';
 import { HugoSpotlight } from './HugoSpotlight';
 import { HugoPointer, angleToTarget } from './HugoPointer';
@@ -66,7 +72,7 @@ export function useHugoTourControls(): HugoTourApi {
 }
 
 export function HugoTourProvider({
-  children, route, navigate, eligible, advancedTrigger, context, sideEffects, onReady,
+  children, route, navigate, eligible, advancedTrigger, authToken, context, sideEffects, onReady,
 }: {
   children: ReactNode;
   route: RouteId;
@@ -75,6 +81,8 @@ export function HugoTourProvider({
   eligible: boolean;
   /** آیا شرایطِ شروعِ خودکارِ تورِ پیشرفته برقرار است — اولین معامله یا اولین درسِ کامل‌شده. */
   advancedTrigger: boolean;
+  /** برای خواندن/نوشتنِ وضعیت روی حساب کاربر و ثبتِ رویدادهای تحلیلی (tourApi.ts). */
+  authToken: string;
   context: TourContext;
   /** نگاشتِ sideEffectId → تابعِ واقعی (مثلاً باز کردنِ تبِ تاریخچه)، چون steps.ts داده‌ی خالص می‌ماند. */
   sideEffects: Record<string, () => void>;
@@ -88,10 +96,12 @@ export function HugoTourProvider({
 }) {
   const hugo = useHugo();
   const reduceMotion = !!useReducedMotion();
-  const [quickStatus, setQuickStatus] = useState<TourStatus>(() => loadTourState('quickstart').status);
-  const [advancedStatus, setAdvancedStatus] = useState<TourStatus>(() => loadTourState('advanced').status);
+  const [quickStatus, setQuickStatus] = useState<TourStatus>('not_started');
+  const [advancedStatus, setAdvancedStatus] = useState<TourStatus>('not_started');
   const [activeTour, setActiveTour] = useState<TourId | null>(null);
   const [index, setIndex] = useState<number | null>(null);
+  /** تا این نشود true، نه auto-start می‌زند نه چیزی رندر می‌کند — قبلش هنوز معلوم نیست وضعیتِ واقعیِ حساب چیست. */
+  const [stateLoaded, setStateLoaded] = useState(false);
   const quickAutoStartTried = useRef(false);
   const advancedAutoStartTried = useRef(false);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
@@ -101,32 +111,54 @@ export function HugoTourProvider({
   const steps = activeTour ? STEPS_BY_TOUR[activeTour] : QUICKSTART_STEPS;
   const step = running ? steps[index!] : null;
 
-  // ── ازسرگیری: اگر کاربر وسطِ یکی از تورها از سایت رفته بود، از همان قدم ادامه بده ──
-  // اولویت با quickstart است — اگر آن هنوز نیمه‌کاره باشد، advanced (که خودش
-  // فقط بعد از تمام‌شدنِ quickstart شروع می‌شود) اصلاً نباید هم‌زمان برگردد.
+  // ── ازسرگیری: اول از حسابِ کاربر می‌خواند (مرجع)، فقط اگر شبکه/سرور در
+  // دسترس نبود به کشِ محلیِ همین مرورگر برمی‌گردد. اولویتِ ازسرگیری با
+  // quickstart است — اگر آن هنوز نیمه‌کاره باشد، advanced (که خودش فقط بعد از
+  // تمام‌شدنِ quickstart شروع می‌شود) اصلاً نباید هم‌زمان برگردد.
   useEffect(() => {
-    const q = loadTourState('quickstart');
-    if (q.status === 'in_progress' && q.stepId) {
-      const i = QUICKSTART_STEPS.findIndex((s) => s.id === q.stepId);
-      if (i >= 0) { setActiveTour('quickstart'); setIndex(i); return; }
-      // قدمِ ذخیره‌شده دیگر وجود ندارد (مثلاً بعد از کوتاه‌سازیِ تور) — گیر نکند، ساکت از نو شروع‌پذیر شود.
-      saveTourState('quickstart', { status: 'not_started', stepId: null });
-      setQuickStatus('not_started');
-    }
-    const a = loadTourState('advanced');
-    if (a.status === 'in_progress' && a.stepId) {
-      const i = ADVANCED_STEPS.findIndex((s) => s.id === a.stepId);
-      if (i >= 0) { setActiveTour('advanced'); setIndex(i); return; }
-      saveTourState('advanced', { status: 'not_started', stepId: null });
-      setAdvancedStatus('not_started');
-    }
+    let cancelled = false;
+
+    /** یک تور را از یک TourState ازسر می‌گیرد؛ قدمِ ناموجود (مثلاً بعد از کوتاه‌سازیِ تور) را ساکت ریست می‌کند. */
+    const resumeFrom = (tourId: TourId, tourSteps: HugoTourStep[], state: TourState, setStatus: (s: TourStatus) => void) => {
+      setStatus(state.status);
+      if (state.status !== 'in_progress' || !state.stepId) return null;
+      const i = tourSteps.findIndex((s) => s.id === state.stepId);
+      if (i >= 0) return { tourId, index: i };
+      setStatus('not_started');
+      saveTourState(tourId, { status: 'not_started', stepId: null });
+      pushServerTourState(authToken, tourId, { status: 'not_started', stepId: null });
+      return null;
+    };
+
+    (async () => {
+      const server = await fetchServerTourState(authToken);
+      if (cancelled) return;
+
+      let resumed: { tourId: TourId; index: number } | null;
+      if (server) {
+        // سرور مرجع است — کشِ محلی را هم با آن هماهنگ کن تا اگر بعداً شبکه قطع شد، جا نماند.
+        saveTourState('quickstart', server.quickstart);
+        saveTourState('advanced', server.advanced);
+        const q = resumeFrom('quickstart', QUICKSTART_STEPS, server.quickstart, setQuickStatus);
+        const a = resumeFrom('advanced', ADVANCED_STEPS, server.advanced, setAdvancedStatus);
+        resumed = q ?? a;
+      } else {
+        const q = resumeFrom('quickstart', QUICKSTART_STEPS, loadTourState('quickstart'), setQuickStatus);
+        const a = resumeFrom('advanced', ADVANCED_STEPS, loadTourState('advanced'), setAdvancedStatus);
+        resumed = q ?? a;
+      }
+      if (resumed) { setActiveTour(resumed.tourId); setIndex(resumed.index); }
+      setStateLoaded(true);
+    })();
+
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authToken]);
 
   // ── شروعِ خودکارِ تورِ شروعِ سریع برای کاربرِ تازه — فقط یک‌بار در این نشست ──
   useEffect(() => {
     if (quickAutoStartTried.current) return;
-    if (!eligible || quickStatus !== 'not_started' || activeTour !== null) return;
+    if (!stateLoaded || !eligible || quickStatus !== 'not_started' || activeTour !== null) return;
     const t = setTimeout(() => {
       // ⚠️ پرچم *داخلِ* تایمر ست می‌شود، نه بیرونش.
       //
@@ -139,23 +171,31 @@ export function HugoTourProvider({
       setQuickStatus('in_progress');
       setActiveTour('quickstart');
       setIndex(0);
+      logTourEvent(authToken, {
+        tourId: 'quickstart', eventType: 'started',
+        stepId: QUICKSTART_STEPS[0].id, stepIndex: 1, totalSteps: QUICKSTART_STEPS.length,
+      });
     }, AUTO_START_DELAY_MS);
     return () => clearTimeout(t);
-  }, [eligible, quickStatus, activeTour]);
+  }, [stateLoaded, eligible, quickStatus, activeTour, authToken]);
 
   // ── شروعِ خودکارِ تورِ پیشرفته — فقط بعد از اینکه quickstart تمام یا رد شده باشد ──
   useEffect(() => {
     if (advancedAutoStartTried.current) return;
-    if (!advancedTrigger || advancedStatus !== 'not_started' || activeTour !== null) return;
+    if (!stateLoaded || !advancedTrigger || advancedStatus !== 'not_started' || activeTour !== null) return;
     if (quickStatus === 'in_progress' || (quickStatus === 'not_started' && eligible)) return;
     const t = setTimeout(() => {
       advancedAutoStartTried.current = true;
       setAdvancedStatus('in_progress');
       setActiveTour('advanced');
       setIndex(0);
+      logTourEvent(authToken, {
+        tourId: 'advanced', eventType: 'started',
+        stepId: ADVANCED_STEPS[0].id, stepIndex: 1, totalSteps: ADVANCED_STEPS.length,
+      });
     }, AUTO_START_DELAY_MS);
     return () => clearTimeout(t);
-  }, [advancedTrigger, advancedStatus, activeTour, quickStatus, eligible]);
+  }, [stateLoaded, advancedTrigger, advancedStatus, activeTour, quickStatus, eligible, authToken]);
 
   // ── هر قدم روی مسیرِ خودش ──
   useEffect(() => {
@@ -177,6 +217,11 @@ export function HugoTourProvider({
   useEffect(() => {
     if (!step || !activeTour) return;
     saveTourState(activeTour, { status: 'in_progress', stepId: step.id });
+    pushServerTourState(authToken, activeTour, { status: 'in_progress', stepId: step.id });
+    logTourEvent(authToken, {
+      tourId: activeTour, eventType: 'step_viewed', stepId: step.id,
+      stepIndex: index! + 1, totalSteps: steps.length,
+    });
     const soundMuted = localStorage.getItem(SOUND_MUTE_KEY) === 'true';
     if (!soundMuted) {
       if (step.mood === 'worried') playTourWarning();
@@ -192,12 +237,19 @@ export function HugoTourProvider({
   }, [step?.id]);
 
   const finish = useCallback((finalStatus: 'completed' | 'skipped') => {
-    if (activeTour === 'advanced') setAdvancedStatus(finalStatus);
-    else setQuickStatus(finalStatus);
-    if (activeTour) saveTourState(activeTour, { status: finalStatus, stepId: null });
+    if (activeTour) {
+      if (activeTour === 'advanced') setAdvancedStatus(finalStatus);
+      else setQuickStatus(finalStatus);
+      saveTourState(activeTour, { status: finalStatus, stepId: null });
+      pushServerTourState(authToken, activeTour, { status: finalStatus, stepId: null });
+      logTourEvent(authToken, {
+        tourId: activeTour, eventType: finalStatus, stepId: step?.id ?? null,
+        stepIndex: index != null ? index + 1 : undefined, totalSteps: steps.length,
+      });
+    }
     setActiveTour(null);
     setIndex(null);
-  }, [activeTour]);
+  }, [activeTour, step, index, steps, authToken]);
 
   const next = useCallback(() => {
     setIndex((i) => {
@@ -226,8 +278,11 @@ export function HugoTourProvider({
     setQuickStatus('in_progress');
     setActiveTour('quickstart');
     setIndex(0);
-    saveTourState('quickstart', { status: 'in_progress', stepId: QUICKSTART_STEPS[0].id });
-  }, []);
+    logTourEvent(authToken, {
+      tourId: 'quickstart', eventType: 'started',
+      stepId: QUICKSTART_STEPS[0].id, stepIndex: 1, totalSteps: QUICKSTART_STEPS.length,
+    });
+  }, [authToken]);
 
   // ── Escape برای خروج ──
   useEffect(() => {

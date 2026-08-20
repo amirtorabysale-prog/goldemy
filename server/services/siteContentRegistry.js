@@ -122,6 +122,95 @@ function onboardingFields() {
   return out;
 }
 
+/**
+ * حالت‌های هوگو — نسخه‌ی کوچکِ سمتِ سرور از src/hugo/moods.ts. عمداً کدِ
+ * فرانت‌اند این‌جا import نمی‌شود (سرور نباید به بسته‌بندیِ کلاینت وابسته
+ * باشد)؛ فقط برچسبِ فارسیِ هر حالت برای گزینه‌های enum لازم است.
+ */
+const MOOD_OPTIONS = [
+  { value: 'idle', label: 'آرام' },
+  { value: 'happy', label: 'خوشحال' },
+  { value: 'proud', label: 'راضی' },
+  { value: 'celebrate', label: 'سرِ ذوق' },
+  { value: 'sad', label: 'ناراحت' },
+  { value: 'surprised', label: 'متعجب' },
+  { value: 'angry', label: 'خشمگین' },
+  { value: 'worried', label: 'نگران' },
+  { value: 'confused', label: 'سردرگم' },
+  { value: 'playful', label: 'بازیگوش' },
+  { value: 'thinking', label: 'متفکر' },
+];
+
+/** 'none' یعنی این واکنش دکمه‌ی اقدام ندارد — گزینه‌ی صریح، نه یک رشته‌ی خالی. */
+const ACTION_ROUTE_OPTIONS = [
+  { value: 'none', label: 'بدون دکمه' },
+  { value: 'dashboard', label: 'داشبورد' },
+  { value: 'terminal', label: 'ترمینال' },
+  { value: 'academy', label: 'مسیر آموزش' },
+  { value: 'arena', label: 'میدان تصمیم' },
+  { value: 'ai-mentor', label: 'مربی هوشمند' },
+  { value: 'profile', label: 'پروفایل / ترید DNA' },
+];
+
+/**
+ * جدولِ رویدادهای هوگو — نسخه‌ی سمتِ سرورِ همان جدولی که src/hugo/reactions.ts
+ * دارد. `default` هرکدام باید دقیقاً همان چیزی باشد که امروز در آن فایل است؛
+ * وگرنه یک دیتابیسِ خالی متنِ سایت را عوض می‌کند، نه اینکه به حالتِ شناخته‌شده
+ * برگرداند (همان قاعده‌ی بالای فایل).
+ */
+const HUGO_EVENT_DEFAULTS = {
+  welcome: { label: 'خوش‌آمدگویی', mood: 'playful', ttl: 9000, priority: 5, lines: ['سلام! من هوگوام، مربی این‌جا. نگران نباش، تنهایت نمی‌گذارم.', 'خوش آمدی! من هوگوام. یک مسیر چهارقدمی برایت چیده‌ام — با هم می‌رویم.'] },
+  journey_step_done: { label: 'قدمِ مسیر شروع', mood: 'proud', ttl: 7000, priority: 6, lines: ['یک قدم دیگر رفت. همین‌طور جلو.', 'آفرین — این قدم بسته شد.'] },
+  journey_complete: { label: 'پایانِ مسیر شروع', mood: 'celebrate', ttl: 12000, priority: 9, lines: ['مسیر شروع تمام شد! حالا کلِ سایت را بلدی — بقیه‌اش انتخاب خودت است.'] },
+  journey_idle: { label: 'یادآوریِ مسیرِ ناتمام', mood: 'thinking', ttl: 8000, priority: 3, lines: ['قدم بعدی‌ات منتظر است. پنج دقیقه وقت می‌خواهد، نه بیشتر.'] },
+
+  trade_opened: { label: 'باز شدنِ معامله', mood: 'thinking', ttl: 6000, priority: 3, lines: ['پوزیشن باز شد. حالا مهم‌ترین کار، دست نزدن به آن است.', 'باشد، وارد شدی. برنامه‌ات را یادت نرود.'] },
+  trade_no_stop: { label: 'معامله بدون حد ضرر', mood: 'worried', ttl: 11000, priority: 8, actionLabel: 'حد ضرر را تنظیم کن', actionRoute: 'terminal', lines: ['بدون حد ضرر رفتی تو. یعنی تصمیمِ خروج را به احساس آن لحظه سپرده‌ای — و آن لحظه هیچ‌وقت طرف تو نیست.', 'حد ضرر نگذاشتی. الان که آرامی تعیینش کن، نه وقتی ضرر روی صفحه است.'] },
+  trade_profit: { label: 'سودِ معامله', mood: 'happy', ttl: 7000, priority: 5, lines: ['سود بستی. مهم‌تر از عددش این است که طبق برنامه بود یا شانسی.', 'خوب بود! امتیاز دقتش را ببین تا بدانی چرا خوب بود.'] },
+  trade_loss: { label: 'ضررِ معامله', mood: 'sad', ttl: 8000, priority: 6, actionLabel: 'ببین کجا اشتباه شد', actionRoute: 'ai-mentor', lines: ['ضرر کردی. اشکالی ندارد — بخشی از کار است. فقط الان معامله‌ی بعدی را نزن.', 'این یکی نشد. بیا امتیاز دقتش را نگاه کنیم؛ ضررِ درست از سودِ شانسی بهتر است.'] },
+  trade_big_loss: { label: 'ضررِ بزرگ', mood: 'worried', ttl: 12000, priority: 9, actionLabel: 'با من حرف بزن', actionRoute: 'ai-mentor', lines: ['این ضرر بزرگ بود. جدی می‌گویم: امروز دیگر معامله نکن. فردا بازار سر جایش است.', 'ضرر سنگینی خوردی. الان بدترین لحظه‌ی ممکن برای تصمیم بعدی است.'] },
+  liquidation: { label: 'لیکویید شدن', mood: 'sad', ttl: 13000, priority: 10, actionLabel: 'درس مدیریت ریسک', actionRoute: 'academy', lines: ['پوزیشنت لیکویید شد. این یعنی اندازه‌ی ریسک، نه تحلیل، اشتباه بوده. برویم همین را درست کنیم.'] },
+  high_leverage: { label: 'اهرمِ بالا', mood: 'worried', ttl: 11000, priority: 9, lines: ['این اهرم برای حسابِ تو زیاد است. با این عدد، یک نوسان عادیِ بازار هم کافی است که کارت تمام شود.', 'نگرانِ این اهرمم. پایین‌ترش بیاور — همین‌طوری بازار لازم نیست خلافِ تو باشد، فقط باید یک‌ذره تکان بخورد.', 'با این اهرم، فاصله‌ی «معامله‌ی معمولی» تا «لیکویید» خیلی کم شده. بیا احتیاط کنیم.'] },
+  overtrading: { label: 'بیش‌معامله‌گری', mood: 'worried', ttl: 11000, priority: 8, lines: ['امروز معامله‌هات زیاد شده. بد نیست یک لحظه مکث کنی و از خودت بپرسی هر کدام واقعاً تحلیلِ تازه داشت یا نه.', 'چند معامله پشتِ‌سرهم زدی. هر کدام کارمزد دارد — بیا مطمئن شویم پشتِ همه‌شان یک دلیل واقعی است.', 'این تعداد معامله در این بازه‌ی زمانی زیاد است. یک نفس بکش، بعد تصمیمِ بعدی را بگیر.'] },
+  revenge_trade: { label: 'معامله‌ی انتقامی', mood: 'worried', ttl: 12000, priority: 9, lines: ['این شبیه معامله‌ی انتقامی است — بعد از ضرر، بلافاصله و بزرگ‌تر. این الگو معمولاً ضرر را جبران نمی‌کند، دو برابرش می‌کند.', 'داری ضررت را پس می‌گیری، نه معامله می‌کنی. بلند شو یک لیوان آب بخور، بعد برگرد.', 'می‌دانم ضررِ قبلی اذیت می‌کند. ولی معامله‌ی بعدی نباید جوابِ احساسی به آن باشد.'] },
+  plan_breach: { label: 'شکستنِ پیمانِ روز', mood: 'worried', ttl: 10000, priority: 7, actionLabel: 'پیمان امروز', actionRoute: 'dashboard', lines: ['از پیمان امروزت زدی بیرون. خودت صبح نوشتی‌اش، یادت هست؟', 'این خلافِ چیزی است که امروز صبح تعهد کردی. برنامه وقتی ارزش دارد که سختش هم اجرا شود.'] },
+
+  quiz_passed: { label: 'قبولی در آزمون', mood: 'proud', ttl: 8000, priority: 6, lines: ['قبول شدی! این یکی را دیگر بلدی.', 'آفرین — نمره‌ات از حد قبولی رد شد.'] },
+  quiz_failed: { label: 'ردی در آزمون', mood: 'confused', ttl: 9000, priority: 6, lines: ['این بار نشد. اشکالی ندارد؛ خطاها را نگاه کن، بعد دوباره بزن.', 'حد قبولی را رد نکردی. یک بار دیگر درس را بخوان — سؤال‌ها همان‌ها نیستند.'] },
+  lesson_completed: { label: 'پایانِ درس', mood: 'celebrate', ttl: 9000, priority: 7, actionLabel: 'درس بعدی', actionRoute: 'academy', lines: ['درس تمام شد! درس بعدی باز شد.'] },
+  streak: { label: 'تداومِ روزانه', mood: 'happy', ttl: 7000, priority: 4, lines: ['چند روز پشت سر هم آمده‌ای. همین ثبات است که فرق می‌گذارد.'] },
+
+  arena_started: { label: 'شروعِ میدانِ تصمیم', mood: 'thinking', ttl: 7000, priority: 4, lines: ['اول برنامه، بعد کندل. عمداً همین ترتیب است — تا نتوانی بعداً تحلیلت را بازنویسی کنی.'] },
+  arena_good: { label: 'نتیجه‌ی خوبِ میدان تصمیم', mood: 'proud', ttl: 9000, priority: 6, lines: ['تلاش خوبی بود. تفکیک نمره را ببین تا بدانی کدام بخشش تصادفی نبود.'] },
+  arena_weak: { label: 'نتیجه‌ی ضعیفِ میدان تصمیم', mood: 'sad', ttl: 10000, priority: 6, actionLabel: 'برو سراغ درسش', actionRoute: 'academy', lines: ['نمره‌ات پایین بود، ولی این خبر خوبی است: حالا دقیقاً می‌دانیم روی چه چیزی کار کنیم.', 'این تلاش خوب پیش نرفت. بیا درسِ مربوطش را با هم برویم، بعد دوباره امتحان کن.'] },
+
+  level_up: { label: 'ارتقایِ سطح', mood: 'celebrate', ttl: 9000, priority: 8, lines: ['سطحت بالا رفت! چیزهای تازه‌ای برایت باز شد.'] },
+  error: { label: 'خطا', mood: 'confused', ttl: 7000, priority: 5, lines: ['یک جای کار گیر کرد. تقصیر تو نیست — دوباره بزن.'] },
+  idle_nudge: { label: 'یادآوریِ بی‌فعالیت', mood: 'playful', ttl: 7000, priority: 2, actionLabel: 'یک سؤال بپرس', actionRoute: 'ai-mentor', lines: ['هنوز این‌جایی؟ اگر نمی‌دانی چه کار کنی، از من بپرس.'] },
+};
+
+/**
+ * برای هر رویداد، پنج فیلدِ مستقل می‌سازد: جمله‌ها، حالت، شدت (اولویت)، مدتِ
+ * نمایش، و دکمه‌ی اقدام (برچسب + مقصد). کلیدِ جمله‌ها عمداً بدونِ پسوند است
+ * («welcome»، نه «welcome.lines») — همان کلیدی که پیش از این پنج‌تایی هم
+ * فقط همین را داشت، تا override هایی که ادمین از قبل ثبت کرده گم نشوند.
+ */
+function hugoEventFields() {
+  const out = [];
+  for (const [event, d] of Object.entries(HUGO_EVENT_DEFAULTS)) {
+    const g = `هوگو — ${d.label}`;
+    out.push(
+      field('hugo', event, { type: 'stringList', label: 'پیام‌ها (یکی تصادفی انتخاب می‌شود)', group: g, minItems: 1, maxItems: 4, itemMaxLength: 220, default: d.lines }),
+      field('hugo', `${event}.mood`, { type: 'enum', label: 'حالتِ چهره', group: g, options: MOOD_OPTIONS, default: d.mood }),
+      field('hugo', `${event}.priority`, { type: 'number', label: 'شدت (اولویت — عددِ بالاتر روی حرفِ کم‌اهمیت‌تر می‌نشیند)', group: g, min: 1, max: 10, default: d.priority }),
+      field('hugo', `${event}.ttl`, { type: 'number', label: 'مدتِ نمایش (میلی‌ثانیه)', group: g, min: 2000, max: 20000, default: d.ttl }),
+      field('hugo', `${event}.actionLabel`, { type: 'text', label: 'متنِ دکمه‌ی اقدام (خالی = بدون دکمه)', group: g, maxLength: 30, optional: true, default: d.actionLabel || '' }),
+      field('hugo', `${event}.actionRoute`, { type: 'enum', label: 'مقصدِ دکمه‌ی اقدام', group: g, options: ACTION_ROUTE_OPTIONS, default: d.actionRoute || 'none' }),
+    );
+  }
+  return out;
+}
+
 const REGISTRY_LIST = [
   // ── قیمت‌گذاری و اشتراک ──
   field('pricing', 'intro.title', { type: 'text', label: 'عنوان بخش', group: 'معرفی', maxLength: 60, default: 'اشتراک' }),
@@ -151,9 +240,7 @@ const REGISTRY_LIST = [
   }),
 
   // ── پیام‌های هوگو ──
-  field('hugo', 'welcome', { type: 'stringList', label: 'پیام خوش‌آمدگویی (یکی تصادفی انتخاب می‌شود)', group: 'هوگو', minItems: 1, maxItems: 4, itemMaxLength: 200, default: ['سلام! من هوگوام، مربی این‌جا. نگران نباش، تنهایت نمی‌گذارم.', 'خوش آمدی! من هوگوام. یک مسیر چهارقدمی برایت چیده‌ام — با هم می‌رویم.'] }),
-  field('hugo', 'journey_complete', { type: 'stringList', label: 'پیامِ پایانِ مسیر شروع', group: 'هوگو', minItems: 1, maxItems: 3, itemMaxLength: 200, default: ['مسیر شروع تمام شد! حالا کلِ سایت را بلدی — بقیه‌اش انتخاب خودت است.'] }),
-  field('hugo', 'journey_idle', { type: 'stringList', label: 'یادآوریِ مسیر شروعِ ناتمام', group: 'هوگو', minItems: 1, maxItems: 3, itemMaxLength: 200, default: ['قدم بعدی‌ات منتظر است. پنج دقیقه وقت می‌خواهد، نه بیشتر.'] }),
+  ...hugoEventFields(),
 
   // ── مسیر شروع ──
   ...onboardingFields(),

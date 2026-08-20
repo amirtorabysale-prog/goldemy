@@ -62,14 +62,35 @@ test('دارایی صفر یا نامعتبر باعث تقسیم بر صفر ن
 // بازنویسیِ خط از «مدیریت محتوا و ظاهر» (HugoProvider آن را از سرور می‌خواند)
 // ══════════════════════════════════════════════
 
-test('overrideLines معتبر جایگزین جمله‌های پیش‌فرض می‌شود', () => {
-  const r = hugoReaction('welcome', 0, ['یک سلامِ تازه از ادمین']);
+test('override.lines معتبر جایگزین جمله‌های پیش‌فرض می‌شود', () => {
+  const r = hugoReaction('welcome', 0, { lines: ['یک سلامِ تازه از ادمین'] });
   assert.equal(r.line, 'یک سلامِ تازه از ادمین');
-  // حالت و اولویت و ttl از جدولِ اصلی می‌آیند، نه از override.
+  // فیلدهای دست‌نخورده (مود، اولویت، ttl) از جدولِ اصلی می‌آیند.
   assert.equal(r.mood, hugoReaction('welcome', 0).mood);
+  assert.equal(r.ttl, hugoReaction('welcome', 0).ttl);
 });
 
-test('overrideLines خالی یا نامعتبر نادیده گرفته می‌شود و پیش‌فرض جایش را می‌گیرد', () => {
-  assert.equal(hugoReaction('welcome', 0, []).line, hugoReaction('welcome', 0).line);
+test('override.lines خالی یا نامعتبر نادیده گرفته می‌شود و پیش‌فرض جایش را می‌گیرد', () => {
+  assert.equal(hugoReaction('welcome', 0, { lines: [] }).line, hugoReaction('welcome', 0).line);
   assert.equal(hugoReaction('welcome', 0, undefined).line, hugoReaction('welcome', 0).line);
+});
+
+test('override می‌تواند مود، اولویت و مدتِ نمایش را هم عوض کند', () => {
+  const r = hugoReaction('idle_nudge', 0, { mood: 'sad', priority: 10, ttl: 500 });
+  assert.equal(r.mood, 'sad');
+  assert.equal(r.priority, 10);
+  assert.equal(r.ttl, 500);
+  // جمله همچنان از جدولِ اصلی می‌آید چون override.lines نیامده.
+  assert.equal(r.line, hugoReaction('idle_nudge', 0).line);
+});
+
+test('override.action می‌تواند دکمه را عوض کند یا کاملاً حذفش کند', () => {
+  const withAction = hugoReaction('trade_no_stop', 0, { action: { label: 'برو ببین', route: 'academy' } });
+  assert.deepEqual(withAction.action, { label: 'برو ببین', route: 'academy' });
+
+  const noAction = hugoReaction('trade_no_stop', 0, { action: null });
+  assert.equal(noAction.action, undefined);
+
+  // بدونِ کلیدِ action در override، دکمه‌ی پیش‌فرضِ جدول دست‌نخورده می‌ماند.
+  assert.deepEqual(hugoReaction('trade_no_stop', 0, {}).action, hugoReaction('trade_no_stop', 0).action);
 });

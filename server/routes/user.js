@@ -15,6 +15,7 @@ import { buildDnaInsights } from '../services/dnaInsights.js';
 import { buildProgress } from '../services/levels.js';
 import { validateBatch, toClient, MAX_PER_USER } from '../services/drawingStore.js';
 import { isValidAvatar, isAvatarUnlocked, avatarsForLevel, DEFAULT_AVATAR } from '../services/avatars.js';
+import { TOUR_IDS, TOUR_STATUSES, EVENT_TYPES, readTourState, stateUpdateData, logTourEvent } from '../services/hugoTour.js';
 import prisma from '../config/db.js';
 
 const router = Router();
@@ -221,6 +222,48 @@ router.put('/drawings', async (req, res, next) => {
     ]);
 
     res.json({ ok: true, count: result.drawings.length });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════
+// تورهای راهنمای هوگو — وضعیتِ resume به حساب بسته است (src/hugo/services/hugoTour.js
+// توضیح می‌دهد چرا)، رویدادها فقط برای تحلیل افزوده می‌شوند.
+// ══════════════════════════════════════════════
+
+router.get('/hugo-tour-state', async (req, res, next) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { hugoQuickTourStatus: true, hugoQuickTourStepId: true, hugoAdvTourStatus: true, hugoAdvTourStepId: true },
+    });
+    res.json({ state: readTourState(user) });
+  } catch (err) { next(err); }
+});
+
+router.put('/hugo-tour-state', async (req, res, next) => {
+  try {
+    const { tourId, status, stepId } = req.body || {};
+    if (!TOUR_IDS.includes(tourId)) return res.status(400).json({ error: 'شناسه‌ی تور نامعتبر است.' });
+    if (!TOUR_STATUSES.includes(status)) return res.status(400).json({ error: 'وضعیتِ تور نامعتبر است.' });
+    if (stepId != null && typeof stepId !== 'string') return res.status(400).json({ error: 'شناسه‌ی قدم نامعتبر است.' });
+
+    await prisma.user.update({
+      where: { id: req.user.userId },
+      data: stateUpdateData(tourId, status, stepId),
+    });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+/** فقط ثبت — نباید هیچ‌وقت تور را بشکند، برای همین کلاینت هم نتیجه‌اش را منتظر نمی‌ماند. */
+router.post('/hugo-tour-event', async (req, res, next) => {
+  try {
+    const { tourId, eventType, stepId, stepIndex, totalSteps } = req.body || {};
+    if (!TOUR_IDS.includes(tourId)) return res.status(400).json({ error: 'شناسه‌ی تور نامعتبر است.' });
+    if (!EVENT_TYPES.includes(eventType)) return res.status(400).json({ error: 'نوعِ رویداد نامعتبر است.' });
+
+    await logTourEvent(req.user.userId, { tourId, eventType, stepId, stepIndex, totalSteps });
+    res.json({ ok: true });
   } catch (err) { next(err); }
 });
 

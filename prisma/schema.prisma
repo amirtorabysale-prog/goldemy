@@ -28,6 +28,15 @@ model User {
   // تصمیم‌های خودِ کاربرند: «فعلاً پنهانش کن» و «کِی تمام شد».
   journeySkippedAt   DateTime?
   journeyCompletedAt DateTime?
+  // ── تورهای راهنمای هوگو ──
+  // دو تورِ مستقل (src/hugo/tour/steps.ts: quickstart و advanced)، هرکدام
+  // وضعیت + قدمِ جاری‌اش را این‌جا نگه می‌دارد — دقیقاً مثل journeySkippedAt
+  // بالا: به حساب بسته است، نه به مرورگر، پس با تعویضِ دستگاه یا حساب گم
+  // نمی‌شود و قاطی نمی‌شود. status خالی/null یعنی «هنوز شروع نشده».
+  hugoQuickTourStatus  String?
+  hugoQuickTourStepId  String?
+  hugoAdvTourStatus    String?
+  hugoAdvTourStepId    String?
   // ── اشتراک ──
   // هیچ درگاه پرداختی وصل نیست: کاربر از صفحه‌ی قیمت‌گذاری درخواست می‌دهد (یک
   // IssueReport با category=subscription)، و ادمین بعد از احراز پرداخت همین‌جا
@@ -69,6 +78,29 @@ model User {
   questionReports   QuestionReport[]
   exerciseProgress  ExerciseProgress[]
   issueReports      IssueReport[]
+  hugoTourEvents    HugoTourEvent[]
+}
+
+/**
+ * لاگِ رویدادهای تورِ هوگو — برای تحلیل (کدام قدم بیشتر رد می‌شود، تور کجا
+ * بسته می‌شود، چند درصد کامل می‌شود)، نه برای resume. آن کار را ستون‌های
+ * hugoQuickTourStatus/hugoAdvTourStatus روی User انجام می‌دهند؛ این‌جا فقط
+ * افزوده می‌شود، هیچ‌وقت به‌روزرسانی نمی‌شود — دقیقاً مثل SiteContentHistory.
+ */
+model HugoTourEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  tourId     String
+  eventType  String
+  stepId     String?
+  stepIndex  Int?
+  totalSteps Int?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tourId, eventType])
 }
 
 /**

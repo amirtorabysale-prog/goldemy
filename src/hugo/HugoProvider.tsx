@@ -25,8 +25,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X, Volume2, VolumeX, Volume1 } from 'lucide-react';
 
 import { HugoAvatar } from './HugoAvatar';
-import { TONE_STYLE, MOOD_VOICE, moodTone, type HugoMood } from './moods';
-import { hugoReaction, type HugoEvent, type HugoReaction } from './reactions';
+import { TONE_STYLE, MOOD_VOICE, moodTone, MOODS, type HugoMood } from './moods';
+import {
+  hugoReaction, HUGO_EVENTS, type HugoEvent, type HugoReaction, type HugoReactionOverride,
+} from './reactions';
 import { useTypewriter } from './useTypewriter';
 import { playTypeTick } from './typeSound';
 import { BACKEND_URL } from '../lib/constants';
@@ -34,9 +36,9 @@ import { BACKEND_URL } from '../lib/constants';
 const MUTE_KEY = 'goldemy_hugo_muted';
 /** جدا از MUTE_KEY عمداً: خاموش کردنِ کلِ هوگو با خاموش کردنِ فقط صدای تایپ فرق دارد. */
 const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
-/** فقط همین رویدادها از «مدیریت محتوا و ظاهر» قابل‌بازنویسی‌اند — بقیه‌ی جدولِ
- *  reactions.ts دست‌نخورده می‌ماند تا این فهرست کوچک و مرورپذیر بماند. */
-const OVERRIDABLE_HUGO_EVENTS = ['welcome', 'journey_complete', 'journey_idle'] as const;
+
+type ActionRoute = NonNullable<HugoReaction['action']>['route'];
+const ACTION_ROUTES = new Set<string>(['dashboard', 'terminal', 'academy', 'arena', 'ai-mentor', 'profile']);
 
 type Speech = HugoReaction & { id: number };
 
@@ -87,9 +89,11 @@ export function HugoProvider({
   const [active, setActive] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counter = useRef(0);
-  /** بازنویسیِ چند رویدادِ کلیدی از پنل ادمین؛ نبودش (خطای شبکه یا هنوز نیامده)
-   *  یعنی جمله‌های پیش‌فرضِ reactions.ts دقیقاً مثل قبل استفاده می‌شوند. */
-  const [hugoOverrides, setHugoOverrides] = useState<Partial<Record<HugoEvent, string[]>>>({});
+  /** بازنویسیِ هر رویداد از پنل ادمین (جمله‌ها، حالت، شدت، مدتِ نمایش، دکمه‌ی
+   *  اقدام) — نبودش (خطای شبکه یا هنوز نیامده) یعنی جدولِ reactions.ts
+   *  دقیقاً مثل قبل استفاده می‌شود. هر فیلد جداگانه اعتبارسنجی می‌شود؛ فیلدِ
+   *  نامعتبر فقط همان یکی را نادیده می‌گیرد، نه کلِ رویداد را. */
+  const [hugoOverrides, setHugoOverrides] = useState<Partial<Record<HugoEvent, HugoReactionOverride>>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -97,14 +101,39 @@ export function HugoProvider({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.items) return;
-        const next: Partial<Record<HugoEvent, string[]>> = {};
-        for (const event of OVERRIDABLE_HUGO_EVENTS) {
-          const lines = data.items[event];
-          if (Array.isArray(lines) && lines.length > 0) next[event] = lines;
+        const items = data.items as Record<string, unknown>;
+        const next: Partial<Record<HugoEvent, HugoReactionOverride>> = {};
+        for (const event of HUGO_EVENTS) {
+          const override: HugoReactionOverride = {};
+
+          const lines = items[event];
+          if (Array.isArray(lines) && lines.length > 0 && lines.every((l) => typeof l === 'string')) {
+            override.lines = lines;
+          }
+          const mood = items[`${event}.mood`];
+          if (typeof mood === 'string' && MOODS[mood as HugoMood]) override.mood = mood as HugoMood;
+          const priority = items[`${event}.priority`];
+          if (typeof priority === 'number' && Number.isFinite(priority)) override.priority = priority;
+          const ttl = items[`${event}.ttl`];
+          if (typeof ttl === 'number' && Number.isFinite(ttl)) override.ttl = ttl;
+
+          const actionLabel = items[`${event}.actionLabel`];
+          const actionRoute = items[`${event}.actionRoute`];
+          if (typeof actionRoute === 'string') {
+            const label = typeof actionLabel === 'string' ? actionLabel.trim() : '';
+            if (actionRoute !== 'none' && ACTION_ROUTES.has(actionRoute) && label) {
+              override.action = { label, route: actionRoute as ActionRoute };
+            } else {
+              // ادمین صریحاً دکمه را برداشته (یا برچسبش را خالی گذاشته) — نه اینکه دست‌نخورده مانده باشد.
+              override.action = null;
+            }
+          }
+
+          if (Object.keys(override).length > 0) next[event] = override;
         }
         setHugoOverrides(next);
       })
-      .catch(() => { /* شبکه در دسترس نبود — جمله‌های پیش‌فرض همین‌طور می‌مانند */ });
+      .catch(() => { /* شبکه در دسترس نبود — جدولِ پیش‌فرض همین‌طور می‌ماند */ });
     return () => { cancelled = true; };
   }, []);
   // برای مقایسه‌ی اولویت بدون وابسته کردن useCallback به speech — وگرنه هر

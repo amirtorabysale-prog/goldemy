@@ -37,6 +37,7 @@ import { NAMESPACES } from '../services/siteContentRegistry.js';
 import { reliabilityHealth } from '../services/reliability.js';
 import { listIncidents, updateIncidentStatus, INCIDENT_STATUSES } from '../services/incidents.js';
 import { SEVERITY_LEVELS } from '../services/severity.js';
+import { summarizeTourAnalytics } from '../services/hugoTour.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -73,6 +74,13 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         overview: overview({ users: withRoles, trades, analyses }),
         series: dailySeries(users, trades, { days: 14 }),
       });
+    } catch (err) { next(err); }
+  });
+
+  // ── تحلیلِ تورهای راهنمای هوگو ──
+  router.get('/hugo-tour-analytics', async (_req, res, next) => {
+    try {
+      res.json({ tours: await summarizeTourAnalytics() });
     } catch (err) { next(err); }
   });
 

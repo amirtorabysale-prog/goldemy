@@ -1409,6 +1409,7 @@ function MainApp() {
       navigate={navigate}
       eligible={hugoTourEligible}
       advancedTrigger={advancedTourTrigger}
+      authToken={authToken}
       context={{ totalTrades }}
       /* ⚠️ چیدمانِ موبایل با دسکتاپ یکی نیست و بیشترِ هدف‌های تور روی موبایل
          *وجود ندارند* مگر اینکه اول رابط آماده شود: ناوبری در کشوست نه سایدبار،

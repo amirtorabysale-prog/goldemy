@@ -211,32 +211,46 @@ const TABLE: Record<HugoEvent, Variant> = {
 };
 
 /**
- * یکی از جمله‌های رویداد را برمی‌گرداند.
+ * بازنویسیِ یک رویداد از «مدیریت محتوا و ظاهر» — هر فیلد جداگانه اختیاری
+ * است: هرچه ادمین دست نزده، از TABLE می‌آید. `action: null` عمداً از
+ * «ادمین دکمه را حذف کرده» جدا شده — نبودِ کلید یعنی «دست‌نخورده».
+ */
+export interface HugoReactionOverride {
+  lines?: string[];
+  mood?: HugoMood;
+  priority?: number;
+  ttl?: number;
+  action?: HugoReaction['action'] | null;
+}
+
+/**
+ * واکنشِ نهاییِ یک رویداد — پیش‌فرض از TABLE، هر فیلدی که override دارد از آن.
  *
  * `seed` برای تست است: با seed مشخص، خروجی قطعی می‌شود. بدون آن، تصادفی —
  * که همان چیزی است که هوگو را از یک ضبط‌صوت جدا می‌کند.
  *
- * `overrideLines` از «مدیریت محتوا و ظاهر» می‌آید (HugoProvider آن را از
+ * `override` از «مدیریت محتوا و ظاهر» می‌آید (HugoProvider آن را از
  * /api/content/hugo می‌خواند و اینجا پاس می‌دهد) — این فایل عمداً خودش fetch
- * نمی‌کند تا خالص و قابل‌تستِ بدون رندر بماند. آرایه‌ی خالی/نامعتبر یعنی نادیده
- * گرفته شود و جمله‌های پیش‌فرضِ همین فایل استفاده شوند.
+ * نمی‌کند تا خالص و قابل‌تستِ بدون رندر بماند.
  */
-export function hugoReaction(event: HugoEvent, seed?: number, overrideLines?: string[]): HugoReaction {
+export function hugoReaction(event: HugoEvent, seed?: number, override?: HugoReactionOverride): HugoReaction {
   const variant = TABLE[event];
   if (!variant) {
     return { mood: 'idle', line: '', ttl: 0, priority: 0 };
   }
-  const lines = Array.isArray(overrideLines) && overrideLines.length > 0 ? overrideLines : variant.lines;
+  const lines = Array.isArray(override?.lines) && override.lines.length > 0 ? override.lines : variant.lines;
   const index = seed === undefined
     ? Math.floor(Math.random() * lines.length)
     : Math.abs(Math.floor(seed)) % lines.length;
 
+  const action = override && 'action' in override ? override.action ?? undefined : variant.action;
+
   return {
-    mood: variant.mood,
+    mood: override?.mood ?? variant.mood,
     line: lines[index],
-    ttl: variant.ttl,
-    priority: variant.priority,
-    ...(variant.action ? { action: variant.action } : {}),
+    ttl: override?.ttl ?? variant.ttl,
+    priority: override?.priority ?? variant.priority,
+    ...(action ? { action } : {}),
   };
 }
 
