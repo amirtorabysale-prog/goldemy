@@ -19,7 +19,7 @@ import { priceAtPercent } from './tpSl';
 const PROFIT_PRESETS = [1, 2, 3, 5];
 const LOSS_PRESETS = [0.5, 1, 2, 3];
 
-export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice, breaches, planHeader, onPreviewChange }: {
+export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice, breaches, planHeader, onPreviewChange, openTpSlSignal }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
   onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number) => void;
   selectedPrice: number | null;
@@ -29,6 +29,8 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
   planHeader?: React.ReactNode;
   /** با هر تغییرِ حد سود/ضرر، چارت باید همان‌جا پیش‌نمایشش را نشان بدهد. */
   onPreviewChange?: (preview: ChartPreview | null) => void;
+  /** با هر افزایش (نه مقدارش)، بخشِ حد سود/ضرر را باز می‌کند — تورِ راهنما برای رسیدن به قدمِ «حد ضرر» از این استفاده می‌کند. */
+  openTpSlSignal?: number;
 }) {
   const safeCurrentPrice = Number(currentPrice || 1);
   const [orderSide, setOrderSide] = useState<OrderType>('BUY');
@@ -44,6 +46,8 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
 
   useEffect(() => { if (orderMode === 'MARKET') setLimitPrice(safeCurrentPrice.toString()); }, [safeCurrentPrice, orderMode]);
   useEffect(() => { if (selectedPrice) { setLimitPrice(selectedPrice.toString()); setOrderMode('LIMIT'); } }, [selectedPrice]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (openTpSlSignal) setShowTpSl(true); }, [openTpSlSignal]);
 
   // با اهرم، همان موجودی چند برابر پوزیشن باز می‌کند — چون فقط وجه تضمین قفل می‌شود.
   const maxBuy = Math.floor(Number(rialBalance || 0) * leverage / safeCurrentPrice * 10) / 10;
@@ -215,7 +219,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
               {calculatedTakeProfit && <p className="text-[12px] text-emerald-300 px-1">قیمت خروج: <span className="font-mono">{calculatedTakeProfit.toLocaleString('fa-IR-u-nu-latn')}</span></p>}
             </div>
 
-            <div className="space-y-1.5">
+            <div data-tour="terminal-stop-loss" className="space-y-1.5">
               <div className="bg-[#131722] border border-[#2a2e39] rounded-xl flex items-center px-3 py-2.5 focus-within:border-red-500/50 transition-colors">
                 <span className="text-red-400 text-[12px] w-16">حد ضرر</span>
                 <input type="number" dir="ltr" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-white text-sm font-mono text-left outline-none placeholder:text-gray-500" />

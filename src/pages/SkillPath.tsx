@@ -295,6 +295,9 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
       setResult(r);
       // هوگو نتیجه را همان‌جا می‌بیند — قبولی تبریک دارد و ردی، دلداری.
       hugo.react(r?.passed ? 'quiz_passed' : 'quiz_failed');
+      // تورِ پیشرفته (App.tsx) به این رویداد گوش می‌دهد — «اولین درسِ کامل‌شده»
+      // یکی از دو شرطِ شروعِ خودکارش است.
+      if (r?.passed) window.dispatchEvent(new Event('goldemy-lesson-passed'));
       localStorage.removeItem(quizDraftKey(data?.quizSessionId));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e: any) { setError(e.message); }

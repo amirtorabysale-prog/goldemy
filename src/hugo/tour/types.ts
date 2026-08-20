@@ -38,7 +38,7 @@ export interface HugoTourStep {
   /** دکمه‌ی CTA به‌جای دکمه‌ی معمولیِ «بعدی» — برای گذرهای بینِ مرحله‌ای. */
   cta?: string;
   /** برچسبِ گروه — فقط برای گزارش/دیباگ، در UI نشان داده نمی‌شود. */
-  group: 'sidebar' | 'interstitial' | 'terminal' | 'chart-tools' | 'positions' | 'finale';
+  group: 'sidebar' | 'interstitial' | 'terminal' | 'positions' | 'finale' | 'advanced';
   /**
    * شناسه‌ی یک اثرِ جانبی که باید پیش از نمایشِ این قدم اجرا شود — مثلاً باز
    * کردنِ تبِ «تاریخچه» پیش از اسپاتلایت‌کردنش. خودِ تابع در steps.ts نیست
@@ -46,6 +46,9 @@ export interface HugoTourStep {
    */
   sideEffectId?: string;
 }
+
+/** دو تورِ مستقل: شروعِ سریع (همیشه برای کاربرِ تازه) و پیشرفته (بعد از اولین معامله یا اولین درس). */
+export type TourId = 'quickstart' | 'advanced';
 
 export type TourStatus = 'not_started' | 'in_progress' | 'completed' | 'skipped';
 

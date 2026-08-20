@@ -5,22 +5,35 @@
  * شکل، یک فلشِ کوچکِ جدا کنارش می‌نشیند و به زاویه‌ی دقیقِ هدف می‌چرخد. زاویه
  * پیوسته است (atan2)، نه گسسته به ۸ جهت — نتیجه دقیق‌تر از چسباندنِ فلش به
  * نزدیک‌ترین جهتِ از‌پیش‌تعریف‌شده است.
+ *
+ * 🐛 پیش‌تر فلش دقیقاً روی مرکزِ صورتِ هوگو می‌نشست (inset منفیِ یکسان در هر
+ * چهار طرف، بعد چرخش دورِ همان مرکز) — یعنی در بیشترِ زاویه‌ها از روی چشم و
+ * منقارش رد می‌شد. حالا لایه‌ی چرخنده هم‌اندازه‌ی خودِ آواتار می‌ماند (نه
+ * inset منفی)، و فلش با `right: 100%` کاملاً بیرون از آن — کنارش، نه رویش —
+ * جا می‌گیرد؛ چرخش فقط جهتش را عوض می‌کند، نه اینکه ببردش روی صورت.
  */
 
 import { motion } from 'motion/react';
 import { ChevronLeft } from 'lucide-react';
 
+const POINTER_GAP = 8;
+
 export function HugoPointer({ angleDeg, reduceMotion }: { angleDeg: number; reduceMotion: boolean }) {
   return (
-    <motion.div
-      className="absolute -inset-3 flex items-center justify-center text-amber-400 pointer-events-none"
-      style={{ rotate: angleDeg }}
-      animate={reduceMotion ? undefined : { x: [0, -3, 0] }}
-      transition={reduceMotion ? undefined : { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
+    <div
+      className="absolute inset-0 pointer-events-none"
+      style={{ transform: `rotate(${angleDeg}deg)` }}
       aria-hidden="true"
     >
-      <ChevronLeft className="h-6 w-6 drop-shadow-[0_0_6px_rgba(251,191,36,0.7)]" strokeWidth={3} />
-    </motion.div>
+      <motion.div
+        className="absolute top-1/2 text-amber-400"
+        style={{ right: '100%', y: '-50%', x: -POINTER_GAP }}
+        animate={reduceMotion ? undefined : { x: [-POINTER_GAP, -POINTER_GAP - 4, -POINTER_GAP] }}
+        transition={reduceMotion ? undefined : { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <ChevronLeft className="h-6 w-6 drop-shadow-[0_0_6px_rgba(251,191,36,0.7)]" strokeWidth={3} />
+      </motion.div>
+    </div>
   );
 }
 

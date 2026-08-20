@@ -1,14 +1,20 @@
 /**
- * Goldemy — موتور و رابطِ تورِ راهنمای هوگو
+ * Goldemy — موتور و رابطِ تورهای راهنمای هوگو
  *
  * یک Providerِ context (برای اینکه منوی کاربر بتواند «راهنمای محیط» را صدا
  * بزند) که خودش هم لایه‌ی overlay را رندر می‌کند — چون فقط یک مصرف‌کننده
  * (MainApp) وجود دارد، نیازی به تفکیکِ بیشتر نبود.
  *
- * ⚠️ eligible از بیرون می‌آید: این فایل نمی‌داند «کاربرِ تازه» یعنی چه —
- * App.tsx با journey.doneCount تصمیم می‌گیرد، این‌جا فقط اجرا می‌کند. همان
- * جدایی‌ای که خودِ HugoProvider بین «چه اتفاقی افتاد» و «چطور نشان داده شود»
- * دارد.
+ * دو تورِ مستقل را مدیریت می‌کند، نه یکی: quickstart (برای کاربرِ تازه) و
+ * advanced (بعد از اولین معامله یا اولین درسِ کامل‌شده). هر کدام وضعیتِ خودش
+ * را جدا در localStorage نگه می‌دارد (tourStorage.ts، کلید‌بندی‌شده) و
+ * activeTour مشخص می‌کند کدام‌یک همین الان روی صفحه است — هیچ‌وقت هر دو
+ * هم‌زمان.
+ *
+ * ⚠️ eligible/advancedTrigger از بیرون می‌آیند: این فایل نمی‌داند «کاربرِ
+ * تازه» یا «اولین معامله» یعنی چه — App.tsx تصمیم می‌گیرد، این‌جا فقط اجرا
+ * می‌کند. همان جدایی‌ای که خودِ HugoProvider بین «چه اتفاقی افتاد» و «چطور
+ * نشان داده شود» دارد.
  */
 
 import {
@@ -18,8 +24,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { HugoAvatar } from '../HugoAvatar';
 import { useHugo } from '../HugoProvider';
-import { TOUR_STEPS, FINALE_STEP_ID } from './steps';
-import type { TourContext, TourStatus } from './types';
+import { QUICKSTART_STEPS, ADVANCED_STEPS, FINALE_STEP_ID } from './steps';
+import type { TourContext, TourStatus, TourId, HugoTourStep } from './types';
 import { loadTourState, saveTourState } from './tourStorage';
 import { useTourTarget } from './useTourTarget';
 import { HugoSpotlight } from './HugoSpotlight';
@@ -27,6 +33,11 @@ import { HugoPointer, angleToTarget } from './HugoPointer';
 import { HugoSpeechBubble } from './HugoSpeechBubble';
 import { playTourEnter, playTourWarning, playTourCelebrate } from '../typeSound';
 import type { RouteId } from '../../router';
+
+const STEPS_BY_TOUR: Record<TourId, typeof QUICKSTART_STEPS> = {
+  quickstart: QUICKSTART_STEPS,
+  advanced: ADVANCED_STEPS,
+};
 
 /** همان کلیدی که HugoProvider برای سکوتِ صدای تایپ استفاده می‌کند — یک تنظیمِ صوتیِ واحد برای کل هوگو. */
 const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
@@ -55,13 +66,15 @@ export function useHugoTourControls(): HugoTourApi {
 }
 
 export function HugoTourProvider({
-  children, route, navigate, eligible, context, sideEffects, onReady,
+  children, route, navigate, eligible, advancedTrigger, context, sideEffects, onReady,
 }: {
   children: ReactNode;
   route: RouteId;
   navigate: (next: RouteId) => void;
-  /** آیا شرایطِ شروعِ خودکار برای این کاربر برقرار است — journey.doneCount === 0 و مانند آن. */
+  /** آیا شرایطِ شروعِ خودکارِ تورِ شروعِ سریع برقرار است — journey.doneCount === 0 و مانند آن. */
   eligible: boolean;
+  /** آیا شرایطِ شروعِ خودکارِ تورِ پیشرفته برقرار است — اولین معامله یا اولین درسِ کامل‌شده. */
+  advancedTrigger: boolean;
   context: TourContext;
   /** نگاشتِ sideEffectId → تابعِ واقعی (مثلاً باز کردنِ تبِ تاریخچه)، چون steps.ts داده‌ی خالص می‌ماند. */
   sideEffects: Record<string, () => void>;
@@ -75,29 +88,45 @@ export function HugoTourProvider({
 }) {
   const hugo = useHugo();
   const reduceMotion = !!useReducedMotion();
-  const [status, setStatus] = useState<TourStatus>(() => loadTourState().status);
+  const [quickStatus, setQuickStatus] = useState<TourStatus>(() => loadTourState('quickstart').status);
+  const [advancedStatus, setAdvancedStatus] = useState<TourStatus>(() => loadTourState('advanced').status);
+  const [activeTour, setActiveTour] = useState<TourId | null>(null);
   const [index, setIndex] = useState<number | null>(null);
-  const autoStartTried = useRef(false);
+  const quickAutoStartTried = useRef(false);
+  const advancedAutoStartTried = useRef(false);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const lastSideEffectStepId = useRef<string | null>(null);
 
-  const running = index !== null;
-  const step = running ? TOUR_STEPS[index!] : null;
+  const running = activeTour !== null && index !== null;
+  const steps = activeTour ? STEPS_BY_TOUR[activeTour] : QUICKSTART_STEPS;
+  const step = running ? steps[index!] : null;
 
-  // ── ازسرگیری: اگر کاربر وسطِ تور از سایت رفته بود، از همان قدم ادامه بده ──
+  // ── ازسرگیری: اگر کاربر وسطِ یکی از تورها از سایت رفته بود، از همان قدم ادامه بده ──
+  // اولویت با quickstart است — اگر آن هنوز نیمه‌کاره باشد، advanced (که خودش
+  // فقط بعد از تمام‌شدنِ quickstart شروع می‌شود) اصلاً نباید هم‌زمان برگردد.
   useEffect(() => {
-    const saved = loadTourState();
-    if (saved.status === 'in_progress' && saved.stepId) {
-      const i = TOUR_STEPS.findIndex((s) => s.id === saved.stepId);
-      if (i >= 0) setIndex(i);
+    const q = loadTourState('quickstart');
+    if (q.status === 'in_progress' && q.stepId) {
+      const i = QUICKSTART_STEPS.findIndex((s) => s.id === q.stepId);
+      if (i >= 0) { setActiveTour('quickstart'); setIndex(i); return; }
+      // قدمِ ذخیره‌شده دیگر وجود ندارد (مثلاً بعد از کوتاه‌سازیِ تور) — گیر نکند، ساکت از نو شروع‌پذیر شود.
+      saveTourState('quickstart', { status: 'not_started', stepId: null });
+      setQuickStatus('not_started');
+    }
+    const a = loadTourState('advanced');
+    if (a.status === 'in_progress' && a.stepId) {
+      const i = ADVANCED_STEPS.findIndex((s) => s.id === a.stepId);
+      if (i >= 0) { setActiveTour('advanced'); setIndex(i); return; }
+      saveTourState('advanced', { status: 'not_started', stepId: null });
+      setAdvancedStatus('not_started');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── شروعِ خودکار برای کاربرِ تازه — فقط یک‌بار در این نشست، و فقط اگر هیچ‌وقت شروع نشده ──
+  // ── شروعِ خودکارِ تورِ شروعِ سریع برای کاربرِ تازه — فقط یک‌بار در این نشست ──
   useEffect(() => {
-    if (autoStartTried.current) return;
-    if (!eligible || status !== 'not_started' || running) return;
+    if (quickAutoStartTried.current) return;
+    if (!eligible || quickStatus !== 'not_started' || activeTour !== null) return;
     const t = setTimeout(() => {
       // ⚠️ پرچم *داخلِ* تایمر ست می‌شود، نه بیرونش.
       //
@@ -106,12 +135,27 @@ export function HugoTourProvider({
       // ست‌شده در همان خط اول برمی‌گشت — یعنی تور برای همیشه در سکوت می‌مرد.
       // حالا اگر شرط لحظه‌ای قطع شود، تایمر لغو و با برگشتنِ شرط دوباره
       // تنظیم می‌شود.
-      autoStartTried.current = true;
-      setStatus('in_progress');
+      quickAutoStartTried.current = true;
+      setQuickStatus('in_progress');
+      setActiveTour('quickstart');
       setIndex(0);
     }, AUTO_START_DELAY_MS);
     return () => clearTimeout(t);
-  }, [eligible, status, running]);
+  }, [eligible, quickStatus, activeTour]);
+
+  // ── شروعِ خودکارِ تورِ پیشرفته — فقط بعد از اینکه quickstart تمام یا رد شده باشد ──
+  useEffect(() => {
+    if (advancedAutoStartTried.current) return;
+    if (!advancedTrigger || advancedStatus !== 'not_started' || activeTour !== null) return;
+    if (quickStatus === 'in_progress' || (quickStatus === 'not_started' && eligible)) return;
+    const t = setTimeout(() => {
+      advancedAutoStartTried.current = true;
+      setAdvancedStatus('in_progress');
+      setActiveTour('advanced');
+      setIndex(0);
+    }, AUTO_START_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [advancedTrigger, advancedStatus, activeTour, quickStatus, eligible]);
 
   // ── هر قدم روی مسیرِ خودش ──
   useEffect(() => {
@@ -131,12 +175,12 @@ export function HugoTourProvider({
 
   // ── صدا و ماندگاری با هر تغییرِ قدم ──
   useEffect(() => {
-    if (!step) return;
-    saveTourState({ status: 'in_progress', stepId: step.id });
+    if (!step || !activeTour) return;
+    saveTourState(activeTour, { status: 'in_progress', stepId: step.id });
     const soundMuted = localStorage.getItem(SOUND_MUTE_KEY) === 'true';
     if (!soundMuted) {
       if (step.mood === 'worried') playTourWarning();
-      else if (step.id === FINALE_STEP_ID) playTourCelebrate();
+      else if (step.cta === 'باشه' || step.id === FINALE_STEP_ID) playTourCelebrate();
       else playTourEnter();
     }
     // فوکوس روی دکمه‌ی اصلیِ حباب — برای کاربرِ صفحه‌کلید
@@ -148,18 +192,20 @@ export function HugoTourProvider({
   }, [step?.id]);
 
   const finish = useCallback((finalStatus: 'completed' | 'skipped') => {
-    setStatus(finalStatus);
+    if (activeTour === 'advanced') setAdvancedStatus(finalStatus);
+    else setQuickStatus(finalStatus);
+    if (activeTour) saveTourState(activeTour, { status: finalStatus, stepId: null });
+    setActiveTour(null);
     setIndex(null);
-    saveTourState({ status: finalStatus, stepId: null });
-  }, []);
+  }, [activeTour]);
 
   const next = useCallback(() => {
     setIndex((i) => {
-      if (i === null) return i;
-      if (i >= TOUR_STEPS.length - 1) { finish('completed'); return null; }
+      if (i === null || !activeTour) return i;
+      if (i >= STEPS_BY_TOUR[activeTour].length - 1) { finish('completed'); return null; }
       return i + 1;
     });
-  }, [finish]);
+  }, [finish, activeTour]);
 
   const prev = useCallback(() => {
     setIndex((i) => (i === null ? i : Math.max(0, i - 1)));
@@ -175,10 +221,12 @@ export function HugoTourProvider({
     finish('skipped');
   }, [hugo, finish]);
 
+  /** همیشه تورِ شروعِ سریع را از اول اجرا می‌کند — همان معنایِ «راهنمای محیط» در منو. */
   const replay = useCallback(() => {
-    setStatus('in_progress');
+    setQuickStatus('in_progress');
+    setActiveTour('quickstart');
     setIndex(0);
-    saveTourState({ status: 'in_progress', stepId: TOUR_STEPS[0].id });
+    saveTourState('quickstart', { status: 'in_progress', stepId: QUICKSTART_STEPS[0].id });
   }, []);
 
   // ── Escape برای خروج ──
@@ -191,6 +239,11 @@ export function HugoTourProvider({
 
   const geometry = useTourTarget(step?.target ?? null, running && !step?.standalone, reduceMotion);
 
+  // ⚠️ status بیرونی همیشه معنایِ quickstart را می‌دهد (همان چیزی که App.tsx
+  // برای ترتیبِ خوش‌آمد←تور←سؤال‌ها استفاده می‌کند)، مگر وقتی *هرکدام* از دو
+  // تور در حالِ اجراست که 'in_progress' می‌شود — وگرنه تورِ پیشرفته می‌توانست
+  // زیرِ یک مودالِ دیگر گم شود چون بیرون آن را «تمام‌شده» می‌دید.
+  const status: TourStatus = running ? 'in_progress' : quickStatus;
   const api = useMemo<HugoTourApi>(() => ({ status, replay }), [status, replay]);
 
   useEffect(() => { onReady?.(api); }, [api, onReady]);
@@ -209,7 +262,7 @@ export function HugoTourProvider({
             step={step}
             message={message}
             stepIndex={index! + 1}
-            totalSteps={TOUR_STEPS.length}
+            totalSteps={steps.length}
             isFinale={isFinale}
             reduceMotion={reduceMotion}
             geometry={geometry}
@@ -231,7 +284,7 @@ function TourOverlay({
   step, message, stepIndex, totalSteps, isFinale, reduceMotion, geometry, bubbleRef,
   onNext, onPrev, onSkip, onGoToArena, onGoToDashboard,
 }: {
-  step: (typeof TOUR_STEPS)[number];
+  step: HugoTourStep;
   message: string;
   stepIndex: number;
   totalSteps: number;

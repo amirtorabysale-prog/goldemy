@@ -107,6 +107,7 @@ import { HugoAvatar } from './hugo/HugoAvatar';
 import { reactionForClosedTrade } from './hugo/reactions';
 import { JourneyCard, WelcomeGate, JourneyFinale } from './onboarding/Journey';
 import { HugoTourProvider, type HugoTourApi } from './hugo/tour/HugoTourProvider';
+import { CHART_TOOL_HINTS } from './hugo/tour/steps';
 
 // ── ماژول‌های موضوعی ──
 import { BACKEND_URL, REPORT_INTERVAL_MS, AI_STARTERS, NEXT_ACTION_TONE } from './lib/constants';
@@ -205,6 +206,19 @@ function MainApp() {
   const [showMobileBook, setShowMobileBook] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>(1);
   const [chartTool, setChartTool] = useState<ChartTool>('none');
+  /** با هر افزایش، OrderEntry بخشِ حد سود/ضرر را باز می‌کند — برای قدمِ «حد ضرر»ِ تور. */
+  const [openTpSlSignal, setOpenTpSlSignal] = useState(0);
+  /**
+   * برای شروطِ تورِ پیشرفته: «اولین درسِ کامل‌شده». SkillPath خودش را اینجا
+   * گزارش نمی‌دهد (پیشرفتِ آموزش سمتِ همان کامپوننت می‌ماند) — به‌جایش با
+   * قبولی در اولین آزمون یک رویدادِ سراسری می‌فرستد و این پرچم را ست می‌کند.
+   */
+  const [firstLessonDone, setFirstLessonDone] = useState(() => localStorage.getItem('goldemy_first_lesson_done') === '1');
+  useEffect(() => {
+    const onLessonPassed = () => { localStorage.setItem('goldemy_first_lesson_done', '1'); setFirstLessonDone(true); };
+    window.addEventListener('goldemy-lesson-passed', onLessonPassed);
+    return () => window.removeEventListener('goldemy-lesson-passed', onLessonPassed);
+  }, []);
   /**
    * رسم‌های کاربر روی چارت.
    *
@@ -262,6 +276,26 @@ function MainApp() {
   // هوگو را ساکت کرده ولی هندلر هنوز نسخه‌ی قبل از ساکت شدن را دارد).
   const hugoRef = useRef(hugo);
   hugoRef.current = hugo;
+  /**
+   * راهنمای لحظه‌ایِ ابزارهای چارت — به‌جای معرفیِ نُه ابزار پشت‌سرِ هم در تور،
+   * اولین باری که کاربر خودِ ابزار را انتخاب می‌کند، هوگو همان یک جمله را
+   * می‌گوید. seenChartToolsRef با localStorage همگام است تا با رفرشِ صفحه هم
+   * دوباره تکرار نشود.
+   */
+  const seenChartToolsRef = useRef<Set<string> | null>(null);
+  const hintChartToolOnce = useCallback((id: string) => {
+    if (!seenChartToolsRef.current) {
+      let stored: string[] = [];
+      try { stored = JSON.parse(localStorage.getItem('goldemy_hugo_seen_chart_tools') || '[]'); } catch { /* نادیده */ }
+      seenChartToolsRef.current = new Set(stored);
+    }
+    const seen = seenChartToolsRef.current;
+    if (seen.has(id)) return;
+    seen.add(id);
+    try { localStorage.setItem('goldemy_hugo_seen_chart_tools', JSON.stringify(Array.from(seen))); } catch { /* نادیده */ }
+    const hint = CHART_TOOL_HINTS[id];
+    if (hint) hugoRef.current.say({ mood: hint.mood, line: hint.message, ttl: 9000, priority: 4 });
+  }, []);
   const [journey, setJourney] = useState<JourneyState | null>(null);
   /** مودال خوش‌آمد فقط یک‌بار روی هر مرورگر باز می‌شود؛ رفرش صفحه دوباره بازش نکند. */
   const [welcomeSeen, setWelcomeSeen] = useState(() => localStorage.getItem('goldemy_hugo_welcomed') === 'true');
@@ -982,6 +1016,9 @@ function MainApp() {
   const hugoTourEligible = !!journey && !journey.completed && !journey.skipped && !showWelcome
     && journey.steps.every((s) => s.id === 'profile' || s.status !== 'done');
 
+  /** تورِ پیشرفته فقط بعد از اولین معامله یا اولین درسِ کامل‌شده معنا دارد — نه زودتر. */
+  const advancedTourTrigger = totalTrades > 0 || firstLessonDone;
+
   /**
    * تور روی صفحه است یا همین حالا می‌خواهد بیاید؟
    *
@@ -1371,6 +1408,7 @@ function MainApp() {
       route={route}
       navigate={navigate}
       eligible={hugoTourEligible}
+      advancedTrigger={advancedTourTrigger}
       context={{ totalTrades }}
       /* ⚠️ چیدمانِ موبایل با دسکتاپ یکی نیست و بیشترِ هدف‌های تور روی موبایل
          *وجود ندارند* مگر اینکه اول رابط آماده شود: ناوبری در کشوست نه سایدبار،
@@ -1384,6 +1422,7 @@ function MainApp() {
         'show-orderbook': () => { setMobileTerminalTab('order'); setShowMobileBook(true); },
         'show-positions-tab': () => setBottomTab('positions'),
         'show-history-tab': () => setBottomTab('history'),
+        'show-stop-loss': () => { setIsDrawerOpen(false); setMobileTerminalTab('order'); setOpenTpSlSignal((n) => n + 1); },
       }}
       onReady={(api) => { hugoTourApiRef.current = api; setTourStatus(api.status); }}
     >
@@ -1774,12 +1813,12 @@ function MainApp() {
                     {chartView === 'mazne' && (
                       <ChartToolRail
                         tool={chartTool}
-                        onPick={setChartTool}
+                        onPick={(t) => { setChartTool(t); hintChartToolOnce(t); }}
                         magnet={magnet}
-                        onToggleMagnet={() => setMagnet((m) => !m)}
+                        onToggleMagnet={() => { setMagnet((m) => !m); hintChartToolOnce('magnet'); }}
                         hasDrawings={drawings.length > 0}
                         onClearAll={() => setDrawings([])}
-                        onReset={() => setChartReset((n) => n + 1)}
+                        onReset={() => { setChartReset((n) => n + 1); hintChartToolOnce('reset'); }}
                       />
                     )}
 
@@ -1829,6 +1868,7 @@ function MainApp() {
                       onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice}
                       breaches={dailyPlan?.breaches ?? null}
                       onPreviewChange={setOrderPreview}
+                      openTpSlSignal={openTpSlSignal}
                       /* ⚠️ نوار پیمان *داخل* کارت می‌رود، نه بالای آن. بیرونش، ارتفاع
                          ستون از ۵۵۰ پیکسلِ کارت بیشتر می‌شد و دکمه‌ی خرید زیر پنل
                          پایینی می‌رفت — همان دسته باگی که یک‌بار با حد سود/ضرر رخ داد. */
