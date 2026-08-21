@@ -54,6 +54,19 @@ export type ChartPreview = {
 };
 
 /**
+ * شبحِ آخرین معامله‌ی ضررده — وقتی کاربر تازه ضرر کرده و ممکن است چند دقیقه‌ی
+ * بعد یک معامله‌ی انتقامی بزند، همین معامله‌ی قبلی روی چارت می‌ماند تا خودِ
+ * تصویر یادآوری کند، نه فقط یک جمله. App.tsx تصمیم می‌گیرد کِی نشانش بدهد
+ * (کمتر از پنجره‌ی همان تعریفِ انتقامیِ سرور — server/services/dnaEngine.js).
+ */
+export type GhostTrade = {
+  side: OrderType;
+  entryPrice: number;
+  exitPrice: number;
+  pnl: number;
+};
+
+/**
  * نمای پیش‌فرض چارت: چند کندل آخر، نه همه‌ی تاریخچه.
  *
  * سرور تا MAX_CANDLES (سه هزار) کندل نگه می‌دارد. اگر همه‌ی آن‌ها را در عرض
@@ -77,7 +90,7 @@ function frameRecent(chart: IChartApi | null, total: number) {
 
 export function MazneChart({
   candles, timeframe, tool, drawings, magnet, onAddDrawing, onUpdate, onRemove, onToolDone, resetSignal, onVisibleCountChange,
-  positions, preview,
+  positions, preview, ghostTrade,
 }: {
   candles: Candle[];
   timeframe: Timeframe;
@@ -99,6 +112,8 @@ export function MazneChart({
   positions?: ChartPosition[];
   /** پیش‌نمایشِ فرم سفارش، پیش از ثبت — با نقطه‌چین از پوزیشن باز جدا می‌شود. */
   preview?: ChartPreview | null;
+  /** شبحِ آخرین معامله‌ی ضررده — فقط چند دقیقه‌ی بعد از یک ضرر نشان داده می‌شود. */
+  ghostTrade?: GhostTrade | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -497,6 +512,12 @@ export function MazneChart({
       if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, '#38bdf8', 'ورود (پیش‌نمایش)', true);
     }
 
+    if (ghostTrade) {
+      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${Math.round(Math.abs(ghostTrade.pnl)).toLocaleString('fa-IR-u-nu-latn')} ت`;
+      add(ghostTrade.entryPrice, '#a78bfa', 'ورودِ معامله‌ی قبلی', true);
+      add(ghostTrade.exitPrice, '#a78bfa', `خروجِ قبلی (${pnlLabel})`, true);
+    }
+
     // ⚠️ محدوده‌ی دیدِ محور قیمت فقط از روی کندل‌های پیدا حساب می‌شود — از
     // وجود این خط‌ها بی‌خبر است. اگر حد سود/ضرر (که بر مبنای درصدِ قیمت است، نه
     // پیکسل) از بازه‌ی دیدِ فعلی جلوتر بزند، priceToCoordinate در
@@ -516,6 +537,7 @@ export function MazneChart({
       if (preview.stopLoss != null) zoneValues.push(preview.stopLoss);
       if (preview.takeProfit != null) zoneValues.push(preview.takeProfit);
     }
+    if (ghostTrade) { zoneValues.push(ghostTrade.entryPrice, ghostTrade.exitPrice); }
     const zoneRange = zoneValues.length > 0
       ? { min: Math.min(...zoneValues), max: Math.max(...zoneValues) }
       : null;
@@ -529,7 +551,7 @@ export function MazneChart({
         return { priceRange: { minValue, maxValue }, margins: base?.margins };
       },
     });
-  }, [positions, preview]);
+  }, [positions, preview, ghostTrade]);
 
   const commitText = () => {
     if (!textDraft) return;

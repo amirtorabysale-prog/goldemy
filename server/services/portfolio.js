@@ -113,6 +113,13 @@ export function normalizeAmount(raw) {
   return Math.round(value * 100) / 100;
 }
 
+/** چک‌این احساسیِ اختیاریِ لحظه‌ی ثبت سفارش — فقط ۱ تا ۵؛ هرچیز دیگر یعنی «پاسخ نداده». */
+export function normalizeEmotion(raw) {
+  if (raw == null) return null;
+  const value = Math.round(Number(raw));
+  return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
+}
+
 /**
  * اعتبارسنجی سفارش. فقط نوع و حجم بررسی می‌شوند —
  * قیمت اصلاً ورودیِ کاربر نیست.

@@ -111,6 +111,27 @@ test('تعهد انتقامی وقتی هیچ موردی نبوده، رعایت
   assert.match(e.detail, /هیچ ورودِ شتاب‌زده/);
 });
 
+test('تعهد آرام‌ماندن با یک معامله‌ی مضطرب/هیجانی هم می‌شکند', () => {
+  const trades = [
+    ...Array.from({ length: 5 }, (_, i) => trade({ emotionScore: 1, at: after(i + 1) })),
+    trade({ emotionScore: 5, at: after(6) }),
+  ];
+  assert.equal(evaluateCommitment(commitment('emotion-state'), trades).status, 'broken');
+});
+
+test('تعهد آرام‌ماندن وقتی هیچ چک‌اینِ مضطرب/هیجانی‌ای نبوده، رعایت‌شده است', () => {
+  const trades = Array.from({ length: 5 }, (_, i) => trade({ emotionScore: 2, at: after(i + 1) }));
+  const e = evaluateCommitment(commitment('emotion-state'), trades);
+  assert.equal(e.status, 'kept');
+  assert.match(e.detail, /هیچ‌کدام را مضطرب/);
+});
+
+test('تعهد آرام‌ماندن بدونِ هیچ چک‌این احساسی‌ای، هنوز معلوم نیست', () => {
+  const trades = Array.from({ length: 5 }, (_, i) => trade({ at: after(i + 1) })); // بدون emotionScore
+  const e = evaluateCommitment(commitment('emotion-state'), trades);
+  assert.equal(e.status, 'pending');
+});
+
 test('تعهد نگه داشتن سود تا هدف، فقط روی معاملات سوددهِ هدف‌دار سنجیده می‌شود', () => {
   const trades = [
     ...Array.from({ length: 4 }, (_, i) => trade({ exitPrice: E + 2_000_000, at: after(i + 1) })),

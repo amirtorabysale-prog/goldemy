@@ -19,9 +19,22 @@ import { priceAtPercent } from './tpSl';
 const PROFIT_PRESETS = [1, 2, 3, 5];
 const LOSS_PRESETS = [0.5, 1, 2, 3];
 
+/**
+ * چک‌این احساسی — اختیاری، یک تاچ. هدف این نیست که همه‌جا پرش کنیم؛ هدف این
+ * است که بعد از چند ده معامله، هوگو بتواند نشانت بدهد کدام حالت‌ها به ضرر
+ * ختم می‌شوند (Trade DNA → «احساس و نتیجه»، server/services/emotionInsight.js).
+ */
+const EMOTION_OPTIONS: { value: number; emoji: string; label: string }[] = [
+  { value: 1, emoji: '😌', label: 'آروم و مطمئن' },
+  { value: 2, emoji: '🙂', label: 'نسبتاً آروم' },
+  { value: 3, emoji: '😐', label: 'خنثی' },
+  { value: 4, emoji: '😟', label: 'کمی مضطرب یا هیجانی' },
+  { value: 5, emoji: '😰', label: 'خیلی مضطرب یا هیجانی' },
+];
+
 export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrder, selectedPrice, breaches, planHeader, onPreviewChange, openTpSlSignal }: {
   currentPrice: number; rialBalance: number; goldBalance: number;
-  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number) => void;
+  onPlaceOrder: (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number, emotion?: number) => void;
   selectedPrice: number | null;
   /** دلایلی که این سفارش پیمان امروز را می‌شکند. خالی یعنی مشکلی نیست. */
   breaches: { BUY: string[]; SELL: string[] } | null;
@@ -41,6 +54,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
   const [takeProfitPercent, setTakeProfitPercent] = useState('');
   const [stopLossPercent, setStopLossPercent] = useState('');
   const [leverage, setLeverage] = useState(1);
+  const [emotion, setEmotion] = useState<number | null>(null);
   const [confirmLeverage, setConfirmLeverage] = useState(false);
   const [confirmBreach, setConfirmBreach] = useState(false);
 
@@ -99,8 +113,8 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
     if (orderMode === 'LIMIT' && (!guard || guard <= 0)) return;
     const tp = showTpSl ? calculatedTakeProfit : undefined;
     const sl = showTpSl ? calculatedStopLoss : undefined;
-    onPlaceOrder(orderSide, amt, guard, tp, sl, leverage);
-    setAmount(''); setTakeProfitPercent(''); setStopLossPercent('');
+    onPlaceOrder(orderSide, amt, guard, tp, sl, leverage, emotion ?? undefined);
+    setAmount(''); setTakeProfitPercent(''); setStopLossPercent(''); setEmotion(null);
     setConfirmLeverage(false);
     setConfirmBreach(false);
   };
@@ -270,6 +284,28 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           </div>
         )}
         {leverage === 1 && <div className="mb-3" />}
+
+        {/* چک‌این احساسی — اختیاری، برای همین بدون هیچ برچسبِ اجباری‌بودن. */}
+        <div className="mb-3">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[11px] text-gray-400">الان چه حالی داری؟ <span className="text-gray-500">(اختیاری)</span></span>
+            {emotion != null && (
+              <button type="button" onClick={() => setEmotion(null)} className="text-[10px] text-gray-500 hover:text-gray-300 cursor-pointer">پاک کردن</button>
+            )}
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {EMOTION_OPTIONS.map((o) => (
+              <button
+                key={o.value} type="button" onClick={() => setEmotion(o.value)} title={o.label} aria-label={o.label}
+                className={`flex items-center justify-center py-1.5 rounded-lg border text-base leading-none transition-colors cursor-pointer ${
+                  emotion === o.value ? 'border-amber-500/60 bg-amber-500/15' : 'border-[#2a2e39] bg-[#131722] hover:border-amber-500/30'
+                }`}
+              >
+                {o.emoji}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {confirmBreach ? (
           /* ⚠️ چیدمان دکمه‌ها عمداً برعکسِ پنل اهرم است: اینجا دکمه‌ی *امن*
