@@ -20,16 +20,19 @@ import { authMiddleware } from '../middleware/auth.js';
 import { practiceImportLimiter } from '../middleware/rateLimiter.js';
 import {
   MODES, EVENT_KINDS, attemptPayload, advanceCursor,
-  priceAtCursor, visibleCandles, scenarioLength, validateAttemptPlan,
+  priceAtCursor, visibleCandles, contextCandles, scenarioLength, validateAttemptPlan,
   canFinishAttempt, arenaPassThreshold,
 } from '../services/scenarioAttempt.js';
-import { scoreAttempt } from '../services/scenarioScore.js';
+import { scoreAttempt, isFomoEntry } from '../services/scenarioScore.js';
 import { scoreArenaAnalysis } from '../services/arenaAnalysis.js';
 import { attemptConfiguration, createScenarioSnapshot } from '../services/scenarioVersion.js';
 import { mergeStage, completionUpdate, stagePassed } from '../services/educationProgress.js';
 import { validateReplayOrder } from '../services/replayTrading.js';
 import { assessCandleQuality, importHistory, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES } from '../services/goldHistory.js';
 import { loadPlanUser, limitsFor } from '../services/plans.js';
+import { MemoryEngine } from '../services/MemoryEngine.js';
+import { detectPatterns } from '../services/patterns.js';
+import { biasToSide, buildTradingTwin } from '../services/tradingTwin.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -739,11 +742,40 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       candles: scenarioCandles,
     });
 
+    // ══════════════════════════════════════════════
+    // دوقلوی معاملاتی — تصمیمِ شبیه‌سازی‌شده از روی DNA رفتاریِ واقعیِ کاربر،
+    // در کنارِ تصمیمِ واقعی‌ای که همین بالا سنجیده شد. کاملاً قطعی و جدا از
+    // نمره‌ی رسمی: هیچ‌وقت در قبولی/ردی سناریو دخالت نمی‌کند.
+    // ══════════════════════════════════════════════
+    const memDna = await MemoryEngine.getUserDNA(req.user.userId);
+    const twinDna = {
+      totalTrades: memDna.totalTrades,
+      fomoTrades: memDna.fomoTrades,
+      revengeTrades: memDna.revengeTrades,
+      greedLevel: memDna.psychology.greedLevel,
+      fearLevel: memDna.psychology.fearLevel,
+      disciplineScore: memDna.psychology.disciplineScore,
+    };
+    const closedRealTrades = await prisma.trade.findMany({
+      where: { userId: req.user.userId, status: 'closed' },
+      orderBy: { closedAt: 'desc' },
+      take: 100,
+    });
+    const realPatterns = detectPatterns(closedRealTrades);
+    const emotionRisk = realPatterns.ready && realPatterns.patterns.some((p) => p.id === 'emotion-state');
+    const decisionSide = biasToSide(attempt.plan?.bias);
+    const preDecisionCandles = contextCandles(scenario.dataset, scenario);
+    const combinedForFomo = [...preDecisionCandles, ...scenarioCandles];
+    const fomoSetup = decisionSide
+      ? isFomoEntry(combinedForFomo, preDecisionCandles.length, decisionSide)
+      : false;
+    const twin = buildTradingTwin({ dna: twinDna, plan: attempt.plan, trades: fresh.trades, fomoSetup, emotionRisk });
+
     const saved = await prisma.attempt.update({
       where: { id: attempt.id },
       data: {
         score: graded.score,
-        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes, analysis },
+        breakdown: { ...graded.breakdown, flags: graded.flags, notes: graded.notes, analysis, twin },
         drawings: sanitizedDrawings,
         finishedAt: new Date(),
         cursor: Math.max(attempt.cursor, scenarioLength(scenario) - 1),
@@ -791,6 +823,7 @@ router.post('/attempts/:id/finish', async (req, res, next) => {
       breakdown: graded.breakdown,
       notes: graded.notes,
       analysis,
+      twin,
       pnl,
       trades: fresh.trades,
       // حالا دیگر گفتنش اشکالی ندارد — تلاش تمام شده.

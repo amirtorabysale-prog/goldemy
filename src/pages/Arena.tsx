@@ -51,6 +51,9 @@ const BEHAVIOR_LABEL: Record<string, string> = {
   'stay-out': 'بیرون ماندن از بازار',
 };
 
+/** برچسبِ فارسیِ تصمیم — هم برای تصمیمِ واقعیِ کاربر هم برای دوقلوی معاملاتی. */
+const DECISION_LABEL_FA: Record<string, string> = { BUY: 'خرید', SELL: 'فروش', WAIT: 'صبر' };
+
 const BIAS = [
   { id: 'up', label: 'صعودی — دنبال خرید هستم' },
   { id: 'down', label: 'نزولی — دنبال فروش هستم' },
@@ -859,6 +862,10 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
         </div>
       )}
 
+      {/* دوقلوی معاملاتی — تصمیمِ شبیه‌سازی‌شده از روی DNA رفتاریِ واقعیِ کاربر،
+          در کنارِ تصمیمِ واقعی‌اش در همین سناریو. کاملاً جدا از نمره‌ی رسمی. */}
+      {result.twin && <TwinCard twin={result.twin} />}
+
       {/* نمره‌ی تحلیل جدا از نمره‌ی نهایی است — فقط بازخورد است، در قبولی/عدم‌قبولی
           سناریو دخالتی ندارد. اگر کاربر اصلاً خطی نکشیده و معامله‌ای هم نکرده،
           چیزی برای سنجش نیست. */}
@@ -962,6 +969,63 @@ function Bar({ label, value, weight }: { label: string; value: number; weight?: 
       <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${value >= 70 ? 'bg-emerald-500' : value >= 40 ? 'bg-amber-500' : 'bg-red-500'}`}
           style={{ width: `${Math.max(2, Math.min(100, value))}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * دوقلوی معاملاتی — تصمیمِ واقعی کاربر در برابرِ تصمیمی که DNA رفتاریِ فعلی‌اش
+ * معمولاً می‌گرفت. تصمیمِ دوقلو عمداً وقتی نمونه یا اطمینان کافی نباشد null
+ * است؛ آن حالت را به‌جای یک برچسبِ ساختگی، صریحاً «اطمینان کم» نشان می‌دهیم.
+ */
+function TwinCard({ twin }: { twin: any }) {
+  const hasDecision = !twin.insufficientData && twin.twinDecision;
+  return (
+    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-bold text-white">دوقلوی معاملاتی</p>
+        {!twin.insufficientData && (
+          <span className="text-[10px] font-mono text-gray-400">اطمینان {num(twin.confidence)}٪</span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3 text-center">
+          <p className="text-[10px] text-gray-400 mb-1">تصمیمِ تو</p>
+          <p className="text-sm font-black text-sky-300">{DECISION_LABEL_FA[twin.userDecision] ?? twin.userDecision}</p>
+        </div>
+        <div className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3 text-center">
+          <p className="text-[10px] text-gray-400 mb-1">دوقلوی معاملاتی</p>
+          <p className={`text-sm font-black ${hasDecision ? 'text-purple-300' : 'text-gray-400'}`}>
+            {hasDecision ? DECISION_LABEL_FA[twin.twinDecision] ?? twin.twinDecision : 'اطمینان کم'}
+          </p>
+        </div>
+      </div>
+
+      <p className="text-[12px] text-gray-200 leading-6">هوگو: «{twin.explanation}»</p>
+
+      {/* توضیح‌پذیری — چرا این تصمیم؟ فقط وقتی اطمینان کافی است؛ زیر آستانه،
+          به‌جای عامل‌های ساختگی صریحاً می‌گوییم هنوز مطمئن نیستیم. */}
+      <div className="pt-3 border-t border-[#2a2e39]/60">
+        <p className="text-[11px] font-bold text-gray-300 mb-2">چرا دوقلوی من این تصمیم را گرفت؟</p>
+        {twin.insufficientData || !(twin.topSignals?.length > 0) ? (
+          <p className="text-[11px] text-gray-400 leading-relaxed">اطمینان کافی نیست — با معاملاتِ واقعیِ بیشتر، این بخش کامل‌تر می‌شود.</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {twin.topSignals.map((signal: any) => (
+              <span key={signal.id} className="inline-flex items-center gap-1 rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-1 text-[10px] text-gray-300">
+                {signal.effect === 'up'
+                  ? <TrendingUp className="h-3 w-3 text-amber-400 shrink-0" />
+                  : signal.effect === 'down'
+                    ? <TrendingDown className="h-3 w-3 text-sky-400 shrink-0" />
+                    : null}
+                <span>{signal.label}</span>
+                <span className="text-gray-500">· {signal.level}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
