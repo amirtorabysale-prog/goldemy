@@ -21,7 +21,7 @@ import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
   validateTpSl, checkTpSlTrigger, gramPriceFromMazne,
-  normalizeLeverage, checkLiquidation, marginFor,
+  normalizeLeverage, checkLiquidation, marginFor, normalizeEmotion,
 } from './services/portfolio.js';
 import { detectFomo, detectRevenge, computeDnaSnapshot } from './services/dnaEngine.js';
 import { loadRecentCandles, saveCandle, dropOutOfScaleCandles } from './services/candleStore.js';
@@ -654,6 +654,7 @@ wss.on('connection', (ws) => {
         // ⚖️ اهرم هم مثل قیمت، هرگز خام از کلاینت پذیرفته نمی‌شود: هر مقدار
         // خارج از LEVERAGE_OPTIONS به ۱ (نقدی) برمی‌گردد.
         const leverage = normalizeLeverage(parsed.data?.leverage);
+        const emotionScore = normalizeEmotion(parsed.data?.emotion);
 
         const validation = validateOrder({ type, amount: orderAmount });
         if (!validation.ok) return notify(ws, validation.error, 'error');
@@ -687,7 +688,7 @@ wss.on('connection', (ws) => {
               data: {
                 userId, type, goldAmount: orderAmount, entryPrice: executionPrice,
                 takeProfit: tpSl.takeProfit, stopLoss: tpSl.stopLoss,
-                leverage,
+                leverage, emotionScore,
                 // وجه تضمین همین‌جا قفل می‌شود و تا لحظه‌ی بستن ثابت می‌ماند.
                 margin: leverage > 1 ? Math.round((orderAmount * executionPrice) / leverage) : null,
               },

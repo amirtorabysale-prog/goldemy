@@ -115,7 +115,7 @@ import { num, gatewayErrorMessage } from './lib/format';
 import { playSyntheticSound } from './lib/sound';
 import { collectPrices, type LivePrices } from './lib/priceReporter';
 
-import { MazneChart, type ChartPreview } from './chart/MazneChart';
+import { MazneChart, type ChartPreview, type GhostTrade } from './chart/MazneChart';
 import { ChartToolRail, type ChartTool } from './chart/tools';
 import { TradingViewPanel } from './chart/TradingViewPanel';
 import { MiniPnlChart } from './chart/MiniPnlChart';
@@ -484,10 +484,10 @@ function MainApp() {
     }
   };
 
-  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number) => {
+  const handlePlaceOrder = (type: OrderType, amount: number, limitPrice?: number, takeProfit?: number, stopLoss?: number, leverage?: number, emotion?: number) => {
     // قیمت اجرا را سرور از اوراکل تعیین می‌کند؛ limitPrice فقط سقف/کف قابل قبول است.
     // اهرم هم مثل قیمت، سمت سرور دوباره اعتبارسنجی می‌شود.
-    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice, takeProfit, stopLoss, leverage } });
+    sendAction({ type: 'PLACE_ORDER', data: { type, amount, limitPrice, takeProfit, stopLoss, leverage, emotion } });
     playSyntheticSound('order', isMuted);
 
     // ⚠️ هوگو این‌جا حرف می‌زند نه بعد از بسته شدن معامله: نبودِ حد ضرر را باید
@@ -718,6 +718,34 @@ function MainApp() {
   const winRate = useMemo(() => { if (!userState || userState.completedTrades.length === 0) return 0; const wins = userState.completedTrades.filter(t => (t.pnl || 0) > 0).length; return Math.round((wins / userState.completedTrades.length) * 100); }, [userState]);
   const totalTrades = userState?.completedTrades.length || 0;
   const tDna = userState?.tradingDNA;
+
+  /**
+   * شبحِ آخرین معامله‌ی ضررده روی چارت — همان پنجره‌ی ۵ دقیقه‌ای که سرور برای
+   * «معامله‌ی انتقامی» تعریف کرده (server/services/dnaEngine.js:
+   * REVENGE_WINDOW_MS)، فقط این‌جا *پیش* از معامله‌ی بعدی نشانش می‌دهد، نه
+   * postmortemِ بعدش. کاربر می‌بیند دفعه‌ی قبل دقیقاً همین‌جا چه اتفاقی افتاد.
+   */
+  const REVENGE_GHOST_WINDOW_MS = 5 * 60 * 1000;
+  const lastClosedTrade = userState?.completedTrades?.[0] ?? null;
+  const revengeGhost: GhostTrade | null = (
+    lastClosedTrade && lastClosedTrade.pnl < 0 && lastClosedTrade.exitPrice != null
+    && (Date.now() - lastClosedTrade.timestamp) < REVENGE_GHOST_WINDOW_MS
+  ) ? { side: lastClosedTrade.type, entryPrice: lastClosedTrade.entryPrice, exitPrice: lastClosedTrade.exitPrice, pnl: lastClosedTrade.pnl } : null;
+
+  /** یک‌بار برای هر معامله هوگو تذکر می‌دهد — نه هر رندر (این مقدار هر تیکِ قیمت دوباره حساب می‌شود). */
+  const revengeGhostWarnedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!revengeGhost || !lastClosedTrade) return;
+    if (revengeGhostWarnedRef.current === lastClosedTrade.id) return;
+    revengeGhostWarnedRef.current = lastClosedTrade.id;
+    hugo.say({
+      mood: 'worried',
+      line: 'معامله‌ی قبلی‌ات ضررده بود و هنوز چند دقیقه نگذشته. شبحش رو روی چارت گذاشتم — قبل از معامله‌ی بعدی، یه نگاه بهش بنداز.',
+      ttl: 11000,
+      priority: 7,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revengeGhost?.pnl, lastClosedTrade?.id]);
 
   // تفسیر متریک‌ها سمت سرور ساخته می‌شود (server/services/dnaInsights.js) تا آستانه‌ها
   // در دو جا تعریف نشوند. هر بار که DNA عوض شد (یعنی معامله‌ای تسویه شد) دوباره خوانده می‌شود.
@@ -1861,6 +1889,7 @@ function MainApp() {
                               onVisibleCountChange={setVisibleCandles}
                               positions={userState?.positions}
                               preview={orderPreview}
+                              ghostTrade={revengeGhost}
                             />
                           : <ChartSkeleton
                               message={candles.length === 0

@@ -83,6 +83,30 @@ const DETECTORS = [
     };
   },
 
+  /**
+   * حالتِ روحیِ لحظه‌ی ثبت سفارش — از چک‌این احساسیِ اختیاری (۱ آروم تا ۵
+   * مضطرب/هیجانی) در OrderEntry می‌آید. فقط معاملاتی که کاربر واقعاً پاسخ
+   * داده وارد محاسبه می‌شوند؛ بقیه نادیده گرفته می‌شوند نه صفر حساب می‌شوند.
+   */
+  function emotionState(trades) {
+    const scored = trades.filter((t) => t.emotionScore != null);
+    const anxious = scored.filter((t) => t.emotionScore >= 4);
+    const calm = scored.filter((t) => t.emotionScore <= 2);
+    if (anxious.length < MIN_BUCKET || calm.length < MIN_BUCKET) return null;
+
+    const anxiousWin = pct(anxious.filter(isWin).length, anxious.length);
+    const calmWin = pct(calm.filter(isWin).length, calm.length);
+    if (anxiousWin >= calmWin) return null;
+
+    return {
+      id: 'emotion-state',
+      title: 'حالت روحی',
+      detail: `در ${anxious.length} معامله‌ای که موقعِ ثبتش گفتی مضطرب یا هیجانی بودی، نرخ بردت ${anxiousWin}٪ بود — وقتی آروم بودی (${calm.length} معامله)، ${calmWin}٪.`,
+      rule: 'اگر موقع ثبت سفارش مضطرب یا هیجانی حس می‌کنی، چند دقیقه صبر کن و بعد دوباره تصمیم بگیر.',
+      severity: 0.5 + Math.min(0.5, (calmWin - anxiousWin) / 100),
+    };
+  },
+
   /** ورود نزدیک سقف روز. */
   function fomo(trades) {
     const fomos = trades.filter((t) => t.isFomo);

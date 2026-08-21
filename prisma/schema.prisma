@@ -230,7 +230,11 @@ model Trade {
   pnl        Int?
   status     String    @default("open")
   notes      String?
-  emotion    String?
+  // چک‌این احساسیِ اختیاری، لحظه‌ی ثبت سفارش: ۱ (آروم) تا ۵ (مضطرب/هیجانی).
+  // Trade DNA بعد از چند ده معامله همبستگیِ این عدد را با نتیجه نشان می‌دهد
+  // (server/services/emotionInsight.js). فیلدِ قبلاً بلااستفاده‌ی «emotion»
+  // (String) همین‌جا به‌جایش استفاده می‌شود.
+  emotionScore Int?
   createdAt  DateTime  @default(now())
   closedAt   DateTime?
 

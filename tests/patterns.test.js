@@ -115,6 +115,45 @@ test('با نمونه‌ی کم در یک دسته، مقایسه انجام ن�
 });
 
 // ══════════════════════════════════════════════
+// حالت روحی (چک‌این احساسیِ اختیاری)
+// ══════════════════════════════════════════════
+
+test('وقتی نرخ بردِ حالتِ مضطرب/هیجانی بدتر از آرام است، الگو با عدد گزارش می‌شود', () => {
+  const r = detectPatterns([
+    ...many(4, { emotionScore: 5, pnl: -600_000, exitPrice: E - 600_000 }),
+    ...many(6, { emotionScore: 1, pnl: 600_000 }),
+  ]);
+  const p = r.patterns.find((x) => x.id === 'emotion-state');
+  assert.ok(p);
+  assert.match(p.detail, /0٪/);
+  assert.match(p.detail, /100٪/);
+});
+
+test('اگر حالتِ مضطرب/هیجانی بدتر نبوده، ادعایی نمی‌شود', () => {
+  const r = detectPatterns([
+    ...many(4, { emotionScore: 5, pnl: 600_000 }),
+    ...many(6, { emotionScore: 1, pnl: 600_000 }),
+  ]);
+  assert.ok(!idsOf(r).includes('emotion-state'));
+});
+
+test('معاملاتِ بدونِ چک‌این احساسی، در این الگو شمرده نمی‌شوند', () => {
+  const r = detectPatterns([
+    ...many(4, { emotionScore: 5, pnl: -600_000, exitPrice: E - 600_000 }),
+    ...many(6, {}), // بدون emotionScore
+  ]);
+  assert.ok(!idsOf(r).includes('emotion-state'), 'گروهِ آرام باید حداقل ۳ نمونه‌ی *پاسخ‌داده‌شده* داشته باشد');
+});
+
+test('با نمونه‌ی کم در یک دسته، مقایسه‌ی حالتِ روحی انجام نمی‌شود', () => {
+  const r = detectPatterns([
+    ...many(2, { emotionScore: 5, pnl: -900_000, exitPrice: E - 900_000 }),
+    ...many(10, { emotionScore: 1, pnl: 600_000 }),
+  ]);
+  assert.ok(!idsOf(r).includes('emotion-state'), 'دو معامله الگو نیست');
+});
+
+// ══════════════════════════════════════════════
 // بزرگ کردن حجم بعد از ضرر
 // ══════════════════════════════════════════════
 

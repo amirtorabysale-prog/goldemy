@@ -86,6 +86,16 @@ const MEASURES = {
         detail: n === 0 ? `ساعت ${hour} معامله نکردی` : `${n} معامله در ساعت ${hour}` };
     },
   },
+  'emotion-state': {
+    label: 'آرام ماندن موقع ثبت سفارش',
+    measure(trades) {
+      const scored = trades.filter((t) => t.emotionScore != null);
+      if (scored.length === 0) return { met: null, rate: 0, detail: 'هنوز معامله‌ای با چک‌این احساسی نبسته‌ای' };
+      const anxious = scored.filter((t) => t.emotionScore >= 4).length;
+      return { met: anxious === 0, rate: pct(scored.length - anxious, scored.length),
+        detail: anxious === 0 ? `در ${scored.length} معامله، هیچ‌کدام را مضطرب/هیجانی ثبت نکردی` : `${anxious} از ${scored.length} معامله را مضطرب/هیجانی ثبت کردی` };
+    },
+  },
   pact: {
     label: 'بستن پیمان روزانه',
     measure(_trades, { reviews = [] } = {}) {
