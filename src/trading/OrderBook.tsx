@@ -7,6 +7,35 @@
 import { formatPrice, num } from '../lib/format';
 import type { OrderBook, MarketTick } from '../types';
 
+/**
+ * بلندترین پیشوندِ مشترکِ همه‌ی قیمت‌ها.
+ *
+ * قیمت‌های یک دفتر سفارش چند رقم اولشان یکی است (۷٬۱۶۹٬۵۵۰ و ۷٬۱۶۷٬۰۰۰).
+ * آن رقم‌ها هر ردیف را طولانی می‌کنند بی‌آنکه چیزی بگویند. کم‌رنگ که بشوند،
+ * چشم مستقیم می‌رود سراغ همان چند رقمی که واقعاً فرق دارد.
+ *
+ * ⚠️ مبنای مقایسه کلِ ستون است، نه ردیفِ قبلی. با ردیفِ قبلی، هر تیکِ بازار
+ * مرزِ کم‌رنگی را جابه‌جا می‌کرد و ستون می‌لرزید.
+ */
+function sharedPrefix(values: string[]): string {
+  if (values.length < 2) return '';
+  // آخرین رقم همیشه پررنگ می‌ماند: اگر همه‌ی قیمت‌ها یکی باشند، کلِ ستون
+  // کم‌رنگ می‌شد و دیگر عددی برای خواندن نمی‌ماند.
+  const limit = values[0].length - 1;
+  let end = 0;
+  while (end < limit && values.every((v) => v[end] === values[0][end])) end++;
+  return values[0].slice(0, end);
+}
+
+function Price({ value, dim }: { value: string; dim: string }) {
+  return (
+    <span className="relative z-10 tnum">
+      {dim && <span className="text-muted/60">{dim}</span>}
+      {value.slice(dim.length)}
+    </span>
+  );
+}
+
 export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false }: {
   orderBook: OrderBook; tick: MarketTick; onPriceSelect: (p: number) => void;
   /** نسخه‌ی فشرده برای موبایل: چند سطح اول، بدون ارتفاع ثابت. */
@@ -15,44 +44,90 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
   const depth = compact ? 5 : Infinity;
   const asks = [...(orderBook?.asks || [])].slice(0, depth).reverse();
   const bids = (orderBook?.bids || []).slice(0, depth);
+  const rows = [...asks, ...bids];
+
+  // ⚠️ مقیاسِ نوار عمق از بیشترین حجمِ همین ستون می‌آید، نه از یک عددِ ثابت.
+  // پیش‌تر `حجم / 50` بود در حالی که کمترین حجمِ تولیدشده خودش ۵۰ است — یعنی
+  // نوارِ *هر* ردیف صددرصد پر بود و کل نمودار عمق هیچ اطلاعاتی نداشت.
+  // مبنا مشترک است تا دو سمت با هم قابل مقایسه بمانند.
+  const maxVolume = rows.reduce((m, r) => Math.max(m, Number(r?.volume ?? 0)), 0) || 1;
+  const dim = sharedPrefix(rows.map((r) => formatPrice(Number(r?.price ?? 0))));
+
+  const bestAsk = Number(orderBook?.asks?.[0]?.price ?? 0);
+  const bestBid = Number(orderBook?.bids?.[0]?.price ?? 0);
+  const spread = bestAsk > 0 && bestBid > 0 ? bestAsk - bestBid : null;
+
+  // هدف لمسی روی موبایل باید ۴۴ پیکسل باشد؛ روی دسکتاپ چگالی مهم‌تر است.
+  const rowPad = compact ? 'py-3' : 'py-1.5';
+
+  // ⚠️ `change` را سرور نمی‌فرستد؛ کلاینت از اختلاف دو تیک می‌سازدش. پیش از
+  // اولین اختلاف undefined است و `undefined >= 0` هم false — یعنی قیمت با
+  // فلشِ قرمز نشان داده می‌شد بی‌آنکه اصلاً پایین آمده باشد.
+  const move = Number.isFinite(tick?.change) ? Number(tick.change) : null;
+
+  // ⚠️ این ارقام با Math.random ساخته می‌شوند و عمق واقعی بازار نیستند.
+  // تا وقتی از سفارش‌های واقعی کاربران ساخته نشده، کاربر باید بداند.
+  const simulatedChip = (
+    <span className="text-caption font-normal text-muted border border-line rounded px-1 py-0.5">شبیه‌سازی</span>
+  );
+  const moveTone = move == null ? 'text-ink' : move >= 0 ? 'text-up' : 'text-down-text';
+
+  const row = (side: 'ask' | 'bid') => (e: { price: number; volume: number }, i: number) => {
+    const amt = Number(e.volume ?? 0); const prc = Number(e.price ?? 0);
+    return (
+      <button
+        key={`${side}-${i}`} type="button" onClick={() => onPriceSelect(prc)}
+        aria-label={`${side === 'ask' ? 'فروش' : 'خرید'} ${num(amt, 1)} گرم روی ${formatPrice(prc)} تومان`}
+        className={`w-full flex justify-between items-center ${rowPad} px-2 rounded hover:bg-white/5 cursor-pointer relative group focus-visible:outline-2 focus-visible:outline-brand`}
+      >
+        <span
+          aria-hidden="true"
+          className={`absolute inset-y-0 right-0 rounded ${side === 'ask' ? 'bg-down/15' : 'bg-up/15'}`}
+          style={{ width: `${Math.max(2, (amt / maxVolume) * 100)}%` }}
+        />
+        <span className={`relative z-10 font-bold tnum ${side === 'ask' ? 'text-down-text' : 'text-up'}`}>{num(amt, 1)}</span>
+        <Price value={formatPrice(prc)} dim={dim} />
+      </button>
+    );
+  };
 
   return (
     <div className={`bg-surface-raised border border-line rounded-xl overflow-hidden flex flex-col ${compact ? '' : 'h-[500px] sm:h-[550px]'}`}>
-      <div className="border-b border-line px-3 py-2.5 flex justify-between items-center bg-surface/50">
-        <span className="text-[11px] font-bold text-muted flex items-center gap-1.5">
-          دفتر سفارشات
-          {/* ⚠️ این ارقام با Math.random ساخته می‌شوند و عمق واقعی بازار نیستند.
-              تا وقتی از سفارش‌های واقعی کاربران ساخته نشده، کاربر باید بداند. */}
-          <span className="text-[11px] text-muted border border-line rounded px-1 py-0.5">شبیه‌سازی</span>
-        </span>
-        <span className={`text-[11px] font-mono font-bold ${tick.change >= 0 ? 'text-up' : 'text-down-text'}`}>{tick.change >= 0 ? '▲' : '▼'} {formatPrice(Math.abs(tick.change))}</span>
-      </div>
-      <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[11px] font-mono">
-        {asks.map((a, i) => {
-          const amt = Number(a.volume ?? 0); const prc = Number(a.price ?? 0);
-          return (
-            <div key={`a-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
-              <div className="absolute inset-0 bg-down/10 rounded opacity-50" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, right: 0 }} />
-              <span className="text-down-text relative z-10 font-bold">{num(amt, 1)}</span>
-              <span className="text-ink-2 relative z-10 group-hover:text-ink">{formatPrice(prc)}</span>
-            </div>
-          );
-        })}
-        <div className="text-center py-2 border-y border-line my-1 bg-surface">
-          <span className={`font-bold text-sm ${tick.change >= 0 ? 'text-up' : 'text-down-text'}`}>{formatPrice(tick.price)}</span>
+      {/* در حالت فشرده، دکمه‌ی جمع‌شونده‌ی بالای کارت خودش عنوان را می‌گوید؛
+          تکرارش دو سرتیترِ پشت سر هم می‌ساخت. */}
+      {!compact && (
+        <div className="border-b border-line px-3 py-2.5 flex justify-between items-center bg-surface/50">
+          <span className="text-caption font-bold text-muted flex items-center gap-1.5 whitespace-nowrap">
+            دفتر سفارش
+            {simulatedChip}
+          </span>
         </div>
-        {bids.map((b, i) => {
-          const amt = Number(b.volume ?? 0); const prc = Number(b.price ?? 0);
-          return (
-            <div key={`b-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
-              <div className="absolute inset-0 bg-up/10 rounded opacity-50" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, right: 0 }} />
-              <span className="text-up relative z-10 font-bold">{num(amt, 1)}</span>
-              <span className="text-ink-2 relative z-10 group-hover:text-ink">{formatPrice(prc)}</span>
-            </div>
-          );
-        })}
+      )}
+
+      {/* بدون این سطر، دو ستونِ عدد هیچ برچسبی ندارند و باید حدس زده شوند. */}
+      <div className="flex justify-between items-center px-3.5 py-1.5 text-caption text-muted border-b border-line/60">
+        <span className="flex items-center gap-1.5">گرم{compact && simulatedChip}</span>
+        <span>قیمت · تومان</span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[11px] font-mono">
+        {asks.map(row('ask'))}
+        <div className="text-center py-2 border-y border-line my-1 bg-surface">
+          {/* جهتِ آخرین حرکت اینجا نشان داده می‌شود، نه در سرتیترِ کارت: ستون
+              حدود ۱۸۰ پیکسل عرض دارد و عددِ دوم، عنوان را دو خط می‌کرد. */}
+          <span className={`font-bold text-sm tnum ${moveTone}`}>
+            {move != null && move !== 0 && <span aria-hidden="true">{move > 0 ? '▲' : '▼'} </span>}
+            {formatPrice(tick.price)}
+          </span>
+          {/* فاصله‌ی بهترین خرید تا بهترین فروش — هزینه‌ی واقعی ورود و خروج. */}
+          {spread != null && (
+            <span className="block text-caption text-muted tnum">
+              اسپرد {formatPrice(spread)} <span className="text-muted">تومان</span>
+            </span>
+          )}
+        </div>
+        {bids.map(row('bid'))}
       </div>
     </div>
   );
 }
-
