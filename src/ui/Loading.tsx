@@ -22,7 +22,7 @@ export function Shimmer({ className = '' }: { className?: string }) {
 /** اسکلت دفتر سفارشات: همان ساختار ردیف‌های خرید و فروش. */
 export function OrderBookSkeleton() {
   return (
-    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl h-full p-3 flex flex-col gap-2 overflow-hidden">
+    <div className="bg-surface-raised border border-line rounded-xl h-full p-3 flex flex-col gap-2 overflow-hidden">
       <Shimmer className="h-3 w-20 mb-1" />
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={`ask-${i}`} className="flex justify-between gap-2">
@@ -44,7 +44,7 @@ export function OrderBookSkeleton() {
 /** اسکلت فرم سفارش. */
 export function OrderEntrySkeleton() {
   return (
-    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 space-y-4">
+    <div className="bg-surface-raised border border-line rounded-xl p-4 space-y-4">
       <div className="flex gap-2">
         <Shimmer className="h-9 flex-1" />
         <Shimmer className="h-9 flex-1" />
@@ -73,12 +73,12 @@ export function ChartSkeleton({ message }: { message: string }) {
         {SKELETON_BARS.map((h, i) => (
           <div
             key={i}
-            className="w-2 rounded-sm bg-gradient-to-t from-amber-500/10 to-amber-500/40 candle-rise"
+            className="w-2 rounded-sm bg-gradient-to-t from-brand/10 to-brand/40 candle-rise"
             style={{ height: `${h}%`, animationDelay: `${i * 70}ms` }}
           />
         ))}
       </div>
-      <p className="text-gray-500 text-xs text-center leading-relaxed max-w-xs">{message}</p>
+      <p className="text-muted text-xs text-center leading-relaxed max-w-xs">{message}</p>
     </div>
   );
 }
@@ -111,12 +111,12 @@ export function MentorThinking() {
   return (
     <div className="flex flex-col items-center gap-4 py-6">
       <div className="relative w-14 h-14 flex items-center justify-center">
-        <span className="absolute inset-0 rounded-full border-2 border-purple-500/30 pulse-ring" />
-        <span className="absolute inset-0 rounded-full border-2 border-purple-500/20 pulse-ring" style={{ animationDelay: '900ms' }} />
+        <span className="absolute inset-0 rounded-full border-2 border-ai/30 pulse-ring" />
+        <span className="absolute inset-0 rounded-full border-2 border-ai/20 pulse-ring" style={{ animationDelay: '900ms' }} />
         <HugoAvatar mood="thinking" size={44} />
       </div>
 
-      <p key={stage} className="text-[11px] text-purple-200/90 text-center leading-relaxed fade-swap min-h-[16px]">
+      <p key={stage} className="text-[11px] text-ai-text/90 text-center leading-relaxed fade-swap min-h-[16px]">
         {MENTOR_STAGES[stage]}
       </p>
 
@@ -124,7 +124,7 @@ export function MentorThinking() {
         {MENTOR_STAGES.map((_, i) => (
           <span
             key={i}
-            className={`h-1 rounded-full transition-all duration-500 ${i <= stage ? 'w-5 bg-purple-400' : 'w-1.5 bg-purple-500/25'}`}
+            className={`h-1 rounded-full transition-all duration-500 ${i <= stage ? 'w-5 bg-ai' : 'w-1.5 bg-ai/25'}`}
           />
         ))}
       </div>
