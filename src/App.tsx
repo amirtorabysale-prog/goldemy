@@ -37,10 +37,6 @@ import type {
   DnaInsights,
   WeeklyReport,
   DayBias,
-  DailyPlanState,
-  PatternsState,
-  DnaProfileState,
-  CommitmentState,
   UserProfile,
   Mission,
   ProfileQuestion,
@@ -100,6 +96,8 @@ import { ErrorBoundary } from './shell/ErrorBoundary';
 import { AppShell } from './shell/AppShell';
 import { useAiChat } from './coach/useAiChat';
 import { useDrawings } from './chart/useDrawings';
+import { useCoachData } from './coach/useCoachData';
+import { useAdminAccess } from './shell/useAdminAccess';
 import { GlobalOverlays } from './shell/GlobalOverlays';
 
 // ══════════════════════════════════════════════
@@ -156,7 +154,6 @@ function MainApp() {
    * null یعنی «هنوز نپرسیده‌ایم» — با false یکی نیست: اگر ادمینی مستقیم /admin را
    * رفرش کند، تا رسیدن پاسخ نباید از صفحه بیرون انداخته شود.
    */
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('goldemy_is_logged_in') === 'true');
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
@@ -464,11 +461,16 @@ function MainApp() {
     sendAction({ type: 'CLOSE_POSITION', data: { id } });
   };
 
-  const addToast = (message: string, type: 'success' | 'info' | 'error') => {
+  /**
+   * ⚠️ useCallback عمدی است. این تابع حالا به هوک‌ها پاس داده می‌شود و در
+   * آرایه‌ی وابستگی‌شان می‌نشیند؛ اگر با هر رندر از نو ساخته شود، هر چیزی که
+   * به آن وابسته است هم بی‌دلیل از نو ساخته می‌شود.
+   */
+  const addToast = useCallback((message: string, type: 'success' | 'info' | 'error') => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts(p => [...p, { id, message, type }]);
     setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), 4000);
-  };
+  }, []);
   
   const removeToast = (id: string) => {
     setToasts(p => p.filter(t => t.id !== id));
@@ -477,11 +479,6 @@ function MainApp() {
   // امتیاز دقت روی خودِ معامله می‌آید، پس نیازی به واکشی جدا نیست — فقط انتخاب.
   const [accuracyTrade, setAccuracyTrade] = useState<CompletedTrade | null>(null);
   const [weeklyReport, setWeeklyReport] = useState<WeeklyReport | null>(null);
-  const [dailyPlan, setDailyPlan] = useState<DailyPlanState | null>(null);
-  const [patterns, setPatterns] = useState<PatternsState | null>(null);
-  const [dnaProfile, setDnaProfile] = useState<DnaProfileState | null>(null);
-  const [commitment, setCommitment] = useState<CommitmentState | null>(null);
-  const [acceptingRule, setAcceptingRule] = useState(false);
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showDayReview, setShowDayReview] = useState(false);
   const [planSaving, setPlanSaving] = useState(false);
@@ -796,29 +793,11 @@ function MainApp() {
    * بداند چنین چیزی وجود دارد تا ببیندش.
    */
   /**
-   * آیا این کاربر ادمین است — فقط برای اینکه گزینه‌ی پنل را نشان بدهیم یا نه.
-   *
-   * ⚠️ این یک تصمیم امنیتی نیست. مجوز واقعی سمت سرور و روی تک‌تکِ درخواست‌های
-   * /api/admin بررسی می‌شود؛ اگر کسی این متغیر را در مرورگرش دستکاری کند فقط یک
-   * صفحه‌ی خالی می‌بیند که همه‌ی درخواست‌هایش ۴۰۴ می‌گیرد.
+   * دسترسی ادمین — در src/shell/useAdminAccess.ts.
+   * ⚠️ جای فراخوانی مهم است: دو افکتش باید بین افکتِ پروفایل و افکتِ اعلان
+   * اجرا شوند، همان ترتیب قبلی.
    */
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) { setIsAdmin(false); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/admin/me`, { headers: { Authorization: `Bearer ${authToken}` } });
-        if (!cancelled) setIsAdmin(res.ok);
-      } catch { if (!cancelled) setIsAdmin(false); }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken]);
-
-  // کاربر عادی روی /admin نمی‌ماند؛ صفحه‌ای که همه‌ی درخواست‌هایش ۴۰۴ می‌گیرد
-  // فقط گیج‌کننده است.
-  useEffect(() => {
-    if (route === 'admin' && isAdmin === false) navigate('dashboard');
-  }, [route, isAdmin, navigate]);
+  const isAdmin = useAdminAccess({ isLoggedIn, authToken, route, navigate });
 
   /**
    * اعلان سراسری.
@@ -871,82 +850,15 @@ function MainApp() {
    * پیمان روزانه با هر تغییر در معاملات دوباره خوانده می‌شود، چون سنجه‌های
    * زنده‌اش (ورودِ مصرف‌شده، بودجه‌ی زیان) باید حین معامله به‌روز بمانند.
    */
-  const loadDailyPlan = useCallback(async () => {
-    if (!authToken) return null;
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/user/daily-plan`, { headers: { Authorization: `Bearer ${authToken}` } });
-      if (!res.ok) return null;
-      const data = await res.json();
-      setDailyPlan(data);
-      return data as DailyPlanState;
-    } catch { return null; }
-  }, [authToken]);
-
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    loadDailyPlan();
-  }, [isLoggedIn, loadDailyPlan, totalTrades, openPositions]);
-
-  /** پروفایل پویای DNA — ماه جاری با مقایسه‌ی ماه قبل و روند شش ماه. */
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/user/dna-profile`, { headers: { Authorization: `Bearer ${authToken}` } });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setDnaProfile(data);
-      } catch { /* اختیاری است */ }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken, totalTrades]);
-
-  /** تعهد فعال و وضعیت رعایتش — با هر معامله‌ی تازه دوباره سنجیده می‌شود. */
-  const loadCommitment = useCallback(async () => {
-    if (!authToken) return;
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/user/commitment`, { headers: { Authorization: `Bearer ${authToken}` } });
-      if (res.ok) setCommitment(await res.json());
-    } catch { /* اختیاری است */ }
-  }, [authToken]);
-
-  useEffect(() => { if (isLoggedIn) loadCommitment(); }, [isLoggedIn, loadCommitment, totalTrades]);
-
-  const acceptRule = useCallback(async (patternId: string) => {
-    if (!authToken) return;
-    setAcceptingRule(true);
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/user/commitment`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-        body: JSON.stringify({ patternId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'ثبت تعهد ناموفق بود.');
-      await loadCommitment();
-      addToast('تعهدت ثبت شد. از حالا پیگیرش هستم.', 'success');
-    } catch (e: any) {
-      addToast(e.message || 'ثبت تعهد ناموفق بود.', 'error');
-    } finally {
-      setAcceptingRule(false);
-    }
-  }, [authToken, loadCommitment]);
-
-  /** حافظه‌ی معاملاتی؛ با هر معامله‌ی تازه دوباره حساب می‌شود. */
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/user/patterns`, { headers: { Authorization: `Bearer ${authToken}` } });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setPatterns(data);
-      } catch { /* اختیاری است */ }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken, totalTrades]);
+  /**
+   * داده‌های مربی — برنامه‌ی روز، پروفایل DNA، تعهد، الگوها.
+   * منطقشان در src/coach/useCoachData.ts است.
+   *
+   * ⚠️ جای این فراخوانی مهم است: چهار افکتش باید بین افکتِ اعلان و افکتِ
+   * چک‌این صبح اجرا شوند — همان ترتیبی که پیش از استخراج بود.
+   */
+  const coach = useCoachData({ isLoggedIn, authToken, totalTrades, openPositions, addToast });
+  const { dailyPlan, dnaProfile, commitment, patterns, acceptingRule, acceptRule, loadDailyPlan } = coach;
 
   /**
    * مودال خوش‌آمد.

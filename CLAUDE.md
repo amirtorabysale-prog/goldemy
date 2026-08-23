@@ -29,11 +29,12 @@ src/
   router.ts        مسیریاب دست‌ساز روی History API
   pages/           هر شش بخش، هرکدام یک فایل و همه prop-محور
   hugo/            مربی: حالت‌ها، واکنش‌ها، تور راهنما
-  chart/           MazneChart (چارت اصلی) + ابزارهای رسم
+  chart/           MazneChart (چارت اصلی) · useDrawings ⚠️ · ابزارهای رسم
   arena/           میدان تصمیم
-  coach/           تحلیل رفتاری، گزارش هفته، برنامه‌ی روز
+  coach/           تحلیل رفتاری · useCoachData · useAiChat
   trading/         پنل سفارش، دفتر سفارشات
   shell/           AppShell (هدر و سایدبار) · GlobalOverlays (مودال‌ها)
+                   useAdminAccess
   lib/             format.ts (اعداد) · theme.ts (رنگ چارت) · constants.ts
 server/
   routes/          *.js — express
@@ -244,7 +245,7 @@ grep -rn "toLocaleString\|toFixed" src --include=*.tsx --include=*.ts | wc -l
 
 | معیار | پیش از فاز ۱ | بعد | هدف |
 |---|---|---|---|
-| خطوط `App.tsx` | 2,869 | **1,635** | — |
+| خطوط `App.tsx` | 2,869 | **1,426** | — |
 | صفحات با فایل مستقل | 2 از 6 | **6 از 6** | 6 |
 | باندل اولیه JS (gzip) | 322 kB | **171 kB** | زیر 180 ✅ |
 | باندل اولیه کل با CSS (gzip) | 338 kB | **187 kB** | — |
