@@ -17,9 +17,9 @@ import { Info, AlertTriangle, Sparkles, X, type LucideIcon } from 'lucide-react'
 export type Announcement = { id: string; title: string; body: string; tone: string };
 
 const ANNOUNCE_TONE: Record<string, { border: string; bg: string; text: string; Icon: LucideIcon }> = {
-  info:    { border: 'border-sky-500/40',     bg: 'from-sky-500/10',     text: 'text-sky-300',     Icon: Info },
-  warning: { border: 'border-amber-500/40',   bg: 'from-amber-500/10',   text: 'text-amber-300',   Icon: AlertTriangle },
-  success: { border: 'border-emerald-500/40', bg: 'from-emerald-500/10', text: 'text-emerald-300', Icon: Sparkles },
+  info:    { border: 'border-info/40',     bg: 'from-info/10',     text: 'text-info',     Icon: Info },
+  warning: { border: 'border-brand/40',   bg: 'from-brand/10',   text: 'text-brand',   Icon: AlertTriangle },
+  success: { border: 'border-brand/40', bg: 'from-brand/10', text: 'text-brand', Icon: Sparkles },
 };
 
 export function AnnouncementBanner({ announcement, onDismiss }: { announcement: Announcement | null; onDismiss: () => void }) {
@@ -34,10 +34,10 @@ export function AnnouncementBanner({ announcement, onDismiss }: { announcement: 
       <tone.Icon className={`h-4 w-4 shrink-0 mt-0.5 ${tone.text}`} />
       <div className="min-w-0 flex-1">
         <p className={`text-[12px] font-black ${tone.text}`}>{announcement.title}</p>
-        <p className="text-[12px] text-gray-300 leading-relaxed mt-0.5">{announcement.body}</p>
+        <p className="text-[12px] text-ink-2 leading-relaxed mt-0.5">{announcement.body}</p>
       </div>
       <button onClick={onDismiss} aria-label="بستن اعلان"
-        className="text-gray-400 hover:text-white transition-colors cursor-pointer shrink-0">
+        className="text-muted hover:text-ink transition-colors cursor-pointer shrink-0">
         <X className="h-4 w-4" />
       </button>
     </motion.div>

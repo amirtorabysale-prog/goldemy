@@ -76,7 +76,7 @@ export function SupportWidget({ token, page }: { token: string; page: RouteId })
       <button
         onClick={() => setOpen(true)}
         aria-label="گزارش مشکل"
-        className="fixed bottom-5 left-5 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-[#1e222d] border border-[#2a2e39] text-gray-300 hover:text-amber-400 hover:border-amber-500/40 shadow-lg shadow-black/30 transition-colors cursor-pointer"
+        className="fixed bottom-5 left-5 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-surface-raised border border-line text-ink-2 hover:text-brand hover:border-brand/40 shadow-lg shadow-black/30 transition-colors cursor-pointer"
       >
         <LifeBuoy className="h-4 w-4" />
         <span className="text-[11px] font-bold hidden sm:inline">گزارش مشکل</span>
@@ -92,60 +92,60 @@ export function SupportWidget({ token, page }: { token: string; page: RouteId })
             <motion.div
               initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3"
+              className="w-full sm:max-w-sm bg-surface-raised border border-line rounded-2xl p-4 space-y-3"
               dir="rtl"
             >
               <div className="flex items-center justify-between">
-                <p className="text-[13px] font-black text-white flex items-center gap-2">
-                  <LifeBuoy className="h-4 w-4 text-amber-400" /> گزارش مشکل
+                <p className="text-[13px] font-black text-ink flex items-center gap-2">
+                  <LifeBuoy className="h-4 w-4 text-brand" /> گزارش مشکل
                 </p>
-                <button onClick={close} className="text-gray-400 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
+                <button onClick={close} className="text-muted hover:text-ink cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
 
               {result ? (
                 <div className="space-y-3">
-                  <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-emerald-200 leading-relaxed">
+                  <div className="flex items-start gap-2 rounded-xl border border-brand/30 bg-brand/5 px-3 py-2.5">
+                    <CheckCircle2 className="h-4 w-4 text-brand shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-brand leading-relaxed">
                       گزارشت ثبت شد و پشتیبانی می‌بینتش.
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3 space-y-1.5">
-                    <p className="text-[11px] text-gray-400">کد پیگیری</p>
+                  <div className="rounded-xl border border-line bg-surface p-3 space-y-1.5">
+                    <p className="text-[11px] text-muted">کد پیگیری</p>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[15px] font-black text-amber-300" dir="ltr">{result.trackingCode}</span>
-                      <button onClick={copyCode} className="flex items-center gap-1 text-[10px] text-gray-400 hover:text-white cursor-pointer">
-                        {copied ? <><CheckCircle2 className="h-3 w-3 text-emerald-400" /> کپی شد</> : <><Copy className="h-3 w-3" /> کپی</>}
+                      <span className="font-mono text-[15px] font-black text-brand" dir="ltr">{result.trackingCode}</span>
+                      <button onClick={copyCode} className="flex items-center gap-1 text-[10px] text-muted hover:text-ink cursor-pointer">
+                        {copied ? <><CheckCircle2 className="h-3 w-3 text-brand" /> کپی شد</> : <><Copy className="h-3 w-3" /> کپی</>}
                       </button>
                     </div>
                   </div>
 
                   {result.telegram && (
-                    <p className="text-[11px] text-gray-300 leading-relaxed">
+                    <p className="text-[11px] text-ink-2 leading-relaxed">
                       اگر عکس یا فیلمی از مشکل داری، همراه با همین کدِ پیگیری به{' '}
-                      <span dir="ltr" className="font-mono text-sky-300">{result.telegram}</span> در تلگرام بفرست.
+                      <span dir="ltr" className="font-mono text-info">{result.telegram}</span> در تلگرام بفرست.
                     </p>
                   )}
 
-                  <button onClick={close} className="w-full py-2.5 rounded-xl bg-[#131722] border border-[#2a2e39] text-gray-300 text-[11px] font-bold cursor-pointer">
+                  <button onClick={close} className="w-full py-2.5 rounded-xl bg-surface border border-line text-ink-2 text-[11px] font-bold cursor-pointer">
                     باشه
                   </button>
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <p className="text-[11px] text-gray-400 leading-relaxed">
+                  <p className="text-[11px] text-muted leading-relaxed">
                     مشکل را با جزئیات بنویس — چه صفحه‌ای بودی و دقیقاً چه اتفاقی افتاد.
                   </p>
                   <textarea
                     value={message} onChange={(e) => setMessage(e.target.value)} rows={4} maxLength={2000}
                     placeholder="مثلاً: توی صفحه‌ی میدان تصمیم، دکمه‌ی ثبت معامله کار نمی‌کرد..."
-                    className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 resize-none placeholder:text-gray-600"
+                    className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-[12px] text-ink outline-none focus:border-brand/50 resize-none placeholder:text-line-loud"
                   />
-                  {error && <p className="text-[11px] text-red-300">{error}</p>}
+                  {error && <p className="text-[11px] text-alert">{error}</p>}
                   <button
                     disabled={busy} onClick={submit}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-900 text-[12px] font-black transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-brand hover:bg-brand disabled:opacity-40 text-surface text-[12px] font-black transition-colors cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" /> {busy ? 'در حال ارسال…' : 'ارسال گزارش'}
                   </button>

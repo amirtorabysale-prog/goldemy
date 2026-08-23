@@ -26,7 +26,7 @@ export function HugoPointer({ angleDeg, reduceMotion }: { angleDeg: number; redu
       aria-hidden="true"
     >
       <motion.div
-        className="absolute top-1/2 text-amber-400"
+        className="absolute top-1/2 text-brand"
         style={{ right: '100%', y: '-50%', x: -POINTER_GAP }}
         animate={reduceMotion ? undefined : { x: [-POINTER_GAP, -POINTER_GAP - 4, -POINTER_GAP] }}
         transition={reduceMotion ? undefined : { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}

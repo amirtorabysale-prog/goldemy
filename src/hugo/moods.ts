@@ -54,10 +54,10 @@ export const MOODS: Record<HugoMood, MoodSpec> = {
 
 /** رنگ‌بندی حباب گفت‌وگو بر اساس لحن — یک جا تعریف می‌شود تا همه‌جا یکی باشد. */
 export const TONE_STYLE: Record<HugoTone, { bubble: string; text: string; ring: string; dot: string }> = {
-  neutral:  { bubble: 'bg-[#1e222d] border-[#2a2e39]',              text: 'text-gray-200',    ring: 'ring-amber-500/20',   dot: 'bg-amber-400' },
-  positive: { bubble: 'bg-emerald-950/80 border-emerald-500/30',    text: 'text-emerald-100', ring: 'ring-emerald-500/25', dot: 'bg-emerald-400' },
-  warning:  { bubble: 'bg-amber-950/80 border-amber-500/30',        text: 'text-amber-100',   ring: 'ring-amber-500/25',   dot: 'bg-amber-400' },
-  danger:   { bubble: 'bg-red-950/80 border-red-500/30',            text: 'text-red-100',     ring: 'ring-red-500/25',     dot: 'bg-red-400' },
+  neutral:  { bubble: 'bg-surface-raised border-line',              text: 'text-ink-2',    ring: 'ring-brand/20',   dot: 'bg-brand' },
+  positive: { bubble: 'bg-brand/10 border-brand/30',  text: 'text-ink-2', ring: 'ring-brand/25', dot: 'bg-brand' },
+  warning:  { bubble: 'bg-alert/10 border-alert/30',  text: 'text-ink-2', ring: 'ring-alert/25', dot: 'bg-alert' },
+  danger:   { bubble: 'bg-alert/15 border-alert/45', text: 'text-ink',   ring: 'ring-alert/35', dot: 'bg-alert' },
 };
 
 export const moodTone = (mood: HugoMood): HugoTone => MOODS[mood]?.tone ?? 'neutral';

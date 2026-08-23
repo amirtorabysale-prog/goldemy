@@ -421,7 +421,7 @@ function TourOverlay({
           transition={{ type: 'spring', damping: 18, stiffness: 240 }}
         >
           <div className="relative shrink-0">
-            <div className="rounded-full bg-[#1a1d26]/90 backdrop-blur border border-amber-500/25 ring-4 ring-amber-500/20 shadow-xl shadow-black/40 p-1">
+            <div className="rounded-full bg-surface-raised/90 backdrop-blur border border-brand/25 ring-4 ring-brand/20 shadow-xl shadow-black/40 p-1">
               <HugoAvatar mood={step.mood} size={GROUP_W < 340 ? 44 : 56} />
             </div>
             {!showCentered && targetRect && <HugoPointer angleDeg={angle} reduceMotion={reduceMotion} />}

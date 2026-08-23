@@ -54,7 +54,7 @@ export function HugoSpeechBubble({
       transition={{ type: 'spring', damping: 20, stiffness: 260 }}
       /* min-w-0 و flex-1: بدونشان حباب در فلکسِ گروه کوچک نمی‌شود و هوگو را
          روی صفحه‌های باریک از لبه‌ی صفحه بیرون هل می‌دهد. */
-      className="relative w-[min(19rem,88vw)] min-w-0 flex-1 rounded-2xl border border-amber-500/25 bg-[#1a1d26]/95 backdrop-blur-md p-4 shadow-2xl shadow-black/50"
+      className="relative w-[min(19rem,88vw)] min-w-0 flex-1 rounded-2xl border border-brand/25 bg-surface-raised/95 backdrop-blur-md p-4 shadow-2xl shadow-black/50"
     >
       {/* 🐛 z-10 لازم است: ردیفِ عنوانِ پایین‌تر با اینکه pl-5 دارد، جعبه‌اش از
           x=0 شروع می‌شود و چون *بعد* از این دکمه می‌آید، رویدادِ اشاره‌گر را
@@ -62,7 +62,7 @@ export function HugoSpeechBubble({
           می‌توانست تور را ببندد. */}
       <button
         onClick={onSkip}
-        className="absolute top-3 left-3 z-10 p-0.5 text-gray-500 hover:text-white cursor-pointer"
+        className="absolute top-3 left-3 z-10 p-0.5 text-muted hover:text-ink cursor-pointer"
         title="رد کردن راهنما"
         aria-label="رد کردن راهنما"
       >
@@ -71,28 +71,28 @@ export function HugoSpeechBubble({
 
       {/* pl-5: جا برای دکمه‌ی بستنِ absolute (top-3 left-3) — وگرنه شمارنده زیرش گم می‌شود */}
       <div className="flex items-center gap-1.5 mb-1.5 pl-5 opacity-85">
-        <VoiceIcon className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-        <span className="text-[10px] font-bold text-amber-300">{voice.label}</span>
+        <VoiceIcon className="h-3.5 w-3.5 shrink-0 text-brand" />
+        <span className="text-[10px] font-bold text-brand">{voice.label}</span>
         {!isFinale && (
-          <span className="text-[10px] text-gray-500 mr-auto font-mono" dir="ltr">
+          <span className="text-[10px] text-muted mr-auto font-mono" dir="ltr">
             {stepIndex} / {totalSteps}
           </span>
         )}
       </div>
 
-      {title && <h4 className="text-sm font-black text-white mb-1">{title}</h4>}
+      {title && <h4 className="text-sm font-black text-ink mb-1">{title}</h4>}
 
-      <p className="text-[12px] leading-relaxed text-gray-200 min-h-[2.5em]">
+      <p className="text-[12px] leading-relaxed text-ink-2 min-h-[2.5em]">
         {shown}
         {!done && (
-          <span aria-hidden="true" className="inline-block w-[2px] h-[11px] align-middle mr-0.5 bg-amber-300 animate-pulse" />
+          <span aria-hidden="true" className="inline-block w-[2px] h-[11px] align-middle mr-0.5 bg-brand animate-pulse" />
         )}
       </p>
 
       {!isFinale && totalSteps > 1 && (
-        <div className="h-1 bg-[#131722] rounded-full overflow-hidden mt-3">
+        <div className="h-1 bg-surface rounded-full overflow-hidden mt-3">
           <motion.div
-            className="h-full bg-gradient-to-l from-amber-400 to-amber-500 rounded-full"
+            className="h-full bg-gradient-to-l from-brand to-brand rounded-full"
             initial={false}
             animate={{ width: `${(stepIndex / totalSteps) * 100}%` }}
             transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 22, stiffness: 140 }}
@@ -105,13 +105,13 @@ export function HugoSpeechBubble({
           <div className="flex flex-col gap-2 w-full">
             <button
               onClick={finaleActions.primary.onClick}
-              className="hugo-tour-primary w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-xs py-2.5 rounded-xl transition-colors cursor-pointer"
+              className="hugo-tour-primary w-full bg-brand hover:bg-brand text-surface font-black text-xs py-2.5 rounded-xl transition-colors cursor-pointer"
             >
               {finaleActions.primary.label}
             </button>
             <button
               onClick={finaleActions.secondary.onClick}
-              className="w-full text-[11px] text-gray-400 hover:text-gray-200 py-1.5 transition-colors cursor-pointer"
+              className="w-full text-[11px] text-muted hover:text-ink-2 py-1.5 transition-colors cursor-pointer"
             >
               {finaleActions.secondary.label}
             </button>
@@ -119,7 +119,7 @@ export function HugoSpeechBubble({
         ) : cta ? (
           <button
             onClick={onNext}
-            className="hugo-tour-primary flex-1 bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-xs py-2.5 rounded-xl transition-colors cursor-pointer"
+            className="hugo-tour-primary flex-1 bg-brand hover:bg-brand text-surface font-black text-xs py-2.5 rounded-xl transition-colors cursor-pointer"
           >
             {cta}
           </button>
@@ -128,19 +128,19 @@ export function HugoSpeechBubble({
             <button
               onClick={onPrev}
               disabled={!canGoPrev}
-              className="flex items-center gap-1 px-3 py-2 rounded-xl text-[11px] font-bold text-gray-400 hover:text-white disabled:opacity-30 disabled:hover:text-gray-400 transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-3 py-2 rounded-xl text-[11px] font-bold text-muted hover:text-ink disabled:opacity-30 disabled:hover:text-muted transition-colors cursor-pointer"
             >
               <ChevronRight className="h-3.5 w-3.5" /> قبلی
             </button>
             <button
               onClick={onSkip}
-              className="text-[11px] text-gray-500 hover:text-gray-300 transition-colors cursor-pointer"
+              className="text-[11px] text-muted hover:text-ink-2 transition-colors cursor-pointer"
             >
               رد کردن راهنما
             </button>
             <button
               onClick={onNext}
-              className="hugo-tour-primary mr-auto flex items-center gap-1 bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-[11px] px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
+              className="hugo-tour-primary mr-auto flex items-center gap-1 bg-brand hover:bg-brand text-surface font-black text-[11px] px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
             >
               {isFinale ? 'باشه' : 'بعدی'} <ChevronLeft className="h-3.5 w-3.5" />
             </button>

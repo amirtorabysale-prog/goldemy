@@ -161,7 +161,7 @@ export function RouteTransition({ routeKey }: { routeKey: string }) {
               حالا فقط یک تیرگیِ ملایمِ ثابت روی صفحه می‌آید (نه یک چیزِ متحرک)
               تا نشان خوانا بماند، و همه‌ی حرکت را خودِ نشان به دوش می‌کشد. */}
           <motion.div
-            className="absolute inset-0 bg-[#0d0f14] backdrop-blur-[2px]"
+            className="absolute inset-0 bg-surface-sunken backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: [0, 0.72, 0.72, 0] }}
             transition={{ duration: TRANSITION_MS / 1000, times: [0, 0.22, 0.66, 1], ease: 'easeOut' }}
