@@ -818,7 +818,7 @@ function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; o
               <p className="text-[12px] text-ink leading-6">{r.question}</p>
             </div>
             <div className="pr-6 space-y-1 text-sm leading-6">
-              <p className="text-ink-2">پاسخ شما: <span className={r.isCorrect ? 'text-brand' : 'text-alert'}>{r.chosenLabel ?? 'بدون پاسخ'}</span></p>
+              <p className="text-ink-2">پاسخ تو: <span className={r.isCorrect ? 'text-brand' : 'text-alert'}>{r.chosenLabel ?? 'بدون پاسخ'}</span></p>
               {!r.isCorrect && <p className="text-ink-2">پاسخ درست: <span className="text-brand">{r.correctLabel}</span></p>}
             </div>
             {r.explanation && <p className="text-[11px] text-muted leading-6 pr-6">{r.explanation}</p>}

@@ -18,7 +18,7 @@ import { BarChart3, Brain, CheckCircle2, Coins, DollarSign, Target, TrendingUp, 
 import { MiniPnlChart } from '../chart/MiniPnlChart';
 import { HugoAvatar } from '../hugo/HugoAvatar';
 import { NEXT_ACTION_TONE } from '../lib/constants';
-import { num } from '../lib/format';
+import { formatChange, num } from '../lib/format';
 import { JourneyCard } from '../onboarding/Journey';
 import { Shimmer } from '../ui/Loading';
 import type { RouteId } from '../router';
@@ -62,6 +62,37 @@ export function Dashboard({
   winRate: number;
   dnaInsights: DnaInsights | null;
 }) {
+  /**
+   * ⚠️ موجودی ریالی عمداً اینجا نیست — همان عدد در نوار بالای صفحه هست و
+   * دو بار نشان دادنِ یک چیز، جای یک عددِ تازه را می‌گیرد. به‌جایش سود و
+   * زیانِ همین هفته می‌آید که هیچ‌جای دیگر دیده نمی‌شود.
+   */
+  const weekPnl = (userState?.completedTrades ?? [])
+    .filter((t) => Date.now() - t.timestamp < 7 * 24 * 60 * 60 * 1000)
+    .reduce((sum, t) => sum + (t.pnl || 0), 0);
+
+  const hasGold = (userState?.goldBalance ?? 0) > 0;
+
+  const statCards: { icon: typeof Coins; label: string; value: string; unit?: string; tone?: string; emptyCta?: string }[] = [
+    {
+      icon: TrendingUp,
+      label: 'سود و زیان این هفته',
+      value: userState ? formatChange(Math.round(weekPnl)) : '---',
+      unit: 'تومان',
+      // ⚠️ اینجا سبز و قرمز *درست* است: سود و زیان دقیقاً جهت بازار است.
+      tone: weekPnl > 0 ? 'text-up' : weekPnl < 0 ? 'text-down-text' : 'text-ink',
+    },
+    {
+      icon: Coins,
+      label: 'موجودی طلا',
+      value: userState ? num(userState.goldBalance, 2) : '---',
+      unit: 'گرم',
+      emptyCta: hasGold ? undefined : 'هنوز طلایی نخریده‌ای',
+    },
+    { icon: BarChart3, label: 'معاملات بسته‌شده', value: num(totalTrades) },
+    { icon: Target, label: 'نرخ برد', value: `${num(winRate)}٪` },
+  ];
+
   return (
     <div className="space-y-5 max-w-5xl mx-auto">
       {/* ── مسیر شروع ──
@@ -267,18 +298,25 @@ export function Dashboard({
             (سفید، طلایی، آبی، بنفش) و نتیجه یک رنگین‌کمان بود که هیچ‌کدامش
             معنایی نداشت — بنفش یعنی «هوگو حرف می‌زند» و آبی یعنی «وضعیت
             ثانویه»، نه «نرخ برد». عدد خودش پررنگ است و کار را می‌کند. */}
-        {[
-          { icon: DollarSign, label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
-          { icon: Coins, label: 'موجودی طلا', value: userState ? num(userState.goldBalance, 2) : '---', unit: 'گرم' },
-          { icon: BarChart3, label: 'معاملات بسته‌شده', value: num(totalTrades), unit: '' },
-          { icon: Target, label: 'نرخ برد', value: `${num(winRate)}٪`, unit: '' },
-        ].map((s) => (
+        {statCards.map((s) => (
           <div key={s.label} className="bg-surface-raised border border-line rounded-xl p-4 sm:p-5 hover:border-line-loud transition-colors">
             <s.icon className="text-muted w-5 h-5 mb-2.5" aria-hidden="true" />
             <p className="text-[11px] text-muted mb-1">{s.label}</p>
-            <p className="text-base sm:text-lg font-bold text-ink font-mono truncate">
-              {s.value}{s.unit && <span className="text-[11px] text-muted mr-1">{s.unit}</span>}
-            </p>
+            {/* حالت خالی = دعوت به اقدام، نه اطلاعیه.
+                «موجودی طلا: 0.00 گرم» یک آمار نیست؛ یعنی کاربر هنوز شروع
+                نکرده — و آنجا جای یک دکمه است، نه یک صفر. */}
+            {s.emptyCta && userState ? (
+              <button
+                onClick={() => navigate('terminal')}
+                className="text-right text-[13px] font-bold text-brand hover:text-brand-soft transition-colors cursor-pointer"
+              >
+                {s.emptyCta} ←
+              </button>
+            ) : (
+              <p className={`text-base sm:text-lg font-bold font-mono truncate ${s.tone ?? 'text-ink'}`}>
+                {s.value}{s.unit && <span className="text-[11px] text-muted mr-1">{s.unit}</span>}
+              </p>
+            )}
           </div>
         ))}
       </div>

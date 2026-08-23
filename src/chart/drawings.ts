@@ -225,7 +225,8 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
         const rising = raw[1].price >= raw[0].price;
         const tone = rising ? COLOR_UP : COLOR_DOWN;
         ctx.strokeStyle = tone;
-        ctx.fillStyle = rising ? 'rgba(16, 185, 129, 0.10)' : 'rgba(239, 68, 68, 0.10)';
+        // تهِ کم‌رنگِ خط‌کش — از همان توکنِ جهت بازار، تا با تغییرش جا نماند.
+        ctx.fillStyle = rising ? `${CHART_MARKET.up}1a` : `${CHART_MARKET.down}1a`;
 
         const x = Math.min(a.x, b.x);
         const y = Math.min(a.y, b.y);

@@ -14,7 +14,7 @@ import { Brain, MessageCircle } from 'lucide-react';
 import { DnaProfilePanel } from '../dna/DnaProfile';
 import { DnaRadar, TONE_COLORS } from '../dna/DnaRadar';
 import { HugoAvatar } from '../hugo/HugoAvatar';
-import { num } from '../lib/format';
+import { formatPercent, num } from '../lib/format';
 import type { RouteId } from '../router';
 import type { DnaInsights, DnaProfileState, TradingDNA } from '../types';
 
@@ -34,7 +34,7 @@ export function Dna({
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
         <h2 className="text-xl font-bold text-ink flex items-center gap-2"><Brain className="h-6 w-6 text-ai-text" /> ترید دی‌ان‌ای (Trade DNA)</h2>
-        <p className="text-sm text-ink-2 mt-2 leading-6">تحلیل رفتار معاملاتی شما، محاسبه‌شده از روی تاریخچه‌ی واقعی معاملاتتان.</p>
+        <p className="text-sm text-ink-2 mt-2 leading-6">تحلیل رفتار معاملاتی تو، محاسبه‌شده از روی تاریخچه‌ی واقعی معامله‌هایت.</p>
       </div>
 
       {tDna ? (
@@ -43,22 +43,32 @@ export function Dna({
               یکی نیست. جدا نشان دادن این دو، تناقض «ماه آماده نیست ولی
               نمودار دارم» را از بین می‌برد. */}
           <section className="rounded-2xl border border-ai/35 bg-gradient-to-l from-ai/15 via-surface-raised to-surface-raised p-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-ai-text">DNA کلی شما · براساس {num(tDna.totalTrades)} معامله بسته‌شده</p>
-              {dnaInsights?.confidence != null && (
-                <span className="text-xs text-ink-2 bg-black/20 border border-white/10 rounded-full px-3 py-1.5">
-                  پوشش داده: {num(dnaInsights.confidence)}٪
-                </span>
-              )}
-            </div>
-            <div>
-              <p className="text-sm text-ink-2 mb-1">تیپ معاملاتی فعلی شما</p>
-              <h3 className="text-2xl sm:text-3xl font-black text-ink leading-tight">
-                {tDna.dominantTrait || 'در حال شکل‌گیری'}
-              </h3>
+            <p className="text-sm font-bold text-ai-text">DNA کلی تو · براساس {num(tDna.totalTrades)} معامله بسته‌شده</p>
+
+            {/* ── آرکی‌تایپ: قهرمانِ صفحه ──
+                این تک‌کلمه مهم‌ترین چیزی است که محصول درباره‌ی کاربر می‌گوید و
+                پیش‌تر در اندازه‌ی یک عنوان معمولی می‌نشست.
+
+                «پوشش داده» هم کنارش آمد نه در یک تراشه‌ی گوشه: آن عدد اعتبارِ
+                همین کلمه را تعیین می‌کند، پس باید همان‌جا خوانده شود که کلمه
+                خوانده می‌شود. */}
+            <div className="space-y-1.5">
+              <p className="text-sm text-ink-2">تیپ معاملاتی فعلی تو</p>
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                <h3 className="text-display sm:text-[3.25rem] font-black text-ink leading-none">
+                  {tDna.dominantTrait || 'در حال شکل‌گیری'}
+                </h3>
+                {dnaInsights?.confidence != null && (
+                  <span className="flex items-baseline gap-1.5 text-xs text-muted">
+                    بر پایه‌ی
+                    <span className="font-mono tnum text-brand font-bold" dir="ltr">{formatPercent(dnaInsights.confidence, 0)}</span>
+                    از داده‌ی لازم
+                  </span>
+                )}
+              </div>
             </div>
             <p className="text-sm sm:text-base text-ink-2 leading-7 max-w-3xl">
-              {dnaInsights?.headline || 'با ادامه‌ی معاملات، تصویر دقیق‌تری از رفتار معاملاتی شما ساخته می‌شود.'}
+              {dnaInsights?.headline || 'با ادامه‌ی معامله‌ها، تصویر دقیق‌تری از رفتار معاملاتی‌ات ساخته می‌شود.'}
             </p>
             <p className="text-xs text-muted leading-5">پوشش داده، میزان کامل بودن نمونه است؛ پیش‌بینی سود یا تضمین صحت تحلیل نیست.</p>
           </section>
@@ -74,7 +84,7 @@ export function Dna({
                 <p className="text-xs text-muted mt-1">تحلیل مربی هوشمند Goldemy</p>
               </div>
               <p className="text-sm text-ink-2 leading-7">
-                {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری شما...'}
+                {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری‌ات…'}
               </p>
               <details className="text-sm text-ink-2">
                 <summary className="text-ai-text hover:text-ai-text font-bold cursor-pointer">این نتیجه چطور محاسبه شده؟</summary>
@@ -154,7 +164,7 @@ export function Dna({
         </>
       ) : (
         <div className="bg-surface-raised border border-line rounded-xl p-6 text-center text-muted text-sm">
-          در حال استخراج اطلاعات ژنتیکی شما...
+          در حال استخراج پروفایل رفتاری‌ات…
         </div>
       )}
     </div>

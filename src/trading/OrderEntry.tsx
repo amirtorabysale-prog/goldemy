@@ -152,8 +152,28 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
       </div>
 
       <div data-tour="terminal-buy-sell" className="flex p-3 gap-2">
-        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-up text-ink shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-surface text-muted hover:text-ink border border-line'}`}>خرید</button>
-        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-down text-ink shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-surface text-muted hover:text-ink border border-line'}`}>فروش</button>
+        {/* ⚠️ تب انتخابِ سمت *پرشده* نیست — فقط متن و زیرخط رنگ می‌گیرند.
+            پیش‌تر تب «خرید» و دکمه‌ی «خرید طلا» هر دو سبزِ پرشده بودند: یک
+            رنگ برای دو معنی، و چشم فرق «کدام سمت را انتخاب کرده‌ام» را از
+            «دکمه‌ی اجرا کجاست» تشخیص نمی‌داد. حالا فقط دکمه‌ی اجرا پر است. */}
+        <button
+          onClick={() => setOrderSide('BUY')}
+          aria-pressed={orderSide === 'BUY'}
+          className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer border-b-2 ${
+            orderSide === 'BUY' ? 'bg-up/10 text-up border-up' : 'bg-surface text-muted border-transparent hover:text-ink-2'
+          }`}
+        >
+          خرید
+        </button>
+        <button
+          onClick={() => setOrderSide('SELL')}
+          aria-pressed={orderSide === 'SELL'}
+          className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer border-b-2 ${
+            orderSide === 'SELL' ? 'bg-down/10 text-down-text border-down' : 'bg-surface text-muted border-transparent hover:text-ink-2'
+          }`}
+        >
+          فروش
+        </button>
       </div>
 
       {/* 🐛 این بخش باید خودش اسکرول بخورد، نه اینکه بقیه را بیرون بیندازد.
@@ -344,7 +364,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           <div className="space-y-2.5 rounded-xl border border-ai/40 bg-ai/5 p-3">
             <p className="text-[12px] text-ai-text font-bold">این معامله اهرمی است</p>
             <p className="text-[12px] text-ink-2 leading-relaxed">
-              با اهرم 5، هر یک درصد حرکت قیمت روی وجه تضمین شما 5 درصد است — در هر دو جهت.
+              با اهرم 5، هر یک درصد حرکت قیمت روی وجه تضمین تو 5 درصد است — در هر دو جهت.
               اگر قیمت به {liqPrice != null ? formatPrice(liqPrice) : '—'} برسد، پوزیشن به‌اجبار بسته می‌شود و
               بخش عمده‌ی {formatPrice(margin)} تومان وجه تضمین از بین می‌رود.
             </p>

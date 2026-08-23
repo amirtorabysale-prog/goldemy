@@ -31,7 +31,7 @@ export function HugoPointer({ angleDeg, reduceMotion }: { angleDeg: number; redu
         animate={reduceMotion ? undefined : { x: [-POINTER_GAP, -POINTER_GAP - 4, -POINTER_GAP] }}
         transition={reduceMotion ? undefined : { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
       >
-        <ChevronLeft className="h-6 w-6 drop-shadow-[0_0_6px_rgba(251,191,36,0.7)]" strokeWidth={3} />
+        <ChevronLeft className="h-6 w-6 drop-shadow-[0_0_6px_color-mix(in_srgb,var(--color-brand)_70%,transparent)]" strokeWidth={3} />
       </motion.div>
     </div>
   );
