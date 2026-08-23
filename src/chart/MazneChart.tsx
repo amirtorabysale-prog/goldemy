@@ -30,7 +30,7 @@ import {
   type Drawing, type ChartPoint,
 } from './drawings';
 import type { ChartTool } from './tools';
-import { CHART_SURFACE, chartLayout, candleColors } from '../lib/theme';
+import { CHART_MARKER, CHART_MARKET, CHART_SURFACE, candleColors, chartLayout } from '../lib/theme';
 import { formatPrice } from '../lib/format';
 import { TOOL_LABEL } from './tools';
 import { PositionZoneOverlay, type PositionZoneMark } from './positionZone';
@@ -494,21 +494,21 @@ export function MazneChart({
 
     for (const position of positions ?? []) {
       const sideLabel = position.type === 'BUY' ? 'خرید' : 'فروش';
-      add(position.entryPrice, position.type === 'BUY' ? '#10b981' : '#ef4444', `ورود ${sideLabel}`, false);
-      if (position.stopLoss != null) add(position.stopLoss, '#ef4444', 'حد ضرر', false);
-      if (position.takeProfit != null) add(position.takeProfit, '#10b981', 'حد سود', false);
+      add(position.entryPrice, position.type === 'BUY' ? CHART_MARKET.up : CHART_MARKET.down, `ورود ${sideLabel}`, false);
+      if (position.stopLoss != null) add(position.stopLoss, CHART_MARKET.down, 'حد ضرر', false);
+      if (position.takeProfit != null) add(position.takeProfit, CHART_MARKET.up, 'حد سود', false);
     }
 
     if (preview) {
-      if (preview.stopLoss != null) add(preview.stopLoss, '#ef4444', 'حد ضرر (پیش‌نمایش)', true);
-      if (preview.takeProfit != null) add(preview.takeProfit, '#10b981', 'حد سود (پیش‌نمایش)', true);
-      if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, '#38bdf8', 'ورود (پیش‌نمایش)', true);
+      if (preview.stopLoss != null) add(preview.stopLoss, CHART_MARKET.down, 'حد ضرر (پیش‌نمایش)', true);
+      if (preview.takeProfit != null) add(preview.takeProfit, CHART_MARKET.up, 'حد سود (پیش‌نمایش)', true);
+      if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, CHART_MARKER.preview, 'ورود (پیش‌نمایش)', true);
     }
 
     if (ghostTrade) {
       const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${formatPrice(Math.abs(ghostTrade.pnl))} ت`;
-      add(ghostTrade.entryPrice, '#a78bfa', 'ورودِ معامله‌ی قبلی', true);
-      add(ghostTrade.exitPrice, '#a78bfa', `خروجِ قبلی (${pnlLabel})`, true);
+      add(ghostTrade.entryPrice, CHART_MARKER.ghost, 'ورودِ معامله‌ی قبلی', true);
+      add(ghostTrade.exitPrice, CHART_MARKER.ghost, `خروجِ قبلی (${pnlLabel})`, true);
     }
 
     // ⚠️ محدوده‌ی دیدِ محور قیمت فقط از روی کندل‌های پیدا حساب می‌شود — از
@@ -587,10 +587,10 @@ export function MazneChart({
 
       {/* خواندن OHLC — گوشه‌ی بالا-چپ تا با نوار ابزار تداخل نکند */}
       {hover && (
-        <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 gap-y-0.5 bg-[#131722]/90 backdrop-blur border border-[#2a2e39] rounded-lg px-2.5 py-1.5 text-[11px] font-mono pointer-events-none" dir="ltr">
+        <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 gap-y-0.5 bg-surface/90 backdrop-blur border border-line rounded-lg px-2.5 py-1.5 text-[11px] font-mono pointer-events-none" dir="ltr">
           {([['O', hover.open], ['H', hover.high], ['L', hover.low], ['C', hover.close]] as const).map(([k, v]) => (
-            <span key={k} className="text-gray-400">
-              {k} <span className={hoverUp ? 'text-emerald-400' : 'text-red-400'}>{fmtPrice(v)}</span>
+            <span key={k} className="text-muted">
+              {k} <span className={hoverUp ? 'text-up' : 'text-down-text'}>{fmtPrice(v)}</span>
             </span>
           ))}
         </div>
@@ -599,7 +599,7 @@ export function MazneChart({
       {/* راهنمای گام‌به‌گامِ ابزار فعال. هر دو فاصله عمدی‌اند: از چپ به‌خاطر نشانِ
           کتابخانه‌ی چارت، و از پایین به‌خاطر محور زمان که زیرش می‌ماند. */}
       {tool !== 'none' && !textDraft && (
-        <div className="absolute bottom-8 left-12 z-10 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1 text-[11px] font-bold pointer-events-none">
+        <div className="absolute bottom-8 left-12 z-10 bg-brand/15 border border-brand/40 text-brand rounded-lg px-2.5 py-1 text-[11px] font-bold pointer-events-none">
           {needed === 1
             ? `${TOOL_LABEL[tool]}: روی چارت بزن`
             : `${TOOL_LABEL[tool]}: نقطه‌ی ${pendingCount + 1} از ${needed}${pendingCount > 0 ? ' — Esc برای لغو' : ''}`}
@@ -608,7 +608,7 @@ export function MazneChart({
 
       {/* نوشتنِ یادداشت، همان‌جا که کلیک شد */}
       {textDraft && (
-        <div className="absolute bottom-8 left-12 z-20 flex items-center gap-1.5 bg-[#131722] border border-amber-500/50 rounded-lg p-1.5">
+        <div className="absolute bottom-8 left-12 z-20 flex items-center gap-1.5 bg-surface border border-brand/50 rounded-lg p-1.5">
           <input
             autoFocus
             value={textDraft.value}
@@ -619,28 +619,28 @@ export function MazneChart({
             }}
             maxLength={60}
             placeholder="یادداشتت را بنویس..."
-            className="bg-transparent text-[11px] text-white outline-none w-40 placeholder:text-gray-500"
+            className="bg-transparent text-[11px] text-ink outline-none w-40 placeholder:text-muted"
           />
-          <button onClick={commitText} className="text-[11px] font-bold text-amber-400 hover:text-amber-300 px-1.5 cursor-pointer">ثبت</button>
+          <button onClick={commitText} className="text-[11px] font-bold text-brand hover:text-brand px-1.5 cursor-pointer">ثبت</button>
         </div>
       )}
 
       {/* رسمِ انتخاب‌شده: دکمه‌ی حذف کنارِ میان‌بر صفحه‌کلید می‌آید، چون روی موبایل
           کلید Delete وجود ندارد و بدون آن، رسم‌های موبایل غیرقابل حذف می‌شدند. */}
       {tool === 'none' && selected && (
-        <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 bg-[#131722]/95 backdrop-blur border border-amber-500/40 rounded-lg px-2 py-1.5">
-          <span className="text-[11px] text-amber-300 font-bold">
+        <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 bg-surface/95 backdrop-blur border border-brand/40 rounded-lg px-2 py-1.5">
+          <span className="text-[11px] text-brand font-bold">
             {selected.kind === 'hline'
               ? `سطح ${fmtPrice(selected.points[0].price)}`
               : `${TOOL_LABEL[selected.kind]} انتخاب شد`}
           </span>
           <button
             onClick={removeSelected}
-            className="flex items-center gap-1 text-[11px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500/60 rounded px-1.5 py-0.5 transition-colors cursor-pointer"
+            className="flex items-center gap-1 text-[11px] font-bold text-down-text hover:text-down-text border border-down/30 hover:border-down/60 rounded px-1.5 py-0.5 transition-colors cursor-pointer"
           >
             <X className="h-3 w-3" /> حذف
           </button>
-          <span className="text-[11px] text-gray-400 hidden sm:inline">یا کلید Delete</span>
+          <span className="text-[11px] text-muted hidden sm:inline">یا کلید Delete</span>
         </div>
       )}
     </div>

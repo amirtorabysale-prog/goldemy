@@ -46,23 +46,23 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     if (this.state.hasError) {
       const eventId = this.state.eventId ?? getLastSentryEventId();
       return (
-        <div className="min-h-screen bg-[#0d0f14] flex flex-col items-center justify-center p-6 text-center" dir="rtl">
-          <div className="bg-[#1e222d] border border-red-500/30 p-6 rounded-2xl max-w-md shadow-2xl">
-            <X className="h-12 w-12 text-red-400 mx-auto mb-4" />
-            <h2 className="text-white font-bold mb-2 text-lg">مشکلی پیش اومد</h2>
-            <p className="text-gray-400 text-xs">یه مشکلی پیش اومد. گزارشش برای تیم فنی ارسال شد.</p>
+        <div className="min-h-screen bg-surface-sunken flex flex-col items-center justify-center p-6 text-center" dir="rtl">
+          <div className="bg-surface-raised border border-alert/30 p-6 rounded-2xl max-w-md shadow-2xl">
+            <X className="h-12 w-12 text-alert mx-auto mb-4" />
+            <h2 className="text-ink font-bold mb-2 text-lg">مشکلی پیش اومد</h2>
+            <p className="text-muted text-xs">یه مشکلی پیش اومد. گزارشش برای تیم فنی ارسال شد.</p>
             {eventId && (
-              <p dir="ltr" className="text-gray-600 text-[10px] font-mono mt-2">کد پیگیری: {eventId}</p>
+              <p dir="ltr" className="text-line-loud text-[10px] font-mono mt-2">کد پیگیری: {eventId}</p>
             )}
             <button
               onClick={this.handleRetry}
-              className="w-full flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-3 rounded-xl mt-4 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 bg-brand hover:bg-brand text-surface font-bold py-3 rounded-xl mt-4 cursor-pointer"
             >
               <RotateCcw className="h-4 w-4" /> تلاش دوباره
             </button>
             <button
               onClick={() => { localStorage.clear(); window.location.reload(); }}
-              className="w-full bg-[#131722] border border-[#2a2e39] text-gray-300 font-bold py-3 rounded-xl mt-2 cursor-pointer"
+              className="w-full bg-surface border border-line text-ink-2 font-bold py-3 rounded-xl mt-2 cursor-pointer"
             >
               پاکسازی و شروع مجدد
             </button>

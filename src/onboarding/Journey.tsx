@@ -29,8 +29,8 @@ const NODE = {
   // ⚠️ تمام‌شده طلایی است نه سبز. سبز فقط جهت بازار را می‌گوید؛ اگر پیشرفت
   // هم سبز باشد، کاربر «قدم را رفتم» و «سود کردم» را یک‌جور می‌بیند.
   done:    { ring: 'border-brand/60 bg-brand/15 text-brand',                    line: 'bg-brand/50',       title: 'text-brand' },
-  current: { ring: 'border-amber-400 bg-amber-500/20 text-amber-300',          line: 'bg-[#2a2e39]',      title: 'text-white' },
-  locked:  { ring: 'border-[#2a2e39] bg-[#131722] text-gray-600',              line: 'bg-[#2a2e39]',      title: 'text-gray-500' },
+  current: { ring: 'border-brand bg-brand/20 text-brand',          line: 'bg-line',      title: 'text-ink' },
+  locked:  { ring: 'border-line bg-surface text-line-loud',              line: 'bg-line',      title: 'text-muted' },
 } as const;
 
 function StepNode({ step, isLast, onGo }: { step: JourneyStep; isLast: boolean; onGo: (r: RouteId) => void }) {
@@ -56,24 +56,24 @@ function StepNode({ step, isLast, onGo }: { step: JourneyStep; isLast: boolean; 
       {/* متن قدم */}
       <div className={`flex-1 min-w-0 ${isLast ? 'pb-0' : 'pb-5'}`}>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] font-bold tracking-widest text-gray-500">{step.kicker}</span>
+          <span className="text-[10px] font-bold tracking-widest text-muted">{step.kicker}</span>
           {step.status === 'done' && <span className="text-[10px] font-bold text-brand">انجام شد</span>}
         </div>
         <h4 className={`text-sm font-black leading-snug mt-0.5 ${tone.title}`}>{step.title}</h4>
 
         {step.status !== 'locked' && (
-          <p className="text-[11px] text-gray-400 leading-relaxed mt-1.5">{step.description}</p>
+          <p className="text-[11px] text-muted leading-relaxed mt-1.5">{step.description}</p>
         )}
 
         {step.status === 'current' && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               onClick={() => onGo(step.route)}
-              className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-xs px-4 py-2 rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-brand hover:bg-brand text-surface font-black text-xs px-4 py-2 rounded-xl transition-colors cursor-pointer"
             >
               {step.cta} <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-            <span className="inline-flex items-center gap-1 text-[10px] text-amber-400/80">
+            <span className="inline-flex items-center gap-1 text-[10px] text-brand/80">
               <Sparkles className="h-3 w-3" /> {step.reward}
             </span>
           </div>
@@ -96,9 +96,9 @@ export function JourneyPath({ state, onGo }: { state: JourneyState; onGo: (r: Ro
 /** نوار پیشرفت — همان چیزی که در دولینگو بالای صفحه است. */
 function ProgressBar({ percent }: { percent: number }) {
   return (
-    <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
+    <div className="h-1.5 bg-surface rounded-full overflow-hidden">
       <motion.div
-        className="h-full bg-gradient-to-l from-amber-400 to-amber-500 rounded-full"
+        className="h-full bg-gradient-to-l from-brand to-brand rounded-full"
         initial={{ width: 0 }}
         animate={{ width: `${percent}%` }}
         transition={{ type: 'spring', damping: 20, stiffness: 120 }}
@@ -122,8 +122,8 @@ export function JourneyCard({
   onSkip: () => void;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-gradient-to-l from-amber-500/8 via-[#1e222d] to-[#1e222d] p-5 sm:p-6">
-      <div className="absolute -top-20 -left-16 w-56 h-56 rounded-full bg-amber-500 blur-3xl opacity-10" />
+    <div className="relative overflow-hidden rounded-2xl border border-brand/25 bg-gradient-to-l from-brand/8 via-surface-raised to-surface-raised p-5 sm:p-6">
+      <div className="absolute -top-20 -left-16 w-56 h-56 rounded-full bg-brand blur-3xl opacity-10" />
 
       <div className="relative">
         <div className="flex items-start gap-3 mb-4">
@@ -132,19 +132,19 @@ export function JourneyCard({
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] font-bold tracking-widest text-amber-400/80">مسیر شروع با هوگو</p>
+              <p className="text-[11px] font-bold tracking-widest text-brand/80">مسیر شروع با هوگو</p>
               <button
                 onClick={onSkip}
-                className="text-[11px] text-gray-500 hover:text-gray-300 transition-colors cursor-pointer shrink-0"
+                className="text-[11px] text-muted hover:text-ink-2 transition-colors cursor-pointer shrink-0"
               >
                 فعلاً نه
               </button>
             </div>
-            <p className="text-xs text-gray-300 leading-relaxed mt-1">{state.headline.line}</p>
+            <p className="text-xs text-ink-2 leading-relaxed mt-1">{state.headline.line}</p>
             <div className="flex items-center gap-2 mt-2.5">
               <div className="flex-1"><ProgressBar percent={state.percent} /></div>
               {/* «از» و نه «/» — در متن راست‌به‌چپ، اسلش دو عدد را جابه‌جا نشان می‌دهد. */}
-              <span className="text-[10px] text-gray-400 shrink-0">{state.doneCount} از {state.total}</span>
+              <span className="text-[10px] text-muted shrink-0">{state.doneCount} از {state.total}</span>
             </div>
           </div>
         </div>
@@ -179,18 +179,18 @@ export function WelcomeGate({
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: 20, opacity: 0 }}
           transition={{ type: 'spring', damping: 22, stiffness: 220 }}
-          className="relative w-full sm:max-w-lg bg-[#1e222d] border border-[#2a2e39] rounded-t-3xl sm:rounded-3xl z-10 max-h-[92vh] overflow-y-auto"
+          className="relative w-full sm:max-w-lg bg-surface-raised border border-line rounded-t-3xl sm:rounded-3xl z-10 max-h-[92vh] overflow-y-auto"
         >
           <button
             onClick={onSkip}
-            className="absolute top-4 left-4 p-1.5 text-gray-500 hover:text-white rounded-lg cursor-pointer z-10"
+            className="absolute top-4 left-4 p-1.5 text-muted hover:text-ink rounded-lg cursor-pointer z-10"
             title="بعداً"
           >
             <X className="h-4 w-4" />
           </button>
 
           {/* معرفی هوگو */}
-          <div className="p-6 pb-5 text-center border-b border-[#2a2e39] bg-gradient-to-b from-amber-500/8 to-transparent">
+          <div className="p-6 pb-5 text-center border-b border-line bg-gradient-to-b from-brand/8 to-transparent">
             <motion.div
               initial={{ scale: 0.6, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -200,10 +200,10 @@ export function WelcomeGate({
               <HugoAvatar mood="playful" size={112} />
             </motion.div>
 
-            <h2 className="text-lg font-black text-white mt-3">
+            <h2 className="text-lg font-black text-ink mt-3">
               {name ? `سلام ${name}!` : 'سلام!'} من هوگوام
             </h2>
-            <p className="text-xs text-gray-300 leading-relaxed mt-2 max-w-sm mx-auto">
+            <p className="text-xs text-ink-2 leading-relaxed mt-2 max-w-sm mx-auto">
               مربی این‌جا. کارم این است که نگذارم گم شوی. چهار قدم برایت چیده‌ام —
               بعد از این چهار تا، کل سایت را بلدی و خودت انتخاب می‌کنی کجا بروی.
             </p>
@@ -212,8 +212,8 @@ export function WelcomeGate({
           {/* پلکان */}
           <div className="p-6">
             <div className="flex items-center gap-2 mb-4">
-              <Compass className="h-4 w-4 text-amber-400" />
-              <span className="text-[11px] font-bold tracking-widest text-amber-400/80">مسیر شروع</span>
+              <Compass className="h-4 w-4 text-brand" />
+              <span className="text-[11px] font-bold tracking-widest text-brand/80">مسیر شروع</span>
             </div>
 
             <JourneyPath state={state} onGo={() => onStart()} />
@@ -222,13 +222,13 @@ export function WelcomeGate({
           <div className="p-5 pt-0 space-y-2.5">
             <button
               onClick={onStart}
-              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-sm py-3.5 rounded-xl transition-colors cursor-pointer"
+              className="w-full bg-brand hover:bg-brand text-surface font-black text-sm py-3.5 rounded-xl transition-colors cursor-pointer"
             >
               بزن بریم
             </button>
             <button
               onClick={onSkip}
-              className="w-full text-[11px] text-gray-500 hover:text-gray-300 py-2 transition-colors cursor-pointer"
+              className="w-full text-[11px] text-muted hover:text-ink-2 py-2 transition-colors cursor-pointer"
             >
               خودم می‌گردم
             </button>
@@ -251,18 +251,18 @@ export function JourneyFinale({ onClose }: { onClose: () => void }) {
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', damping: 16, stiffness: 200 }}
-        className="relative w-full max-w-sm bg-[#1e222d] border border-brand/30 rounded-3xl p-7 text-center z-10"
+        className="relative w-full max-w-sm bg-surface-raised border border-brand/30 rounded-3xl p-7 text-center z-10"
       >
         <HugoAvatar mood="celebrate" size={120} />
-        <h3 className="text-lg font-black text-white mt-3">مسیر شروع تمام شد!</h3>
-        <p className="text-xs text-gray-300 leading-relaxed mt-2">
+        <h3 className="text-lg font-black text-ink mt-3">مسیر شروع تمام شد!</h3>
+        <p className="text-xs text-ink-2 leading-relaxed mt-2">
           هر چهار بخش را لمس کردی: خودت را معرفی کردی، تصمیم گرفتی، معامله کردی و
           یک درس را قبول شدی. از این‌جا به بعد من همراهت هستم ولی مسیر را خودت
           انتخاب می‌کنی.
         </p>
         <button
           onClick={onClose}
-          className="mt-5 w-full bg-brand hover:bg-brand-soft text-slate-900 font-black text-sm py-3 rounded-xl transition-colors cursor-pointer"
+          className="mt-5 w-full bg-brand hover:bg-brand-soft text-surface font-black text-sm py-3 rounded-xl transition-colors cursor-pointer"
         >
           ادامه می‌دهم
         </button>

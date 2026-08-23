@@ -52,8 +52,8 @@ export function Mentor({
       {patterns && (
         <div className="mb-4 space-y-3">
           <div className="flex items-center gap-2">
-            <Brain className="h-4 w-4 text-purple-400" />
-            <h3 className="text-sm font-bold text-white">مربی درباره‌ی تو چه می‌داند</h3>
+            <Brain className="h-4 w-4 text-ai-text" />
+            <h3 className="text-sm font-bold text-ink">مربی درباره‌ی تو چه می‌داند</h3>
           </div>
           {/* تعهد فعال بالای همه می‌آید: اولین چیزی که مربی در گفتگو
               پیش می‌کشد، باید اولین چیزی هم باشد که کاربر می‌بیند. */}
@@ -67,14 +67,14 @@ export function Mentor({
         </div>
       )}
 
-      <div className="bg-[#1e222d] border border-[#2a2e39] p-4 rounded-t-2xl flex items-center gap-3">
-        <div className="bg-purple-500/20 p-2 rounded-lg"><MessageCircle className="text-purple-400 w-5 h-5"/></div>
+      <div className="bg-surface-raised border border-line p-4 rounded-t-2xl flex items-center gap-3">
+        <div className="bg-ai/20 p-2 rounded-lg"><MessageCircle className="text-ai-text w-5 h-5"/></div>
         <div>
-          <h3 className="text-sm font-bold text-white">گفتگو با مربی هوشمند</h3>
-          <p className="text-[11px] text-gray-400">سوالات معاملاتی خود را بپرسید</p>
+          <h3 className="text-sm font-bold text-ink">گفتگو با مربی هوشمند</h3>
+          <p className="text-[11px] text-muted">سوالات معاملاتی خود را بپرسید</p>
         </div>
       </div>
-      <div ref={scrollRef} className="flex-1 bg-[#131722] border-x border-[#2a2e39] p-4 overflow-y-auto space-y-4">
+      <div ref={scrollRef} className="flex-1 bg-surface border-x border-line p-4 overflow-y-auto space-y-4">
         {messages.length === 0 ? (
           <div className="py-8 space-y-5">
             <div className="text-center space-y-2">
@@ -84,8 +84,8 @@ export function Mentor({
               <div className="w-20 h-20 mx-auto flex items-center justify-center">
                 <HugoAvatar mood="happy" size={76} />
               </div>
-              <h4 className="text-sm font-bold text-white">سلام، من هوگوام</h4>
-              <p className="text-[11px] text-gray-400 max-w-sm mx-auto leading-relaxed">
+              <h4 className="text-sm font-bold text-ink">سلام، من هوگوام</h4>
+              <p className="text-[11px] text-muted max-w-sm mx-auto leading-relaxed">
                 رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
               </p>
             </div>
@@ -94,7 +94,7 @@ export function Mentor({
                 <button
                   key={s}
                   onClick={() => onSend(s)}
-                  className="text-right bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-3 text-[11px] text-gray-300 hover:text-white transition-colors cursor-pointer"
+                  className="text-right bg-surface-raised hover:bg-line border border-line hover:border-ai/40 rounded-xl p-3 text-[11px] text-ink-2 hover:text-ink transition-colors cursor-pointer"
                 >
                   {s}
                 </button>
@@ -105,7 +105,7 @@ export function Mentor({
           messages.map(msg => (
             msg.role === 'user' ? (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[75%] p-3 rounded-2xl rounded-tl-sm text-xs leading-relaxed bg-amber-500/20 text-amber-100 border border-amber-500/30">
+                <div className="max-w-[75%] p-3 rounded-2xl rounded-tl-sm text-xs leading-relaxed bg-brand/20 text-ink border border-brand/30">
                   {msg.content}
                 </div>
               </div>
@@ -116,20 +116,20 @@ export function Mentor({
         )}
         {loading && (
           <div className="flex gap-2.5 items-center">
-            <div className="bg-purple-500/10 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="bg-ai/10 border border-ai/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 overflow-hidden">
               <HugoAvatar mood="thinking" size={28} />
             </div>
-            <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl rounded-tr-sm px-3.5 py-3 flex gap-1">
+            <div className="bg-surface-raised border border-line rounded-2xl rounded-tr-sm px-3.5 py-3 flex gap-1">
               {[0, 150, 300].map((delay) => (
-                <span key={delay} className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+                <span key={delay} className="w-1.5 h-1.5 bg-ai rounded-full animate-bounce" style={{ animationDelay: `${delay}ms` }} />
               ))}
             </div>
           </div>
         )}
       </div>
-      <div className="bg-[#1e222d] border border-[#2a2e39] p-3 rounded-b-2xl flex gap-2">
-        <input type="text" value={input} onChange={(e) => onInputChange(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-[#131722] border border-[#2a2e39] rounded-xl px-4 text-xs text-white outline-none focus:border-purple-500/50" />
-        <button onClick={() => onSend()} disabled={loading || !input.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
+      <div className="bg-surface-raised border border-line p-3 rounded-b-2xl flex gap-2">
+        <input type="text" value={input} onChange={(e) => onInputChange(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-surface border border-line rounded-xl px-4 text-xs text-ink outline-none focus:border-ai/50" />
+        <button onClick={() => onSend()} disabled={loading || !input.trim()} className="bg-ai hover:bg-ai disabled:opacity-50 text-ink w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
       </div>
     </div>
   );

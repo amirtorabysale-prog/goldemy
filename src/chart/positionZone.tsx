@@ -129,10 +129,10 @@ export function PositionZoneOverlay({
               const bottom = clampY(Math.max(geo.entryY, geo.slY));
               return (
                 <div
-                  className={`absolute left-0 right-0 bg-red-500/[0.14] border-red-500/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
+                  className={`absolute left-0 right-0 bg-down/[0.14] border-down/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
                   style={{ top, height: Math.max(1, bottom - top) }}
                 >
-                  <span className="absolute left-1.5 top-1 whitespace-nowrap rounded bg-[#131722]/90 px-1.5 py-0.5 text-[11px] font-bold text-red-300">
+                  <span className="absolute left-1.5 top-1 whitespace-nowrap rounded bg-surface/90 px-1.5 py-0.5 text-[11px] font-bold text-down-text">
                     ریسک{riskPercent != null ? ` ${fmtPercent(riskPercent)}٪` : ''}{mark.riskAmount ? ` · ${fmtMoney(mark.riskAmount)}` : ''}
                   </span>
                 </div>
@@ -143,10 +143,10 @@ export function PositionZoneOverlay({
               const bottom = clampY(Math.max(geo.entryY, geo.tpY));
               return (
                 <div
-                  className={`absolute left-0 right-0 bg-emerald-500/[0.14] border-emerald-500/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
+                  className={`absolute left-0 right-0 bg-up/[0.14] border-up/50 ${dashed ? 'border-y border-dashed' : 'border-y'}`}
                   style={{ top, height: Math.max(1, bottom - top) }}
                 >
-                  <span className="absolute left-1.5 bottom-1 whitespace-nowrap rounded bg-[#131722]/90 px-1.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                  <span className="absolute left-1.5 bottom-1 whitespace-nowrap rounded bg-surface/90 px-1.5 py-0.5 text-[11px] font-bold text-up">
                     سود{rewardPercent != null ? ` ${fmtPercent(rewardPercent)}٪` : ''}{mark.rewardAmount ? ` · ${fmtMoney(mark.rewardAmount)}` : ''}
                   </span>
                 </div>
@@ -154,7 +154,7 @@ export function PositionZoneOverlay({
             })()}
             {rr != null && (
               <div
-                className="absolute whitespace-nowrap rounded-md border border-amber-500/40 bg-[#131722]/95 px-2 py-1 text-[11px] font-bold text-amber-300"
+                className="absolute whitespace-nowrap rounded-md border border-brand/40 bg-surface/95 px-2 py-1 text-[11px] font-bold text-brand"
                 style={{ top: Math.max(2, Math.min(paneHeight - 28, clampY(geo.entryY) - 24)), left: 6 }}
               >
                 R:R ۱ به {fmtPercent(rr)}

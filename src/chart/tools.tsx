@@ -63,18 +63,18 @@ export function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawing
 }) {
   const btn = (active: boolean) =>
     `shrink-0 w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-      active ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white hover:bg-white/5'
+      active ? 'bg-brand text-surface' : 'text-muted hover:text-ink hover:bg-white/5'
     }`;
 
   return (
-    <div className="flex lg:flex-col gap-1 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1 overflow-x-auto lg:overflow-visible">
+    <div className="flex lg:flex-col gap-1 bg-surface-raised border border-line rounded-xl p-1 overflow-x-auto lg:overflow-visible">
       {CHART_TOOLS.map(({ id, label, hint, Icon }) => (
         <button key={id} data-tour={`chart-tool-${id}`} onClick={() => onPick(id)} title={`${label} — ${hint}`} aria-label={label} className={btn(tool === id)}>
           <Icon className="h-4 w-4" />
         </button>
       ))}
 
-      <div className="shrink-0 lg:w-full lg:h-px w-px h-9 bg-[#2a2e39] lg:my-1 mx-1 lg:mx-0" />
+      <div className="shrink-0 lg:w-full lg:h-px w-px h-9 bg-line lg:my-1 mx-1 lg:mx-0" />
 
       <button
         data-tour="chart-tool-magnet"
@@ -95,7 +95,7 @@ export function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawing
           onClick={onClearAll}
           title="پاک کردن همه‌ی رسم‌ها"
           aria-label="پاک کردن"
-          className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+          className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-muted hover:text-alert hover:bg-alert/10 transition-colors cursor-pointer"
         >
           <Trash2 className="h-4 w-4" />
         </button>

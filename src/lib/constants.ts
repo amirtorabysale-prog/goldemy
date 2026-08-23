@@ -32,23 +32,23 @@ export const AI_STARTERS = [
  */
 export const NEXT_ACTION_TONE = {
   start: {
-    shell: 'bg-gradient-to-l from-amber-500/12 via-[#1e222d] to-[#1e222d] border-amber-500/30',
-    glow: 'bg-amber-500', badge: 'bg-amber-500/15 text-amber-400', kicker: 'text-amber-400/80',
-    cta: 'bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-lg shadow-amber-500/20', icon: Zap,
+    shell: 'bg-gradient-to-l from-brand/12 via-surface-raised to-surface-raised border-brand/30',
+    glow: 'bg-brand', badge: 'bg-brand/15 text-brand', kicker: 'text-brand/80',
+    cta: 'bg-brand hover:bg-brand text-surface shadow-lg shadow-amber-500/20', icon: Zap,
   },
   live: {
-    shell: 'bg-gradient-to-l from-emerald-500/12 via-[#1e222d] to-[#1e222d] border-emerald-500/30',
-    glow: 'bg-emerald-500', badge: 'bg-emerald-500/15 text-emerald-400', kicker: 'text-emerald-400/80',
-    cta: 'bg-emerald-500 hover:bg-emerald-400 text-slate-900 shadow-lg shadow-emerald-500/20', icon: Activity,
+    shell: 'bg-gradient-to-l from-brand/12 via-surface-raised to-surface-raised border-brand/30',
+    glow: 'bg-brand', badge: 'bg-brand/15 text-brand', kicker: 'text-brand/80',
+    cta: 'bg-brand hover:bg-brand text-surface shadow-lg shadow-emerald-500/20', icon: Activity,
   },
   learn: {
-    shell: 'bg-gradient-to-l from-blue-500/12 via-[#1e222d] to-[#1e222d] border-blue-500/30',
-    glow: 'bg-blue-500', badge: 'bg-blue-500/15 text-blue-400', kicker: 'text-blue-400/80',
-    cta: 'bg-blue-500 hover:bg-blue-400 text-white shadow-lg shadow-blue-500/20', icon: BookOpen,
+    shell: 'bg-gradient-to-l from-info/12 via-surface-raised to-surface-raised border-info/30',
+    glow: 'bg-info', badge: 'bg-info/15 text-info', kicker: 'text-info/80',
+    cta: 'bg-info hover:bg-info text-ink shadow-lg shadow-blue-500/20', icon: BookOpen,
   },
   insight: {
-    shell: 'bg-gradient-to-l from-purple-500/12 via-[#1e222d] to-[#1e222d] border-purple-500/30',
-    glow: 'bg-purple-500', badge: 'bg-purple-500/15 text-purple-400', kicker: 'text-purple-400/80',
-    cta: 'bg-purple-500 hover:bg-purple-400 text-white shadow-lg shadow-purple-500/20', icon: Brain,
+    shell: 'bg-gradient-to-l from-ai/12 via-surface-raised to-surface-raised border-ai/30',
+    glow: 'bg-ai', badge: 'bg-ai/15 text-ai-text', kicker: 'text-ai-text/80',
+    cta: 'bg-ai hover:bg-ai text-ink shadow-lg shadow-purple-500/20', icon: Brain,
   },
 } as const;

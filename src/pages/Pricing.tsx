@@ -23,11 +23,11 @@ type PlanId = 'free' | 'silver' | 'gold';
 
 /** فقط چند لهجه‌ی رنگِ از پیش تعریف‌شده قابل انتخاب از ادمین است — نه CSS دلخواه. */
 const ACCENT_STYLES: Record<string, { accent: string; ring: string }> = {
-  gray: { accent: 'text-gray-300', ring: 'border-[#2a2e39]' },
-  sky: { accent: 'text-sky-300', ring: 'border-sky-500/40' },
-  amber: { accent: 'text-amber-300', ring: 'border-amber-500/50' },
-  emerald: { accent: 'text-emerald-300', ring: 'border-emerald-500/40' },
-  violet: { accent: 'text-violet-300', ring: 'border-violet-500/40' },
+  gray: { accent: 'text-ink-2', ring: 'border-line' },
+  sky: { accent: 'text-info', ring: 'border-info/40' },
+  amber: { accent: 'text-brand', ring: 'border-brand/50' },
+  emerald: { accent: 'text-brand', ring: 'border-brand/40' },
+  violet: { accent: 'text-ai-text', ring: 'border-ai/40' },
 };
 
 const TIER_META: { id: PlanId; Icon: typeof Gem; defaultAccent: string }[] = [
@@ -109,25 +109,25 @@ function RequestButton({
   };
 
   if (disabled) {
-    return <div className="text-center py-2.5 rounded-xl bg-[#131722] border border-[#2a2e39] text-[11px] font-bold text-gray-400">پلن فعلی شما</div>;
+    return <div className="text-center py-2.5 rounded-xl bg-surface border border-line text-[11px] font-bold text-muted">پلن فعلی شما</div>;
   }
 
   if (typeof state === 'object') {
     return (
-      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-1.5 text-center">
-        <p className="text-[10px] text-emerald-200 flex items-center justify-center gap-1"><CheckCircle2 className="h-3 w-3" /> درخواست ثبت شد</p>
+      <div className="rounded-xl border border-brand/30 bg-brand/5 p-2.5 space-y-1.5 text-center">
+        <p className="text-[10px] text-brand flex items-center justify-center gap-1"><CheckCircle2 className="h-3 w-3" /> درخواست ثبت شد</p>
         <div className="flex items-center justify-center gap-1.5">
-          <span dir="ltr" className="font-mono text-[12px] font-black text-amber-300">{state.trackingCode}</span>
+          <span dir="ltr" className="font-mono text-[12px] font-black text-brand">{state.trackingCode}</span>
           <button
             onClick={() => { navigator.clipboard?.writeText(state.trackingCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}
-            className="text-gray-400 hover:text-white cursor-pointer"
+            className="text-muted hover:text-ink cursor-pointer"
           >
-            {copied ? <CheckCircle2 className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+            {copied ? <CheckCircle2 className="h-3 w-3 text-brand" /> : <Copy className="h-3 w-3" />}
           </button>
         </div>
         {state.telegram && (
-          <p className="text-[10px] text-gray-400 leading-relaxed">
-            برای پرداخت به <span dir="ltr" className="font-mono text-sky-300">{state.telegram}</span> پیام بده و همین کد را بفرست.
+          <p className="text-[10px] text-muted leading-relaxed">
+            برای پرداخت به <span dir="ltr" className="font-mono text-info">{state.telegram}</span> پیام بده و همین کد را بفرست.
           </p>
         )}
       </div>
@@ -137,7 +137,7 @@ function RequestButton({
   return (
     <button
       onClick={request} disabled={state === 'busy'}
-      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 disabled:opacity-40 text-white text-[11px] font-black transition-colors cursor-pointer"
+      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 disabled:opacity-40 text-ink text-[11px] font-black transition-colors cursor-pointer"
     >
       <Send className="h-3.5 w-3.5" /> {state === 'busy' ? busyLabel : label}
     </button>
@@ -150,18 +150,18 @@ function FaqSection({ items }: { items: { question: string; answer: string }[] }
 
   return (
     <div className="max-w-3xl mx-auto w-full">
-      <h3 className="text-sm font-black text-white flex items-center gap-2 mb-3">
-        <HelpCircle className="h-4 w-4 text-amber-400" /> پرسش‌های متداول
+      <h3 className="text-sm font-black text-ink flex items-center gap-2 mb-3">
+        <HelpCircle className="h-4 w-4 text-brand" /> پرسش‌های متداول
       </h3>
       <div className="space-y-2">
         {items.map((f, i) => (
-          <div key={f.question} className="rounded-xl border border-[#2a2e39] bg-[#1e222d] overflow-hidden">
+          <div key={f.question} className="rounded-xl border border-line bg-surface-raised overflow-hidden">
             <button
               onClick={() => setOpenIndex((cur) => (cur === i ? null : i))}
               className="w-full flex items-center justify-between gap-3 px-4 py-3 text-right cursor-pointer"
             >
-              <span className="text-[12px] font-bold text-gray-100">{f.question}</span>
-              <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${openIndex === i ? 'rotate-180' : ''}`} />
+              <span className="text-[12px] font-bold text-ink">{f.question}</span>
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${openIndex === i ? 'rotate-180' : ''}`} />
             </button>
             <AnimatePresence initial={false}>
               {openIndex === i && (
@@ -169,7 +169,7 @@ function FaqSection({ items }: { items: { question: string; answer: string }[] }
                   initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden"
                 >
-                  <p className="px-4 pb-3.5 text-[11px] text-gray-400 leading-relaxed">{f.answer}</p>
+                  <p className="px-4 pb-3.5 text-[11px] text-muted leading-relaxed">{f.answer}</p>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -221,11 +221,11 @@ export function Pricing({ token, plan, planExpiresAt }: { token: string; plan?: 
   return (
     <div className="space-y-8 max-w-5xl mx-auto">
       <div>
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
-          <Gem className="h-6 w-6 text-amber-400" /> {introTitle}
+        <h2 className="text-xl font-bold text-ink flex items-center gap-2">
+          <Gem className="h-6 w-6 text-brand" /> {introTitle}
         </h2>
-        <p className="text-sm text-gray-300 mt-2 leading-6">{introDescription}</p>
-        <p className="text-[11px] text-gray-500 mt-2 leading-relaxed">{introNote}</p>
+        <p className="text-sm text-ink-2 mt-2 leading-6">{introDescription}</p>
+        <p className="text-[11px] text-muted mt-2 leading-relaxed">{introNote}</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -233,34 +233,34 @@ export function Pricing({ token, plan, planExpiresAt }: { token: string; plan?: 
           <motion.div
             key={tier.id}
             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-            className={`relative flex flex-col gap-4 rounded-2xl border ${tier.ring} bg-[#1e222d] p-5 ${tier.id === 'gold' ? 'sm:scale-[1.03] shadow-lg shadow-amber-500/5' : ''}`}
+            className={`relative flex flex-col gap-4 rounded-2xl border ${tier.ring} bg-surface-raised p-5 ${tier.id === 'gold' ? 'sm:scale-[1.03] shadow-lg shadow-amber-500/5' : ''}`}
           >
             {tier.badgeText && (
-              <span className="absolute -top-3 right-5 px-2.5 py-1 rounded-full bg-amber-500 text-slate-900 text-[10px] font-black">{tier.badgeText}</span>
+              <span className="absolute -top-3 right-5 px-2.5 py-1 rounded-full bg-brand text-surface text-[10px] font-black">{tier.badgeText}</span>
             )}
             <div className="flex items-center gap-2">
               <tier.Icon className={`h-5 w-5 ${tier.accent}`} />
               <div>
                 <p className={`text-[14px] font-black ${tier.accent}`}>{tier.title}</p>
-                <p className="text-[10px] text-gray-500">{tier.subtitle}</p>
+                <p className="text-[10px] text-muted">{tier.subtitle}</p>
               </div>
             </div>
 
             <div>
-              <span className="text-2xl font-black text-white font-mono">{priceLabel(tier.price)}</span>
-              <span className="text-[11px] text-gray-400 mr-1.5">{tier.period}</span>
+              <span className="text-2xl font-black text-ink font-mono">{priceLabel(tier.price)}</span>
+              <span className="text-[11px] text-muted mr-1.5">{tier.period}</span>
             </div>
 
             <ul className="space-y-2 flex-1">
               {tier.features.map((f: string) => (
-                <li key={f} className="flex items-start gap-2 text-[11px] text-gray-300 leading-relaxed">
+                <li key={f} className="flex items-start gap-2 text-[11px] text-ink-2 leading-relaxed">
                   <Check className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${tier.accent}`} /> {f}
                 </li>
               ))}
             </ul>
 
             {tier.id === 'free'
-              ? <div className="text-center py-2.5 rounded-xl bg-[#131722] border border-[#2a2e39] text-[11px] font-bold text-gray-400">{currentPlan === 'free' ? 'پلن فعلی شما' : 'همیشه رایگان'}</div>
+              ? <div className="text-center py-2.5 rounded-xl bg-surface border border-line text-[11px] font-bold text-muted">{currentPlan === 'free' ? 'پلن فعلی شما' : 'همیشه رایگان'}</div>
               : (
                 <RequestButton
                   token={token} tier={tier.id} planTitle={tier.title} disabled={currentPlan === tier.id}

@@ -12,11 +12,20 @@ import { X, Sparkles } from 'lucide-react';
 import type { TradeAccuracy, AccuracyFactor, CompletedTrade } from '../types';
 import { num } from '../lib/format';
 
+/**
+ * ⚠️ امتیاز دقت با سبز و قرمز نشان داده نمی‌شود. این عدد می‌گوید چقدر *درست*
+ * معامله کردی، نه چقدر سود کردی — و اتفاقاً می‌شود معامله‌ی سودده با دقتِ
+ * پایین داشت. اگر همان سبز و قرمزِ بازار را بگیرد، دقیقاً همان دو چیزی که
+ * محصول می‌خواهد از هم جدا کند، یک‌شکل دیده می‌شوند.
+ *
+ * مقیاس: طلاییِ پررنگ ← طلاییِ ملایم ← خاکستری ← نارنجیِ هشدار.
+ * خودِ طولِ کمانِ حلقه هم بزرگی را می‌رساند، پس رنگ تنها سرنخ نیست.
+ */
 export const ACCURACY_TONES: Record<string, { ring: string; text: string; bg: string; border: string; glow: string }> = {
-  great: { ring: '#10b981', text: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30', glow: 'rgba(16,185,129,0.35)' },
-  good:  { ring: '#84cc16', text: 'text-lime-400',    bg: 'bg-lime-500/10',    border: 'border-lime-500/30',    glow: 'rgba(132,204,22,0.30)' },
-  ok:    { ring: '#f59e0b', text: 'text-amber-400',   bg: 'bg-amber-500/10',   border: 'border-amber-500/30',   glow: 'rgba(245,158,11,0.30)' },
-  poor:  { ring: '#ef4444', text: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/30',     glow: 'rgba(239,68,68,0.30)' },
+  great: { ring: 'var(--color-brand)',      text: 'text-brand',      bg: 'bg-brand/10',      border: 'border-brand/30',      glow: 'color-mix(in srgb, var(--color-brand) 35%, transparent)' },
+  good:  { ring: 'var(--color-brand-soft)', text: 'text-brand-soft', bg: 'bg-brand-soft/10', border: 'border-brand-soft/30', glow: 'color-mix(in srgb, var(--color-brand-soft) 30%, transparent)' },
+  ok:    { ring: 'var(--color-muted)',      text: 'text-muted',      bg: 'bg-muted/10',      border: 'border-muted/30',      glow: 'color-mix(in srgb, var(--color-muted) 30%, transparent)' },
+  poor:  { ring: 'var(--color-alert)',      text: 'text-alert',      bg: 'bg-alert/10',      border: 'border-alert/30',      glow: 'color-mix(in srgb, var(--color-alert) 30%, transparent)' },
 };
 
 export const toneOf = (tone?: string) => ACCURACY_TONES[tone || 'poor'] || ACCURACY_TONES.poor;
@@ -32,7 +41,7 @@ export function AccuracyRing({ score, tone, size = 32, stroke = 3, showLabel = t
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#2a2e39" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="currentColor" className="text-line" strokeWidth={stroke} />
         <motion.circle
           cx={size / 2} cy={size / 2} r={radius} fill="none"
           stroke={palette.ring} strokeWidth={stroke} strokeLinecap="round"
@@ -75,17 +84,18 @@ export function AccuracyBadge({ accuracy, onClick }: { accuracy: TradeAccuracy; 
 export function FactorBar({ factor }: { factor: AccuracyFactor }) {
   const full = factor.earned >= factor.max;
   const empty = factor.earned === 0;
-  const color = full ? '#10b981' : empty ? '#ef4444' : '#f59e0b';
+  // همان قاعده: دستاورد طلایی، «هیچ امتیازی نگرفتی» هشدار، وسط خنثی.
+  const color = full ? 'var(--color-brand)' : empty ? 'var(--color-alert)' : 'var(--color-muted)';
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-gray-200">{factor.label}</span>
+        <span className="text-[11px] font-bold text-ink-2">{factor.label}</span>
         <span className="text-[11px] font-mono shrink-0" style={{ color }}>
-          {factor.earned}<span className="text-gray-400">/{factor.max}</span>
+          {factor.earned}<span className="text-muted">/{factor.max}</span>
         </span>
       </div>
-      <div className="h-1.5 rounded-full bg-[#2a2e39] overflow-hidden">
+      <div className="h-1.5 rounded-full bg-line overflow-hidden">
         <motion.div
           className="h-full rounded-full"
           style={{ background: color }}
@@ -94,8 +104,8 @@ export function FactorBar({ factor }: { factor: AccuracyFactor }) {
           transition={{ duration: 0.7, ease: 'easeOut' }}
         />
       </div>
-      <p className="text-[11px] text-gray-400 leading-relaxed">{factor.verdict}</p>
-      {factor.hint && <p className="text-[11px] text-gray-400 leading-relaxed border-r-2 border-[#2a2e39] pr-2">{factor.hint}</p>}
+      <p className="text-[11px] text-muted leading-relaxed">{factor.verdict}</p>
+      {factor.hint && <p className="text-[11px] text-muted leading-relaxed border-r-2 border-line pr-2">{factor.hint}</p>}
     </div>
   );
 }
@@ -113,31 +123,31 @@ export function AccuracyDetail({ trade, onClose, onAnalyze }: {
       <div className="absolute inset-0 bg-black/75 backdrop-blur-sm cursor-pointer" onClick={onClose} />
       <motion.div
         initial={{ scale: 0.95, opacity: 0, y: 10 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0 }}
-        className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl z-10 overflow-hidden max-h-[88vh] flex flex-col"
+        className="relative w-full max-w-md bg-surface-raised border border-line rounded-2xl z-10 overflow-hidden max-h-[88vh] flex flex-col"
       >
         <div
-          className={`relative p-5 border-b border-[#2a2e39] ${palette.bg}`}
+          className={`relative p-5 border-b border-line ${palette.bg}`}
           style={{ boxShadow: `inset 0 -40px 60px -50px ${palette.glow}` }}
         >
-          <button onClick={onClose} className="absolute top-4 left-4 text-gray-400 hover:text-white transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className="flex items-center gap-4">
             <AccuracyRing score={accuracy.score} tone={accuracy.tone} size={72} stroke={5} />
             <div className="min-w-0">
               <p className={`text-lg font-black ${palette.text}`}>{accuracy.grade}</p>
-              <p className="text-[11px] text-gray-400 mt-0.5">امتیاز دقتِ این معامله</p>
+              <p className="text-[11px] text-muted mt-0.5">امتیاز دقتِ این معامله</p>
               {/* ⚠️ این جمله عمداً همیشه هست: بدون آن، کاربر عدد را با سود اشتباه می‌گیرد. */}
-              <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
-                این عدد به سود کاری ندارد — می‌گوید چقدر <span className="text-gray-300">درست</span> معامله کردی.
+              <p className="text-[11px] text-muted mt-1.5 leading-relaxed">
+                این عدد به سود کاری ندارد — می‌گوید چقدر <span className="text-ink-2">درست</span> معامله کردی.
               </p>
             </div>
           </div>
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto">
-          <div className="flex items-center justify-between text-[11px] bg-[#131722] rounded-lg px-3 py-2 border border-[#2a2e39]/50">
-            <span className="text-gray-400">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
-            <span className="font-mono text-gray-400">{num(trade.entryPrice)} ← {num(trade.exitPrice)}</span>
-            <span className={`font-mono font-bold ${profitable ? 'text-emerald-400' : 'text-red-400'}`}>{num(trade.pnl)}</span>
+          <div className="flex items-center justify-between text-[11px] bg-surface rounded-lg px-3 py-2 border border-line/50">
+            <span className="text-muted">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
+            <span className="font-mono text-muted">{num(trade.entryPrice)} ← {num(trade.exitPrice)}</span>
+            <span className={`font-mono font-bold ${profitable ? 'text-up' : 'text-down-text'}`}>{num(trade.pnl)}</span>
           </div>
 
           <div className="space-y-3.5">
@@ -146,7 +156,7 @@ export function AccuracyDetail({ trade, onClose, onAnalyze }: {
 
           <button
             onClick={onAnalyze}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-ai/30 bg-ai/10 text-ai-text hover:bg-ai/20 hover:border-ai/60 transition-colors cursor-pointer text-[11px] font-bold"
           >
             <Sparkles className="h-3.5 w-3.5" /> مربی این معامله را کامل تحلیل کند
           </button>

@@ -52,27 +52,27 @@ export function AccountPage({
   return (
       <div className="space-y-5 max-w-3xl mx-auto">
         {/* ── سربرگ هویت ── */}
-        <div className="relative overflow-hidden bg-gradient-to-l from-amber-500/10 via-[#1e222d] to-[#1e222d] border border-amber-500/20 rounded-2xl p-6">
-          <div className="absolute -top-20 -left-10 w-56 h-56 bg-amber-500 rounded-full blur-3xl opacity-10" />
+        <div className="relative overflow-hidden bg-gradient-to-l from-brand/10 via-surface-raised to-surface-raised border border-brand/20 rounded-2xl p-6">
+          <div className="absolute -top-20 -left-10 w-56 h-56 bg-brand rounded-full blur-3xl opacity-10" />
           <div className="relative flex items-center gap-4">
             <div className="relative shrink-0">
               <Avatar id={profile?.avatarId} size={64} className="rounded-2xl shadow-lg shadow-amber-500/20" />
               {progress && (
-                <span className="absolute -bottom-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-[#0d0f14] border-2 border-amber-500/60 text-amber-400 text-[11px] font-black font-mono flex items-center justify-center">
+                <span className="absolute -bottom-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-surface-sunken border-2 border-brand/60 text-brand text-[11px] font-black font-mono flex items-center justify-center">
                   {num(progress.level)}
                 </span>
               )}
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-black text-white truncate">
+              <h2 className="text-lg font-black text-ink truncate">
                 {profile?.displayName?.trim() || 'معامله‌گر بی‌نام'}
               </h2>
               {progress && (
-                <p className="text-xs text-amber-400 font-bold mt-0.5">{progress.title}</p>
+                <p className="text-xs text-brand font-bold mt-0.5">{progress.title}</p>
               )}
-              <p className="text-xs text-gray-400 font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
+              <p className="text-xs text-muted font-mono mt-0.5" dir="ltr">{profile?.phone || userPhone}</p>
               {profile?.createdAt && (
-                <p className="text-[11px] text-gray-400 mt-1.5">
+                <p className="text-[11px] text-muted mt-1.5">
                   عضو گلدِمی از {new Date(profile.createdAt).toLocaleDateString('fa-IR-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' })}
                   {' · '}{num(Math.max(1, Math.ceil((Date.now() - new Date(profile.createdAt).getTime()) / 86400000)))} روز
                 </p>
@@ -82,18 +82,18 @@ export function AccountPage({
         </div>
 
         {/* ── انتخاب آواتار ── */}
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
+        <div className="bg-surface-raised border border-line rounded-2xl p-5">
           <div className="flex items-center justify-between mb-1">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-400" /> آواتار
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-brand" /> آواتار
             </h3>
             {progress && (
-              <span className="text-[11px] text-gray-400">
+              <span className="text-[11px] text-muted">
                 {num((profile?.avatars || []).filter((a) => a.unlocked).length)} از {num((profile?.avatars || []).length)} باز شده
               </span>
             )}
           </div>
-          <p className="text-[11px] text-gray-400 mb-4 leading-relaxed">
+          <p className="text-[11px] text-muted mb-4 leading-relaxed">
             با بالا رفتن سطح، آواتارهای تازه باز می‌شوند.
           </p>
 
@@ -108,24 +108,24 @@ export function AccountPage({
                   title={a.unlocked ? a.label : `با رسیدن به سطح ${a.minLevel} باز می‌شود`}
                   className={`relative aspect-square rounded-2xl flex items-center justify-center transition-all ${
                     selected
-                      ? 'ring-2 ring-amber-400 bg-amber-500/10 scale-105'
+                      ? 'ring-2 ring-brand bg-brand/10 scale-105'
                       : a.unlocked
-                        ? 'ring-1 ring-[#2a2e39] hover:ring-amber-500/50 hover:scale-105 cursor-pointer'
-                        : 'ring-1 ring-[#2a2e39] cursor-not-allowed'
+                        ? 'ring-1 ring-line hover:ring-brand/50 hover:scale-105 cursor-pointer'
+                        : 'ring-1 ring-line cursor-not-allowed'
                   }`}
                 >
                   {/* آواتار قفل‌شده کم‌رنگ می‌شود ولی محو نه: کاربر باید ببیند
                       دارد برای چه چیزی تلاش می‌کند، وگرنه قفل انگیزه نمی‌سازد. */}
                   <Avatar id={a.id} size={44} className={a.unlocked ? '' : 'opacity-70'} />
                   {!a.unlocked && (
-                    <span className="absolute inset-0 flex flex-col items-center justify-center bg-[#0d0f14]/60 rounded-2xl gap-0.5">
-                      <Lock className="w-3.5 h-3.5 text-gray-300" />
-                      <span className="text-[11px] font-mono font-bold text-gray-300">سطح {num(a.minLevel)}</span>
+                    <span className="absolute inset-0 flex flex-col items-center justify-center bg-surface-sunken/60 rounded-2xl gap-0.5">
+                      <Lock className="w-3.5 h-3.5 text-ink-2" />
+                      <span className="text-[11px] font-mono font-bold text-ink-2">سطح {num(a.minLevel)}</span>
                     </span>
                   )}
                   {selected && (
-                    <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-amber-400 flex items-center justify-center">
-                      <CheckCircle2 className="w-3 h-3 text-slate-900" />
+                    <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-brand flex items-center justify-center">
+                      <CheckCircle2 className="w-3 h-3 text-surface" />
                     </span>
                   )}
                 </button>
@@ -140,53 +140,53 @@ export function AccountPage({
         {/* ── خلاصه‌ی عملکرد ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: 'معاملات', value: num(totalTrades), color: 'text-white' },
-            { label: 'نرخ برد', value: `${num(winRate)}٪`, color: winRate >= 50 ? 'text-emerald-400' : 'text-red-400' },
-            { label: 'سود/زیان کل', value: num(totalPnl), color: totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400' },
-            { label: 'معامله‌ی دقیق', value: `${num(accurateCount)}/${num(totalTrades)}`, color: 'text-amber-400' },
+            { label: 'معاملات', value: num(totalTrades), color: 'text-ink' },
+            { label: 'نرخ برد', value: `${num(winRate)}٪`, color: winRate >= 50 ? 'text-brand' : 'text-alert' },
+            { label: 'سود/زیان کل', value: num(totalPnl), color: totalPnl >= 0 ? 'text-brand' : 'text-alert' },
+            { label: 'معامله‌ی دقیق', value: `${num(accurateCount)}/${num(totalTrades)}`, color: 'text-brand' },
           ].map((s) => (
-            <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 text-center">
+            <div key={s.label} className="bg-surface-raised border border-line rounded-xl p-4 text-center">
               <p className={`text-base font-black font-mono ${s.color}`}>{s.value}</p>
-              <p className="text-[11px] text-gray-400 mt-1">{s.label}</p>
+              <p className="text-[11px] text-muted mt-1">{s.label}</p>
             </div>
           ))}
         </div>
 
         {/* ── ویرایش اطلاعات ── */}
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5 space-y-4">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><User className="w-4 h-4 text-amber-400" /> اطلاعات شخصی</h3>
+        <div className="bg-surface-raised border border-line rounded-2xl p-5 space-y-4">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2"><User className="w-4 h-4 text-brand" /> اطلاعات شخصی</h3>
 
           <div>
-            <label className="text-[11px] text-gray-400 block mb-1.5">نام نمایشی</label>
+            <label className="text-[11px] text-muted block mb-1.5">نام نمایشی</label>
             <input
               type="text" value={nameDraft} maxLength={60}
               onChange={(e) => onNameChange(e.target.value)}
               placeholder="مثلاً: امیر"
-              className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-500"
+              className="w-full bg-surface border border-line rounded-xl px-4 py-3 text-sm text-ink outline-none focus:border-brand/50 transition-colors placeholder:text-muted"
             />
           </div>
 
           <div>
-            <label className="text-[11px] text-gray-400 block mb-1.5">ایمیل (اختیاری)</label>
+            <label className="text-[11px] text-muted block mb-1.5">ایمیل (اختیاری)</label>
             <input
               type="email" dir="ltr" value={emailDraft} maxLength={200}
               onChange={(e) => onEmailChange(e.target.value)}
               placeholder="you@example.com"
-              className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-sm text-white text-left outline-none focus:border-amber-500/50 transition-colors placeholder:text-gray-500 font-mono"
+              className="w-full bg-surface border border-line rounded-xl px-4 py-3 text-sm text-ink text-left outline-none focus:border-brand/50 transition-colors placeholder:text-muted font-mono"
             />
           </div>
 
           <div>
-            <label className="text-[11px] text-gray-400 block mb-1.5">شماره موبایل</label>
-            <div className="w-full bg-[#131722]/60 border border-[#2a2e39]/60 rounded-xl px-4 py-3 flex items-center justify-between">
-              <span className="text-sm text-gray-400 font-mono" dir="ltr">{profile?.phone || userPhone}</span>
-              <span className="text-[11px] text-gray-400 flex items-center gap-1"><Lock className="w-3 h-3" /> قابل تغییر نیست</span>
+            <label className="text-[11px] text-muted block mb-1.5">شماره موبایل</label>
+            <div className="w-full bg-surface/60 border border-line/60 rounded-xl px-4 py-3 flex items-center justify-between">
+              <span className="text-sm text-muted font-mono" dir="ltr">{profile?.phone || userPhone}</span>
+              <span className="text-[11px] text-muted flex items-center gap-1"><Lock className="w-3 h-3" /> قابل تغییر نیست</span>
             </div>
           </div>
 
           <button
             onClick={onSave} disabled={saving}
-            className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl text-sm transition-all cursor-pointer disabled:opacity-50"
+            className="w-full bg-brand hover:bg-brand text-surface font-black py-3 rounded-xl text-sm transition-all cursor-pointer disabled:opacity-50"
           >
             {saving
               ? <span className="flex items-center justify-center gap-2"><ButtonSpinner /> در حال ذخیره...</span>
@@ -195,34 +195,34 @@ export function AccountPage({
         </div>
 
         {/* ── تنظیمات ── */}
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5 space-y-3">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Settings className="w-4 h-4 text-gray-400" /> تنظیمات</h3>
+        <div className="bg-surface-raised border border-line rounded-2xl p-5 space-y-3">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2"><Settings className="w-4 h-4 text-muted" /> تنظیمات</h3>
 
           <button
             onClick={onToggleMute}
-            className="w-full flex items-center justify-between bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 hover:border-[#3a3f4d] transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between bg-surface border border-line rounded-xl px-4 py-3 hover:border-line-loud transition-colors cursor-pointer"
           >
-            <span className="flex items-center gap-2.5 text-xs text-gray-300">
-              {isMuted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+            <span className="flex items-center gap-2.5 text-xs text-ink-2">
+              {isMuted ? <VolumeX className="w-4 h-4 text-muted" /> : <Volume2 className="w-4 h-4 text-brand" />}
               صدای اعلان‌ها
             </span>
-            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${isMuted ? 'bg-line/50 text-muted' : 'bg-brand/15 text-brand'}`}>
               {isMuted ? 'خاموش' : 'روشن'}
             </span>
           </button>
         </div>
 
         {/* ── ناحیه‌ی خطر ── */}
-        <div className="bg-red-500/[0.04] border border-red-500/25 rounded-2xl p-5 space-y-3">
-          <h3 className="text-sm font-bold text-red-400 flex items-center gap-2"><Shield className="w-4 h-4" /> ناحیه‌ی حساس</h3>
-          <p className="text-[11px] text-gray-400 leading-relaxed">
+        <div className="bg-alert/[0.04] border border-alert/25 rounded-2xl p-5 space-y-3">
+          <h3 className="text-sm font-bold text-alert flex items-center gap-2"><Shield className="w-4 h-4" /> ناحیه‌ی حساس</h3>
+          <p className="text-[11px] text-muted leading-relaxed">
             ریست حساب، همه‌ی معاملات، ژورنال‌ها و تحلیل رفتاری‌ات را برای همیشه پاک می‌کند و موجودی را به حالت اول برمی‌گرداند. این کار برگشت‌پذیر نیست.
           </p>
 
           {!confirmReset ? (
             <button
               onClick={onConfirmReset}
-              className="w-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
+              className="w-full bg-alert/10 hover:bg-alert/20 border border-alert/30 text-alert text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
             >
               ریست کردن حساب
             </button>
@@ -230,13 +230,13 @@ export function AccountPage({
             <div className="flex gap-2">
               <button
                 onClick={onReset}
-                className="flex-1 bg-red-500 hover:bg-red-400 text-white text-xs font-black py-2.5 rounded-xl transition-colors cursor-pointer"
+                className="flex-1 bg-alert hover:bg-alert text-ink text-xs font-black py-2.5 rounded-xl transition-colors cursor-pointer"
               >
                 بله، همه‌چیز پاک شود
               </button>
               <button
                 onClick={onCancelReset}
-                className="flex-1 bg-[#131722] border border-[#2a2e39] text-gray-300 text-xs font-bold py-2.5 rounded-xl hover:text-white transition-colors cursor-pointer"
+                className="flex-1 bg-surface border border-line text-ink-2 text-xs font-bold py-2.5 rounded-xl hover:text-ink transition-colors cursor-pointer"
               >
                 انصراف
               </button>
@@ -245,7 +245,7 @@ export function AccountPage({
 
           <button
             onClick={onLogout}
-            className="w-full flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-red-400 py-2.5 transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 text-xs text-muted hover:text-alert py-2.5 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" /> خروج از حساب
           </button>

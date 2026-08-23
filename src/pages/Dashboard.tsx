@@ -74,13 +74,13 @@ export function Dashboard({
 
       {/* مسیر کنار گذاشته شده — یک خط، نه یک کارت؛ ولی راه برگشت باز است. */}
       {journey && journey.skipped && !journey.completed && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-4 py-2.5">
-          <span className="text-[11px] text-gray-400">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-2.5">
+          <span className="text-[11px] text-muted">
             مسیر شروع را کنار گذاشته‌ای — {journey.doneCount} از {journey.total} قدم رفته.
           </span>
           <button
             onClick={resumeJourney}
-            className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer shrink-0"
+            className="text-[11px] font-bold text-brand hover:text-brand-soft transition-colors cursor-pointer shrink-0"
           >
             برگردان
           </button>
@@ -97,8 +97,8 @@ export function Dashboard({
             </div>
             <div className="flex-1 min-w-0">
               <p className={`text-[11px] font-bold tracking-widest mb-1.5 ${NEXT_ACTION_TONE[nextAction.tone].kicker}`}>قدم بعدی تو</p>
-              <h2 className="text-lg sm:text-xl font-black text-white leading-tight">{nextAction.title}</h2>
-              <p className="text-xs text-gray-300 mt-2 leading-relaxed max-w-xl">{nextAction.body}</p>
+              <h2 className="text-lg sm:text-xl font-black text-ink leading-tight">{nextAction.title}</h2>
+              <p className="text-xs text-ink-2 mt-2 leading-relaxed max-w-xl">{nextAction.body}</p>
             </div>
             <button
               onClick={() => {
@@ -122,28 +122,28 @@ export function Dashboard({
           به‌جای پرسیدن پانزده سؤال در ثبت‌نام، روزی یکی دو تا. قابل رد کردن
           است چون اجبار در یادگیری، نتیجه‌ی معکوس می‌دهد. */}
       {quiz?.stage === 'daily' && quiz.questions[quizIndex] && !quizDismissed && (
-        <div className="bg-gradient-to-l from-purple-500/10 via-[#1e222d] to-[#1e222d] border border-purple-500/25 rounded-2xl p-5">
+        <div className="bg-gradient-to-l from-ai/10 via-surface-raised to-surface-raised border border-ai/25 rounded-2xl p-5">
           <div className="flex items-start justify-between gap-3 mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0 overflow-hidden">
+              <div className="w-8 h-8 rounded-full bg-ai/10 flex items-center justify-center shrink-0 overflow-hidden">
                 <HugoAvatar mood="idle" size={28} animated={false} />
               </div>
               <div>
-                <p className="text-[11px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-[11px] font-bold tracking-widest text-ai-text/80">سؤال امروزِ مربی</p>
+                <p className="text-[11px] text-muted">
                   شناخت تو: {num(quiz.progress.done)} از {num(quiz.progress.total)} سؤال
                 </p>
               </div>
             </div>
             <button
               onClick={() => setQuizDismissed(true)}
-              className="text-[11px] text-gray-400 hover:text-gray-300 transition-colors cursor-pointer shrink-0"
+              className="text-[11px] text-muted hover:text-ink-2 transition-colors cursor-pointer shrink-0"
             >
               بعداً
             </button>
           </div>
 
-          <h3 className="text-sm font-bold text-white leading-snug mb-3">{quiz.questions[quizIndex].question}</h3>
+          <h3 className="text-sm font-bold text-ink leading-snug mb-3">{quiz.questions[quizIndex].question}</h3>
 
           <div className="grid sm:grid-cols-2 gap-2">
             {quiz.questions[quizIndex].options.map((o) => (
@@ -151,7 +151,7 @@ export function Dashboard({
                 key={o.value}
                 disabled={quizSaving}
                 onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
-                className="text-right bg-[#131722] border border-[#2a2e39] hover:border-purple-500/60 hover:bg-purple-500/5 rounded-xl px-3.5 py-2.5 text-[11px] text-gray-200 transition-all cursor-pointer disabled:opacity-50"
+                className="text-right bg-surface border border-line hover:border-ai/60 hover:bg-ai/5 rounded-xl px-3.5 py-2.5 text-[11px] text-ink-2 transition-all cursor-pointer disabled:opacity-50"
               >
                 {o.label}
               </button>
@@ -161,48 +161,48 @@ export function Dashboard({
       )}
 
       {/* ── سطح و مسیر پیشرفت ── */}
-      <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
+      <div className="bg-surface-raised border border-line rounded-2xl p-5">
         {progress ? (
           <>
             {/* نوارِ سطح: عدد سطح، عنوانش، و آنچه سطح بعد باز می‌کند */}
             <div className="flex items-center gap-4 mb-5">
               <div className="relative shrink-0">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-500/20">
-                  <span className="text-slate-900 text-xl font-black font-mono">{num(progress.level)}</span>
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand to-brand-deep flex items-center justify-center shadow-lg shadow-amber-500/20">
+                  <span className="text-surface text-xl font-black font-mono">{num(progress.level)}</span>
                 </div>
-                <Trophy className="absolute -bottom-1 -right-1 w-5 h-5 text-amber-400 bg-[#1e222d] rounded-full p-0.5" />
+                <Trophy className="absolute -bottom-1 -right-1 w-5 h-5 text-brand bg-surface-raised rounded-full p-0.5" />
               </div>
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline justify-between gap-2 mb-1.5">
-                  <h3 className="text-sm font-black text-white truncate">{progress.title}</h3>
+                  <h3 className="text-sm font-black text-ink truncate">{progress.title}</h3>
                   {/* dir=ltr لازم است: در متن راست‌چین، «۵۰ / ۱۰۰ XP» جابه‌جا
                       رندر می‌شود و خوانده می‌شود «۱۰۰ از ۵۰» — یعنی برعکسِ واقعیت. */}
-                  <span className="text-[11px] text-gray-400 font-mono shrink-0" dir="ltr">
+                  <span className="text-[11px] text-muted font-mono shrink-0" dir="ltr">
                     {progress.nextLevel
                       ? `${num(progress.xpIntoLevel)} / ${num(progress.xpForNextLevel)} XP`
                       : `${num(progress.xp)} XP`}
                   </span>
                 </div>
 
-                <div className="h-2 bg-[#0d0f14] rounded-full overflow-hidden">
+                <div className="h-2 bg-surface-sunken rounded-full overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-l from-amber-400 to-amber-600 transition-all duration-700"
+                    className="h-full rounded-full bg-gradient-to-l from-brand to-brand-deep transition-all duration-700"
                     style={{ width: `${progress.percent}%` }}
                   />
                 </div>
 
-                <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
+                <p className="text-[11px] text-muted mt-1.5 leading-relaxed">
                   {progress.nextLevel
-                    ? <>سطح بعد: <span className="text-amber-400/90 font-bold">{progress.nextLevel.title}</span> — {num(progress.nextLevel.analyses)} تحلیل مربی در روز به‌جای {num(progress.analysesPerDay)}</>
+                    ? <>سطح بعد: <span className="text-brand/90 font-bold">{progress.nextLevel.title}</span> — {num(progress.nextLevel.analyses)} تحلیل مربی در روز به‌جای {num(progress.analysesPerDay)}</>
                     : <>بالاترین سطح. {num(progress.analysesPerDay)} تحلیل مربی در روز.</>}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center justify-between mb-3">
-              <h4 className="text-xs font-bold text-gray-300">مأموریت‌های تو</h4>
-              <span className="text-[11px] text-gray-400">با هر مأموریت، امتیاز و سطح می‌گیری</span>
+              <h4 className="text-xs font-bold text-ink-2">مأموریت‌های تو</h4>
+              <span className="text-[11px] text-muted">با هر مأموریت، امتیاز و سطح می‌گیری</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -211,32 +211,32 @@ export function Dashboard({
                 return (
                   <div
                     key={m.id}
-                    className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-brand/5 border-brand/30' : 'bg-[#131722] border-[#2a2e39]'}`}
+                    className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-brand/5 border-brand/30' : 'bg-surface border-line'}`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <div className="flex items-start gap-2 min-w-0">
-                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-brand text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
+                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-brand text-surface' : 'bg-line text-muted'}`}>
                           {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[11px] font-black font-mono">{num(m.tier)}</span>}
                         </div>
-                        <p className={`text-xs font-bold leading-snug ${m.done ? 'text-brand' : 'text-white'}`}>{m.title}</p>
+                        <p className={`text-xs font-bold leading-snug ${m.done ? 'text-brand' : 'text-ink'}`}>{m.title}</p>
                       </div>
                       {/* «پله‌ی ۲ از ۵» یعنی هنوز راه هست — همان چیزی که نبودش
                           مسیر قبلی را بعد از چهار قدم به بن‌بست می‌رساند. */}
-                      <span className="text-[11px] text-gray-400 font-mono shrink-0 mt-0.5">
+                      <span className="text-[11px] text-muted font-mono shrink-0 mt-0.5">
                         {num(m.tier)}/{num(m.totalTiers)}
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-gray-400 leading-relaxed mb-2.5">{m.hint}</p>
+                    <p className="text-[11px] text-muted leading-relaxed mb-2.5">{m.hint}</p>
 
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1 bg-[#0d0f14] rounded-full overflow-hidden">
+                      <div className="flex-1 h-1 bg-surface-sunken rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${m.done ? 'bg-brand' : 'bg-brand/50'}`}
                           style={{ width: `${percent}%` }}
                         />
                       </div>
-                      <span className="text-[11px] font-mono text-gray-400 shrink-0">
+                      <span className="text-[11px] font-mono text-muted shrink-0">
                         {m.target ? `${num(m.current)}/${num(m.target)}` : 'کامل'}
                       </span>
                     </div>
@@ -263,17 +263,21 @@ export function Dashboard({
 
       {/* ── آمار ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+        {/* ⚠️ آیکون‌ها هم‌رنگ و خنثی‌اند. پیش‌تر هر کدام رنگ خودش را داشت
+            (سفید، طلایی، آبی، بنفش) و نتیجه یک رنگین‌کمان بود که هیچ‌کدامش
+            معنایی نداشت — بنفش یعنی «هوگو حرف می‌زند» و آبی یعنی «وضعیت
+            ثانویه»، نه «نرخ برد». عدد خودش پررنگ است و کار را می‌کند. */}
         {[
-          { icon: DollarSign, color: 'text-ink', label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
-          { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? num(userState.goldBalance, 2) : '---', unit: 'گرم' },
-          { icon: BarChart3, color: 'text-blue-400', label: 'معاملات بسته‌شده', value: num(totalTrades), unit: '' },
-          { icon: Target, color: 'text-purple-400', label: 'نرخ برد', value: `${num(winRate)}٪`, unit: '' },
+          { icon: DollarSign, label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
+          { icon: Coins, label: 'موجودی طلا', value: userState ? num(userState.goldBalance, 2) : '---', unit: 'گرم' },
+          { icon: BarChart3, label: 'معاملات بسته‌شده', value: num(totalTrades), unit: '' },
+          { icon: Target, label: 'نرخ برد', value: `${num(winRate)}٪`, unit: '' },
         ].map((s) => (
-          <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 sm:p-5 hover:border-[#3a3f4d] transition-colors">
-            <s.icon className={`${s.color} w-5 h-5 mb-2.5`} />
-            <p className="text-[11px] text-gray-400 mb-1">{s.label}</p>
-            <p className="text-base sm:text-lg font-bold text-white font-mono truncate">
-              {s.value}{s.unit && <span className="text-[11px] text-gray-400 mr-1">{s.unit}</span>}
+          <div key={s.label} className="bg-surface-raised border border-line rounded-xl p-4 sm:p-5 hover:border-line-loud transition-colors">
+            <s.icon className="text-muted w-5 h-5 mb-2.5" aria-hidden="true" />
+            <p className="text-[11px] text-muted mb-1">{s.label}</p>
+            <p className="text-base sm:text-lg font-bold text-ink font-mono truncate">
+              {s.value}{s.unit && <span className="text-[11px] text-muted mr-1">{s.unit}</span>}
             </p>
           </div>
         ))}
@@ -281,27 +285,27 @@ export function Dashboard({
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         {/* ── نمودار سود و زیان ── */}
-        <div className="lg:col-span-3 bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
-          <h3 className="text-sm font-bold text-gray-300 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-amber-400" /> سود و زیان تجمعی</h3>
+        <div className="lg:col-span-3 bg-surface-raised border border-line rounded-2xl p-5">
+          <h3 className="text-sm font-bold text-ink-2 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-brand" /> سود و زیان تجمعی</h3>
           <div className="h-44">
             {userState && userState.pnlHistory.length > 1
               ? <MiniPnlChart data={userState.pnlHistory} />
               : <div className="h-full flex flex-col items-center justify-center text-center gap-2">
-                  <BarChart3 className="w-7 h-7 text-gray-700" />
-                  <p className="text-gray-400 text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
+                  <BarChart3 className="w-7 h-7 text-line-loud" />
+                  <p className="text-muted text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
                 </div>}
           </div>
         </div>
 
         {/* ── مهم‌ترین نکته‌ی رفتاری ── */}
-        <div className="lg:col-span-2 bg-gradient-to-br from-purple-500/10 to-[#1e222d] border border-purple-500/25 rounded-2xl p-5 flex flex-col">
-          <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2"><Brain className="w-4 h-4 text-purple-400" /> نکته‌ی رفتاری</h3>
-          <p className="text-xs text-gray-300 leading-relaxed flex-1">
+        <div className="lg:col-span-2 bg-gradient-to-br from-ai/10 to-surface-raised border border-ai/25 rounded-2xl p-5 flex flex-col">
+          <h3 className="text-sm font-bold text-ink mb-3 flex items-center gap-2"><Brain className="w-4 h-4 text-ai-text" /> نکته‌ی رفتاری</h3>
+          <p className="text-xs text-ink-2 leading-relaxed flex-1">
             {dnaInsights?.headline || 'در حال خواندن الگوی رفتاری‌ات...'}
           </p>
           <button
             onClick={() => navigate('profile')}
-            className="mt-4 w-full text-center bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-200 text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
+            className="mt-4 w-full text-center bg-ai/15 hover:bg-ai/25 border border-ai/30 text-ai-text text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
           >
             دیدن تحلیل کامل
           </button>

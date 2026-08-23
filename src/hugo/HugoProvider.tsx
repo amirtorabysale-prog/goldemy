@@ -255,7 +255,7 @@ function HugoCompanion({
       <button
         onClick={() => setMuted(false)}
         title="روشن کردن هوگو"
-        className="fixed bottom-20 left-5 z-[60] w-10 h-10 rounded-full bg-[#1e222d] border border-[#2a2e39] text-gray-500 hover:text-amber-400 flex items-center justify-center shadow-lg cursor-pointer"
+        className="fixed bottom-20 left-5 z-[60] w-10 h-10 rounded-full bg-surface-raised border border-line text-muted hover:text-brand flex items-center justify-center shadow-lg cursor-pointer"
       >
         <VolumeX className="h-4 w-4" />
       </button>
@@ -285,7 +285,7 @@ function HugoCompanion({
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', damping: 14, stiffness: 220 }}
-          className={`rounded-full bg-[#1a1d26]/90 backdrop-blur border border-amber-500/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1 cursor-pointer`}
+          className={`rounded-full bg-surface-raised/90 backdrop-blur border border-brand/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1 cursor-pointer`}
         >
           <HugoAvatar mood={mood} size={56} />
         </motion.button>
@@ -297,7 +297,7 @@ function HugoCompanion({
               initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}
               onClick={() => setMuted(true)}
               title="ساکت کردن هوگو"
-              className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#131722] border border-[#2a2e39] text-gray-400 hover:text-white flex items-center justify-center cursor-pointer"
+              className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-surface border border-line text-muted hover:text-ink flex items-center justify-center cursor-pointer"
             >
               <Volume2 className="h-3 w-3" />
             </motion.button>
@@ -319,14 +319,14 @@ function HugoCompanion({
             <div className="absolute top-2 left-2 flex items-center gap-2">
               <button
                 onClick={toggleSound}
-                className="p-0.5 text-gray-500 hover:text-white cursor-pointer"
+                className="p-0.5 text-muted hover:text-ink cursor-pointer"
                 title={soundMuted ? 'روشن کردن صدای تایپ' : 'ساکت کردن صدای تایپ'}
               >
                 {soundMuted ? <VolumeX className="h-3 w-3" /> : <Volume1 className="h-3 w-3" />}
               </button>
               <button
                 onClick={dismiss}
-                className="p-0.5 text-gray-500 hover:text-white cursor-pointer"
+                className="p-0.5 text-muted hover:text-ink cursor-pointer"
                 title="بستن"
               >
                 <X className="h-3 w-3" />
@@ -353,7 +353,7 @@ function HugoCompanion({
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 onClick={() => { onNavigate(speech.action!.route); dismiss(); }}
-                className="mt-2.5 w-full text-[11px] font-bold py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 transition-colors cursor-pointer"
+                className="mt-2.5 w-full text-[11px] font-bold py-1.5 rounded-lg bg-brand hover:bg-brand text-surface transition-colors cursor-pointer"
               >
                 {speech.action.label}
               </motion.button>

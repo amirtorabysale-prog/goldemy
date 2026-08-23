@@ -7,11 +7,20 @@
 
 import type { DnaMetricInsight } from '../types';
 
+/**
+ * ⚠️ متریک‌های رفتاری سبز و قرمز نمی‌گیرند. این چهار محور می‌گویند چطور
+ * معامله می‌کنی، نه بازار به کدام سمت رفته — و همان تفکیک، کل حرفِ صفحه‌ی
+ * DNA است. مقیاس: برند برای «خوب»، نارنجی برای «نیاز به توجه» و «بد»، و
+ * خاکستری برای وقتی داده کافی نیست.
+ *
+ * warn و bad هر دو نارنجی‌اند ولی هم‌شکل نیستند: طولِ خودِ نوار و برچسبِ
+ * کنارش شدت را می‌رسانند.
+ */
 export const TONE_COLORS: Record<string, { text: string; bar: string; ring: string }> = {
-  good:    { text: 'text-emerald-400', bar: 'bg-emerald-500', ring: 'border-emerald-500/30' },
-  warn:    { text: 'text-amber-400',   bar: 'bg-amber-500',   ring: 'border-amber-500/30' },
-  bad:     { text: 'text-red-400',     bar: 'bg-red-500',     ring: 'border-red-500/30' },
-  neutral: { text: 'text-gray-400',    bar: 'bg-gray-600',    ring: 'border-[#2a2e39]' },
+  good:    { text: 'text-brand', bar: 'bg-brand', ring: 'border-brand/30' },
+  warn:    { text: 'text-alert', bar: 'bg-alert/70', ring: 'border-alert/25' },
+  bad:     { text: 'text-alert', bar: 'bg-alert', ring: 'border-alert/40' },
+  neutral: { text: 'text-muted', bar: 'bg-line', ring: 'border-line' },
 };
 
 /**
@@ -40,30 +49,30 @@ export function DnaRadar({ metrics }: { metrics: DnaMetricInsight[] }) {
         <polygon
           key={r}
           points={metrics.map((_, i) => pointAt(i, r).join(',')).join(' ')}
-          fill="none" stroke="#4b5563" strokeOpacity="0.65" strokeWidth="1"
+          fill="none" className="stroke-line-loud" strokeOpacity="0.65" strokeWidth="1"
         />
       ))}
       {metrics.map((_, i) => {
         const [x, y] = pointAt(i, 1);
-        return <line key={i} x1={center} y1={center} x2={x} y2={y} stroke="#4b5563" strokeOpacity="0.65" strokeWidth="1" />;
+        return <line key={i} x1={center} y1={center} x2={x} y2={y} className="stroke-line-loud" strokeOpacity="0.65" strokeWidth="1" />;
       })}
 
       {/* وقتی حتی یک محور داده ندارد، چندضلعی رسم نمی‌کنیم؛ نقطه‌ی مرکز نباید
           به اشتباه «امتیاز صفر» دیده شود. کارت‌های عددی پایین، داده‌های آماده را
           جداگانه و صادقانه نشان می‌دهند. */}
-      {allReady && <polygon points={polygon} fill="rgba(168,85,247,0.30)" stroke="#c084fc" strokeWidth="2.5" strokeLinejoin="round" />}
+      {allReady && <polygon points={polygon} className="fill-ai/30 stroke-ai-text" strokeWidth="2.5" strokeLinejoin="round" />}
       {metrics.map((m, i) => {
         if (!m.ready) return null;
         const [x, y] = pointAt(i, ratioOf(m));
-        return <circle key={m.key} cx={x} cy={y} r="4" fill="#c084fc" />;
+        return <circle key={m.key} cx={x} cy={y} r="4" className="fill-ai-text" />;
       })}
 
       {metrics.map((m, i) => {
         const [x, y] = pointAt(i, 1.32);
         return (
-          <text key={m.key} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fill={m.ready ? '#e5e7eb' : '#9ca3af'} fontSize="11" fontWeight="700">
+          <text key={m.key} x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={m.ready ? "fill-ink-2" : "fill-muted"} fontSize="11" fontWeight="700">
             <tspan x={x}>{m.short || m.title}</tspan>
-            <tspan x={x} dy="14" fill={m.ready ? '#c084fc' : '#9ca3af'} fontSize="10">{m.ready ? m.display : 'داده ناکافی'}</tspan>
+            <tspan x={x} dy="14" className={m.ready ? "fill-ai-text" : "fill-muted"} fontSize="10">{m.ready ? m.display : 'داده ناکافی'}</tspan>
           </text>
         );
       })}

@@ -125,7 +125,7 @@ const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min
 function RouteLoading() {
   return (
     <div className="flex items-center justify-center py-24" dir="rtl">
-      <p className="text-[12px] text-gray-400">در حال باز کردن…</p>
+      <p className="text-[12px] text-muted">در حال باز کردن…</p>
     </div>
   );
 }
@@ -1209,13 +1209,13 @@ function MainApp() {
   if (route === 'admin' && isAdmin !== false) {
     if (isAdmin === null) {
       return (
-        <div className="min-h-screen bg-[#131722] flex items-center justify-center" dir="rtl">
-          <p className="text-[12px] text-gray-400">در حال بررسی دسترسی…</p>
+        <div className="min-h-screen bg-surface flex items-center justify-center" dir="rtl">
+          <p className="text-[12px] text-muted">در حال بررسی دسترسی…</p>
         </div>
       );
     }
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#131722] flex items-center justify-center" dir="rtl"><p className="text-[12px] text-gray-400">در حال باز کردن…</p></div>}>
+      <Suspense fallback={<div className="min-h-screen bg-surface flex items-center justify-center" dir="rtl"><p className="text-[12px] text-muted">در حال باز کردن…</p></div>}>
         <AdminPanel token={authToken} onExit={() => navigate('dashboard')} />
       </Suspense>
     );

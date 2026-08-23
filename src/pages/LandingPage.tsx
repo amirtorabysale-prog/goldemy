@@ -59,36 +59,36 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
   };
 
   const loginCard = (
-    <div id="login" className="w-full max-w-sm bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 shadow-2xl text-center scroll-mt-8">
-      <h2 className="text-lg font-black text-white mb-1">{step === 'phone' ? 'رایگان شروع کن' : 'کد را وارد کن'}</h2>
-      <p className="text-[11px] text-gray-400 mb-5">
+    <div id="login" className="w-full max-w-sm bg-surface-raised border border-line rounded-2xl p-6 shadow-2xl text-center scroll-mt-8">
+      <h2 className="text-lg font-black text-ink mb-1">{step === 'phone' ? 'رایگان شروع کن' : 'کد را وارد کن'}</h2>
+      <p className="text-[11px] text-muted mb-5">
         {step === 'phone' ? 'فقط شماره‌ی موبایل — بدون کارت بانکی، بدون هزینه' : `کد پنج‌رقمی به ${phone} فرستاده شد`}
       </p>
       {step === 'phone' ? (
         <div className="space-y-4">
-          <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono outline-none focus:border-amber-500/50" maxLength={11} />
-          <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'ارسال کد'}</button>
+          <input type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="09123456789" className="w-full bg-surface border border-line rounded-xl px-4 py-3 text-ink text-center font-mono outline-none focus:border-brand/50" maxLength={11} />
+          <button onClick={handleSendOtp} disabled={phone.length < 10 || loading} className="w-full bg-brand hover:bg-brand text-surface font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'ارسال کد'}</button>
         </div>
       ) : (
         <div className="space-y-4">
-          <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-[#131722] border border-[#2a2e39] rounded-xl px-4 py-3 text-white text-center font-mono tracking-widest outline-none focus:border-amber-500/50" maxLength={5} />
-          <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'تایید و ورود'}</button>
-          <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-gray-400 hover:text-white cursor-pointer">تغییر شماره</button>
+          <input type="text" dir="ltr" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="12345" className="w-full bg-surface border border-line rounded-xl px-4 py-3 text-ink text-center font-mono tracking-widest outline-none focus:border-brand/50" maxLength={5} />
+          <button onClick={handleVerifyOtp} disabled={otp.length !== 5 || loading} className="w-full bg-brand hover:bg-brand text-surface font-black py-3 rounded-xl disabled:opacity-50 transition-colors cursor-pointer">{loading ? '...' : 'تایید و ورود'}</button>
+          <button onClick={() => { setStep('phone'); setOtp(''); setError(''); }} className="w-full text-xs text-muted hover:text-ink cursor-pointer">تغییر شماره</button>
         </div>
       )}
-      {error && <p className="text-xs text-red-400 text-center mt-4">{error}</p>}
+      {error && <p className="text-xs text-alert text-center mt-4">{error}</p>}
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc]" dir="rtl">
-      <header className="border-b border-[#2a2e39] bg-[#1e222d]/60 backdrop-blur sticky top-0 z-20">
+    <div className="min-h-screen bg-surface-sunken text-ink-2" dir="rtl">
+      <header className="border-b border-line bg-surface-raised/60 backdrop-blur sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 object-contain" />
-            <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
+            <span className="text-lg font-extrabold text-ink">Gold<span className="text-brand">emy</span></span>
           </div>
-          <a href="#login" className="text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 px-4 py-2 rounded-lg transition-colors">{headerCta}</a>
+          <a href="#login" className="text-xs font-bold bg-brand hover:bg-brand text-surface px-4 py-2 rounded-lg transition-colors">{headerCta}</a>
         </div>
       </header>
 
@@ -101,14 +101,14 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
           {/* اولین چیزی که تازه‌وارد می‌بیند، نشان است که خودش را می‌کشد — همان
               انیمیشنی که بعداً موقع جابه‌جایی بین صفحه‌ها هم می‌بیند. */}
           <div className="mb-5"><AnimatedLogoMark size={64} /></div>
-          <span className="inline-block text-[11px] font-bold tracking-widest text-amber-400 border border-amber-500/40 rounded-full px-3 py-1 mb-5">
+          <span className="inline-block text-[11px] font-bold tracking-widest text-brand border border-brand/40 rounded-full px-3 py-1 mb-5">
             شبیه‌ساز معاملات طلای آبشده
           </span>
-          <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white leading-[1.25] mb-5" style={{ textWrap: 'balance' } as React.CSSProperties}>
-            با <span className="text-amber-400">25 میلیون</span> سرمایه‌ی تمرینی،
+          <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-ink leading-[1.25] mb-5" style={{ textWrap: 'balance' } as React.CSSProperties}>
+            با <span className="text-brand">25 میلیون</span> سرمایه‌ی تمرینی،
             معامله‌گری طلا را بدون ریسک واقعی یاد بگیر
           </h1>
-          <p className="text-sm text-gray-400 leading-relaxed mb-7 max-w-lg">
+          <p className="text-sm text-muted leading-relaxed mb-7 max-w-lg">
             قیمت‌ها همان قیمت واقعی بازار تهران است — مظنه‌ی آبشده، اونس جهانی و دلار، زنده.
             تفاوتش این است که اینجا اشتباه کردن هزینه‌ای ندارد، و بعد از هر معامله یک مربی
             به تو می‌گوید چه اشتباهی کردی.
@@ -120,17 +120,17 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
               { icon: Brain, title: 'تحلیل رفتار', body: 'طمع و ترس و انضباطت اندازه‌گیری می‌شود' },
               { icon: Bot, title: 'مربی هوشمند', body: 'بر اساس معاملات خودت راهنمایی می‌کند' },
             ].map((f) => (
-              <div key={f.title} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-3.5">
-                <f.icon className="w-4 h-4 text-amber-400 mb-2" />
-                <p className="text-xs font-bold text-white mb-1">{f.title}</p>
-                <p className="text-[11px] text-gray-400 leading-relaxed">{f.body}</p>
+              <div key={f.title} className="bg-surface-raised border border-line rounded-xl p-3.5">
+                <f.icon className="w-4 h-4 text-brand mb-2" />
+                <p className="text-xs font-bold text-ink mb-1">{f.title}</p>
+                <p className="text-[11px] text-muted leading-relaxed">{f.body}</p>
               </div>
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-gray-400">
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-muted">
             {['بدون کارت بانکی', 'بدون پول واقعی', 'مخصوص بازار ایران'].map((t) => (
-              <span key={t} className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> {t}</span>
+              <span key={t} className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-brand" /> {t}</span>
             ))}
           </div>
         </div>
@@ -139,10 +139,10 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
       </section>
 
       {/* ── این‌جا چه اتفاقی می‌افتد ── */}
-      <section className="border-t border-[#2a2e39] bg-[#131722]/40">
+      <section className="border-t border-line bg-surface/40">
         <div className="max-w-6xl mx-auto px-5 py-12">
-          <h2 className="text-lg font-black text-white mb-1.5">این‌جا چه اتفاقی می‌افتد؟</h2>
-          <p className="text-xs text-gray-400 mb-8">چهار قدم، از اولین معامله تا شناختن الگوی رفتاری خودت.</p>
+          <h2 className="text-lg font-black text-ink mb-1.5">این‌جا چه اتفاقی می‌افتد؟</h2>
+          <p className="text-xs text-muted mb-8">چهار قدم، از اولین معامله تا شناختن الگوی رفتاری خودت.</p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { t: 'معامله می‌کنی', b: 'با قیمت واقعی بازار، در ترمینالی که مثل ترمینال‌های حرفه‌ای کار می‌کند.' },
@@ -150,41 +150,41 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
               { t: 'الگویت پیدا می‌شود', b: 'از روی معاملات واقعی‌ات، طمع و ترس و انضباطت اندازه‌گیری می‌شود.' },
               { t: 'مربی راهنمایی می‌کند', b: 'با تکیه بر همان اعداد، نه توصیه‌های کلی اینترنتی.' },
             ].map((s, i) => (
-              <div key={s.t} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4">
-                <span className="text-[11px] font-mono font-bold text-amber-400/70">{i + 1}</span>
-                <p className="text-sm font-bold text-white mt-1.5 mb-1.5">{s.t}</p>
-                <p className="text-[11px] text-gray-400 leading-relaxed">{s.b}</p>
+              <div key={s.t} className="bg-surface-raised border border-line rounded-xl p-4">
+                <span className="text-[11px] font-mono font-bold text-brand/70">{i + 1}</span>
+                <p className="text-sm font-bold text-ink mt-1.5 mb-1.5">{s.t}</p>
+                <p className="text-[11px] text-muted leading-relaxed">{s.b}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <footer className="border-t border-[#2a2e39]">
+      <footer className="border-t border-line">
         <div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
-            <p className="text-[11px] text-gray-400">{footerText}</p>
+            <p className="text-[11px] text-muted">{footerText}</p>
             {(supportUrl || telegramUrl || instagramUrl) && (
               <div className="flex items-center gap-3">
                 {supportUrl && (
-                  <a href={supportUrl} target="_blank" rel="noopener noreferrer" title="پشتیبانی" className="text-gray-500 hover:text-amber-400 transition-colors">
+                  <a href={supportUrl} target="_blank" rel="noopener noreferrer" title="پشتیبانی" className="text-muted hover:text-brand transition-colors">
                     <LifeBuoy className="h-3.5 w-3.5" />
                   </a>
                 )}
                 {telegramUrl && (
-                  <a href={telegramUrl} target="_blank" rel="noopener noreferrer" title="تلگرام" className="text-gray-500 hover:text-sky-400 transition-colors">
+                  <a href={telegramUrl} target="_blank" rel="noopener noreferrer" title="تلگرام" className="text-muted hover:text-info transition-colors">
                     <Send className="h-3.5 w-3.5" />
                   </a>
                 )}
                 {instagramUrl && (
-                  <a href={instagramUrl} target="_blank" rel="noopener noreferrer" title="اینستاگرام" className="text-gray-500 hover:text-pink-400 transition-colors">
+                  <a href={instagramUrl} target="_blank" rel="noopener noreferrer" title="اینستاگرام" className="text-muted hover:text-brand transition-colors">
                     <Instagram className="h-3.5 w-3.5" />
                   </a>
                 )}
               </div>
             )}
           </div>
-          <a href="#login" className="text-xs font-bold text-amber-400 hover:text-amber-300">{footerCtaLabel}</a>
+          <a href="#login" className="text-xs font-bold text-brand hover:text-brand">{footerCtaLabel}</a>
         </div>
       </footer>
     </div>
