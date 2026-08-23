@@ -18,7 +18,7 @@
  * صورت prop به آن داده شود یا به lib/ منتقل شود.
  */
 
-import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   X,
@@ -78,15 +78,26 @@ import {
 import { Avatar } from './ui/Avatar';
 import { MentorThinking } from './ui/Loading';
 import { RouteTransition, PageFade } from './ui/LogoTransition';
-import { AdminPanel } from './pages/AdminPanel';
-import { AccountPage } from './pages/AccountPage';
-import { SkillPath } from './pages/SkillPath';
-import { Arena } from './pages/Arena';
-import { Pricing } from './pages/Pricing';
+/**
+ * بخش‌های ثانویه با تأخیر بارگذاری می‌شوند.
+ *
+ * پیش‌تر همه‌چیز — از جمله پنل مدیریت که کاربر عادی هرگز نمی‌بیندش — در یک
+ * تکه‌ی ۱.۱۵ مگابایتی در اولین بازدید دانلود می‌شد. برای محصولی که مخاطبش
+ * موبایل ایرانی است، این یک مسئله‌ی تجربه‌ی کاربری است نه فقط مهندسی.
+ *
+ * ترمینال هم با تأخیر می‌آید، ولی نه به‌خاطر خودش: کتابخانه‌ی چارت
+ * (lightweight-charts) را با خود می‌آورد و آن، بزرگ‌ترین وابستگی محصول است.
+ * داشبورد صفحه‌ی فرود است و نباید هزینه‌ی چارتی را بدهد که هنوز ندیده.
+ */
+const Terminal = lazy(() => import('./pages/Terminal').then(m => ({ default: m.Terminal })));
+const AdminPanel = lazy(() => import('./pages/AdminPanel').then(m => ({ default: m.AdminPanel })));
+const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
+const SkillPath = lazy(() => import('./pages/SkillPath').then(m => ({ default: m.SkillPath })));
+const Arena = lazy(() => import('./pages/Arena').then(m => ({ default: m.Arena })));
+const Pricing = lazy(() => import('./pages/Pricing').then(m => ({ default: m.Pricing })));
 import { Dna } from './pages/Dna';
 import { Mentor } from './pages/Mentor';
 import { Dashboard } from './pages/Dashboard';
-import { Terminal } from './pages/Terminal';
 import { LandingPage } from './pages/LandingPage';
 
 // ── هوگو: مربی سایت ──
@@ -146,6 +157,21 @@ type AnalysisState = {
  * اصلاً روی صفحه نیستند.
  */
 const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+
+/**
+ * جای خالیِ بخشی که هنوز تکه‌ی جاوااسکریپتش نرسیده.
+ *
+ * عمداً یک اسپینر تمام‌صفحه نیست: بخش‌های با تأخیر معمولاً در چند صد
+ * میلی‌ثانیه می‌آیند و یک اسپینرِ چشمک‌زن، بیشتر از خودِ انتظار حس کندی
+ * می‌دهد. یک خط ساده، هم‌زبان با بقیه‌ی حالت‌های انتظار محصول.
+ */
+function RouteLoading() {
+  return (
+    <div className="flex items-center justify-center py-24" dir="rtl">
+      <p className="text-[12px] text-gray-400">در حال باز کردن…</p>
+    </div>
+  );
+}
 
 function MainApp() {
   const [tick, setTick] = useState<MarketTick | null>(null);
@@ -1429,7 +1455,11 @@ function MainApp() {
         </div>
       );
     }
-    return <AdminPanel token={authToken} onExit={() => navigate('dashboard')} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#131722] flex items-center justify-center" dir="rtl"><p className="text-[12px] text-gray-400">در حال باز کردن…</p></div>}>
+        <AdminPanel token={authToken} onExit={() => navigate('dashboard')} />
+      </Suspense>
+    );
   }
 
   return (
@@ -1747,6 +1777,7 @@ function MainApp() {
         <main className="flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
           <AnnouncementBanner announcement={announcement} onDismiss={dismissAnnouncement} />
           <PageFade routeKey={route}>
+          <Suspense fallback={<RouteLoading />}>
 
           {/* ════ TERMINAL PAGE ════ */}
           {route === 'terminal' && (
@@ -1861,6 +1892,7 @@ function MainApp() {
           {route === 'pricing' && (
             <Pricing token={authToken} plan={profile?.plan} planExpiresAt={profile?.planExpiresAt} />
           )}
+          </Suspense>
           </PageFade>
         </main>
       </div>
