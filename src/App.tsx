@@ -20,12 +20,6 @@
 
 import React, { useEffect, useState, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import {
-  Home,
-  Grid,
-  Brain,
-  GraduationCap,
-  Swords,
-  Gem,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -39,7 +33,6 @@ import type {
   ServerMessage,
   OrderType,
   Toast,
-  AiChatMessage,
   CompletedTrade,
   DnaInsights,
   WeeklyReport,
@@ -58,10 +51,6 @@ import type {
 } from './types';
 import { useRoute, navigateTo, type RouteId } from './router';
 import { aggregateCandles, mergeCandles, type Timeframe } from './chart/candles';
-import type { Drawing } from './chart/drawings';
-import {
-  loadCachedDrawings, cacheDrawings, clearCachedDrawings, fetchDrawings, pushDrawings,
-} from './chart/persistence';
 import { PageFade } from './ui/LogoTransition';
 /**
  * بخش‌های ثانویه با تأخیر بارگذاری می‌شوند.
@@ -109,6 +98,8 @@ import { OrderEntry } from './trading/OrderEntry';
 import { AnnouncementBanner, type Announcement } from './shell/AnnouncementBanner';
 import { ErrorBoundary } from './shell/ErrorBoundary';
 import { AppShell } from './shell/AppShell';
+import { useAiChat } from './coach/useAiChat';
+import { useDrawings } from './chart/useDrawings';
 import { GlobalOverlays } from './shell/GlobalOverlays';
 
 // ══════════════════════════════════════════════
@@ -203,7 +194,6 @@ function MainApp() {
    * حالا در localStorage می‌مانند (src/chart/persistence.ts) و چون نقاطشان به
    * زمان لنگر دارند نه شماره‌ی کندل، بعد از بازگشت دقیقاً سرِ جای خودشان‌اند.
    */
-  const [drawings, setDrawings] = useState<Drawing[]>(loadCachedDrawings);
   /** آهنربا پیش‌فرض روشن است: تازه‌کار با آن سطح را دقیق روی کندل می‌گذارد. */
   const [magnet, setMagnet] = useState(true);
   /** با هر افزایش، چارت به نمای پیش‌فرض برمی‌گردد. */
@@ -221,10 +211,6 @@ function MainApp() {
   const appReconnectAttempts = useRef(0);
 
   // AI State
-  const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
-  const [aiInput, setAiInput] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const aiScrollRef = useRef<HTMLDivElement>(null);
   const [dnaInsights, setDnaInsights] = useState<DnaInsights | null>(null);
 
   // ── حساب کاربری ──
@@ -559,59 +545,17 @@ function MainApp() {
     return mergeCandles(history, liveTfCandles);
   }, [historyState, liveTfCandles, timeframe]);
 
-  const handleAddDrawing = useCallback((drawing: Drawing) => {
-    setDrawings((d) => [...d, drawing]);
-  }, []);
-
-  const handleRemoveDrawing = useCallback((id: string) => {
-    setDrawings((d) => d.filter((x) => x.id !== id));
-  }, []);
-
-  /** جابه‌جایی یا ویرایش یک رسمِ موجود — ترتیب حفظ می‌شود تا شکل جلو و عقب نپرد. */
-  const handleUpdateDrawing = useCallback((next: Drawing) => {
-    setDrawings((d) => d.map((x) => (x.id === next.id ? next : x)));
-  }, []);
-
   /**
-   * رسم‌ها روی سرور می‌مانند، پس با خروج و ورود دوباره برمی‌گردند.
+   * رسم‌های چارت — همه‌چیزش در src/chart/useDrawings.ts است، با توضیح سه
+   * قاعده‌ای که نگهشان می‌دارد.
    *
-   * ⚠️ ترتیب اهمیت دارد و ظریف است: تا وقتی نسخه‌ی سرور نیامده، هیچ چیزی به
-   * سرور نوشته نمی‌شود. بدون این قفل، همان چند صدم ثانیه‌ای که وضعیت هنوز خالی
-   * (یا فقط کشِ محلی) است، به‌عنوان «وضعیت نهایی» روی سرور می‌نشست و تحلیل
-   * ذخیره‌شده‌ی کاربر را پاک می‌کرد.
+   * ⚠️ جای این فراخوانی مهم است. افکت‌های داخلش باید بعد از افکتِ گرفتن
+   * تاریخچه‌ی کندل و پیش از افکت شبحِ معامله اجرا شوند — همان ترتیبی که پیش
+   * از استخراج بود. و باید اینجا بماند، نه داخل صفحه‌ی ترمینال: چیزی که با
+   * جابه‌جایی بین بخش‌ها unmount شود، رسم‌ها را با خودش می‌برد.
    */
-  const drawingsLoaded = useRef(false);
-
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) return;
-    let cancelled = false;
-    (async () => {
-      const remote = await fetchDrawings(authToken);
-      if (cancelled) return;
-      // null یعنی سرور در دسترس نبود — کشِ محلی نگه داشته می‌شود، وگرنه یک قطعیِ
-      // لحظه‌ای اینترنت تحلیل کاربر را از جلوی چشمش پاک می‌کرد.
-      if (remote) { setDrawings(remote); cacheDrawings(remote); }
-      drawingsLoaded.current = true;
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken]);
-
-  /**
-   * کش بلافاصله نوشته می‌شود تا رفرش آنی باشد؛ سرور کمی بعد و بی‌سروصدا.
-   *
-   * 🐛 شرط isLoggedIn حیاتی است. بدون آن، خروج از حساب یک نشتِ حریم خصوصی بود:
-   * doLogout حافظه را پاک می‌کرد، ولی چون authToken عوض می‌شد این افکت دوباره
-   * اجرا می‌شد — و پیش از آنکه صفحه رفرش شود، همان رسم‌هایی که هنوز در state
-   * بودند را دوباره در حافظه می‌نوشت. نتیجه: نفر بعدی که روی همان مرورگر وارد
-   * می‌شد، تحلیل کاربر قبلی را می‌دید.
-   */
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    cacheDrawings(drawings);
-    if (!drawingsLoaded.current || !authToken) return;
-    const timer = setTimeout(() => { pushDrawings(authToken, drawings); }, 600);
-    return () => clearTimeout(timer);
-  }, [drawings, authToken, isLoggedIn]);
+  const chartDrawings = useDrawings({ isLoggedIn, authToken });
+  const { drawings, setDrawings } = chartDrawings;
 
   // بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد — وگرنه کلیک بعدیِ
   // کاربر که معمولاً برای جابه‌جایی چارت است، ناخواسته یک رسم دیگر می‌سازد.
@@ -1321,9 +1265,7 @@ function MainApp() {
   const doLogout = () => {
     // ترتیب مهم است: اول state خالی می‌شود تا هیچ افکتی نتواند دوباره چیزی را
     // در حافظه بنویسد، بعد حافظه پاک می‌شود.
-    setDrawings([]);
-    drawingsLoaded.current = false;
-    clearCachedDrawings();
+    chartDrawings.reset();
     localStorage.clear();
 
     setIsLoggedIn(false);
@@ -1333,82 +1275,19 @@ function MainApp() {
     window.location.reload();
   };
 
-  useEffect(() => {
-    if (route === 'ai-mentor' && aiMessages.length === 0) {
-      const fetchHistory = async () => {
-        try {
-          const token = authToken || localStorage.getItem('goldemy_auth_token');
-          const res = await fetch(`${BACKEND_URL}/api/ai-mentor/history`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.history && data.history.length > 0) {
-              setAiMessages(data.history);
-            }
-          }
-        } catch (e) {
-          console.error("Failed to fetch chat history");
-        }
-      };
-      fetchHistory();
-    }
-  }, [route, aiMessages.length, authToken]);
-
-  // ── REAL AI FETCH ──
-  // با هر پیام جدید تا انتها اسکرول شود، وگرنه پاسخ تازه زیر تای صفحه گم می‌شود.
-  useEffect(() => {
-    const el = aiScrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [aiMessages, aiLoading]);
-
-  const handleAiSend = async (preset?: string) => {
-    const raw = preset ?? aiInput;
-    if (!raw.trim() || aiLoading) return;
-    const text = raw.trim();
-    const userMsg: AiChatMessage = { id: 'msg_' + Date.now(), role: 'user', content: text, timestamp: Date.now() };
-    setAiMessages(prev => [...prev, userMsg]);
-    setAiInput('');
-    setAiLoading(true);
-
-    try {
-      const token = authToken || localStorage.getItem('goldemy_auth_token');
-      const res = await fetch(`${BACKEND_URL}/api/ai-mentor`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ userMessage: text, userDNA: userState?.tradingDNA || {}, chatHistory: aiMessages.slice(-10) })
-      });
-      
-      if (!res.ok) throw new Error('Network Error');
-      const data = await res.json();
-      
-      const responseContent = data.uiResponse?.shortAnswer || data.shortAnswer || data.message || 'پاسخ هوش مصنوعی دریافت شد.';
-      const visuals = data.uiResponse?.visualBlocks || data.visualBlocks || [];
-      const psych = data.uiResponse?.psychMetrics || data.psychMetrics || null;
-      const followUp = data.uiResponse?.followUpQuestion || null;
-
-      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, followUpQuestion: followUp, timestamp: Date.now() }, ]);
-    } catch (err) {
-      setAiMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'ارتباط با سرور هوش مصنوعی برقرار نشد. لطفاً اینترنت یا کلید API سرور را بررسی کنید.', timestamp: Date.now() }]);
-    } finally {
-      setAiLoading(false);
-    }
-  };
+  /**
+   * گفتگو با مربی — state و منطقش در src/coach/useAiChat.ts است.
+   *
+   * ⚠️ جای این فراخوانی مهم است: افکت‌های داخلش باید *بعد* از افکت واکنش‌های
+   * هوگو اجرا شوند، همان ترتیبی که پیش از استخراج بود.
+   */
+  const aiChat = useAiChat({ route, authToken, userState });
 
   /**
    * ⚠️ «مربی هوشمند» عمداً این‌جا نیست: به‌جای ردیفِ سایدبار، حالا با کلیک
    * روی خودِ هوگو (گوشه‌ی پایین-چپ، همیشه روی صفحه) باز می‌شود — یک راهِ
    * ورود، نه دو تا برای یک چیز.
    */
-  const navItems: { id: RouteId; label: string; icon: typeof Home }[] = [
-    { id: 'dashboard', label: 'داشبورد', icon: Home },
-    { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
-    { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
-    { id: 'academy', label: 'مسیر آموزش مهارت', icon: GraduationCap },
-    { id: 'arena', label: 'میدان تصمیم', icon: Swords },
-    { id: 'pricing', label: 'اشتراک', icon: Gem },
-  ];
-
   // نام کوتاه و حرف اول، برای آواتار هدر
   const displayName = profile?.displayName?.trim() || '';
 
@@ -1510,7 +1389,7 @@ function MainApp() {
           chartView={chartView} setChartView={setChartView} chartReset={chartReset} setChartReset={setChartReset}
           chartTool={chartTool} setChartTool={setChartTool} handleToolDone={handleToolDone} hintChartToolOnce={hintChartToolOnce}
           drawings={drawings} setDrawings={setDrawings}
-          handleAddDrawing={handleAddDrawing} handleRemoveDrawing={handleRemoveDrawing} handleUpdateDrawing={handleUpdateDrawing}
+          handleAddDrawing={chartDrawings.add} handleRemoveDrawing={chartDrawings.remove} handleUpdateDrawing={chartDrawings.update}
           magnet={magnet} setMagnet={setMagnet} setVisibleCandles={setVisibleCandles}
           selectedPrice={selectedPrice} setSelectedPrice={setSelectedPrice}
           orderPreview={orderPreview} setOrderPreview={setOrderPreview}
@@ -1573,12 +1452,12 @@ function MainApp() {
           commitment={commitment}
           acceptRule={acceptRule}
           acceptingRule={acceptingRule}
-          scrollRef={aiScrollRef}
-          messages={aiMessages}
-          input={aiInput}
-          onInputChange={setAiInput}
-          loading={aiLoading}
-          onSend={handleAiSend}
+          scrollRef={aiChat.scrollRef}
+          messages={aiChat.messages}
+          input={aiChat.input}
+          onInputChange={aiChat.setInput}
+          loading={aiChat.loading}
+          onSend={aiChat.send}
         />
       )}
 
