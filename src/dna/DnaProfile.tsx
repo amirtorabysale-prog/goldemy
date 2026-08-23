@@ -116,6 +116,18 @@ export function DnaTrend({ history }: { history: DnaProfileState['history'] }) {
 export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
   const p = state.profile;
 
+  // ⚠️ همان الگویی که در میدان تصمیم و مسیر آموزش هم بود: والد فقط چک می‌کند
+  // که state خودش null نباشد، ولی اگر پاسخ سرور بدنه‌ی درستی نداشته باشد،
+  // profile جا می‌ماند و p.ready کل صفحه را می‌اندازد روی Error Boundary.
+  if (!p) return null;
+
+  // ⚠️ این سه در تایپ اختیاری‌اند و کد با ! به کامپایلر می‌گفت «مطمئن باش».
+  // نبود: با پاسخی که این کلیدها را نداشت، .length صفحه را می‌انداخت. ! چیزی
+  // را تضمین نمی‌کند، فقط بررسی را خاموش می‌کند.
+  const strengths = p.strengths ?? [];
+  const leaks = p.leaks ?? [];
+  const rules = p.rules ?? [];
+
   if (!p.ready) {
     const target = p.trades + p.needed;
     const percent = target > 0 ? Math.min(100, Math.round((p.trades / target) * 100)) : 0;
@@ -185,9 +197,9 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
           <div className="flex items-center gap-2 text-brand">
             <Star className="h-3.5 w-3.5" /><p className="text-[12px] font-black">نقاط قوت</p>
           </div>
-          {p.strengths!.length === 0
+          {strengths.length === 0
             ? <p className="text-[11px] text-muted">هنوز الگوی قوی و پایداری شکل نگرفته.</p>
-            : p.strengths!.map((s) => (
+            : strengths.map((s) => (
                 <p key={s.id} className="text-[11px] text-ink-2 leading-relaxed flex gap-1.5">
                   <span className="text-brand shrink-0">•</span>{s.text}
                 </p>
@@ -198,9 +210,9 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
           <div className="flex items-center gap-2 text-alert">
             <Zap className="h-3.5 w-3.5" /><p className="text-[12px] font-black">نشت سرمایه</p>
           </div>
-          {p.leaks!.length === 0
+          {leaks.length === 0
             ? <p className="text-[11px] text-muted">نشت مشخصی پیدا نشد.</p>
-            : p.leaks!.map((l) => (
+            : leaks.map((l) => (
                 <p key={l.id} className="text-[11px] text-ink-2 leading-relaxed flex gap-1.5">
                   <span className="text-alert shrink-0">•</span>{l.text}
                 </p>
@@ -208,12 +220,12 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
         </div>
       </div>
 
-      {p.rules!.length > 0 && (
+      {rules.length > 0 && (
         <div className="bg-surface-raised border border-line rounded-xl p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-ink">
             <Shield className="h-3.5 w-3.5 text-brand" /><p className="text-[12px] font-black">قوانین شخصی این ماه</p>
           </div>
-          {p.rules!.map((rule, i) => (
+          {rules.map((rule, i) => (
             <p key={i} className="text-[12px] text-ink-2 leading-relaxed flex gap-2">
               <span className="font-mono text-brand shrink-0">{num(i + 1)}.</span>{rule}
             </p>

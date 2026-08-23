@@ -43,7 +43,7 @@ const TIER_FALLBACK: Record<PlanId, { title: string; subtitle: string; price: nu
     features: [
       '3 بار «تمرین آزاد» در کل حساب',
       '3 سناریوی آموزشیِ میدان تصمیم در روز',
-      'سهمیه‌ی پایه‌ی تحلیل هوش‌مصنوعی (بر اساس سطح شما)',
+      'سهمیه‌ی پایه‌ی تحلیل هوش‌مصنوعی (بر اساس سطح خودت)',
       'دسترسی کامل به ترمینال معاملاتی و مربی هوشمند',
     ],
   },
@@ -52,7 +52,7 @@ const TIER_FALLBACK: Record<PlanId, { title: string; subtitle: string; price: nu
     features: [
       '20 بار «تمرین آزاد» در کل حساب',
       '15 سناریوی آموزشیِ میدان تصمیم در روز',
-      '5+ تحلیل هوش‌مصنوعیِ اضافه در روز، روی سقفِ سطح شما',
+      '5+ تحلیل هوش‌مصنوعیِ اضافه در روز، روی سقفِ سطح خودت',
       'همه‌ی قابلیت‌های پلن رایگان',
     ],
   },
@@ -109,7 +109,7 @@ function RequestButton({
   };
 
   if (disabled) {
-    return <div className="text-center py-2.5 rounded-xl bg-surface border border-line text-[11px] font-bold text-muted">پلن فعلی شما</div>;
+    return <div className="text-center py-2.5 rounded-xl bg-surface border border-line text-[11px] font-bold text-muted">پلن فعلی تو</div>;
   }
 
   if (typeof state === 'object') {
@@ -260,7 +260,7 @@ export function Pricing({ token, plan, planExpiresAt }: { token: string; plan?: 
             </ul>
 
             {tier.id === 'free'
-              ? <div className="text-center py-2.5 rounded-xl bg-surface border border-line text-[11px] font-bold text-muted">{currentPlan === 'free' ? 'پلن فعلی شما' : 'همیشه رایگان'}</div>
+              ? <div className="text-center py-2.5 rounded-xl bg-surface border border-line text-[11px] font-bold text-muted">{currentPlan === 'free' ? 'پلن فعلی تو' : 'همیشه رایگان'}</div>
               : (
                 <RequestButton
                   token={token} tier={tier.id} planTitle={tier.title} disabled={currentPlan === tier.id}

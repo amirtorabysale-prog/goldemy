@@ -23,7 +23,7 @@ import {
 
 import { Avatar } from '../ui/Avatar';
 import { HugoAvatar } from '../hugo/HugoAvatar';
-import { formatPrice, num } from '../lib/format';
+import { formatChange, formatPrice, num } from '../lib/format';
 import type { RouteId } from '../router';
 import type { HugoTourApi } from '../hugo/tour/HugoTourProvider';
 import type { LevelProgress, MarketTick, UserProfile, UserState, WeeklyReport } from '../types';
@@ -180,16 +180,50 @@ export function AppShell({
         priceFlash === 'down' ? 'border-down/50 shadow-[0_0_12px_color-mix(in_srgb,var(--color-down)_25%,transparent)] bg-down/10' : 'border-line'
       }`}>
         {tick && (<>
-          <div className="flex items-center gap-1.5"><span className="text-muted">اونس جهانی:</span><span className="font-bold font-mono text-ink tnum" dir="ltr">${tick?.globalGoldSpot != null ? num(tick.globalGoldSpot, 2) : '---'}</span></div>
-          <div className="h-3 w-px bg-line" />
-          <div className="flex items-center gap-1.5"><span className="text-muted">دلار (تتر):</span><span className="font-bold font-mono text-ink tnum" dir="ltr">{tick?.usdIrtPrice != null ? formatPrice(tick.usdIrtPrice) : '---'}</span><span className="text-[11px] text-muted">تومان</span></div>
-          <div className="h-3 w-px bg-line" />
-          {/* مظنه فقط مرجع بازار است — معامله با قیمت گرم انجام می‌شود */}
-          <div className="flex items-center gap-1.5"><span className="text-muted">مظنه:</span><span className="font-mono text-ink-2">{num(tick?.maznePrice)}</span></div>
-          <div className="h-3 w-px bg-line" />
-          <div className="flex items-center gap-1.5"><span className="text-muted">هر گرم:</span><span className={`font-bold font-mono transition-colors ${priceFlash === 'up' ? 'text-up scale-105' : priceFlash === 'down' ? 'text-down-text scale-105' : (tick?.change || 0) >= 0 ? 'text-up' : 'text-down-text'}`}>{num(tick?.price)}</span></div>
-          <div className="h-3 w-px bg-line" />
-          <div className="flex items-center gap-1.5"><span className="text-muted">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-up' : 'text-down-text'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{num(tick?.change)}</span></div>
+          {/* ── قهرمانِ نوار: قیمت گرم ──
+              «هر گرم» تنها چیزی است که کاربر با آن معامله می‌کند. پیش‌تر
+              هم‌وزنِ اونس و دلار و مظنه بود و معلوم نبود کدام مهم است.
+
+              🐛 و «تغییر» یک عددِ بی‌معنی نشان می‌داد: اختلاف با *تیکِ قبلی*،
+              که معمولاً صفر است. عددِ درست از قبل از سرور می‌آمد و هیچ‌جا
+              استفاده نمی‌شد — change24h، درصدِ تغییر نسبت به بازگشاییِ جلسه. */}
+          <div className="flex items-baseline gap-2">
+            <span className="text-muted">هر گرم</span>
+            <span
+              className={`text-heading font-bold font-mono tnum transition-colors ${
+                priceFlash === 'up' ? 'text-up' : priceFlash === 'down' ? 'text-down-text' : 'text-ink'
+              }`}
+              dir="ltr"
+            >
+              {num(tick.price)}
+            </span>
+            <span className="text-[11px] text-muted">تومان</span>
+            <span
+              className={`text-[11px] font-bold font-mono tnum ${(tick.change24h ?? 0) >= 0 ? 'text-up' : 'text-down-text'}`}
+              dir="ltr"
+              title="تغییر نسبت به بازگشایی امروز"
+            >
+              {formatChange(tick.change24h ?? 0, 2)}٪
+            </span>
+            <span className="text-[10px] text-muted">امروز</span>
+          </div>
+
+          <div className="h-4 w-px bg-line" />
+
+          {/* ── مرجع‌های ثانویه ──
+              این سه فقط مرجع بازارند و با هیچ‌کدام معامله نمی‌شود، پس کوچک‌تر
+              و کم‌رنگ‌تر از قیمت گرم می‌مانند. */}
+          <div className="flex items-center gap-3 text-[11px] text-muted">
+            <span className="flex items-center gap-1">
+              مظنه <span className="font-mono tnum text-ink-2" dir="ltr">{num(tick.maznePrice)}</span>
+            </span>
+            <span className="flex items-center gap-1">
+              اونس <span className="font-mono tnum text-ink-2" dir="ltr">${tick.globalGoldSpot != null ? num(tick.globalGoldSpot, 2) : '---'}</span>
+            </span>
+            <span className="flex items-center gap-1">
+              دلار <span className="font-mono tnum text-ink-2" dir="ltr">{tick.usdIrtPrice != null ? formatPrice(tick.usdIrtPrice) : '---'}</span>
+            </span>
+          </div>
         </>)}
       </div>
 
