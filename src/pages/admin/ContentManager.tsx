@@ -14,6 +14,7 @@ import {
   Search, RotateCcw, History, X, Save, Check, ExternalLink, Plus, Trash2,
   ChevronUp, ChevronDown, Eye, EyeOff, Layers,
 } from 'lucide-react';
+import { dateTime, formatPrice } from '../../lib/format';
 
 type FieldType = 'text' | 'textarea' | 'url' | 'boolean' | 'number' | 'price' | 'enum' | 'stringList' | 'qaList';
 
@@ -61,7 +62,7 @@ const NAMESPACE_LABEL: Record<string, string> = {
 };
 
 const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  dateTime(iso);
 
 function Panel({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -125,7 +126,7 @@ function FieldEditor({ def, value, onChange }: { def: ContentDef; value: any; on
           onChange={(e) => onChange(Math.round(Number(e.target.value) || 0))}
           className={`${base} font-mono`}
         />
-        {def.type === 'price' && <p className="text-[10px] text-gray-500">{new Intl.NumberFormat('fa-IR-u-nu-latn').format(Number(value) || 0)} تومان</p>}
+        {def.type === 'price' && <p className="text-[10px] text-gray-500">{formatPrice(Number(value) || 0)} تومان</p>}
       </div>
     );
   }
@@ -218,7 +219,7 @@ function FieldPreview({ def, value }: { def: ContentDef; value: any }) {
     );
   }
   if (def.type === 'price') {
-    return <p className="text-lg font-black font-mono text-amber-300">{new Intl.NumberFormat('fa-IR-u-nu-latn').format(Number(value) || 0)} <span className="text-[10px] text-gray-400 font-normal">تومان</span></p>;
+    return <p className="text-lg font-black font-mono text-amber-300">{formatPrice(Number(value) || 0)} <span className="text-[10px] text-gray-400 font-normal">تومان</span></p>;
   }
   if (def.type === 'enum') {
     const opt = (def.options ?? []).find((o) => o.value === value);

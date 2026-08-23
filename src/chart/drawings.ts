@@ -36,6 +36,7 @@ import {
   distanceToShape, channelOffset, FIB_LEVELS, HIT_TOLERANCE, HANDLE_TOLERANCE,
   type ChartPoint, type Drawing, type DrawingKind, type Point,
 } from './geometry';
+import { formatPercent, formatPrice } from '../lib/format';
 
 // ریاضیِ خالص در دو ماژول جدا زندگی می‌کند تا تست‌پذیر بماند. اینجا دوباره
 // صادر می‌شود چون مصرف‌کننده‌ها همه‌ی چیزهای مربوط به رسم را از همین یک ماژول
@@ -81,7 +82,7 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
+const fmtPrice = (n: number) => formatPrice(n);
 
 type Shape = {
   id: string | null;
@@ -199,7 +200,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
           ctx.globalAlpha = level === 0 || level === 1 ? 1 : 0.7;
           line({ x: x1, y }, { x: right, y });
           ctx.globalAlpha = 1;
-          label(ctx, `${(level * 100).toFixed(1)}٪ · ${fmtPrice(price)}`, x1 + 6, y, hr, vr, color, 'left');
+          label(ctx, `${formatPercent(level * 100)} · ${fmtPrice(price)}`, x1 + 6, y, hr, vr, color, 'left');
         }
         break;
       }
@@ -246,7 +247,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
 
         const delta = raw[1].price - raw[0].price;
         const percent = raw[0].price ? (delta / raw[0].price) * 100 : 0;
-        const text = `${delta >= 0 ? '+' : '−'}${fmtPrice(Math.abs(delta))} · ${percent >= 0 ? '+' : '−'}${Math.abs(percent).toFixed(2)}٪ · ${shape.bars} کندل`;
+        const text = `${delta >= 0 ? '+' : '−'}${fmtPrice(Math.abs(delta))} · ${percent >= 0 ? '+' : '−'}${formatPercent(Math.abs(percent), 2)} · ${shape.bars} کندل`;
         label(ctx, text, (a.x + b.x) / 2, Math.min(a.y, b.y) - 12, hr, vr, tone, 'center');
         break;
       }

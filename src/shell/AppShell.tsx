@@ -23,7 +23,7 @@ import {
 
 import { Avatar } from '../ui/Avatar';
 import { HugoAvatar } from '../hugo/HugoAvatar';
-import { num } from '../lib/format';
+import { formatPrice, num } from '../lib/format';
 import type { RouteId } from '../router';
 import type { HugoTourApi } from '../hugo/tour/HugoTourProvider';
 import type { LevelProgress, MarketTick, UserProfile, UserState, WeeklyReport } from '../types';
@@ -180,9 +180,9 @@ export function AppShell({
         priceFlash === 'down' ? 'border-red-500/50 shadow-[0_0_12px_rgba(239,68,68,0.2)] bg-red-950/20' : 'border-[#2a2e39]'
       }`}>
         {tick && (<>
-          <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '---'}</span></div>
+          <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white tnum" dir="ltr">${tick?.globalGoldSpot != null ? num(tick.globalGoldSpot, 2) : '---'}</span></div>
           <div className="h-3 w-px bg-[#2a2e39]" />
-          <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR-u-nu-latn') || '---'} <span className="text-[11px]">تومان</span></span></div>
+          <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white tnum" dir="ltr">{tick?.usdIrtPrice != null ? formatPrice(tick.usdIrtPrice) : '---'}</span><span className="text-[11px] text-muted">تومان</span></div>
           <div className="h-3 w-px bg-[#2a2e39]" />
           {/* مظنه فقط مرجع بازار است — معامله با قیمت گرم انجام می‌شود */}
           <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className="font-mono text-gray-300">{num(tick?.maznePrice)}</span></div>
@@ -208,7 +208,7 @@ export function AppShell({
 
       <div className="flex items-center gap-1.5 sm:gap-3">
         <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold font-mono text-emerald-400">
-          {userState ? num(userState.rialBalance) : '---'} <span className="text-[11px] text-emerald-500/70">ت</span>
+          <span className="tnum" dir="ltr">{userState ? formatPrice(userState.rialBalance) : '---'}</span> <span className="text-[11px] text-emerald-500/70">تومان</span>
         </div>
 
         {/* گزارش هفتگی همیشه یک در ورودی دارد، حتی بعد از اینکه خودش باز شد و

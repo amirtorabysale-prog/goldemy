@@ -27,7 +27,7 @@ import { PlanStrip } from '../coach/DailyPlan';
 import { OrderBookPanel } from '../trading/OrderBook';
 import { OrderEntry } from '../trading/OrderEntry';
 import { OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton } from '../ui/Loading';
-import { num } from '../lib/format';
+import { dateTime, num } from '../lib/format';
 import type {
   Candle,
   CompletedTrade,
@@ -180,7 +180,7 @@ export function Terminal({
                 {tick.marketStatus === 'DAILY_BREAK' ? 'وقفه روزانه بازار جهانی' : 'بازار جهانی بسته است'}
                 {candles.length > 0 && (
                   <span className="font-normal text-gray-400">
-                    — آخرین کندل واقعی {new Date(candles[candles.length - 1].time * 1000).toLocaleString('fa-IR-u-nu-latn', { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
+                    — آخرین کندل واقعی {dateTime(new Date(candles[candles.length - 1].time * 1000).toISOString())}
                   </span>
                 )}
               </div>

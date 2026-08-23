@@ -23,15 +23,14 @@ import { ContentManager } from './admin/ContentManager';
 import { ReliabilityCenter } from './admin/ReliabilityCenter';
 import { MarketingCenter } from './admin/MarketingCenter';
 import { HugoTourAnalytics } from './admin/HugoTourAnalytics';
+import { dateTime, dateTimeFull, num } from '../lib/format';
 
-const num = (n: number | null | undefined, d = 0) =>
-  new Intl.NumberFormat('fa-IR-u-nu-latn', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
 
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric' });
 
 const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  dateTime(iso);
 
 const reportReasonLabel: Record<string, string> = { ambiguous: 'مبهم', incorrect: 'اشتباه', outdated: 'قدیمی', other: 'سایر' };
 
@@ -272,7 +271,7 @@ function Overview({ api }: { api: Api }) {
         <Stat label="تحلیل AI امروز" value={num(o.ai.today)} hint={`${num(o.ai.uniqueUsersToday)} کاربر · ${num(o.ai.total)} کل`} tone="text-purple-300" />
       </div>
 
-      <Panel title="۱۴ روز گذشته">
+      <Panel title="14 روز گذشته">
         {/* ⚠️ items-stretch لازم است: با items-end هر ستون به اندازه‌ی محتوایش جمع
             می‌شود و ارتفاعِ درصدیِ میله‌ها روی یک جعبه‌ی صفرپیکسلی حساب می‌شود —
             یعنی نمودار کاملاً خالی دیده می‌شود. */}
@@ -853,9 +852,7 @@ const BEHAVIORS: { id: string; label: string }[] = [
 
 /** تاریخ محلی به ثانیه‌ی یونیکس — ورودی datetime-local زمان محلی می‌دهد. */
 const toEpoch = (value: string) => (value ? Math.floor(new Date(value).getTime() / 1000) : NaN);
-const fromEpoch = (sec: number) => new Date(sec * 1000).toLocaleString('fa-IR-u-nu-latn', {
-  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-});
+const fromEpoch = (sec: number) => dateTimeFull(sec * 1000);
 
 /**
  * ابزار نوشتن درس و آزمون.
@@ -1792,7 +1789,7 @@ function ImportForm({ api, options, onDone }: { api: Api; options: any; onDone: 
         و بازه را دست‌کم چند برابرِ کف انتخاب کن چون منابع در تایم‌فریم‌های ریز حفره دارند.
       </p>
 
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان دیتاست — مثلاً: ریزش شدید مهر ۱۴۰۵"
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان دیتاست — مثلاً: ریزش شدید مهر 1405"
         className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2.5 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500" />
 
       <div className="flex flex-wrap gap-1.5">
@@ -2085,7 +2082,7 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
     { key: 'criticalPoint', label: 'حداقل یک نقطه حساس', ok: criticalPoints.length > 0 },
     { key: 'acceptableDecision', label: 'حداقل یک تصمیم قابل قبول', ok: criticalPoints.some((point) => point.acceptableDecisions?.length > 0) },
     { key: 'weights', label: 'قوانین و مجموع وزن‌های امتیازدهی', ok: rulesComplete && Object.values(weights).reduce((a, b) => a + Number(b), 0) === 100 },
-    { key: 'passThreshold', label: 'حد قبولی بین ۰ تا ۱۰۰', ok: passThreshold >= 0 && passThreshold <= 100 },
+    { key: 'passThreshold', label: 'حد قبولی بین 0 تا 100', ok: passThreshold >= 0 && passThreshold <= 100 },
     {
       key: 'educationalMessages',
       label: 'پیام‌های آموزشی فارسی',
@@ -2103,7 +2100,7 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
     startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
     selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`,
     endIndex >= candles.length && 'بازه خارج از دیتاست است.',
-    Object.values(weights).reduce((a, b) => a + b, 0) !== 100 && 'مجموع وزن‌ها باید دقیقاً ۱۰۰ باشد.',
+    Object.values(weights).reduce((a, b) => a + b, 0) !== 100 && 'مجموع وزن‌ها باید دقیقاً 100 باشد.',
   ].filter(Boolean) as string[];
   const choose = async (id: string) => {
     setDatasetId(id); setMessage(null); setCandles([]);
@@ -2832,8 +2829,8 @@ function MarketHistoryPanel({ api }: { api: Api }) {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Stat label="زندهٔ Goldemy" value={num(coverage.live.count)} hint={range(coverage.live)} />
-            <Stat label="آرشیو ۱۵ دقیقه" value={num(coverage.archive?.[15]?.count)} hint={range(coverage.archive?.[15])} tone="text-sky-300" />
-            <Stat label="آرشیو ۱ ساعت" value={num(coverage.archive?.[60]?.count)} hint={range(coverage.archive?.[60])} tone="text-violet-300" />
+            <Stat label="آرشیو 15 دقیقه" value={num(coverage.archive?.[15]?.count)} hint={range(coverage.archive?.[15])} tone="text-sky-300" />
+            <Stat label="آرشیو 1 ساعت" value={num(coverage.archive?.[60]?.count)} hint={range(coverage.archive?.[60])} tone="text-violet-300" />
           </div>
           <p className="text-[10px] text-gray-400 leading-relaxed">
             آرشیو بلندمدت از انس جهانی ساخته می‌شود و فقط برای شکل تاریخی نمودار است؛
@@ -2892,7 +2889,7 @@ function Health({ api }: { api: Api }) {
         <ConfigRow label={`شماره‌های ادمین (${num(data.config.adminPhones)})`} ok={data.config.adminPhones > 0} hint="تنظیم نشده" />
       </Panel>
 
-      <Panel title="مصرف AI در ۳۰ روز گذشته">
+      <Panel title="مصرف AI در 30 روز گذشته">
         {!usage.data ? <Loading error={usage.error} loading={usage.loading} /> : (
           <>
             <div className="flex items-center gap-2 mb-2">

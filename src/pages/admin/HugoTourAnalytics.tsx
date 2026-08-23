@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Compass, RefreshCw, AlertTriangle } from 'lucide-react';
 import { QUICKSTART_STEPS, ADVANCED_STEPS } from '../../hugo/tour/steps';
+import { formatPercent, num } from '../../lib/format';
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
 
@@ -24,8 +25,7 @@ const STEP_TITLE: Record<string, string> = Object.fromEntries(
   [...QUICKSTART_STEPS, ...ADVANCED_STEPS].map((s) => [s.id, s.title ?? s.id]),
 );
 
-const num = (n: number) => new Intl.NumberFormat('fa-IR-u-nu-latn').format(n);
-const pct = (n: number | null) => (n == null ? '—' : `${new Intl.NumberFormat('fa-IR-u-nu-latn', { maximumFractionDigits: 0 }).format(n * 100)}٪`);
+const pct = (n: number | null) => (n == null ? '—' : formatPercent(n * 100, 0));
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (

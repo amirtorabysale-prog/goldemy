@@ -15,6 +15,7 @@ import {
 import type { OrderType } from '../types';
 import type { ChartPreview } from '../chart/MazneChart';
 import { priceAtPercent } from './tpSl';
+import { formatGram, formatPrice, num } from '../lib/format';
 
 const PROFIT_PRESETS = [1, 2, 3, 5];
 const LOSS_PRESETS = [0.5, 1, 2, 3];
@@ -178,7 +179,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
 
         <div className="flex justify-between text-[12px] text-gray-400 bg-[#131722] p-2.5 rounded border border-[#2a2e39]/50">
           <span>موجودی مجاز:</span>
-          <span className="font-mono text-white">{orderSide === 'BUY' || leverage > 1 ? `${(rialBalance||0).toLocaleString('fa-IR-u-nu-latn')} ت` : `${(goldBalance||0).toFixed(2)} گرم`}</span>
+          <span className="font-mono text-white">{orderSide === 'BUY' || leverage > 1 ? `${formatPrice(rialBalance||0)} تومان` : `${formatGram(goldBalance||0)} گرم`}</span>
         </div>
 
         <div className={`border rounded-xl flex items-center px-3 py-3 transition-colors ${orderMode === 'MARKET' ? 'bg-[#131722]/50 border-[#2a2e39]/50' : 'bg-[#131722] border-[#2a2e39] focus-within:border-amber-500/50'}`}>
@@ -205,6 +206,9 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
 
         <div className="flex gap-1.5">
           {[25, 50, 75, 100].map(p => (
+            /* ⚠️ toFixed اینجا عمدی است و نباید به ماژول قالب‌بندی برود: خروجی
+               این خط مقدارِ داخل ورودی است، نه متنِ نمایشی. با جداکننده‌ی
+               هزارگان، parseFloat دیگر نمی‌تواند بخواندش. */
             <button key={p} onClick={() => setAmount(orderSide === 'BUY' ? ((maxBuy * p) / 100).toFixed(1) : ((maxSell * p) / 100).toFixed(1))} className="flex-1 bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] rounded-lg py-1.5 text-[12px] text-gray-400 hover:text-white transition-colors cursor-pointer">{p}%</button>
           ))}
         </div>
@@ -216,7 +220,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           <div className="space-y-3">
             <div className="flex items-center justify-between rounded-lg bg-[#131722]/70 border border-[#2a2e39]/60 px-3 py-2 text-[12px]">
               <span className="text-gray-400">قیمت پایه (الان)</span>
-              <span className="font-mono text-white">{safeCurrentPrice.toLocaleString('fa-IR-u-nu-latn')}</span>
+              <span className="font-mono text-white">{formatPrice(safeCurrentPrice)}</span>
             </div>
 
             <div className="space-y-1.5">
@@ -230,7 +234,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
                   <button key={p} type="button" onClick={() => setTakeProfitPercent(String(p))} className={`rounded-lg border py-1.5 text-[12px] transition-colors cursor-pointer ${takeProfitPercent === String(p) ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>+{p}٪</button>
                 ))}
               </div>
-              {calculatedTakeProfit && <p className="text-[12px] text-emerald-300 px-1">قیمت خروج: <span className="font-mono">{calculatedTakeProfit.toLocaleString('fa-IR-u-nu-latn')}</span></p>}
+              {calculatedTakeProfit && <p className="text-[12px] text-emerald-300 px-1">قیمت خروج: <span className="font-mono">{formatPrice(calculatedTakeProfit)}</span></p>}
             </div>
 
             <div data-tour="terminal-stop-loss" className="space-y-1.5">
@@ -244,14 +248,14 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
                   <button key={p} type="button" onClick={() => setStopLossPercent(String(p))} className={`rounded-lg border py-1.5 text-[12px] transition-colors cursor-pointer ${stopLossPercent === String(p) ? 'border-red-500/60 bg-red-500/15 text-red-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>−{p}٪</button>
                 ))}
               </div>
-              {calculatedStopLoss && <p className="text-[12px] text-red-300 px-1">قیمت خروج: <span className="font-mono">{calculatedStopLoss.toLocaleString('fa-IR-u-nu-latn')}</span></p>}
+              {calculatedStopLoss && <p className="text-[12px] text-red-300 px-1">قیمت خروج: <span className="font-mono">{formatPrice(calculatedStopLoss)}</span></p>}
             </div>
 
             {(riskAmount != null || rewardAmount != null) && (
               <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#131722] border border-[#2a2e39] p-2.5 text-[12px] text-gray-400">
-                <span className="flex flex-col gap-0.5">ریسک<b className="font-mono text-[12px] text-red-300">{riskAmount != null ? riskAmount.toLocaleString('fa-IR-u-nu-latn') : '—'}</b></span>
-                <span className="flex flex-col gap-0.5">سود احتمالی<b className="font-mono text-[12px] text-emerald-300">{rewardAmount != null ? rewardAmount.toLocaleString('fa-IR-u-nu-latn') : '—'}</b></span>
-                <span className="flex flex-col gap-0.5">ریسک به ریوارد<b className="font-mono text-[12px] text-amber-300">{riskReward != null ? `۱ : ${riskReward.toLocaleString('fa-IR-u-nu-latn', { maximumFractionDigits: 2 })}` : '—'}</b></span>
+                <span className="flex flex-col gap-0.5">ریسک<b className="font-mono text-[12px] text-red-300">{riskAmount != null ? formatPrice(riskAmount) : '—'}</b></span>
+                <span className="flex flex-col gap-0.5">سود احتمالی<b className="font-mono text-[12px] text-emerald-300">{rewardAmount != null ? formatPrice(rewardAmount) : '—'}</b></span>
+                <span className="flex flex-col gap-0.5">ریسک به ریوارد<b className="font-mono text-[12px] text-amber-300">{riskReward != null ? `1 : ${num(riskReward, 2)}` : '—'}</b></span>
               </div>
             )}
 
@@ -266,7 +270,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
       <div className="shrink-0 p-4 bg-[#131722]/80 border-t border-[#2a2e39]">
         <div className="flex justify-between items-center gap-2 mb-1">
           <span className="text-[12px] text-gray-400 whitespace-nowrap shrink-0">ارزش معامله</span>
-          <span className="text-white font-mono font-bold text-sm truncate">{notional.toLocaleString('fa-IR-u-nu-latn')}</span>
+          <span className="text-white font-mono font-bold text-sm truncate">{formatPrice(notional)}</span>
         </div>
 
         {/* در حالت تعهدی، عددی که واقعاً از جیب کاربر می‌رود وجه تضمین است، نه
@@ -275,11 +279,11 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           <div className="space-y-1 mb-3 pt-1">
             <div className="flex justify-between items-center gap-2">
               <span className="text-[12px] text-violet-300 whitespace-nowrap shrink-0" title="این مبلغ قفل می‌شود و با بستن پوزیشن آزاد می‌گردد">وجه تضمین</span>
-              <span className="text-violet-300 font-mono font-bold text-sm truncate">{margin.toLocaleString('fa-IR-u-nu-latn')}</span>
+              <span className="text-violet-300 font-mono font-bold text-sm truncate">{formatPrice(margin)}</span>
             </div>
             <div className="flex justify-between items-center gap-2">
               <span className="text-[12px] text-gray-400 whitespace-nowrap shrink-0">قیمت انحلال</span>
-              <span className="text-red-400/90 font-mono text-xs truncate">{liqPrice?.toLocaleString('fa-IR-u-nu-latn')}</span>
+              <span className="text-red-400/90 font-mono text-xs truncate">{liqPrice != null ? formatPrice(liqPrice) : '—'}</span>
             </div>
           </div>
         )}
@@ -341,8 +345,8 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
             <p className="text-[12px] text-violet-200 font-bold">این معامله اهرمی است</p>
             <p className="text-[12px] text-gray-300 leading-relaxed">
               با اهرم 5، هر یک درصد حرکت قیمت روی وجه تضمین شما 5 درصد است — در هر دو جهت.
-              اگر قیمت به {liqPrice?.toLocaleString('fa-IR-u-nu-latn')} برسد، پوزیشن به‌اجبار بسته می‌شود و
-              بخش عمده‌ی {margin.toLocaleString('fa-IR-u-nu-latn')} تومان وجه تضمین از بین می‌رود.
+              اگر قیمت به {liqPrice != null ? formatPrice(liqPrice) : '—'} برسد، پوزیشن به‌اجبار بسته می‌شود و
+              بخش عمده‌ی {formatPrice(margin)} تومان وجه تضمین از بین می‌رود.
             </p>
             <p className="text-[12px] text-gray-400 leading-relaxed">
               پیشنهاد: حد ضرر بگذارید تا خودتان جای خروج را تعیین کنید، نه کال مارجین.

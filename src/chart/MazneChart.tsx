@@ -31,6 +31,7 @@ import {
 } from './drawings';
 import type { ChartTool } from './tools';
 import { CHART_SURFACE, chartLayout, candleColors } from '../lib/theme';
+import { formatPrice } from '../lib/format';
 import { TOOL_LABEL } from './tools';
 import { PositionZoneOverlay, type PositionZoneMark } from './positionZone';
 
@@ -505,7 +506,7 @@ export function MazneChart({
     }
 
     if (ghostTrade) {
-      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${Math.round(Math.abs(ghostTrade.pnl)).toLocaleString('fa-IR-u-nu-latn')} ت`;
+      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${formatPrice(Math.abs(ghostTrade.pnl))} ت`;
       add(ghostTrade.entryPrice, '#a78bfa', 'ورودِ معامله‌ی قبلی', true);
       add(ghostTrade.exitPrice, '#a78bfa', `خروجِ قبلی (${pnlLabel})`, true);
     }
@@ -558,7 +559,7 @@ export function MazneChart({
     onToolDone();
   };
 
-  const fmtPrice = (n: number) => Math.round(n).toLocaleString('en-US');
+  const fmtPrice = (n: number) => formatPrice(n);
   const hoverUp = hover ? hover.close >= hover.open : true;
   const selected = drawings.find((d) => d.id === selectedId) || null;
   const needed = tool !== 'none' ? POINTS_NEEDED[tool] : 0;

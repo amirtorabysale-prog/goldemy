@@ -11,6 +11,7 @@ import {
   Activity, AlertTriangle, CheckCircle2, RefreshCw, Server, Database, TrendingUp,
   ShieldCheck, Bot, ExternalLink, X, Clock, Users,
 } from 'lucide-react';
+import { dateTime, num } from '../../lib/format';
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
 
@@ -41,9 +42,8 @@ const SEVERITY_STYLE: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { NEW: 'جدید', INVESTIGATING: 'در حال بررسی', FIXED: 'رفع‌شده', IGNORED: 'نادیده‌گرفته‌شده' };
 const INCIDENT_STATUSES = ['NEW', 'INVESTIGATING', 'FIXED', 'IGNORED'];
 
-const num = (n: number) => new Intl.NumberFormat('fa-IR-u-nu-latn').format(n);
 const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  dateTime(iso);
 
 function Panel({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (

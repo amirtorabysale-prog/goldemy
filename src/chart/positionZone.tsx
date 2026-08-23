@@ -11,6 +11,7 @@
  * کند)، پس مختصات با requestAnimationFrame خوانده می‌شود ولی state فقط وقتی
  * واقعاً تغییر کرده به‌روزرسانی می‌گردد — وگرنه هر فریم یک رندر بی‌مورد بود.
  */
+import { formatPrice, num } from '../lib/format';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 
@@ -28,8 +29,8 @@ export type PositionZoneMark = {
 
 type Geo = { entryY: number; slY: number | null; tpY: number | null };
 
-const fmtMoney = (n: number) => Math.round(n).toLocaleString('fa-IR-u-nu-latn');
-const fmtPercent = (n: number) => n.toLocaleString('fa-IR-u-nu-latn', { maximumFractionDigits: 2 });
+const fmtMoney = formatPrice;
+const fmtPercent = (n: number) => num(n, 2);
 
 function sameGeo(a: Geo, b: Geo): boolean {
   if (Math.abs(a.entryY - b.entryY) > 0.5) return false;
