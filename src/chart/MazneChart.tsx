@@ -15,7 +15,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createChart,
   CandlestickSeries,
-  ColorType,
   type IChartApi,
   type ISeriesApi,
   type IPriceLine,
@@ -31,6 +30,7 @@ import {
   type Drawing, type ChartPoint,
 } from './drawings';
 import type { ChartTool } from './tools';
+import { CHART_SURFACE, chartLayout, candleColors } from '../lib/theme';
 import { TOOL_LABEL } from './tools';
 import { PositionZoneOverlay, type PositionZoneMark } from './positionZone';
 
@@ -216,11 +216,10 @@ export function MazneChart({
     if (!container) return;
 
     const chart = createChart(container, {
-      layout: { background: { type: ColorType.Solid, color: '#171d2b' }, textColor: '#8e929e', fontFamily: 'inherit' },
-      grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
-      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.12, bottom: 0.12 } },
+      ...chartLayout(),
+      rightPriceScale: { borderColor: CHART_SURFACE.border, scaleMargins: { top: 0.12, bottom: 0.12 } },
       timeScale: {
-        borderColor: '#2a2e39', timeVisible: true, secondsVisible: false,
+        borderColor: CHART_SURFACE.border, timeVisible: true, secondsVisible: false,
         // فضای خالی سمت راست: هم چند کندل آخر به لبه نمی‌چسبند، هم جا برای
         // امتداد دادن تحلیل به آینده باز می‌شود.
         rightOffset: RIGHT_OFFSET_BARS,
@@ -231,18 +230,11 @@ export function MazneChart({
         // به یک خط ممتد تبدیل شوند.
         minBarSpacing: 2,
       },
-      crosshair: {
-        mode: 1,
-        vertLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
-        horzLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
-      },
       autoSize: true,
     });
 
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#10b981', downColor: '#ef4444',
-      borderUpColor: '#10b981', borderDownColor: '#ef4444',
-      wickUpColor: '#10b981', wickDownColor: '#ef4444',
+      ...candleColors(),
       priceFormat: { type: 'price', precision: 0, minMove: 1000 },
     });
 
