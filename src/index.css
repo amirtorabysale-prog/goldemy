@@ -1,308 +1,144 @@
 @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+
+/* ⚠️ دامنه‌ی اسکن را صریح می‌بندیم.
+   تیلویند ۴ به‌صورت پیش‌فرض کل پروژه را می‌گردد و هر رشته‌ای که شبیه کلاس
+   باشد را کلاس می‌سازد — از جمله نام کلاس‌هایی که در جدول‌های CLAUDE.md
+   فقط *توضیح داده* شده‌اند. نتیجه: مستندات، باندل CSS را باد می‌کرد. */
+@source "./**/*.{ts,tsx}";
+@source "../index.html";
+
+/* ==========================================================================
+   توکن‌های گلدمی
+
+   ⚠️ این تنها جای تعریف رنگ، اندازه‌ی قلم و ارتفاع خط است. قواعد استفاده در
+   CLAUDE.md نوشته شده — این فایل فقط مقدارها را می‌دهد.
+
+   چرا اینجا و نه tailwind.config: پروژه تیلویند ۴ است و در آن نسخه، بلوک
+   @theme خودش نقش کانفیگ را دارد. هر متغیری که اینجا تعریف شود، به‌صورت
+   خودکار به کلاس تبدیل می‌شود (--color-brand ← bg-brand، text-brand، ...).
+
+   ⚠️ رنگ چارت اینجا نیست. lightweight-charts رنگ را به‌صورت مقدار
+   جاوااسکریپت می‌گیرد و هیچ‌وقت کلاس CSS نمی‌بیند — آن مقادیر در
+   src/lib/theme.ts هستند. این دوگانگی عمدی است، نه فراموشی.
+   ========================================================================= */
 
 @theme {
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-gold: #ffd700;
-  --color-gold-dark: #b8860b;
-}
 
-/* ==========================================================================
-   Goldemy OS Standardized Design System Utilities (Stripe & Linear Grade)
-   ========================================================================= */
+  /* ── سطوح ──
+     ریشه‌شان پالت تریدینگ‌ویو است، چون چارت با همین رنگ‌ها می‌آید و هر
+     انتخاب دیگری برای بدنه‌ی سایت، چارت را مثل یک وصله نشان می‌داد.
 
-.ds-card {
-  background-color: #1e222d;
-  border: 1px solid #2a2e39;
-  border-radius: 1rem; /* rounded-2xl (16px) */
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  overflow: hidden;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
+     ⚠️ اسم توکن با فضای‌نام کلاس‌های خودِ تیلویند تداخل نکند. نسخه‌ی اول
+     این بلوک --color-base داشت و همان، کلاس داخلی text-base را از
+     «اندازه‌ی قلم ۱۶» به «رنگ متن = زمینه‌ی صفحه» تبدیل کرد — یعنی هشت جا
+     متنِ تیره روی زمینه‌ی تیره. بیلد و tsc هر دو سبز بودند.
+     پیش از افزودن توکن تازه، dist/assets/*.css را بگرد. */
+  --color-surface:        #131722;  /* زمینه‌ی صفحه */
+  --color-surface-raised: #1e222d;  /* کارت، پنل */
+  --color-surface-sunken: #0d0f14;  /* گودتر از صفحه: مودال، ورودی */
+  --color-line:       #2a2e39;  /* مرز پیش‌فرض */
+  --color-line-loud:  #363a45;  /* مرز در هاور یا حالت فعال */
 
-.ds-card-hover:hover {
-  border-color: #363a45;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
-}
+  /* ── متن ──
+     هر سه روی base و raised کنتراست ۴.۵:۱ را رد می‌کنند.
+     ⚠️ text-gray-500 که الان در کد هست، رد نمی‌کند (۳.۷ روی base) —
+     به‌جایش muted استفاده شود. */
+  --color-ink:        #ffffff;  /* عنوان، عدد قهرمان */
+  --color-ink-2:      #d1d4dc;  /* متن اصلی */
+  --color-muted:      #8e929e;  /* برچسب، واحد، متن ثانویه */
 
-.ds-input {
-  width: 100%;
-  height: 2.5rem; /* h-10 */
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
-  background-color: #131722;
-  border: 1px solid #2a2e39;
-  border-radius: 0.75rem; /* rounded-xl (12px) */
-  color: #ffffff;
-  font-size: 0.75rem; /* text-xs */
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
+  /* ── برند ──
+     طلای خاموش. جایگزین #ffd700 که خیلی زرد و خیلی روشن بود.
+     ⚠️ brand-deep فقط برای مرز و پرکردن است — به‌عنوان متن کنتراست
+     ندارد (۳.۶ روی base). */
+  --color-brand:      #d4a62a;
+  --color-brand-soft: #e0b63f;  /* هاور */
+  --color-brand-deep: #8a6d1c;  /* مرز و پرکردن — نه متن */
 
-.ds-input:focus {
-  border-color: #ffd700;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(255, 215, 0, 0.1);
-}
+  /* ── جهت بازار ──
+     ⚠️ مقدس. فقط کندل، سود و زیان، و دکمه‌ی خرید و فروش.
+     down برای پرکردن است؛ روی کارت به‌عنوان متن کنتراست کم دارد (۴.۲)
+     و آنجا باید down-text استفاده شود. */
+  --color-up:         #22c55e;
+  --color-down:       #ef4444;
+  --color-down-text:  #f87171;
 
-.ds-button-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.5rem; /* h-10 */
-  padding-left: 1rem;
-  padding-right: 1rem;
-  font-family: var(--font-sans);
-  font-weight: 600;
-  font-size: 0.75rem; /* text-xs */
-  color: #131722;
-  border-radius: 0.75rem; /* rounded-xl (12px) */
-  background-image: linear-gradient(to top right, #ffd700, #b8860b);
-  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.15);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  user-select: none;
-}
+  /* ── نقش‌های معنایی ──
+     ai   — فقط جایی که هوگو حرف می‌زند
+     alert— محدودیت ریسک، تعهد نقض‌شده
+     info — اطلاع خنثی و وضعیت ثانویه (زمان‌بندی‌شده، راهنما، تمرین آزاد).
+            سیگنالی که نه سود است نه خطر و نباید با برند اشتباه شود. */
+  --color-ai:         #a855f7;
+  --color-ai-text:    #c084fc;  /* روی کارت، متنِ ai کنتراست کم دارد */
+  --color-alert:      #f97316;
+  --color-info:       #38bdf8;
 
-.ds-button-primary:hover {
-  background-image: linear-gradient(to top right, #ffe033, #cfa015);
-  box-shadow: 0 4px 16px rgba(255, 215, 0, 0.25);
-}
+  /* ── مقیاس تایپ ──
+     شش سطح، سه وزن. ارتفاع خطِ ۱.۸ برای متن فارسی الزامی است — کشیدگی
+     حروف و نقطه‌های زیر و بالا با ارتفاع کمتر به هم می‌چسبند. */
+  --text-display:               2rem;      /* ۳۲ — یک بار در هر صفحه */
+  --text-display--line-height:  1.3;
+  --text-display--font-weight:  700;
 
-.ds-button-primary:active {
-  transform: scale(0.98);
-}
+  --text-title:                 1.25rem;   /* ۲۰ */
+  --text-title--line-height:    1.4;
+  --text-title--font-weight:    600;
 
-.ds-button-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.5rem; /* h-10 */
-  padding-left: 1rem;
-  padding-right: 1rem;
-  font-family: var(--font-sans);
-  font-weight: 600;
-  font-size: 0.75rem; /* text-xs */
-  color: #d1d4dc;
-  border-radius: 0.75rem; /* rounded-xl (12px) */
-  background-color: #1e222d;
-  border: 1px solid #2a2e39;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  user-select: none;
-}
+  --text-heading:               1rem;      /* ۱۶ */
+  --text-heading--line-height:  1.5;
+  --text-heading--font-weight:  600;
 
-.ds-button-secondary:hover {
-  background-color: #2a2e39;
-  border-color: #363a45;
-  color: #ffffff;
-}
+  --text-body:                  0.875rem;  /* ۱۴ */
+  --text-body--line-height:     1.8;
+  --text-body--font-weight:     400;
 
-.ds-button-secondary:active {
-  transform: scale(0.98);
-}
+  --text-caption:               0.75rem;   /* ۱۲ */
+  --text-caption--line-height:  1.6;
+  --text-caption--font-weight:  400;
 
-.ds-button-danger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.5rem; /* h-10 */
-  padding-left: 1rem;
-  padding-right: 1rem;
-  font-family: var(--font-sans);
-  font-weight: 600;
-  font-size: 0.75rem; /* text-xs */
-  color: #f87171;
-  border-radius: 0.75rem; /* rounded-xl (12px) */
-  background-color: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  user-select: none;
-}
-
-.ds-button-danger:hover {
-  background-color: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.4);
-}
-
-.ds-button-danger:active {
-  transform: scale(0.98);
-}
-
-.ds-button-success {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.5rem; /* h-10 */
-  padding-left: 1rem;
-  padding-right: 1rem;
-  font-family: var(--font-sans);
-  font-weight: 600;
-  font-size: 0.75rem; /* text-xs */
-  color: #00ff88;
-  border-radius: 0.75rem; /* rounded-xl (12px) */
-  background-color: rgba(0, 255, 136, 0.1);
-  border: 1px solid rgba(0, 255, 136, 0.2);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  user-select: none;
-}
-
-.ds-button-success:hover {
-  background-color: rgba(0, 255, 136, 0.2);
-  border-color: rgba(0, 255, 136, 0.4);
-}
-
-.ds-button-success:active {
-  transform: scale(0.98);
-}
-
-.ds-badge-gold {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-left: 0.625rem;
-  padding-right: 0.625rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  font-size: 0.625rem; /* text-[10px] */
-  font-weight: 700;
-  border-radius: 9999px;
-  background-color: rgba(245, 158, 11, 0.1);
-  color: #ffd700;
-  border: 1px solid rgba(245, 158, 11, 0.2);
-}
-
-.ds-badge-green {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-left: 0.625rem;
-  padding-right: 0.625rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  font-size: 0.625rem; /* text-[10px] */
-  font-weight: 700;
-  border-radius: 9999px;
-  background-color: rgba(0, 255, 136, 0.1);
-  color: #00ff88;
-  border: 1px solid rgba(0, 255, 136, 0.2);
-}
-
-.ds-badge-red {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-left: 0.625rem;
-  padding-right: 0.625rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  font-size: 0.625rem; /* text-[10px] */
-  font-weight: 700;
-  border-radius: 9999px;
-  background-color: rgba(239, 68, 68, 0.1);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.2);
-}
-
-.ds-badge-blue {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-left: 0.625rem;
-  padding-right: 0.625rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  font-size: 0.625rem; /* text-[10px] */
-  font-weight: 700;
-  border-radius: 9999px;
-  background-color: rgba(59, 130, 246, 0.1);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.2);
-}
-
-.ds-badge-gray {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-left: 0.625rem;
-  padding-right: 0.625rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  font-size: 0.625rem; /* text-[10px] */
-  font-weight: 700;
-  border-radius: 9999px;
-  background-color: rgba(107, 114, 128, 0.1);
-  color: #d1d4dc;
-  border: 1px solid rgba(107, 114, 128, 0.2);
-}
-
-.ds-badge-purple {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-left: 0.625rem;
-  padding-right: 0.625rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  font-size: 0.625rem; /* text-[10px] */
-  font-weight: 700;
-  border-radius: 9999px;
-  background-color: rgba(139, 92, 246, 0.1);
-  color: #c084fc;
-  border: 1px solid rgba(139, 92, 246, 0.2);
+  --text-data:                  0.875rem;  /* ۱۴ — با کلاس tnum */
+  --text-data--line-height:     1;
+  --text-data--font-weight:     500;
 }
 
 body {
-  background-color: #131722;
-  color: #d1d4dc;
+  background-color: var(--color-surface);
+  color: var(--color-ink-2);
   font-family: var(--font-sans);
   direction: rtl;
   overflow-x: hidden;
 }
 
-/* Custom scrollbar styling for a high-tech trading theme */
+/* هر عددی که تغییر می‌کند باید عرض ثابت داشته باشد، وگرنه با هر تیکِ قیمت
+   چیدمان دور و برش تکان می‌خورد. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* نوار اسکرول باریک، هم‌رنگ سطوح */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #1e222d;
+  background: var(--color-surface-raised);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2a2e39;
+  background: var(--color-line);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #363a45;
+  background: var(--color-line-loud);
 }
-
-/* Custom glow animation for tick changes */
-@keyframes green-glow {
-  0% { background-color: rgba(0, 255, 136, 0.2); }
-  100% { background-color: transparent; }
-}
-
-@keyframes red-glow {
-  0% { background-color: rgba(239, 83, 80, 0.2); }
-  100% { background-color: transparent; }
-}
-
-.animate-green-glow {
-  animation: green-glow 0.8s ease-out;
-}
-
-.animate-red-glow {
-  animation: red-glow 0.8s ease-out;
-}
-
 
 /* ==========================================================================
-   حالت‌های انتظار (src/Loading.tsx)
+   حالت‌های انتظار (src/ui/Loading.tsx)
 
    همه با prefers-reduced-motion خاموش می‌شوند: انیمیشنِ تکرارشونده برای بخشی
    از کاربران آزاردهنده یا حال‌به‌هم‌زن است، و اسکلت بدون درخشش هم کارش را
@@ -364,8 +200,9 @@ body {
   .pulse-ring { opacity: 0; }
 }
 
-.arena-touch { min-height: 44px; border: 1px solid #2a2e39; border-radius: .75rem; background: #131722; padding: .55rem .85rem; font-size: .75rem; font-weight: 700; color: #e5e7eb; }
-.arena-input { width: 100%; border: 1px solid #2a2e39; border-radius: .5rem; background: #131722; padding: .5rem; color: white; font-size: .75rem; }
+.arena-input { width: 100%; border: 1px solid var(--color-line); border-radius: .5rem; background: var(--color-surface); padding: .5rem; color: white; font-size: .75rem; }
+
+/* پنل سفارش روی موبایل به پایین صفحه می‌چسبد تا در دسترس بماند. */
 @media (max-width: 640px) {
   .order-panel { position: sticky; bottom: .5rem; z-index: 20; max-height: 58vh; overflow-y: auto; box-shadow: 0 -12px 30px rgb(0 0 0 / .45); }
 }

@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  createChart, createSeriesMarkers, CandlestickSeries, ColorType,
+  createChart, createSeriesMarkers, CandlestickSeries,
   type IChartApi, type ISeriesApi, type IPriceLine,
 } from 'lightweight-charts';
 import { X } from 'lucide-react';
@@ -19,6 +19,7 @@ import {
 } from '../chart/drawings';
 import { ChartToolRail, TOOL_LABEL, type ChartTool } from '../chart/tools';
 import { PositionZoneOverlay, type PositionZoneMark } from '../chart/positionZone';
+import { CHART_SURFACE, chartLayout, candleColors } from '../lib/theme';
 
 export type ArenaCandle = { time: number; open: number; high: number; low: number; close: number };
 
@@ -152,22 +153,14 @@ export function ArenaChart({
     if (!box) return;
 
     const chart = createChart(box, {
-      layout: { background: { type: ColorType.Solid, color: '#171d2b' }, textColor: '#8e929e', fontFamily: 'inherit' },
-      grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
-      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.15, bottom: 0.15 } },
-      timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, barSpacing: 8, minBarSpacing: 2, rightOffset: 8 },
-      crosshair: {
-        mode: 1,
-        vertLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
-        horzLine: { color: '#3a3f4d', labelBackgroundColor: '#2a2e39' },
-      },
+      ...chartLayout(),
+      rightPriceScale: { borderColor: CHART_SURFACE.border, scaleMargins: { top: 0.15, bottom: 0.15 } },
+      timeScale: { borderColor: CHART_SURFACE.border, timeVisible: true, secondsVisible: false, barSpacing: 8, minBarSpacing: 2, rightOffset: 8 },
       autoSize: true,
     });
 
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#10b981', downColor: '#ef4444',
-      borderUpColor: '#10b981', borderDownColor: '#ef4444',
-      wickUpColor: '#10b981', wickDownColor: '#ef4444',
+      ...candleColors(),
       priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
     });
 
