@@ -18,43 +18,8 @@
  * صورت prop به آن داده شود یا به lib/ منتقل شود.
  */
 
-import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useState, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import {
-  Coins,
-  CheckCircle2,
-  X,
-  Wifi,
-  WifiOff,
-  Activity,
-  Home,
-  Grid,
-  Award,
-  Settings,
-  LogOut,
-  Menu,
-  Lock,
-  Clock,
-  TrendingUp,
-  User,
-  Shield,
-  Target,
-  BarChart3,
-  Trophy,
-  DollarSign,
-  MessageCircle,
-  Send,
-  Brain,
-  GraduationCap,
-  Swords,
-  Volume2,
-  VolumeX,
-  Globe2,
-  Sparkles,
-  RefreshCw,
-  Gem,
-  Compass,
-  Telescope,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -68,86 +33,72 @@ import type {
   ServerMessage,
   OrderType,
   Toast,
-  AiChatMessage,
   CompletedTrade,
   DnaInsights,
   WeeklyReport,
   DayBias,
-  DailyPlanState,
-  PatternsState,
-  DnaProfileState,
-  CommitmentState,
   UserProfile,
   Mission,
   ProfileQuestion,
   ProfileQuizState,
   JourneyState,
+  NextAction,
+  AnalysisState,
 } from './types';
 import { useRoute, navigateTo, type RouteId } from './router';
-import { aggregateCandles, mergeCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
-import type { Drawing } from './chart/drawings';
-import {
-  loadCachedDrawings, cacheDrawings, clearCachedDrawings, fetchDrawings, pushDrawings,
-} from './chart/persistence';
-import { Avatar } from './ui/Avatar';
-import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './ui/Loading';
-import { RouteTransition, PageFade } from './ui/LogoTransition';
-import { AdminPanel } from './pages/AdminPanel';
-import { AccountPage } from './pages/AccountPage';
-import { SkillPath } from './pages/SkillPath';
-import { Arena } from './pages/Arena';
-import { Pricing } from './pages/Pricing';
+import { aggregateCandles, mergeCandles, type Timeframe } from './chart/candles';
+import { PageFade } from './ui/LogoTransition';
+/**
+ * بخش‌های ثانویه با تأخیر بارگذاری می‌شوند.
+ *
+ * پیش‌تر همه‌چیز — از جمله پنل مدیریت که کاربر عادی هرگز نمی‌بیندش — در یک
+ * تکه‌ی ۱.۱۵ مگابایتی در اولین بازدید دانلود می‌شد. برای محصولی که مخاطبش
+ * موبایل ایرانی است، این یک مسئله‌ی تجربه‌ی کاربری است نه فقط مهندسی.
+ *
+ * ترمینال هم با تأخیر می‌آید، ولی نه به‌خاطر خودش: کتابخانه‌ی چارت
+ * (lightweight-charts) را با خود می‌آورد و آن، بزرگ‌ترین وابستگی محصول است.
+ * داشبورد صفحه‌ی فرود است و نباید هزینه‌ی چارتی را بدهد که هنوز ندیده.
+ */
+const Terminal = lazy(() => import('./pages/Terminal').then(m => ({ default: m.Terminal })));
+const AdminPanel = lazy(() => import('./pages/AdminPanel').then(m => ({ default: m.AdminPanel })));
+const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
+const SkillPath = lazy(() => import('./pages/SkillPath').then(m => ({ default: m.SkillPath })));
+const Arena = lazy(() => import('./pages/Arena').then(m => ({ default: m.Arena })));
+const Pricing = lazy(() => import('./pages/Pricing').then(m => ({ default: m.Pricing })));
+import { Dna } from './pages/Dna';
+import { Mentor } from './pages/Mentor';
+import { Dashboard } from './pages/Dashboard';
 import { LandingPage } from './pages/LandingPage';
 
 // ── هوگو: مربی سایت ──
 // در همه‌ی بخش‌ها حاضر است و به رفتار کاربر واکنش نشان می‌دهد. جدولِ واکنش‌ها
 // در src/hugo/reactions.ts است؛ این‌جا فقط رویدادهای واقعی به آن وصل می‌شوند.
 import { HugoProvider, useHugo } from './hugo/HugoProvider';
-import { HugoAvatar } from './hugo/HugoAvatar';
 import { reactionForClosedTrade } from './hugo/reactions';
-import { JourneyCard, WelcomeGate, JourneyFinale } from './onboarding/Journey';
 import { HugoTourProvider, type HugoTourApi } from './hugo/tour/HugoTourProvider';
 import { CHART_TOOL_HINTS } from './hugo/tour/steps';
 
 // ── ماژول‌های موضوعی ──
-import { BACKEND_URL, REPORT_INTERVAL_MS, AI_STARTERS, NEXT_ACTION_TONE } from './lib/constants';
+import { BACKEND_URL, REPORT_INTERVAL_MS } from './lib/constants';
 import { num, gatewayErrorMessage } from './lib/format';
 import { playSyntheticSound } from './lib/sound';
 import { collectPrices, type LivePrices } from './lib/priceReporter';
 
-import { MazneChart, type ChartPreview, type GhostTrade } from './chart/MazneChart';
-import { ChartToolRail, type ChartTool } from './chart/tools';
-import { TradingViewPanel } from './chart/TradingViewPanel';
-import { MiniPnlChart } from './chart/MiniPnlChart';
+import type { ChartPreview, GhostTrade } from './chart/MazneChart';
+import type { ChartTool } from './chart/tools';
 
-import { OrderBookPanel } from './trading/OrderBook';
 import { OrderEntry } from './trading/OrderEntry';
 
-import { AccuracyBadge, AccuracyDetail } from './coach/Accuracy';
-import { WeeklyReportModal } from './coach/WeeklyReport';
-import { PlanStrip, DailyCheckIn, DayReviewModal } from './coach/DailyPlan';
-import { PatternsPanel } from './coach/Patterns';
-import { CommitmentCard } from './coach/Commitment';
-import { MentorMessage, AnalysisText } from './coach/MentorMessage';
 
-import { DnaProfilePanel } from './dna/DnaProfile';
-import { DnaRadar, TONE_COLORS } from './dna/DnaRadar';
 
 import { AnnouncementBanner, type Announcement } from './shell/AnnouncementBanner';
 import { ErrorBoundary } from './shell/ErrorBoundary';
-import { SupportWidget } from './shell/SupportWidget';
-
-/** یک دور گفتگو با مربی درباره‌ی یک معامله‌ی مشخص. */
-type AnalysisTurn = { question: string | null; content: string };
-
-/** وضعیت پنجره‌ی تحلیل معامله. سهمیه از سرور می‌آید، نه از شمارش سمت کلاینت. */
-type AnalysisState = {
-  trade: CompletedTrade;
-  turns: AnalysisTurn[];
-  loading: boolean;
-  error: string;
-  quota: { remaining: number; limit: number } | null;
-};
+import { AppShell } from './shell/AppShell';
+import { useAiChat } from './coach/useAiChat';
+import { useDrawings } from './chart/useDrawings';
+import { useCoachData } from './coach/useCoachData';
+import { useAdminAccess } from './shell/useAdminAccess';
+import { GlobalOverlays } from './shell/GlobalOverlays';
 
 // ══════════════════════════════════════════════
 // ══════════════════════════════════════════════
@@ -163,6 +114,21 @@ type AnalysisState = {
  * اصلاً روی صفحه نیستند.
  */
 const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+
+/**
+ * جای خالیِ بخشی که هنوز تکه‌ی جاوااسکریپتش نرسیده.
+ *
+ * عمداً یک اسپینر تمام‌صفحه نیست: بخش‌های با تأخیر معمولاً در چند صد
+ * میلی‌ثانیه می‌آیند و یک اسپینرِ چشمک‌زن، بیشتر از خودِ انتظار حس کندی
+ * می‌دهد. یک خط ساده، هم‌زبان با بقیه‌ی حالت‌های انتظار محصول.
+ */
+function RouteLoading() {
+  return (
+    <div className="flex items-center justify-center py-24" dir="rtl">
+      <p className="text-[12px] text-gray-400">در حال باز کردن…</p>
+    </div>
+  );
+}
 
 function MainApp() {
   const [tick, setTick] = useState<MarketTick | null>(null);
@@ -188,7 +154,6 @@ function MainApp() {
    * null یعنی «هنوز نپرسیده‌ایم» — با false یکی نیست: اگر ادمینی مستقیم /admin را
    * رفرش کند، تا رسیدن پاسخ نباید از صفحه بیرون انداخته شود.
    */
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('goldemy_is_logged_in') === 'true');
   const [userPhone, setUserPhone] = useState(() => localStorage.getItem('goldemy_user_phone') || '');
@@ -226,7 +191,6 @@ function MainApp() {
    * حالا در localStorage می‌مانند (src/chart/persistence.ts) و چون نقاطشان به
    * زمان لنگر دارند نه شماره‌ی کندل، بعد از بازگشت دقیقاً سرِ جای خودشان‌اند.
    */
-  const [drawings, setDrawings] = useState<Drawing[]>(loadCachedDrawings);
   /** آهنربا پیش‌فرض روشن است: تازه‌کار با آن سطح را دقیق روی کندل می‌گذارد. */
   const [magnet, setMagnet] = useState(true);
   /** با هر افزایش، چارت به نمای پیش‌فرض برمی‌گردد. */
@@ -244,10 +208,6 @@ function MainApp() {
   const appReconnectAttempts = useRef(0);
 
   // AI State
-  const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
-  const [aiInput, setAiInput] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const aiScrollRef = useRef<HTMLDivElement>(null);
   const [dnaInsights, setDnaInsights] = useState<DnaInsights | null>(null);
 
   // ── حساب کاربری ──
@@ -501,11 +461,16 @@ function MainApp() {
     sendAction({ type: 'CLOSE_POSITION', data: { id } });
   };
 
-  const addToast = (message: string, type: 'success' | 'info' | 'error') => {
+  /**
+   * ⚠️ useCallback عمدی است. این تابع حالا به هوک‌ها پاس داده می‌شود و در
+   * آرایه‌ی وابستگی‌شان می‌نشیند؛ اگر با هر رندر از نو ساخته شود، هر چیزی که
+   * به آن وابسته است هم بی‌دلیل از نو ساخته می‌شود.
+   */
+  const addToast = useCallback((message: string, type: 'success' | 'info' | 'error') => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts(p => [...p, { id, message, type }]);
     setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), 4000);
-  };
+  }, []);
   
   const removeToast = (id: string) => {
     setToasts(p => p.filter(t => t.id !== id));
@@ -514,11 +479,6 @@ function MainApp() {
   // امتیاز دقت روی خودِ معامله می‌آید، پس نیازی به واکشی جدا نیست — فقط انتخاب.
   const [accuracyTrade, setAccuracyTrade] = useState<CompletedTrade | null>(null);
   const [weeklyReport, setWeeklyReport] = useState<WeeklyReport | null>(null);
-  const [dailyPlan, setDailyPlan] = useState<DailyPlanState | null>(null);
-  const [patterns, setPatterns] = useState<PatternsState | null>(null);
-  const [dnaProfile, setDnaProfile] = useState<DnaProfileState | null>(null);
-  const [commitment, setCommitment] = useState<CommitmentState | null>(null);
-  const [acceptingRule, setAcceptingRule] = useState(false);
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showDayReview, setShowDayReview] = useState(false);
   const [planSaving, setPlanSaving] = useState(false);
@@ -582,59 +542,17 @@ function MainApp() {
     return mergeCandles(history, liveTfCandles);
   }, [historyState, liveTfCandles, timeframe]);
 
-  const handleAddDrawing = useCallback((drawing: Drawing) => {
-    setDrawings((d) => [...d, drawing]);
-  }, []);
-
-  const handleRemoveDrawing = useCallback((id: string) => {
-    setDrawings((d) => d.filter((x) => x.id !== id));
-  }, []);
-
-  /** جابه‌جایی یا ویرایش یک رسمِ موجود — ترتیب حفظ می‌شود تا شکل جلو و عقب نپرد. */
-  const handleUpdateDrawing = useCallback((next: Drawing) => {
-    setDrawings((d) => d.map((x) => (x.id === next.id ? next : x)));
-  }, []);
-
   /**
-   * رسم‌ها روی سرور می‌مانند، پس با خروج و ورود دوباره برمی‌گردند.
+   * رسم‌های چارت — همه‌چیزش در src/chart/useDrawings.ts است، با توضیح سه
+   * قاعده‌ای که نگهشان می‌دارد.
    *
-   * ⚠️ ترتیب اهمیت دارد و ظریف است: تا وقتی نسخه‌ی سرور نیامده، هیچ چیزی به
-   * سرور نوشته نمی‌شود. بدون این قفل، همان چند صدم ثانیه‌ای که وضعیت هنوز خالی
-   * (یا فقط کشِ محلی) است، به‌عنوان «وضعیت نهایی» روی سرور می‌نشست و تحلیل
-   * ذخیره‌شده‌ی کاربر را پاک می‌کرد.
+   * ⚠️ جای این فراخوانی مهم است. افکت‌های داخلش باید بعد از افکتِ گرفتن
+   * تاریخچه‌ی کندل و پیش از افکت شبحِ معامله اجرا شوند — همان ترتیبی که پیش
+   * از استخراج بود. و باید اینجا بماند، نه داخل صفحه‌ی ترمینال: چیزی که با
+   * جابه‌جایی بین بخش‌ها unmount شود، رسم‌ها را با خودش می‌برد.
    */
-  const drawingsLoaded = useRef(false);
-
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) return;
-    let cancelled = false;
-    (async () => {
-      const remote = await fetchDrawings(authToken);
-      if (cancelled) return;
-      // null یعنی سرور در دسترس نبود — کشِ محلی نگه داشته می‌شود، وگرنه یک قطعیِ
-      // لحظه‌ای اینترنت تحلیل کاربر را از جلوی چشمش پاک می‌کرد.
-      if (remote) { setDrawings(remote); cacheDrawings(remote); }
-      drawingsLoaded.current = true;
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken]);
-
-  /**
-   * کش بلافاصله نوشته می‌شود تا رفرش آنی باشد؛ سرور کمی بعد و بی‌سروصدا.
-   *
-   * 🐛 شرط isLoggedIn حیاتی است. بدون آن، خروج از حساب یک نشتِ حریم خصوصی بود:
-   * doLogout حافظه را پاک می‌کرد، ولی چون authToken عوض می‌شد این افکت دوباره
-   * اجرا می‌شد — و پیش از آنکه صفحه رفرش شود، همان رسم‌هایی که هنوز در state
-   * بودند را دوباره در حافظه می‌نوشت. نتیجه: نفر بعدی که روی همان مرورگر وارد
-   * می‌شد، تحلیل کاربر قبلی را می‌دید.
-   */
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    cacheDrawings(drawings);
-    if (!drawingsLoaded.current || !authToken) return;
-    const timer = setTimeout(() => { pushDrawings(authToken, drawings); }, 600);
-    return () => clearTimeout(timer);
-  }, [drawings, authToken, isLoggedIn]);
+  const chartDrawings = useDrawings({ isLoggedIn, authToken });
+  const { drawings, setDrawings } = chartDrawings;
 
   // بعد از کامل شدن یک رسم، ابزار به حالت انتخاب برمی‌گردد — وگرنه کلیک بعدیِ
   // کاربر که معمولاً برای جابه‌جایی چارت است، ناخواسته یک رسم دیگر می‌سازد.
@@ -788,7 +706,7 @@ function MainApp() {
    * یک کار مشخص برای همین حالا. ترتیب اهمیت دارد: چیزی که باز و ناتمام است،
    * بر چیزی که فقط «خوب است انجام شود» اولویت دارد.
    */
-  const nextAction = useMemo(() => {
+  const nextAction = useMemo<NextAction | null>(() => {
     if (!userState) return null;
 
     if (totalTrades === 0 && openPositions === 0) {
@@ -875,29 +793,11 @@ function MainApp() {
    * بداند چنین چیزی وجود دارد تا ببیندش.
    */
   /**
-   * آیا این کاربر ادمین است — فقط برای اینکه گزینه‌ی پنل را نشان بدهیم یا نه.
-   *
-   * ⚠️ این یک تصمیم امنیتی نیست. مجوز واقعی سمت سرور و روی تک‌تکِ درخواست‌های
-   * /api/admin بررسی می‌شود؛ اگر کسی این متغیر را در مرورگرش دستکاری کند فقط یک
-   * صفحه‌ی خالی می‌بیند که همه‌ی درخواست‌هایش ۴۰۴ می‌گیرد.
+   * دسترسی ادمین — در src/shell/useAdminAccess.ts.
+   * ⚠️ جای فراخوانی مهم است: دو افکتش باید بین افکتِ پروفایل و افکتِ اعلان
+   * اجرا شوند، همان ترتیب قبلی.
    */
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) { setIsAdmin(false); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/admin/me`, { headers: { Authorization: `Bearer ${authToken}` } });
-        if (!cancelled) setIsAdmin(res.ok);
-      } catch { if (!cancelled) setIsAdmin(false); }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken]);
-
-  // کاربر عادی روی /admin نمی‌ماند؛ صفحه‌ای که همه‌ی درخواست‌هایش ۴۰۴ می‌گیرد
-  // فقط گیج‌کننده است.
-  useEffect(() => {
-    if (route === 'admin' && isAdmin === false) navigate('dashboard');
-  }, [route, isAdmin, navigate]);
+  const isAdmin = useAdminAccess({ isLoggedIn, authToken, route, navigate });
 
   /**
    * اعلان سراسری.
@@ -950,82 +850,15 @@ function MainApp() {
    * پیمان روزانه با هر تغییر در معاملات دوباره خوانده می‌شود، چون سنجه‌های
    * زنده‌اش (ورودِ مصرف‌شده، بودجه‌ی زیان) باید حین معامله به‌روز بمانند.
    */
-  const loadDailyPlan = useCallback(async () => {
-    if (!authToken) return null;
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/user/daily-plan`, { headers: { Authorization: `Bearer ${authToken}` } });
-      if (!res.ok) return null;
-      const data = await res.json();
-      setDailyPlan(data);
-      return data as DailyPlanState;
-    } catch { return null; }
-  }, [authToken]);
-
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    loadDailyPlan();
-  }, [isLoggedIn, loadDailyPlan, totalTrades, openPositions]);
-
-  /** پروفایل پویای DNA — ماه جاری با مقایسه‌ی ماه قبل و روند شش ماه. */
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/user/dna-profile`, { headers: { Authorization: `Bearer ${authToken}` } });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setDnaProfile(data);
-      } catch { /* اختیاری است */ }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken, totalTrades]);
-
-  /** تعهد فعال و وضعیت رعایتش — با هر معامله‌ی تازه دوباره سنجیده می‌شود. */
-  const loadCommitment = useCallback(async () => {
-    if (!authToken) return;
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/user/commitment`, { headers: { Authorization: `Bearer ${authToken}` } });
-      if (res.ok) setCommitment(await res.json());
-    } catch { /* اختیاری است */ }
-  }, [authToken]);
-
-  useEffect(() => { if (isLoggedIn) loadCommitment(); }, [isLoggedIn, loadCommitment, totalTrades]);
-
-  const acceptRule = useCallback(async (patternId: string) => {
-    if (!authToken) return;
-    setAcceptingRule(true);
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/user/commitment`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-        body: JSON.stringify({ patternId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'ثبت تعهد ناموفق بود.');
-      await loadCommitment();
-      addToast('تعهدت ثبت شد. از حالا پیگیرش هستم.', 'success');
-    } catch (e: any) {
-      addToast(e.message || 'ثبت تعهد ناموفق بود.', 'error');
-    } finally {
-      setAcceptingRule(false);
-    }
-  }, [authToken, loadCommitment]);
-
-  /** حافظه‌ی معاملاتی؛ با هر معامله‌ی تازه دوباره حساب می‌شود. */
-  useEffect(() => {
-    if (!isLoggedIn || !authToken) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/user/patterns`, { headers: { Authorization: `Bearer ${authToken}` } });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setPatterns(data);
-      } catch { /* اختیاری است */ }
-    })();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, authToken, totalTrades]);
+  /**
+   * داده‌های مربی — برنامه‌ی روز، پروفایل DNA، تعهد، الگوها.
+   * منطقشان در src/coach/useCoachData.ts است.
+   *
+   * ⚠️ جای این فراخوانی مهم است: چهار افکتش باید بین افکتِ اعلان و افکتِ
+   * چک‌این صبح اجرا شوند — همان ترتیبی که پیش از استخراج بود.
+   */
+  const coach = useCoachData({ isLoggedIn, authToken, totalTrades, openPositions, addToast });
+  const { dailyPlan, dnaProfile, commitment, patterns, acceptingRule, acceptRule, loadDailyPlan } = coach;
 
   /**
    * مودال خوش‌آمد.
@@ -1344,9 +1177,7 @@ function MainApp() {
   const doLogout = () => {
     // ترتیب مهم است: اول state خالی می‌شود تا هیچ افکتی نتواند دوباره چیزی را
     // در حافظه بنویسد، بعد حافظه پاک می‌شود.
-    setDrawings([]);
-    drawingsLoaded.current = false;
-    clearCachedDrawings();
+    chartDrawings.reset();
     localStorage.clear();
 
     setIsLoggedIn(false);
@@ -1356,82 +1187,19 @@ function MainApp() {
     window.location.reload();
   };
 
-  useEffect(() => {
-    if (route === 'ai-mentor' && aiMessages.length === 0) {
-      const fetchHistory = async () => {
-        try {
-          const token = authToken || localStorage.getItem('goldemy_auth_token');
-          const res = await fetch(`${BACKEND_URL}/api/ai-mentor/history`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.history && data.history.length > 0) {
-              setAiMessages(data.history);
-            }
-          }
-        } catch (e) {
-          console.error("Failed to fetch chat history");
-        }
-      };
-      fetchHistory();
-    }
-  }, [route, aiMessages.length, authToken]);
-
-  // ── REAL AI FETCH ──
-  // با هر پیام جدید تا انتها اسکرول شود، وگرنه پاسخ تازه زیر تای صفحه گم می‌شود.
-  useEffect(() => {
-    const el = aiScrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [aiMessages, aiLoading]);
-
-  const handleAiSend = async (preset?: string) => {
-    const raw = preset ?? aiInput;
-    if (!raw.trim() || aiLoading) return;
-    const text = raw.trim();
-    const userMsg: AiChatMessage = { id: 'msg_' + Date.now(), role: 'user', content: text, timestamp: Date.now() };
-    setAiMessages(prev => [...prev, userMsg]);
-    setAiInput('');
-    setAiLoading(true);
-
-    try {
-      const token = authToken || localStorage.getItem('goldemy_auth_token');
-      const res = await fetch(`${BACKEND_URL}/api/ai-mentor`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ userMessage: text, userDNA: userState?.tradingDNA || {}, chatHistory: aiMessages.slice(-10) })
-      });
-      
-      if (!res.ok) throw new Error('Network Error');
-      const data = await res.json();
-      
-      const responseContent = data.uiResponse?.shortAnswer || data.shortAnswer || data.message || 'پاسخ هوش مصنوعی دریافت شد.';
-      const visuals = data.uiResponse?.visualBlocks || data.visualBlocks || [];
-      const psych = data.uiResponse?.psychMetrics || data.psychMetrics || null;
-      const followUp = data.uiResponse?.followUpQuestion || null;
-
-      setAiMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, followUpQuestion: followUp, timestamp: Date.now() }, ]);
-    } catch (err) {
-      setAiMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'ارتباط با سرور هوش مصنوعی برقرار نشد. لطفاً اینترنت یا کلید API سرور را بررسی کنید.', timestamp: Date.now() }]);
-    } finally {
-      setAiLoading(false);
-    }
-  };
+  /**
+   * گفتگو با مربی — state و منطقش در src/coach/useAiChat.ts است.
+   *
+   * ⚠️ جای این فراخوانی مهم است: افکت‌های داخلش باید *بعد* از افکت واکنش‌های
+   * هوگو اجرا شوند، همان ترتیبی که پیش از استخراج بود.
+   */
+  const aiChat = useAiChat({ route, authToken, userState });
 
   /**
    * ⚠️ «مربی هوشمند» عمداً این‌جا نیست: به‌جای ردیفِ سایدبار، حالا با کلیک
    * روی خودِ هوگو (گوشه‌ی پایین-چپ، همیشه روی صفحه) باز می‌شود — یک راهِ
    * ورود، نه دو تا برای یک چیز.
    */
-  const navItems: { id: RouteId; label: string; icon: typeof Home }[] = [
-    { id: 'dashboard', label: 'داشبورد', icon: Home },
-    { id: 'terminal', label: 'ترمینال معاملاتی', icon: Grid },
-    { id: 'profile', label: 'ترید دی‌ان‌ای (DNA)', icon: Brain },
-    { id: 'academy', label: 'مسیر آموزش مهارت', icon: GraduationCap },
-    { id: 'arena', label: 'میدان تصمیم', icon: Swords },
-    { id: 'pricing', label: 'اشتراک', icon: Gem },
-  ];
-
   // نام کوتاه و حرف اول، برای آواتار هدر
   const displayName = profile?.displayName?.trim() || '';
 
@@ -1446,7 +1214,11 @@ function MainApp() {
         </div>
       );
     }
-    return <AdminPanel token={authToken} onExit={() => navigate('dashboard')} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#131722] flex items-center justify-center" dir="rtl"><p className="text-[12px] text-gray-400">در حال باز کردن…</p></div>}>
+        <AdminPanel token={authToken} onExit={() => navigate('dashboard')} />
+      </Suspense>
+    );
   }
 
   return (
@@ -1473,1384 +1245,169 @@ function MainApp() {
       }}
       onReady={(api) => { hugoTourApiRef.current = api; setTourStatus(api.status); }}
     >
-    <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc] font-sans flex flex-col select-none" dir="rtl">
-
-      {/* ── MOBILE DRAWER / SIDEBAR ── */}
-      <AnimatePresence>
-        {isDrawerOpen && (
-          <div className="fixed inset-0 z-[100] md:hidden flex" dir="rtl">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsDrawerOpen(false)}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm cursor-pointer"
-            />
-            
-            <motion.div 
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative w-[270px] bg-[#1e222d] border-l border-[#2a2e39] h-full flex flex-col z-10 mr-0 my-0"
-            >
-              <div className="p-4 border-b border-[#2a2e39] flex items-center justify-between bg-[#131722]">
-                <div className="flex items-center gap-2">
-                  <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-8 h-8 object-contain" />
-                  <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
-                </div>
-                <button 
-                  onClick={() => setIsDrawerOpen(false)} 
-                  className="p-1.5 text-gray-400 hover:text-white rounded-lg bg-[#1e222d] border border-[#2a2e39] cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="py-4 px-3 space-y-2 flex-1 overflow-y-auto">
-                {navItems.map(item => { 
-                  const Icon = item.icon; 
-                  const isActive = route === item.id; 
-                  return (
-                    <button 
-                      key={item.id} 
-                      data-tour={`nav-${item.id}`}
-                      onClick={() => {
-                        navigate(item.id);
-                        setIsDrawerOpen(false);
-                      }} 
-                      className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-xs transition-all text-right border cursor-pointer ${
-                        isActive 
-                          ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold shadow-lg shadow-amber-500/5' 
-                          : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 text-amber-400" />
-                      <span>{item.label}</span>
-                    </button>
-                  ); 
-                })}
-              </div>
-
-              <div className="p-4 border-t border-[#2a2e39] bg-[#131722]/50">
-                <button 
-                  onClick={() => {
-                    setIsDrawerOpen(false);
-                    doLogout();
-                  }} 
-                  className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>خروج از حساب</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── HEADER (FIXED FOR MOBILE & DESKTOP) ── */}
-      <header className="bg-[#1e222d] border-b border-[#2a2e39] fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-3 sm:px-6 z-50">
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button 
-            onClick={() => setIsDrawerOpen(true)} 
-            className="md:hidden p-1.5 text-gray-400 hover:text-white rounded-lg cursor-pointer bg-[#131722] border border-[#2a2e39]"
-          >
-            <Menu className="h-5 w-5 text-amber-400" />
-          </button>
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('dashboard')}>
-            <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
-            {/* 🐛 روی موبایل، نوشته‌ی برند کنار همبرگر و قیمت و موجودی و آواتار جا نمی‌شد
-                و آواتار از لبه‌ی چپ صفحه بیرون می‌زد. نشانِ G به‌تنهایی کاملاً شناخته
-                می‌شود، پس نوشته فقط از sm به بالا نمایش داده می‌شود. */}
-            <span className="hidden sm:inline text-base sm:text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
-          </div>
-        </div>
-        
-        {/* قیمت کامل در دسکتاپ (با انیمیشن) */}
-        <div className={`hidden lg:flex items-center gap-4 text-xs bg-[#131722] border rounded-full py-1 px-4 transition-all duration-300 ${
-          priceFlash === 'up' ? 'border-emerald-500/50 shadow-[0_0_12px_rgba(16,185,129,0.2)] bg-emerald-950/20' : 
-          priceFlash === 'down' ? 'border-red-500/50 shadow-[0_0_12px_rgba(239,68,68,0.2)] bg-red-950/20' : 'border-[#2a2e39]'
-        }`}>
-          {tick && (<>
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '---'}</span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR-u-nu-latn') || '---'} <span className="text-[11px]">تومان</span></span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            {/* مظنه فقط مرجع بازار است — معامله با قیمت گرم انجام می‌شود */}
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className="font-mono text-gray-300">{num(tick?.maznePrice)}</span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">هر گرم:</span><span className={`font-bold font-mono transition-colors ${priceFlash === 'up' ? 'text-emerald-300 scale-105' : priceFlash === 'down' ? 'text-red-300 scale-105' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{num(tick?.price)}</span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{num(tick?.change)}</span></div>
-          </>)}
-        </div>
-
-        {/* 📱 کپسول فشرده‌ی قیمت گرم مخصوص موبایل */}
-        {tick && (
-          <div className={`lg:hidden flex items-center gap-1 bg-[#131722] border px-2 py-1 rounded-full text-[11px] font-mono transition-all duration-300 ${
-            priceFlash === 'up' ? 'border-emerald-500/60 bg-emerald-950/30' : 
-            priceFlash === 'down' ? 'border-red-500/60 bg-red-950/30' : 'border-[#2a2e39]'
-          }`}>
-            <span className="hidden min-[430px]:inline text-gray-400 text-[11px]">هر گرم:</span>
-            <span className={`font-bold ${priceFlash === 'up' ? 'text-emerald-300' : priceFlash === 'down' ? 'text-red-300' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {num(tick?.price)}
-            </span>
-          </div>
-        )}
-
-        <div className="flex items-center gap-1.5 sm:gap-3">
-          <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold font-mono text-emerald-400">
-            {userState ? num(userState.rialBalance) : '---'} <span className="text-[11px] text-emerald-500/70">ت</span>
-          </div>
-
-          {/* گزارش هفتگی همیشه یک در ورودی دارد، حتی بعد از اینکه خودش باز شد و
-              بسته شد — وگرنه کاربر راهی برای برگشتن به آن ندارد. نقطه‌ی نبض‌دار
-              فقط وقتی هست که گزارش تازه‌ای دیده نشده باشد. */}
-          {weeklyReport && (
-            <button
-              onClick={() => setShowReport(true)}
-              title="گزارش هفتگی"
-              className="relative flex items-center gap-1 bg-amber-500/10 border border-amber-500/25 hover:border-amber-500/60 px-2 py-1 rounded-full text-[11px] font-bold text-amber-400 transition-colors cursor-pointer"
-            >
-              <Award className="h-3 w-3" />
-              <span className="hidden sm:inline">گزارش هفته</span>
-              {reportIsNew && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400" />
-                </span>
-              )}
-            </button>
-          )}
-
-          {/* وجه تضمینِ قفل‌شده جدا نشان داده می‌شود، چون خرج نشده و برمی‌گردد.
-              بدون این، کاربر فکر می‌کند پولش را از دست داده است. */}
-          {!!userState?.blockedMargin && (
-            <div
-              title="وجه تضمین پوزیشن‌های تعهدی — با بستن پوزیشن آزاد می‌شود"
-              className="hidden sm:flex items-center gap-1 bg-violet-500/10 border border-violet-500/20 px-2 py-1 rounded-full text-[11px] font-bold font-mono text-violet-300"
-            >
-              <Lock className="h-2.5 w-2.5" />
-              {num(userState.blockedMargin)}
-            </div>
-          )}
-
-          <div className={`hidden sm:flex items-center gap-1 text-[11px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-            {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-          </div>
-
-          {/* ── منوی کاربر ──
-              حساب کاربری از فهرست اصلی برداشته شد. آن فهرست باید بگوید «چه کاری
-              می‌توانی بکنی» (داشبورد، ترمینال، مربی، DNA)؛ هویت و تنظیمات جای
-              دیگری دارند — پشت آواتار خودِ کاربر، همان‌جایی که هرکسی اول دنبالش می‌گردد. */}
-          <div className="relative">
-            <button
-              onClick={() => setAccountMenuOpen((v) => !v)}
-              className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${accountMenuOpen ? 'ring-2 ring-amber-400/60' : 'hover:ring-2 hover:ring-amber-400/30'}`}
-              title="حساب کاربری"
-            >
-              <Avatar id={profile?.avatarId} size={32} />
-              {/* نشانِ سطح روی آواتار: کاربر بدون رفتن به هیچ صفحه‌ای می‌بیند کجاست */}
-              {progress && (
-                <span className="absolute -bottom-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#0d0f14] border border-amber-500/50 text-amber-400 text-[11px] font-black font-mono flex items-center justify-center">
-                  {num(progress.level)}
-                </span>
-              )}
-            </button>
-
-            <AnimatePresence>
-              {accountMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setAccountMenuOpen(false)} />
-                  <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                    transition={{ duration: 0.14 }}
-                    className="absolute left-0 mt-2 w-60 bg-[#1e222d] border border-[#2a2e39] rounded-2xl shadow-2xl overflow-hidden z-50"
-                  >
-                    <div className="p-4 bg-gradient-to-l from-amber-500/10 to-transparent border-b border-[#2a2e39]">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar id={profile?.avatarId} size={36} className="shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-black text-white truncate">{displayName || 'معامله‌گر بی‌نام'}</p>
-                          {progress && (
-                            <p className="text-[11px] text-amber-400/90 font-bold">
-                              سطح {num(progress.level)} · {progress.title}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-gray-400 font-mono mt-2" dir="ltr">{profile?.phone || userPhone}</p>
-                      <div className="flex gap-3 mt-2.5 text-[11px]">
-                        <span className="text-gray-400">معاملات: <span className="text-white font-mono font-bold">{num(totalTrades)}</span></span>
-                        <span className="text-gray-400">برد: <span className={`font-mono font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-red-400'}`}>{num(winRate)}٪</span></span>
-                      </div>
-                    </div>
-
-                    <div className="p-1.5">
-                      <button
-                        onClick={() => { navigate('account'); setAccountMenuOpen(false); }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
-                      >
-                        <Settings className="w-4 h-4 text-gray-400" /> تنظیمات حساب
-                      </button>
-                      <button
-                        onClick={() => { navigate('profile'); setAccountMenuOpen(false); }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
-                      >
-                        <Brain className="w-4 h-4 text-purple-400" /> ترید دی‌ان‌ای
-                      </button>
-                      <button
-                        onClick={() => { hugoTourApiRef.current?.replay(); setAccountMenuOpen(false); }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
-                      >
-                        <Compass className="w-4 h-4 text-amber-400" /> راهنمای محیط گلدمی
-                      </button>
-                      {isAdmin && (
-                        <button
-                          onClick={() => { navigate('admin'); setAccountMenuOpen(false); }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer text-right"
-                        >
-                          <Shield className="w-4 h-4" /> پنل مدیریت
-                        </button>
-                      )}
-                      <button
-                        onClick={toggleMute}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          {isMuted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} صدای اعلان‌ها
-                        </span>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
-                          {isMuted ? 'خاموش' : 'روشن'}
-                        </span>
-                      </button>
-                    </div>
-
-                    <div className="p-1.5 border-t border-[#2a2e39]">
-                      <button
-                        onClick={doLogout}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-right"
-                      >
-                        <LogOut className="w-4 h-4" /> خروج از حساب
-                      </button>
-                    </div>
-                  </motion.div>
-                </>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-      </header>
-
-      <div className="flex flex-1 pt-14">
-        {/* ── SIDEBAR ── */}
-        <aside className="hidden md:flex w-[220px] bg-[#1e222d] border-l border-[#2a2e39] fixed right-0 top-14 bottom-0 flex-col z-40">
-          <div className="py-4 px-3 space-y-1 flex-1">
-            {navItems.map(item => { const Icon = item.icon; const isActive = route === item.id; return (
-              <button key={item.id} data-tour={`nav-${item.id}`} onClick={() => navigate(item.id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold' : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'}`}>
-                <Icon className="h-4 w-4" /><span>{item.label}</span>
-              </button>
-            ); })}
-          </div>
-          <div className="p-3 border-t border-[#2a2e39]">
-            <button onClick={doLogout} className="w-full flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer"><LogOut className="h-4 w-4" /><span>خروج</span></button>
-          </div>
-        </aside>
-
-        {/* ── MAIN CONTENT ── */}
-        <main className="flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
-          <AnnouncementBanner announcement={announcement} onDismiss={dismissAnnouncement} />
-          <PageFade routeKey={route}>
-
-          {/* ════ TERMINAL PAGE ════ */}
-          {route === 'terminal' && (
-            <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-white flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> ترمینال معاملاتی</h2>
-              </div>
-
-              {/* سوئیچر تب در موبایل
-                  ⚠️ پیش‌تر سه تب بود و «دفتر سفارشات» یک‌سوم کل ناوبری اصلیِ ترمینال را
-                  می‌گرفت — در حالی که ارقامش با Math.random ساخته می‌شوند و عمق واقعی
-                  بازار نیستند. حالا دو تب مانده (آنچه واقعاً کار می‌کنی) و دفتر سفارشات
-                  به‌صورت یک بخش جمع‌شونده زیر فرم سفارش رفته است. */}
-              <div className="flex xl:hidden bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1 gap-1">
-                {([['chart', 'نمودار'], ['order', 'معامله']] as const).map(([id, label]) => (
-                  <button
-                    key={id}
-                    onClick={() => setMobileTerminalTab(id)}
-                    className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === id ? 'bg-amber-500 text-slate-900 shadow-md' : 'text-gray-400 hover:text-white'}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {/* چیدمان تطبیق‌پذیر */}
-              <div className="flex flex-col xl:flex-row gap-4 items-stretch w-full">
-                {/* ۱. چارت */}
-                <div className={`w-full xl:w-[65%] flex flex-col gap-2 ${mobileTerminalTab === 'chart' ? 'block' : 'hidden xl:flex'}`}>
-                  {/* نوار بالا: تایم‌فریم و سوئیچ نما. ابزارهای رسم عمداً اینجا
-                      نیستند — جایشان نوار عمودیِ کنار چارت است، مثل ابزارهای حرفه‌ای. */}
-                  <div className="flex flex-wrap items-center gap-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1.5">
-                    {chartView === 'mazne' && (
-                      <div data-tour="terminal-timeframe" className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
-                        {TIMEFRAMES.map((tf) => (
-                          <button
-                            key={tf.value}
-                            onClick={() => setTimeframe(tf.value)}
-                            className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
-                          >
-                            {tf.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {chartView === 'mazne' && historyLoading && (
-                      <span className="flex items-center gap-1 text-[10px] text-sky-300">
-                        <RefreshCw className="h-3 w-3 animate-spin" /> دریافت تاریخچه…
-                      </span>
-                    )}
-                    {chartView === 'mazne' && !historyLoading && timeframe > 1 && historyState?.timeframe === timeframe && historyState.proxy && (
-                      <span className="flex items-center gap-1 text-[10px] text-gray-400" title={historyState.source}>
-                        <Globe2 className="h-3 w-3" /> تاریخچهٔ بلندمدت از انس جهانی
-                      </span>
-                    )}
-                    {chartView === 'mazne' && historyError && (
-                      <span className="text-[10px] text-red-300" title={historyError}>تاریخچه در دسترس نیست</span>
-                    )}
-
-                    {chartView === 'mazne' && tick?.marketOpen === false && (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-300">
-                        <Clock className="h-3.5 w-3.5" />
-                        {tick.marketStatus === 'DAILY_BREAK' ? 'وقفه روزانه بازار جهانی' : 'بازار جهانی بسته است'}
-                        {candles.length > 0 && (
-                          <span className="font-normal text-gray-400">
-                            — آخرین کندل واقعی {new Date(candles[candles.length - 1].time * 1000).toLocaleString('fa-IR-u-nu-latn', { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5 mr-auto">
-                      <button
-                        onClick={() => setChartView('mazne')}
-                        className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
-                        title="قیمت هر گرم — همان قیمتی که معامله می‌کنید"
-                      >
-                        هر گرم
-                      </button>
-                      <button
-                        onClick={() => setChartView('global')}
-                        className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer flex items-center gap-1 ${chartView === 'global' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
-                        title="اونس جهانی طلا (XAUUSD)"
-                      >
-                        <Globe2 className="h-3 w-3" /> جهانی
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* نوار ابزار عمودی کنار چارت. در RTL فرزند اول سمت راست می‌نشیند،
-                      یعنی همان‌جایی که کاربر در تریدینگ‌ویو انتظارش را دارد. */}
-                  <div className="flex flex-col lg:flex-row gap-2">
-                    {chartView === 'mazne' && (
-                      <ChartToolRail
-                        tool={chartTool}
-                        onPick={(t) => { setChartTool(t); hintChartToolOnce(t); }}
-                        magnet={magnet}
-                        onToggleMagnet={() => { setMagnet((m) => !m); hintChartToolOnce('magnet'); }}
-                        hasDrawings={drawings.length > 0}
-                        onClearAll={() => setDrawings([])}
-                        onReset={() => { setChartReset((n) => n + 1); hintChartToolOnce('reset'); }}
-                      />
-                    )}
-
-                    {/* ⚠️ عمداً flex-1 بدون قید نیست: در چیدمان ستونیِ موبایل،
-                        flex-1 یعنی flex-basis صفر روی محور عمودی و ارتفاع ثابت را
-                        بی‌اثر می‌کند — چارت تا ضخامت یک خط جمع می‌شود. */}
-                    <div data-tour="terminal-chart" className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
-                      {chartView === 'mazne' ? (
-                        tfCandles.length > 0
-                          ? <MazneChart
-                              candles={tfCandles}
-                              timeframe={timeframe}
-                              tool={chartTool}
-                              drawings={drawings}
-                              magnet={magnet}
-                              onAddDrawing={handleAddDrawing}
-                              onUpdate={handleUpdateDrawing}
-                              onRemove={handleRemoveDrawing}
-                              onToolDone={handleToolDone}
-                              resetSignal={chartReset}
-                              onVisibleCountChange={setVisibleCandles}
-                              positions={userState?.positions}
-                              preview={orderPreview}
-                              ghostTrade={revengeGhost}
-                            />
-                          : <ChartSkeleton
-                              message={candles.length === 0
-                                ? 'در حال گرفتن کندل‌های بازار...'
-                                : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
-                            />
-                      ) : (
-                        <TradingViewPanel />
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* ۲. دفتر سفارشات — فقط دسکتاپ (نسخه‌ی موبایل زیر فرم سفارش است) */}
-                <div data-tour="terminal-orderbook" className="hidden xl:block xl:w-[15%] h-[550px]">
-                  {orderBook && tick ? <OrderBookPanel orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <OrderBookSkeleton />}
-                </div>
-
-                {/* ۳. فرم ثبت سفارش */}
-                <div className={`w-full xl:w-[20%] xl:h-[550px] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
-                  {userState && tick ? (
-                    <OrderEntry
-                      currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance}
-                      onPlaceOrder={handlePlaceOrder} selectedPrice={selectedPrice}
-                      breaches={dailyPlan?.breaches ?? null}
-                      onPreviewChange={setOrderPreview}
-                      openTpSlSignal={openTpSlSignal}
-                      /* ⚠️ نوار پیمان *داخل* کارت می‌رود، نه بالای آن. بیرونش، ارتفاع
-                         ستون از ۵۵۰ پیکسلِ کارت بیشتر می‌شد و دکمه‌ی خرید زیر پنل
-                         پایینی می‌رفت — همان دسته باگی که یک‌بار با حد سود/ضرر رخ داد. */
-                      planHeader={
-                        dailyPlan?.plan && dailyPlan.status ? (
-                          <PlanStrip
-                            plan={dailyPlan.plan} status={dailyPlan.status} streak={dailyPlan.streak}
-                            onOpenReview={() => setShowDayReview(true)} onEdit={() => setShowCheckIn(true)}
-                          />
-                        ) : dailyPlan ? (
-                          <button
-                            onClick={() => setShowCheckIn(true)}
-                            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
-                          >
-                            <Clock className="h-3.5 w-3.5" /> پیمان امروزت را ببند
-                          </button>
-                        ) : null
-                      }
-                    />
-                  ) : <OrderEntrySkeleton />}
-
-                  {/* دفتر سفارشات فشرده — فقط موبایل، جمع‌شونده و پیش‌فرض بسته.
-                      ⚠️ همان data-tour ستونِ دسکتاپ را دارد: تور هدفش را با
-                      «اولین نمونه‌ی دیده‌شونده» پیدا می‌کند، پس روی هر اندازه‌ی
-                      صفحه خودش نسخه‌ی درست را برمی‌دارد. */}
-                  <div data-tour="terminal-orderbook" className="xl:hidden mt-3">
-                    <button
-                      onClick={() => setShowMobileBook((v) => !v)}
-                      className="w-full flex items-center justify-between bg-[#1e222d] border border-[#2a2e39] rounded-xl px-4 py-3 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
-                    >
-                      <span className="font-bold">دفتر سفارشات</span>
-                      <span className="text-[11px] text-gray-400">{showMobileBook ? 'بستن −' : 'نمایش +'}</span>
-                    </button>
-                    {showMobileBook && orderBook && tick && (
-                      <div className="mt-2">
-                        <OrderBookPanel orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} compact />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              
-              {/* موقعیت‌های باز و تاریخچه */}
-              <div ref={positionsSectionRef} data-tour="terminal-positions" className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4 scroll-mt-20">
-                <div className="border-b border-[#2a2e39] bg-[#131722]/50 px-4 flex gap-4">
-                   <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
-                   <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>تاریخچه معاملات</button>
-                </div>
-                <div className="p-4 bg-[#131722]/20 max-h-[300px] overflow-y-auto">
-                   {bottomTab === 'positions' && (
-                     userState?.positions.length ? (
-                       <div className="overflow-x-auto">
-                         <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                           <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">انحلال</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
-                           <tbody>
-                             {userState.positions.map(p => (
-                               <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
-                                 <td className="py-3">
-                                   <div className="flex items-center gap-1.5">
-                                     <span className={`px-2 py-1 rounded text-[11px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span>
-                                     {/* پوزیشن تعهدی باید در یک نگاه از نقدی جدا باشد — ریسکشان یکی نیست */}
-                                     {(p.leverage||1) > 1 && <span className="px-1.5 py-0.5 rounded text-[11px] font-black bg-violet-500/15 text-violet-300 border border-violet-500/30">×{p.leverage}</span>}
-                                   </div>
-                                 </td>
-                                 <td className="py-3 font-mono text-white">{p.amount}</td>
-                                 <td className="py-3 font-mono">{num(p.entryPrice)}</td>
-                                 <td className="py-3 font-mono text-[11px]">
-                                   {p.takeProfit ? <span className="text-emerald-400">{num(p.takeProfit)}</span> : <span className="text-gray-400">−</span>}
-                                   {' / '}
-                                   {p.stopLoss ? <span className="text-red-400">{num(p.stopLoss)}</span> : <span className="text-gray-400">−</span>}
-                                 </td>
-                                 <td className="py-3 font-mono text-[11px]">
-                                   {p.liquidationPrice ? <span className="text-red-400/80">{num(p.liquidationPrice)}</span> : <span className="text-gray-400">−</span>}
-                                 </td>
-                                 <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>
-                                   {num(p.pnl)}
-                                   {/* برای پوزیشن اهرمی، عدد خام گمراه‌کننده است: مهم این است که
-                                       چند درصدِ وجه تضمین است، چون همان است که می‌سوزد یا چند برابر می‌شود. */}
-                                   {(p.margin||0) > 0 && (
-                                     <span className="block text-[11px] font-normal opacity-70">
-                                       {Math.round(((p.pnl||0) / (p.margin||1)) * 100)}% وجه تضمین
-                                     </span>
-                                   )}
-                                 </td>
-                                 <td><button onClick={()=>handleClosePosition(p.id)} className="bg-red-500/10 hover:bg-red-500 hover:text-white transition-colors text-red-400 px-3 py-1.5 rounded font-bold cursor-pointer text-[11px]">تسویه</button></td>
-                               </tr>
-                             ))}
-                           </tbody>
-                         </table> 
-                       </div>
-                     ) : <div className="text-center text-gray-400 text-xs py-10">موقعیت بازی وجود ندارد</div>
-                   )}
-                   {bottomTab === 'history' && (
-                     userState?.completedTrades.length ? (
-                       <>
-                       {/* ⚠️ موبایل کارت می‌گیرد، نه جدول.
-                           جدول min-w-[560px] دارد و داخل overflow-x-auto است، یعنی روی
-                           موبایل ستون آخر — دکمه‌های «ساده/عمیق» — بیرون از کادر می‌افتد و
-                           کاربر باید افقی اسکرول کند تا پیدایش کند. مهم‌ترین دکمه‌ی این
-                           بخش نباید پشت یک اسکرول پنهان باشد. */}
-                       <div className="sm:hidden space-y-2.5">
-                         {userState.completedTrades.map(t => (
-                           <div key={t.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3 space-y-3">
-                             <div className="flex items-center justify-between gap-2">
-                               <div className="flex items-center gap-2 min-w-0">
-                                 <span className={`px-2 py-1 rounded text-[11px] font-bold shrink-0 ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span>
-                                 <span className="text-[11px] text-gray-300 font-mono truncate">{t.amount} گرم</span>
-                               </div>
-                               <span className={`font-mono font-bold text-sm shrink-0 ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{num(t.pnl)}</span>
-                             </div>
-
-                             <div className="flex items-center justify-between gap-2 text-[11px]">
-                               <span className="text-gray-400">ورود ← خروج</span>
-                               <span className="font-mono text-gray-300 truncate">{num(t.entryPrice)} ← {num(t.exitPrice)}</span>
-                             </div>
-
-                             <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2a2e39]/60">
-                               {t.accuracy
-                                 ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
-                                 : <span className="text-[11px] text-gray-400">بدون امتیاز</span>}
-                               <div className="flex items-center gap-1.5 shrink-0">
-                                 <button
-                                   onClick={() => openAnalysis(t)}
-                                   className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-500/40 bg-purple-500/15 text-purple-200 active:bg-purple-500/30 transition-colors cursor-pointer text-[11px] font-bold"
-                                 >
-                                   <Sparkles className="h-3.5 w-3.5" /> ساده
-                                 </button>
-                                 <button
-                                   onClick={() => openDeepAnalysis(t)}
-                                   title="تحلیل عمیق — به‌زودی"
-                                   className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-200 active:bg-amber-500/25 transition-colors cursor-pointer text-[11px] font-bold"
-                                 >
-                                   <Telescope className="h-3.5 w-3.5" /> عمیق
-                                 </button>
-                               </div>
-                             </div>
-                           </div>
-                         ))}
-                       </div>
-
-                       <div className="hidden sm:block overflow-x-auto">
-                         <table className="w-full text-right text-xs text-gray-300 min-w-[560px]">
-                           <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">دقت</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
-                           <tbody>
-                             {userState.completedTrades.map(t => {
-                               return (
-                               <tr key={t.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
-                                 <td className="py-2.5"><span className={`px-2 py-1 rounded text-[11px] font-bold ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
-                                 <td className="py-2.5 font-mono">{t.amount}</td>
-                                 <td className="py-2.5 font-mono">{num(t.entryPrice)}</td>
-                                 <td className="py-2.5 font-mono">{num(t.exitPrice)}</td>
-                                 <td className={`py-2.5 font-mono font-bold ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{num(t.pnl)}</td>
-                                 <td className="py-2.5">
-                                   {t.accuracy
-                                     ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
-                                     : <span className="text-[11px] text-gray-400">—</span>}
-                                 </td>
-                                 <td className="py-2.5">
-                                   <div className="flex items-center gap-1.5">
-                                     <button
-                                       onClick={() => openAnalysis(t)}
-                                       className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
-                                       title="مربی همین معامله را جزئی تحلیل می‌کند"
-                                     >
-                                       <Sparkles className="h-3 w-3" /> ساده
-                                     </button>
-                                     <button
-                                       onClick={() => openDeepAnalysis(t)}
-                                       className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
-                                       title="تحلیل عمیق — با نقطه‌ی ورود دقیق و نقاط پیشنهادی (به‌زودی)"
-                                     >
-                                       <Telescope className="h-3 w-3" /> عمیق
-                                     </button>
-                                   </div>
-                                 </td>
-                               </tr>
-                               );
-                             })}
-                           </tbody>
-                         </table>
-                       </div>
-                       </>
-                     ) : <div className="text-center text-gray-400 text-xs py-10">تاریخچه‌ای وجود ندارد</div>
-                   )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ════ DASHBOARD PAGE ════ */}
-          {route === 'dashboard' && (
-            <div className="space-y-5 max-w-5xl mx-auto">
-              {/* ── مسیر شروع ──
-                  بالاتر از «قدم بعدی» می‌نشیند و تا وقتی تمام نشده، همان قدم بعدیِ
-                  واقعیِ کاربر است. با تمام شدن یا کنار گذاشتنش، خودش از داشبورد
-                  می‌رود و جای اصلی را به کارت «الان چه کار کنم؟» می‌دهد. */}
-              {journey?.active && (
-                <JourneyCard state={journey} onGo={navigate} onSkip={skipJourney} />
-              )}
-
-              {/* مسیر کنار گذاشته شده — یک خط، نه یک کارت؛ ولی راه برگشت باز است. */}
-              {journey && journey.skipped && !journey.completed && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-4 py-2.5">
-                  <span className="text-[11px] text-gray-400">
-                    مسیر شروع را کنار گذاشته‌ای — {journey.doneCount} از {journey.total} قدم رفته.
-                  </span>
-                  <button
-                    onClick={resumeJourney}
-                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer shrink-0"
-                  >
-                    برگردان
-                  </button>
-                </div>
-              )}
-
-              {/* ── کارت «الان چه کار کنم؟» — قلب داشبورد ── */}
-              {nextAction && (
-                <div className={`relative overflow-hidden rounded-2xl border p-6 sm:p-7 ${NEXT_ACTION_TONE[nextAction.tone].shell}`}>
-                  <div className={`absolute -top-16 -left-16 w-56 h-56 rounded-full blur-3xl opacity-20 ${NEXT_ACTION_TONE[nextAction.tone].glow}`} />
-                  <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
-                    <div className={`shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center ${NEXT_ACTION_TONE[nextAction.tone].badge}`}>
-                      {(() => { const I = NEXT_ACTION_TONE[nextAction.tone].icon; return <I className="w-6 h-6" />; })()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-[11px] font-bold tracking-widest mb-1.5 ${NEXT_ACTION_TONE[nextAction.tone].kicker}`}>قدم بعدی تو</p>
-                      <h2 className="text-lg sm:text-xl font-black text-white leading-tight">{nextAction.title}</h2>
-                      <p className="text-xs text-gray-300 mt-2 leading-relaxed max-w-xl">{nextAction.body}</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        if ('act' in nextAction && nextAction.act) return nextAction.act();
-                        if ('focus' in nextAction && nextAction.focus) {
-                          setBottomTab(nextAction.focus);
-                          // جدول پوزیشن‌ها زیر چارت است و بدون اسکرول دیده نمی‌شود.
-                          setTimeout(() => positionsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
-                        }
-                        if ('go' in nextAction && nextAction.go) navigate(nextAction.go);
-                      }}
-                      className={`shrink-0 font-black py-3 px-6 rounded-xl text-sm transition-all cursor-pointer ${NEXT_ACTION_TONE[nextAction.tone].cta}`}
-                    >
-                      {nextAction.cta}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* ── سؤال امروزِ مربی ──
-                  به‌جای پرسیدن پانزده سؤال در ثبت‌نام، روزی یکی دو تا. قابل رد کردن
-                  است چون اجبار در یادگیری، نتیجه‌ی معکوس می‌دهد. */}
-              {quiz?.stage === 'daily' && quiz.questions[quizIndex] && !quizDismissed && (
-                <div className="bg-gradient-to-l from-purple-500/10 via-[#1e222d] to-[#1e222d] border border-purple-500/25 rounded-2xl p-5">
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0 overflow-hidden">
-                        <HugoAvatar mood="idle" size={28} animated={false} />
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
-                        <p className="text-[11px] text-gray-400">
-                          شناخت تو: {num(quiz.progress.done)} از {num(quiz.progress.total)} سؤال
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => setQuizDismissed(true)}
-                      className="text-[11px] text-gray-400 hover:text-gray-300 transition-colors cursor-pointer shrink-0"
-                    >
-                      بعداً
-                    </button>
-                  </div>
-
-                  <h3 className="text-sm font-bold text-white leading-snug mb-3">{quiz.questions[quizIndex].question}</h3>
-
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    {quiz.questions[quizIndex].options.map((o) => (
-                      <button
-                        key={o.value}
-                        disabled={quizSaving}
-                        onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
-                        className="text-right bg-[#131722] border border-[#2a2e39] hover:border-purple-500/60 hover:bg-purple-500/5 rounded-xl px-3.5 py-2.5 text-[11px] text-gray-200 transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ── سطح و مسیر پیشرفت ── */}
-              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
-                {progress ? (
-                  <>
-                    {/* نوارِ سطح: عدد سطح، عنوانش، و آنچه سطح بعد باز می‌کند */}
-                    <div className="flex items-center gap-4 mb-5">
-                      <div className="relative shrink-0">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-500/20">
-                          <span className="text-slate-900 text-xl font-black font-mono">{num(progress.level)}</span>
-                        </div>
-                        <Trophy className="absolute -bottom-1 -right-1 w-5 h-5 text-amber-400 bg-[#1e222d] rounded-full p-0.5" />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-baseline justify-between gap-2 mb-1.5">
-                          <h3 className="text-sm font-black text-white truncate">{progress.title}</h3>
-                          {/* dir=ltr لازم است: در متن راست‌چین، «۵۰ / ۱۰۰ XP» جابه‌جا
-                              رندر می‌شود و خوانده می‌شود «۱۰۰ از ۵۰» — یعنی برعکسِ واقعیت. */}
-                          <span className="text-[11px] text-gray-400 font-mono shrink-0" dir="ltr">
-                            {progress.nextLevel
-                              ? `${num(progress.xpIntoLevel)} / ${num(progress.xpForNextLevel)} XP`
-                              : `${num(progress.xp)} XP`}
-                          </span>
-                        </div>
-
-                        <div className="h-2 bg-[#0d0f14] rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-l from-amber-400 to-amber-600 transition-all duration-700"
-                            style={{ width: `${progress.percent}%` }}
-                          />
-                        </div>
-
-                        <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
-                          {progress.nextLevel
-                            ? <>سطح بعد: <span className="text-amber-400/90 font-bold">{progress.nextLevel.title}</span> — {num(progress.nextLevel.analyses)} تحلیل مربی در روز به‌جای {num(progress.analysesPerDay)}</>
-                            : <>بالاترین سطح. {num(progress.analysesPerDay)} تحلیل مربی در روز.</>}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="text-xs font-bold text-gray-300">مأموریت‌های تو</h4>
-                      <span className="text-[11px] text-gray-400">با هر مأموریت، امتیاز و سطح می‌گیری</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {missions.map((m) => {
-                        const percent = m.target ? Math.min(100, Math.round((m.current / m.target) * 100)) : 100;
-                        return (
-                          <div
-                            key={m.id}
-                            className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-[#131722] border-[#2a2e39]'}`}
-                          >
-                            <div className="flex items-start justify-between gap-2 mb-2">
-                              <div className="flex items-start gap-2 min-w-0">
-                                <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
-                                  {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[11px] font-black font-mono">{num(m.tier)}</span>}
-                                </div>
-                                <p className={`text-xs font-bold leading-snug ${m.done ? 'text-emerald-300' : 'text-white'}`}>{m.title}</p>
-                              </div>
-                              {/* «پله‌ی ۲ از ۵» یعنی هنوز راه هست — همان چیزی که نبودش
-                                  مسیر قبلی را بعد از چهار قدم به بن‌بست می‌رساند. */}
-                              <span className="text-[11px] text-gray-400 font-mono shrink-0 mt-0.5">
-                                {num(m.tier)}/{num(m.totalTiers)}
-                              </span>
-                            </div>
-
-                            <p className="text-[11px] text-gray-400 leading-relaxed mb-2.5">{m.hint}</p>
-
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-1 bg-[#0d0f14] rounded-full overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full transition-all duration-500 ${m.done ? 'bg-emerald-500' : 'bg-amber-500/70'}`}
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
-                              <span className="text-[11px] font-mono text-gray-400 shrink-0">
-                                {m.target ? `${num(m.current)}/${num(m.target)}` : 'کامل'}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-4">
-                      <Shimmer className="w-14 h-14 rounded-2xl" />
-                      <div className="flex-1 space-y-2">
-                        <Shimmer className="h-3 w-32" />
-                        <Shimmer className="h-2 w-full" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {Array.from({ length: 3 }).map((_, i) => <Shimmer key={i} className="h-24 rounded-xl" />)}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* ── آمار ── */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                {[
-                  { icon: DollarSign, color: 'text-emerald-400', label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
-                  { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? num(userState.goldBalance, 2) : '---', unit: 'گرم' },
-                  { icon: BarChart3, color: 'text-blue-400', label: 'معاملات بسته‌شده', value: num(totalTrades), unit: '' },
-                  { icon: Target, color: 'text-purple-400', label: 'نرخ برد', value: `${num(winRate)}٪`, unit: '' },
-                ].map((s) => (
-                  <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 sm:p-5 hover:border-[#3a3f4d] transition-colors">
-                    <s.icon className={`${s.color} w-5 h-5 mb-2.5`} />
-                    <p className="text-[11px] text-gray-400 mb-1">{s.label}</p>
-                    <p className="text-base sm:text-lg font-bold text-white font-mono truncate">
-                      {s.value}{s.unit && <span className="text-[11px] text-gray-400 mr-1">{s.unit}</span>}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-                {/* ── نمودار سود و زیان ── */}
-                <div className="lg:col-span-3 bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
-                  <h3 className="text-sm font-bold text-gray-300 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-amber-400" /> سود و زیان تجمعی</h3>
-                  <div className="h-44">
-                    {userState && userState.pnlHistory.length > 1
-                      ? <MiniPnlChart data={userState.pnlHistory} />
-                      : <div className="h-full flex flex-col items-center justify-center text-center gap-2">
-                          <BarChart3 className="w-7 h-7 text-gray-700" />
-                          <p className="text-gray-400 text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
-                        </div>}
-                  </div>
-                </div>
-
-                {/* ── مهم‌ترین نکته‌ی رفتاری ── */}
-                <div className="lg:col-span-2 bg-gradient-to-br from-purple-500/10 to-[#1e222d] border border-purple-500/25 rounded-2xl p-5 flex flex-col">
-                  <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2"><Brain className="w-4 h-4 text-purple-400" /> نکته‌ی رفتاری</h3>
-                  <p className="text-xs text-gray-300 leading-relaxed flex-1">
-                    {dnaInsights?.headline || 'در حال خواندن الگوی رفتاری‌ات...'}
-                  </p>
-                  <button
-                    onClick={() => navigate('profile')}
-                    className="mt-4 w-full text-center bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-200 text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
-                  >
-                    دیدن تحلیل کامل
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ════ ARENA (DECISION FIELD) PAGE ════ */}
-          {route === 'arena' && <Arena token={authToken} />}
-
-          {/* ════ ACADEMY (SKILL PATH) PAGE ════ */}
-          {route === 'academy' && <SkillPath token={authToken} />}
-
-          {/* ════ PROFILE (DNA) PAGE ════ */}
-          {route === 'profile' && (
-            <div className="space-y-6 max-w-5xl mx-auto">
-              <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2"><Brain className="h-6 w-6 text-purple-400" /> ترید دی‌ان‌ای (Trade DNA)</h2>
-                <p className="text-sm text-gray-300 mt-2 leading-6">تحلیل رفتار معاملاتی شما، محاسبه‌شده از روی تاریخچه‌ی واقعی معاملاتتان.</p>
-              </div>
-
-              {tDna ? (
-                <>
-                  {/* DNA کلی از همه‌ی معاملات بسته‌شده می‌آید و با DNA ماه جاری
-                      یکی نیست. جدا نشان دادن این دو، تناقض «ماه آماده نیست ولی
-                      نمودار دارم» را از بین می‌برد. */}
-                  <section className="rounded-2xl border border-purple-500/35 bg-gradient-to-l from-purple-500/15 via-[#1e222d] to-[#1e222d] p-6 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-bold text-purple-300">DNA کلی شما · براساس {num(tDna.totalTrades)} معامله بسته‌شده</p>
-                      {dnaInsights?.confidence != null && (
-                        <span className="text-xs text-gray-200 bg-black/20 border border-white/10 rounded-full px-3 py-1.5">
-                          پوشش داده: {num(dnaInsights.confidence)}٪
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-300 mb-1">تیپ معاملاتی فعلی شما</p>
-                      <h3 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                        {tDna.dominantTrait || 'در حال شکل‌گیری'}
-                      </h3>
-                    </div>
-                    <p className="text-sm sm:text-base text-gray-200 leading-7 max-w-3xl">
-                      {dnaInsights?.headline || 'با ادامه‌ی معاملات، تصویر دقیق‌تری از رفتار معاملاتی شما ساخته می‌شود.'}
-                    </p>
-                    <p className="text-xs text-gray-400 leading-5">پوشش داده، میزان کامل بودن نمونه است؛ پیش‌بینی سود یا تضمین صحت تحلیل نیست.</p>
-                  </section>
-
-                  {/* وضعیت مستقل DNA ماه جاری و روند ماهانه */}
-                  {dnaProfile && <DnaProfilePanel state={dnaProfile} />}
-
-                  <div className="bg-gradient-to-l from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-5 flex gap-4">
-                    <div className="bg-purple-500/10 p-1.5 rounded-full h-fit shrink-0 overflow-hidden"><HugoAvatar mood="idle" size={36} animated={false} /></div>
-                    <div className="space-y-3 flex-1">
-                      <div>
-                        <h3 className="text-base font-bold text-white">مهم‌ترین بینش این هفته</h3>
-                        <p className="text-xs text-gray-400 mt-1">تحلیل مربی هوشمند Goldemy</p>
-                      </div>
-                      <p className="text-sm text-gray-200 leading-7">
-                        {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری شما...'}
-                      </p>
-                      <details className="text-sm text-gray-300">
-                        <summary className="text-purple-300 hover:text-purple-200 font-bold cursor-pointer">این نتیجه چطور محاسبه شده؟</summary>
-                        <p className="mt-2 leading-6 text-gray-300 bg-black/15 border border-white/5 rounded-xl p-3">
-                          این نتیجه از {num(tDna.totalTrades)} معامله‌ی بسته‌شده ساخته شده است. ورود نزدیک سقف، معامله بعد از ضرر، مدت نگهداری، حد ضرر و اندازه‌ی پوزیشن در محاسبه بررسی می‌شوند؛ سود به‌تنهایی امتیاز نمی‌سازد.
-                        </p>
-                      </details>
-                      <button onClick={() => navigate('ai-mentor')} className="inline-flex items-center justify-center gap-2 bg-purple-500 hover:bg-purple-400 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-colors cursor-pointer">
-                        <MessageCircle className="h-4 w-4" /> درباره‌ی این نتیجه با مربی صحبت کن
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* رادار + تفسیر هر متریک */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                      <h3 className="text-base font-bold text-white mb-1">پروفایل رفتاری کلی</h3>
-                      <p className="text-sm text-gray-300 leading-6 mb-4">عدد هر محور کنار آن نوشته شده است. اگر داده کافی نباشد، به‌جای صفر عبارت «داده ناکافی» می‌بینید.</p>
-                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-64 flex items-center justify-center text-gray-400 text-sm">در حال محاسبه...</div>}
-                      <div className="mt-4 pt-4 border-t border-[#2a2e39] flex justify-between items-center text-xs">
-                        <span className="text-sm text-gray-300">گرایش غالب DNA کلی</span>
-                        <span className="text-purple-300 font-bold bg-purple-500/10 border border-purple-500/20 rounded-full px-2.5 py-1">{tDna.dominantTrait}</span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {!dnaInsights?.ready && (
-                        <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-4 text-sm text-amber-100 leading-6">
-                          {dnaInsights
-                            ? `برای تحلیل معنادار رفتار، حداقل ${dnaInsights.tradesNeeded} معامله‌ی دیگر باز و بسته کن. تا آن موقع این اعداد فقط مقدار خنثی‌اند، نه واقعیت رفتار تو.`
-                            : 'در حال خواندن داده‌ها...'}
-                        </div>
-                      )}
-                      {(dnaInsights?.metrics || []).map((m) => {
-                        const tone = TONE_COLORS[m.tone] || TONE_COLORS.neutral;
-                        return (
-                          <div key={m.key} className={`bg-[#1e222d] border rounded-xl p-4 ${tone.ring} ${m.ready ? '' : 'opacity-60'}`}>
-                            <div className="flex justify-between items-center mb-2">
-                              <span className="text-sm font-bold text-white">{m.title}</span>
-                              <span className="flex items-center gap-2">
-                                <span className={`text-xs font-bold ${tone.text}`}>{m.label}</span>
-                                {/* عددِ متریکِ بدون حد نصاب یک مقدار جانشین است، نه اندازه‌گیری — نشانش نمی‌دهیم */}
-                                {m.ready ? <span className="text-sm font-mono text-white">{m.display}</span> : <span className="text-xs text-gray-300">داده ناکافی</span>}
-                              </span>
-                            </div>
-                            <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
-                              <div className={`h-full ${tone.bar} rounded-full transition-all`} style={{ width: m.ready ? `${Math.min(Math.max(m.value, 0), 100)}%` : '0%' }} />
-                            </div>
-                            {m.advice && <p className="text-sm text-gray-300 leading-6 mt-2.5">{m.advice}</p>}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* آمار خام — پشت تفسیر، برای کسی که عدد می‌خواهد */}
-                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                    <h3 className="text-sm font-bold text-white mb-4">آمار معاملات</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {[
-                        { label: 'کل معاملات', value: tDna.totalTrades, tone: 'text-white' },
-                        { label: 'نرخ برد', value: `${tDna.winRate}٪`, tone: tDna.winRate > 50 ? 'text-emerald-400' : 'text-red-400' },
-                        { label: 'معاملات احساسی', value: tDna.fomoTrades || 0, tone: (tDna.fomoTrades || 0) > 0 ? 'text-amber-400' : 'text-emerald-400' },
-                        { label: 'معاملات انتقام‌جویانه', value: tDna.revengeTrades || 0, tone: (tDna.revengeTrades || 0) > 0 ? 'text-red-400' : 'text-emerald-400' },
-                      ].map((s) => (
-                        <div key={s.label} className="bg-[#131722] border border-[#2a2e39] rounded-lg p-3 text-center">
-                          <div className={`text-lg font-black font-mono ${s.tone}`}>{s.value}</div>
-                          <div className="text-[11px] text-gray-400 mt-1">{s.label}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center text-gray-400 text-sm">
-                  در حال استخراج اطلاعات ژنتیکی شما...
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ════ AI MENTOR PAGE ════ */}
-          {route === 'ai-mentor' && (
-            <div className="flex flex-col h-full max-w-4xl mx-auto">
-              {/* حافظه‌ی معاملاتی *قبل* از پنجره‌ی گفتگو می‌آید: کاربر باید اول
-                  ببیند مربی درباره‌ی او چه می‌داند، بعد سؤال بپرسد. */}
-              {patterns && (
-                <div className="mb-4 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Brain className="h-4 w-4 text-purple-400" />
-                    <h3 className="text-sm font-bold text-white">مربی درباره‌ی تو چه می‌داند</h3>
-                  </div>
-                  {/* تعهد فعال بالای همه می‌آید: اولین چیزی که مربی در گفتگو
-                      پیش می‌کشد، باید اولین چیزی هم باشد که کاربر می‌بیند. */}
-                  {commitment?.evaluation && <CommitmentCard evaluation={commitment.evaluation} />}
-                  <PatternsPanel
-                    state={patterns}
-                    onAccept={commitment?.commitment ? undefined : acceptRule}
-                    accepting={acceptingRule}
-                    activePattern={commitment?.commitment?.patternId ?? null}
-                  />
-                </div>
-              )}
-
-              <div className="bg-[#1e222d] border border-[#2a2e39] p-4 rounded-t-2xl flex items-center gap-3">
-                <div className="bg-purple-500/20 p-2 rounded-lg"><MessageCircle className="text-purple-400 w-5 h-5"/></div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">گفتگو با مربی هوشمند</h3>
-                  <p className="text-[11px] text-gray-400">سوالات معاملاتی خود را بپرسید</p>
-                </div>
-              </div>
-              <div ref={aiScrollRef} className="flex-1 bg-[#131722] border-x border-[#2a2e39] p-4 overflow-y-auto space-y-4">
-                {aiMessages.length === 0 ? (
-                  <div className="py-8 space-y-5">
-                    <div className="text-center space-y-2">
-                      {/* همان هوگویی که در کل سایت کنار کاربر است — نه یک آیکن
-                          عمومی. اگر چهره‌اش این‌جا فرق می‌کرد، کاربر با دو
-                          «مربی» طرف می‌شد. */}
-                      <div className="w-20 h-20 mx-auto flex items-center justify-center">
-                        <HugoAvatar mood="happy" size={76} />
-                      </div>
-                      <h4 className="text-sm font-bold text-white">سلام، من هوگوام</h4>
-                      <p className="text-[11px] text-gray-400 max-w-sm mx-auto leading-relaxed">
-                        رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
-                      </p>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2 max-w-lg mx-auto">
-                      {AI_STARTERS.map((s) => (
-                        <button
-                          key={s}
-                          onClick={() => handleAiSend(s)}
-                          className="text-right bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-3 text-[11px] text-gray-300 hover:text-white transition-colors cursor-pointer"
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  aiMessages.map(msg => (
-                    msg.role === 'user' ? (
-                      <div key={msg.id} className="flex justify-end">
-                        <div className="max-w-[75%] p-3 rounded-2xl rounded-tl-sm text-xs leading-relaxed bg-amber-500/20 text-amber-100 border border-amber-500/30">
-                          {msg.content}
-                        </div>
-                      </div>
-                    ) : (
-                      <MentorMessage key={msg.id} msg={msg} onFollowUp={handleAiSend} />
-                    )
-                  ))
-                )}
-                {aiLoading && (
-                  <div className="flex gap-2.5 items-center">
-                    <div className="bg-purple-500/10 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 overflow-hidden">
-                      <HugoAvatar mood="thinking" size={28} />
-                    </div>
-                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl rounded-tr-sm px-3.5 py-3 flex gap-1">
-                      {[0, 150, 300].map((delay) => (
-                        <span key={delay} className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: `${delay}ms` }} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="bg-[#1e222d] border border-[#2a2e39] p-3 rounded-b-2xl flex gap-2">
-                <input type="text" value={aiInput} onChange={(e) => setAiInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-[#131722] border border-[#2a2e39] rounded-xl px-4 text-xs text-white outline-none focus:border-purple-500/50" />
-                <button onClick={() => handleAiSend()} disabled={aiLoading || !aiInput.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
-              </div>
-            </div>
-          )}
-
-          {/* ════ ACCOUNT PAGE ════ */}
-          {route === 'account' && (
-            <AccountPage
-              profile={profile}
-              progress={progress}
-              userPhone={userPhone}
-              totalTrades={totalTrades}
-              winRate={winRate}
-              totalPnl={userState?.pnl || 0}
-              accurateCount={accurateCount}
-              nameDraft={profileNameDraft}
-              emailDraft={profileEmailDraft}
-              onNameChange={setProfileNameDraft}
-              onEmailChange={setProfileEmailDraft}
-              onSave={saveProfile}
-              saving={profileSaving}
-              avatarSaving={avatarSaving}
-              onChooseAvatar={saveAvatar}
-              isMuted={isMuted}
-              onToggleMute={toggleMute}
-              confirmReset={confirmReset}
-              onConfirmReset={() => setConfirmReset(true)}
-              onCancelReset={() => setConfirmReset(false)}
-              onReset={() => { sendAction({ type: 'RESET_ACCOUNT' }); setConfirmReset(false); }}
-              onLogout={doLogout}
-            />
-          )}
-
-          {/* ════ PRICING PAGE ════ */}
-          {route === 'pricing' && (
-            <Pricing token={authToken} plan={profile?.plan} planExpiresAt={profile?.planExpiresAt} />
-          )}
-          </PageFade>
-        </main>
-      </div>
-
-      <SupportWidget token={authToken} page={route} />
-
-      {/* پرده‌ی جابه‌جایی — با هر تغییر مسیر یک‌بار پخش می‌شود */}
-      <RouteTransition routeKey={route} />
-
-      {/* ── TOASTS ── */}
-      <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-        <AnimatePresence>{toasts.map(t => (
-          <motion.div key={t.id} initial={{ opacity: 0, x: 80 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 80 }} className="pointer-events-auto">
-            <div className={`p-4 rounded-xl flex items-center justify-between border-l-4 backdrop-blur-md shadow-lg ${t.type === 'success' ? 'bg-emerald-900/90 border-emerald-500 text-emerald-100' : t.type === 'error' ? 'bg-red-900/90 border-red-500 text-red-100' : 'bg-amber-900/90 border-amber-500 text-amber-100'}`}>
-              <span className="text-xs font-bold">{t.message}</span>
-              <button onClick={() => removeToast(t.id)} className="p-1 hover:bg-white/10 rounded cursor-pointer"><X className="h-4 w-4"/></button>
-            </div>
-          </motion.div>
-        ))}</AnimatePresence>
-      </div>
-
-      {/* ── مسیر شناخت کاربر: سؤال‌های شروع ──
-          فقط سه سؤال، و همان لحظه‌ی اول. بیشتر از این در ثبت‌نام، کاربر را فراری
-          می‌دهد؛ بقیه‌ی سؤال‌ها روزهای بعد و در دل استفاده‌ی عادی پرسیده می‌شوند. */}
-      <AnimatePresence>
-        {!showWelcome && !tourHoldsScreen && quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" dir="rtl">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
-            <motion.div
-              key={quiz.questions[quizIndex].id}
-              initial={{ scale: 0.96, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 z-10 space-y-5"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-bold tracking-widest text-amber-400">آشنایی اولیه</span>
-                  <span className="text-[11px] text-gray-400 font-mono">{quizIndex + 1} / {quiz.questions.length}</span>
-                </div>
-                <div className="h-1 bg-[#131722] rounded-full overflow-hidden mb-5">
-                  <div className="h-full bg-amber-500 rounded-full transition-all duration-300" style={{ width: `${((quizIndex) / quiz.questions.length) * 100}%` }} />
-                </div>
-                <h3 className="text-base font-black text-white leading-snug">{quiz.questions[quizIndex].question}</h3>
-                {quiz.questions[quizIndex].hint && (
-                  <p className="text-[11px] text-gray-400 mt-2 leading-relaxed">{quiz.questions[quizIndex].hint}</p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {quiz.questions[quizIndex].options.map((o) => (
-                  <button
-                    key={o.value}
-                    disabled={quizSaving}
-                    onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
-                    className="w-full text-right bg-[#131722] border border-[#2a2e39] hover:border-amber-500/60 hover:bg-amber-500/5 rounded-xl px-4 py-3 text-xs text-gray-200 transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-
-              <p className="text-[11px] text-gray-400 text-center">
-                این‌ها فقط برای این است که مربی بداند با چه کسی حرف می‌زند.
-              </p>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── تحلیل معامله توسط مربی ──
-          مربی همین معامله را با بافتار چارت می‌بیند، نه به‌طور کلی. سهمیه‌ی روزانه
-          دارد چون هر تحلیل یک فراخوانی مدل زبانی است — و همین‌جاست که بعداً به
-          پلن اشتراک وصل می‌شود. */}
-      <AnimatePresence>
-        {analysis && (
-          <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-4" dir="rtl">
-            <div className="absolute inset-0 bg-black/75 backdrop-blur-sm cursor-pointer" onClick={() => !analysis.loading && setAnalysis(null)} />
-            <motion.div
-              initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
-              className="relative w-full sm:max-w-lg bg-[#1e222d] border border-[#2a2e39] rounded-t-2xl sm:rounded-2xl z-10 flex flex-col max-h-[88vh]"
-            >
-              {/* سرصفحه: هویت مربی + خودِ معامله، تا کاربر بداند درباره‌ی کدام معامله حرف می‌زنیم */}
-              <div className="shrink-0 p-5 pb-3.5 border-b border-[#2a2e39]">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-purple-500/10 border border-purple-500/30 flex items-center justify-center overflow-hidden">
-                      <HugoAvatar mood={analysis.loading ? 'thinking' : 'idle'} size={30} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-black text-white leading-tight">نقدِ هوگو</h3>
-                      <p className="text-[11px] text-gray-400">روی همین معامله، نه نصیحت کلی</p>
-                    </div>
-                  </div>
-                  <button onClick={() => !analysis.loading && setAnalysis(null)} className="p-1 text-gray-400 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#131722] border border-[#2a2e39]/60 rounded-lg px-3 py-2 text-[11px] font-mono">
-                  <span className={analysis.trade.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}>
-                    {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {num(analysis.trade.amount, 2)} گرم
-                  </span>
-                  <span className="text-gray-400">{num(analysis.trade.entryPrice)} ← {num(analysis.trade.exitPrice ?? 0)}</span>
-                  <span className={`font-bold mr-auto ${(analysis.trade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {num(analysis.trade.pnl)} ت
-                  </span>
-                </div>
-              </div>
-
-              {/* بدنه: تحلیل و دورهای پرسش‌وپاسخ */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                {analysis.turns.map((turn, i) => (
-                  <div key={i} className="space-y-2.5">
-                    {turn.question && (
-                      <div className="flex justify-end">
-                        <div className="bg-amber-500/10 border border-amber-500/25 text-amber-200 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[11px] max-w-[85%] leading-relaxed">
-                          {turn.question}
-                        </div>
-                      </div>
-                    )}
-                    <AnalysisText text={turn.content} />
-                    {i < analysis.turns.length - 1 && <div className="h-px bg-[#2a2e39]" />}
-                  </div>
-                ))}
-
-                {analysis.loading && <MentorThinking />}
-
-                {analysis.error && (
-                  <div className="bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2.5 space-y-2">
-                    <p className="text-red-300 text-[11px] leading-relaxed">{analysis.error}</p>
-                    {/* بن‌بست نشود: اگر ایراد گذرا بوده، یک دکمه کافی است.
-                        وقتی سهمیه تمام شده تلاش دوباره بی‌فایده است، پس نشان داده نمی‌شود. */}
-                    {analysis.quota?.remaining !== 0 && (
-                      <button
-                        onClick={() => requestAnalysis(analysis.trade, null)}
-                        disabled={analysis.loading}
-                        className="text-[11px] font-bold text-red-200 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-50"
-                      >
-                        دوباره تلاش کن
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* پاورقی: پرسش پیگیری + سهمیه */}
-              <div className="shrink-0 border-t border-[#2a2e39] p-4 space-y-2.5">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={analysisQuestion}
-                    onChange={(e) => setAnalysisQuestion(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && analysisQuestion.trim() && !analysis.loading) requestAnalysis(analysis.trade, analysisQuestion.trim());
-                    }}
-                    maxLength={300}
-                    disabled={analysis.loading}
-                    placeholder="سؤالی درباره‌ی این معامله داری؟"
-                    className="flex-1 min-w-0 bg-[#131722] border border-[#2a2e39] rounded-xl px-3.5 py-2.5 text-[11px] text-white outline-none focus:border-purple-500/50 transition-colors placeholder:text-gray-500 disabled:opacity-50"
-                  />
-                  <button
-                    onClick={() => requestAnalysis(analysis.trade, analysisQuestion.trim())}
-                    disabled={analysis.loading || !analysisQuestion.trim()}
-                    className="shrink-0 bg-purple-500 hover:bg-purple-600 disabled:opacity-40 disabled:hover:bg-purple-500 text-white w-10 h-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {analysis.quota && (
-                  <p className="text-[11px] text-gray-400 leading-relaxed">
-                    {analysis.quota.remaining > 0
-                      ? <>امروز {num(analysis.quota.remaining)} تحلیل از {num(analysis.quota.limit)} تحلیلِ رایگانت باقی مانده.</>
-                      : <>سهمیه‌ی امروزت تمام شد. فردا {num(analysis.quota.limit)} تحلیل تازه داری.</>}
-                  </p>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── جزئیات امتیاز دقت ── */}
-      <AnimatePresence>
-        {accuracyTrade?.accuracy && (
-          <AccuracyDetail
-            trade={accuracyTrade}
-            onClose={() => setAccuracyTrade(null)}
-            onAnalyze={() => { const t = accuracyTrade; setAccuracyTrade(null); openAnalysis(t); }}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* ── گزارش هفتگی ── */}
-      <AnimatePresence>
-        {showReport && weeklyReport && <WeeklyReportModal report={weeklyReport} onClose={dismissReport} />}
-      </AnimatePresence>
-
-      {/* ── چک‌این صبح ── */}
-      <AnimatePresence>
-        {/* ⚠️ دیده شدنِ چک‌این *مشتق* است، نه فقط یک پرچمِ قفل‌شده.
-            🐛 پیش‌تر فقط به showCheckIn نگاه می‌شد و چون پیمانِ روز زودتر از
-            وضعیتِ مسیر می‌رسید، چک‌این در همان پنجره‌ی کوتاه باز می‌شد و دیگر
-            بسته نمی‌شد — نتیجه‌اش این بود که تور و مودال خوش‌آمد روی یک چک‌این
-            بازِ زیرشان می‌نشستند. حالا هر کدام از این‌ها که روی صفحه باشد،
-            چک‌این کنار می‌رود و بعدش خودش برمی‌گردد. */}
-        {showCheckIn && !showWelcome && !tourHoldsScreen && !onboardingOpen && (
-          <DailyCheckIn
-            initial={dailyPlan?.plan ?? null}
-            onSubmit={submitPlan} onSkip={skipCheckIn}
-            saving={planSaving} error={planError}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* ── گزارش پایان روز ── */}
-      <AnimatePresence>
-        {showDayReview && dailyPlan?.review && (
-          <DayReviewModal review={dailyPlan.review} streak={dailyPlan.streak} onClose={() => setShowDayReview(false)} />
-        )}
-      </AnimatePresence>
-
-      {/* ── اولین برخورد: هوگو خودش را معرفی می‌کند و مسیر را نشان می‌دهد ──
-          ⚠️ پیش از سؤال‌های آشنایی می‌آید نه بعدش: اول باید معلوم شود کاربر کجا
-          آمده، بعد از او سؤال پرسیده شود. به همین دلیل هم مودال سؤال‌ها تا وقتی
-          این باز است، بسته می‌ماند. */}
-      <AnimatePresence>
-        {showWelcome && journey && (
-          <WelcomeGate
-            state={journey}
-            name={displayName || null}
-            onStart={startJourney}
-            onSkip={skipJourney}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* ── جشن پایان مسیر — سرور تضمین می‌کند فقط یک‌بار ── */}
-      <AnimatePresence>
-        {showFinale && <JourneyFinale onClose={() => setShowFinale(false)} />}
-      </AnimatePresence>
-    </div>
+    <AppShell
+      route={route}
+      navigate={navigate}
+      isDrawerOpen={isDrawerOpen}
+      setIsDrawerOpen={setIsDrawerOpen}
+      accountMenuOpen={accountMenuOpen}
+      setAccountMenuOpen={setAccountMenuOpen}
+      connection={connection}
+      tick={tick}
+      priceFlash={priceFlash}
+      userState={userState}
+      profile={profile}
+      progress={progress}
+      displayName={displayName}
+      userPhone={userPhone}
+      totalTrades={totalTrades}
+      winRate={winRate}
+      isAdmin={isAdmin}
+      isMuted={isMuted}
+      toggleMute={toggleMute}
+      doLogout={doLogout}
+      weeklyReport={weeklyReport}
+      reportIsNew={reportIsNew}
+      setShowReport={setShowReport}
+      hugoTourApiRef={hugoTourApiRef}
+      overlays={<GlobalOverlays
+        authToken={authToken} route={route}
+        toasts={toasts} removeToast={removeToast}
+        quiz={quiz} quizIndex={quizIndex} quizSaving={quizSaving} answerQuiz={answerQuiz} onboardingOpen={onboardingOpen}
+        analysis={analysis} setAnalysis={setAnalysis}
+        analysisQuestion={analysisQuestion} setAnalysisQuestion={setAnalysisQuestion}
+        requestAnalysis={requestAnalysis} openAnalysis={openAnalysis}
+        accuracyTrade={accuracyTrade} setAccuracyTrade={setAccuracyTrade}
+        weeklyReport={weeklyReport} showReport={showReport} dismissReport={dismissReport}
+        dailyPlan={dailyPlan} showCheckIn={showCheckIn} skipCheckIn={skipCheckIn}
+        submitPlan={submitPlan} planSaving={planSaving} planError={planError}
+        showDayReview={showDayReview} setShowDayReview={setShowDayReview}
+        journey={journey} showWelcome={showWelcome} startJourney={startJourney}
+        skipJourney={skipJourney} displayName={displayName}
+        showFinale={showFinale} setShowFinale={setShowFinale}
+        tourHoldsScreen={tourHoldsScreen}
+      />}
+    >
+      <AnnouncementBanner announcement={announcement} onDismiss={dismissAnnouncement} />
+      <PageFade routeKey={route}>
+      <Suspense fallback={<RouteLoading />}>
+
+      {/* ════ TERMINAL PAGE ════ */}
+      {route === 'terminal' && (
+        <Terminal
+          tick={tick} orderBook={orderBook} userState={userState} dailyPlan={dailyPlan}
+          timeframe={timeframe} setTimeframe={setTimeframe} tfCandles={tfCandles} candles={candles}
+          historyState={historyState} historyLoading={historyLoading} historyError={historyError}
+          chartView={chartView} setChartView={setChartView} chartReset={chartReset} setChartReset={setChartReset}
+          chartTool={chartTool} setChartTool={setChartTool} handleToolDone={handleToolDone} hintChartToolOnce={hintChartToolOnce}
+          drawings={drawings} setDrawings={setDrawings}
+          handleAddDrawing={chartDrawings.add} handleRemoveDrawing={chartDrawings.remove} handleUpdateDrawing={chartDrawings.update}
+          magnet={magnet} setMagnet={setMagnet} setVisibleCandles={setVisibleCandles}
+          selectedPrice={selectedPrice} setSelectedPrice={setSelectedPrice}
+          orderPreview={orderPreview} setOrderPreview={setOrderPreview}
+          openTpSlSignal={openTpSlSignal} revengeGhost={revengeGhost}
+          handlePlaceOrder={handlePlaceOrder} handleClosePosition={handleClosePosition}
+          openAnalysis={openAnalysis} openDeepAnalysis={openDeepAnalysis} setAccuracyTrade={setAccuracyTrade}
+          bottomTab={bottomTab} setBottomTab={setBottomTab} positionsSectionRef={positionsSectionRef}
+          mobileTerminalTab={mobileTerminalTab} setMobileTerminalTab={setMobileTerminalTab}
+          showMobileBook={showMobileBook} setShowMobileBook={setShowMobileBook}
+          setShowCheckIn={setShowCheckIn} setShowDayReview={setShowDayReview}
+        />
+      )}
+
+      {/* ════ DASHBOARD PAGE ════ */}
+      {route === 'dashboard' && (
+        <Dashboard
+          journey={journey}
+          skipJourney={skipJourney}
+          resumeJourney={resumeJourney}
+          nextAction={nextAction}
+          navigate={navigate}
+          setBottomTab={setBottomTab}
+          positionsSectionRef={positionsSectionRef}
+          quiz={quiz}
+          quizIndex={quizIndex}
+          quizSaving={quizSaving}
+          quizDismissed={quizDismissed}
+          setQuizDismissed={setQuizDismissed}
+          answerQuiz={answerQuiz}
+          progress={progress}
+          missions={missions}
+          profile={profile}
+          userState={userState}
+          totalTrades={totalTrades}
+          winRate={winRate}
+          dnaInsights={dnaInsights}
+        />
+      )}
+
+      {/* ════ ARENA (DECISION FIELD) PAGE ════ */}
+      {route === 'arena' && <Arena token={authToken} />}
+
+      {/* ════ ACADEMY (SKILL PATH) PAGE ════ */}
+      {route === 'academy' && <SkillPath token={authToken} />}
+
+      {/* ════ PROFILE (DNA) PAGE ════ */}
+      {route === 'profile' && (
+        <Dna
+          tDna={tDna}
+          dnaInsights={dnaInsights}
+          dnaProfile={dnaProfile}
+          onNavigate={navigate}
+        />
+      )}
+
+      {/* ════ AI MENTOR PAGE ════ */}
+      {route === 'ai-mentor' && (
+        <Mentor
+          patterns={patterns}
+          commitment={commitment}
+          acceptRule={acceptRule}
+          acceptingRule={acceptingRule}
+          scrollRef={aiChat.scrollRef}
+          messages={aiChat.messages}
+          input={aiChat.input}
+          onInputChange={aiChat.setInput}
+          loading={aiChat.loading}
+          onSend={aiChat.send}
+        />
+      )}
+
+      {/* ════ ACCOUNT PAGE ════ */}
+      {route === 'account' && (
+        <AccountPage
+          profile={profile}
+          progress={progress}
+          userPhone={userPhone}
+          totalTrades={totalTrades}
+          winRate={winRate}
+          totalPnl={userState?.pnl || 0}
+          accurateCount={accurateCount}
+          nameDraft={profileNameDraft}
+          emailDraft={profileEmailDraft}
+          onNameChange={setProfileNameDraft}
+          onEmailChange={setProfileEmailDraft}
+          onSave={saveProfile}
+          saving={profileSaving}
+          avatarSaving={avatarSaving}
+          onChooseAvatar={saveAvatar}
+          isMuted={isMuted}
+          onToggleMute={toggleMute}
+          confirmReset={confirmReset}
+          onConfirmReset={() => setConfirmReset(true)}
+          onCancelReset={() => setConfirmReset(false)}
+          onReset={() => { sendAction({ type: 'RESET_ACCOUNT' }); setConfirmReset(false); }}
+          onLogout={doLogout}
+        />
+      )}
+
+      {/* ════ PRICING PAGE ════ */}
+      {route === 'pricing' && (
+        <Pricing token={authToken} plan={profile?.plan} planExpiresAt={profile?.planExpiresAt} />
+      )}
+      </Suspense>
+      </PageFade>
+    </AppShell>
     </HugoTourProvider>
   );
 }
