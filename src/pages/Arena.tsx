@@ -31,11 +31,11 @@ import { AttemptAiReview } from '../arena/AttemptAiReview';
 import { useHugo } from '../hugo/HugoProvider';
 
 /** برچسب فارسیِ تایم‌فریم‌های قابل انتخاب در تمرین آزاد — باید با INTERVALS در goldHistory.js یکی بماند. */
-const INTERVAL_LABEL: Record<string, string> = { '1m': '۱ دقیقه', '5m': '۵ دقیقه', '15m': '۱۵ دقیقه', '1h': '۱ ساعته', '4h': '۴ ساعته' };
+const INTERVAL_LABEL: Record<string, string> = { '1m': '1 دقیقه', '5m': '5 دقیقه', '15m': '15 دقیقه', '1h': '1 ساعته', '4h': '4 ساعته' };
 /** بازه‌های آماده — روز به عقب از همین لحظه. */
 const RANGE_PRESETS: { label: string; days: number }[] = [
-  { label: '۱ روز', days: 1 }, { label: '۳ روز', days: 3 }, { label: '۷ روز', days: 7 },
-  { label: '۱۴ روز', days: 14 }, { label: '۳۰ روز', days: 30 },
+  { label: '1 روز', days: 1 }, { label: '3 روز', days: 3 }, { label: '7 روز', days: 7 },
+  { label: '14 روز', days: 14 }, { label: '30 روز', days: 30 },
 ];
 
 const BEHAVIOR_LABEL: Record<string, string> = {
@@ -748,7 +748,7 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
                   {levelMode === 'percent' && <div className="grid grid-cols-4 gap-1.5">{[0.5, 1, 2, 3].map((value) => <button key={value} type="button" onClick={() => { setStopLossPercent(String(value)); setTakeProfitPercent(String(value * 2)); }} className="rounded-lg border border-[#2a2e39] bg-[#131722] py-1.5 text-[11px] text-gray-400 transition-colors hover:border-amber-500/40 hover:text-amber-300">ریسک {value}٪</button>)}</div>}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[11px] text-gray-400"><span>ورود: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>ریسک به ریوارد: <b className="text-amber-300">{risk ? `۱ : ${num(reward/risk,2)}` : '—'}</b></span></div>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[11px] text-gray-400"><span>ورود: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>ریسک به ریوارد: <b className="text-amber-300">{risk ? `1 : ${num(reward/risk,2)}` : '—'}</b></span></div>
 
                 {levelError && <p className="flex items-center gap-1.5 text-[11px] text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{levelError}</p>}
                 <button disabled={busy || Boolean(levelError)} onClick={submitOpen}
@@ -767,7 +767,7 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
               <div className="space-y-1.5">
                 {(state.trades ?? []).filter((t: any) => t.status === 'closed').map((t: any) => (
                   <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#131722] p-2 text-[11px]">
-                    <span className={t.type === 'buy' ? 'text-emerald-400' : 'text-red-400'}>{t.type === 'buy' ? 'خرید' : 'فروش'} · {num(t.pnl ?? 0)} ت</span>
+                    <span className={t.type === 'buy' ? 'text-emerald-400' : 'text-red-400'}>{t.type === 'buy' ? 'خرید' : 'فروش'} · {num(t.pnl ?? 0)} تومان</span>
                     <div className="flex items-center gap-1.5">
                       <button onClick={() => onAnalyzeTrade({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
                         className="flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">

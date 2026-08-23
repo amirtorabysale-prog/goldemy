@@ -4,6 +4,7 @@
  * عمق بازار سمت خرید و فروش. کلیک روی هر ردیف، قیمت را به فرم سفارش می‌برد.
  */
 
+import { formatPrice, num } from '../lib/format';
 import type { OrderBook, MarketTick } from '../types';
 
 export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false }: {
@@ -24,7 +25,7 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
               تا وقتی از سفارش‌های واقعی کاربران ساخته نشده، کاربر باید بداند. */}
           <span className="text-[11px] text-gray-400 border border-[#2a2e39] rounded px-1 py-0.5">شبیه‌سازی</span>
         </span>
-        <span className={`text-[11px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.change >= 0 ? '▲' : '▼'} {Math.abs(tick.change).toLocaleString('fa-IR-u-nu-latn')}</span>
+        <span className={`text-[11px] font-mono font-bold ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.change >= 0 ? '▲' : '▼'} {formatPrice(Math.abs(tick.change))}</span>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 text-[11px] font-mono">
         {asks.map((a, i) => {
@@ -32,21 +33,21 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
           return (
             <div key={`a-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
               <div className="absolute inset-0 bg-red-500/10 rounded opacity-50" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, right: 0 }} />
-              <span className="text-red-400 relative z-10 font-bold">{amt.toFixed(1)}</span>
-              <span className="text-gray-300 relative z-10 group-hover:text-white">{prc.toLocaleString('fa-IR-u-nu-latn')}</span>
+              <span className="text-red-400 relative z-10 font-bold">{num(amt, 1)}</span>
+              <span className="text-gray-300 relative z-10 group-hover:text-white">{formatPrice(prc)}</span>
             </div>
           );
         })}
         <div className="text-center py-2 border-y border-[#2a2e39] my-1 bg-[#131722]">
-          <span className={`font-bold text-sm ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{tick.price.toLocaleString('fa-IR-u-nu-latn')}</span>
+          <span className={`font-bold text-sm ${tick.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatPrice(tick.price)}</span>
         </div>
         {bids.map((b, i) => {
           const amt = Number(b.volume ?? 0); const prc = Number(b.price ?? 0);
           return (
             <div key={`b-${i}`} className="flex justify-between py-1.5 px-2 rounded hover:bg-white/5 cursor-pointer relative group" onClick={() => onPriceSelect(prc)}>
               <div className="absolute inset-0 bg-emerald-500/10 rounded opacity-50" style={{ width: `${Math.min((amt / 50) * 100, 100)}%`, right: 0 }} />
-              <span className="text-emerald-400 relative z-10 font-bold">{amt.toFixed(1)}</span>
-              <span className="text-gray-300 relative z-10 group-hover:text-white">{prc.toLocaleString('fa-IR-u-nu-latn')}</span>
+              <span className="text-emerald-400 relative z-10 font-bold">{num(amt, 1)}</span>
+              <span className="text-gray-300 relative z-10 group-hover:text-white">{formatPrice(prc)}</span>
             </div>
           );
         })}

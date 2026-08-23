@@ -20,6 +20,7 @@ import {
 import { ChartToolRail, TOOL_LABEL, type ChartTool } from '../chart/tools';
 import { PositionZoneOverlay, type PositionZoneMark } from '../chart/positionZone';
 import { CHART_SURFACE, chartLayout, candleColors } from '../lib/theme';
+import { num } from '../lib/format';
 
 export type ArenaCandle = { time: number; open: number; high: number; low: number; close: number };
 
@@ -485,7 +486,7 @@ export function ArenaChart({
           {hover && (
             <div className="pointer-events-none absolute left-2 top-2 z-10 flex flex-wrap gap-x-3 rounded-lg border border-[#2a2e39] bg-[#131722]/90 px-2.5 py-1.5 text-[11px] font-mono" dir="ltr">
               {([['O', hover.open], ['H', hover.high], ['L', hover.low], ['C', hover.close]] as const).map(([label, value]) => (
-                <span key={label} className="text-gray-400">{label} <span className={hoverUp ? 'text-emerald-400' : 'text-red-400'}>{Number(value).toLocaleString('en-US')}</span></span>
+                <span key={label} className="text-gray-400">{label} <span className={hoverUp ? 'text-emerald-400' : 'text-red-400'}>{num(Number(value), 2)}</span></span>
               ))}
             </div>
           )}

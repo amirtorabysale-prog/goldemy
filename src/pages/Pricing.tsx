@@ -17,6 +17,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Check, Gem, Sparkles, Crown, Send, Copy, CheckCircle2, ChevronDown, HelpCircle } from 'lucide-react';
 import { BACKEND_URL } from '../lib/constants';
 import { useSiteContent, pick } from '../lib/useSiteContent';
+import { formatPrice } from '../lib/format';
 
 type PlanId = 'free' | 'silver' | 'gold';
 
@@ -40,8 +41,8 @@ const TIER_FALLBACK: Record<PlanId, { title: string; subtitle: string; price: nu
   free: {
     title: 'رایگان', subtitle: 'برای شروع و آشنایی', price: 0, period: 'همیشه', badgeText: '',
     features: [
-      '۳ بار «تمرین آزاد» در کل حساب',
-      '۳ سناریوی آموزشیِ میدان تصمیم در روز',
+      '3 بار «تمرین آزاد» در کل حساب',
+      '3 سناریوی آموزشیِ میدان تصمیم در روز',
       'سهمیه‌ی پایه‌ی تحلیل هوش‌مصنوعی (بر اساس سطح شما)',
       'دسترسی کامل به ترمینال معاملاتی و مربی هوشمند',
     ],
@@ -49,9 +50,9 @@ const TIER_FALLBACK: Record<PlanId, { title: string; subtitle: string; price: nu
   silver: {
     title: 'نقره‌ای', subtitle: 'برای تمرین جدی‌تر', price: 199000, period: 'تومان / ماه', badgeText: '',
     features: [
-      '۲۰ بار «تمرین آزاد» در کل حساب',
-      '۱۵ سناریوی آموزشیِ میدان تصمیم در روز',
-      '۵+ تحلیل هوش‌مصنوعیِ اضافه در روز، روی سقفِ سطح شما',
+      '20 بار «تمرین آزاد» در کل حساب',
+      '15 سناریوی آموزشیِ میدان تصمیم در روز',
+      '5+ تحلیل هوش‌مصنوعیِ اضافه در روز، روی سقفِ سطح شما',
       'همه‌ی قابلیت‌های پلن رایگان',
     ],
   },
@@ -81,7 +82,7 @@ const FAQ_FALLBACK = [
   },
 ];
 
-const priceLabel = (n: number) => (n <= 0 ? '۰' : new Intl.NumberFormat('fa-IR-u-nu-latn').format(n));
+const priceLabel = (n: number) => (n <= 0 ? '0' : formatPrice(n));
 
 function RequestButton({
   token, tier, planTitle, disabled, label, busyLabel,

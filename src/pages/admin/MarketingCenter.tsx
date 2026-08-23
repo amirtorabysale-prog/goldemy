@@ -14,11 +14,11 @@ import {
   Plus, Trash2, Pencil, Check, X, Send, RefreshCw, AlertTriangle, Clock,
   type LucideIcon,
 } from 'lucide-react';
+import { dateTime, num } from '../../lib/format';
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
 
-const num = (n: number | null | undefined) => new Intl.NumberFormat('fa-IR-u-nu-latn').format(Number(n) || 0);
-const timeLabel = (iso: string) => new Date(iso).toLocaleString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const timeLabel = (iso: string) => dateTime(iso);
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString('fa-IR-u-nu-latn', { month: 'short', day: 'numeric' });
 
 const WEEKDAY_LABEL = ['یک‌شنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه', 'شنبه'];
@@ -443,7 +443,7 @@ function Generate({ api, meta }: { api: Api; meta: any }) {
         </div>
         <button disabled={busy || !channelId || !type} onClick={generate}
           className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer flex items-center justify-center gap-1.5">
-          <Sparkles className="h-4 w-4" /> {busy ? 'در حال تولید…' : 'تولید ۳ نسخه'}
+          <Sparkles className="h-4 w-4" /> {busy ? 'در حال تولید…' : 'تولید 3 نسخه'}
         </button>
         {error && <p className="text-[11px] text-red-400">{error}</p>}
       </Panel>
@@ -721,7 +721,7 @@ function ContentCalendar({ api }: { api: Api }) {
   }
 
   return (
-    <Panel title="تقویمِ محتوا (۷ روزِ آینده)">
+    <Panel title="تقویمِ محتوا (7 روزِ آینده)">
       {Object.keys(groups).length === 0 ? <p className="text-[11px] text-gray-400 py-6 text-center">محتوایی زمان‌بندی یا منتشرشده در این بازه نیست.</p> : (
         <div className="space-y-3">
           {Object.entries(groups).map(([date, items]) => (
