@@ -19,7 +19,7 @@ import {
 } from '../chart/drawings';
 import { ChartToolRail, TOOL_LABEL, type ChartTool } from '../chart/tools';
 import { PositionZoneOverlay, type PositionZoneMark } from '../chart/positionZone';
-import { CHART_SURFACE, chartLayout, candleColors } from '../lib/theme';
+import { CHART_MARKER, CHART_MARKET, CHART_SURFACE, candleColors, chartLayout } from '../lib/theme';
 import { num } from '../lib/format';
 
 export type ArenaCandle = { time: number; open: number; high: number; low: number; close: number };
@@ -361,7 +361,7 @@ export function ArenaChart({
 
     const decision = !planning && contextCount < clean.length ? clean[contextCount] : null;
     const markers: any[] = decision ? [{
-      time: decision.time as never, position: 'aboveBar', color: '#f59e0b',
+      time: decision.time as never, position: 'aboveBar', color: CHART_MARKER.brand,
       shape: 'arrowDown', text: 'شروع میدان تصمیم',
     }] : [];
     for (const trade of trades) {
@@ -369,7 +369,7 @@ export function ArenaChart({
       if (opened) markers.push({
         time: opened.time as never,
         position: trade.type === 'buy' ? 'belowBar' : 'aboveBar',
-        color: trade.type === 'buy' ? '#10b981' : '#ef4444',
+        color: trade.type === 'buy' ? CHART_MARKET.up : CHART_MARKET.down,
         shape: trade.type === 'buy' ? 'arrowUp' : 'arrowDown',
         text: trade.type === 'buy' ? 'ورود خرید' : 'ورود فروش',
       });
@@ -378,7 +378,7 @@ export function ArenaChart({
         const reason = events.find((event) => event.kind === 'close' && event.atCursor === trade.closeCursor)?.payload?.reason;
         markers.push({
           time: closed.time as never, position: 'aboveBar',
-          color: reason === 'stop' ? '#ef4444' : '#f59e0b', shape: 'circle',
+          color: reason === 'stop' ? CHART_MARKET.down : CHART_MARKER.brand, shape: 'circle',
           text: reason === 'stop' ? 'Stop' : reason === 'target' ? 'Target' : 'خروج',
         });
       }
@@ -408,9 +408,9 @@ export function ArenaChart({
         price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title,
       }));
 
-    if (marks.entry != null) add(marks.entry, marks.side === 'sell' ? '#f59e0b' : '#38bdf8', 'ورود');
-    if (marks.stopLoss != null) add(marks.stopLoss, '#ef4444', 'حد ضرر');
-    if (marks.takeProfit != null) add(marks.takeProfit, '#10b981', 'حد سود');
+    if (marks.entry != null) add(marks.entry, marks.side === 'sell' ? CHART_MARKER.brand : CHART_MARKER.preview, 'ورود');
+    if (marks.stopLoss != null) add(marks.stopLoss, CHART_MARKET.down, 'حد ضرر');
+    if (marks.takeProfit != null) add(marks.takeProfit, CHART_MARKET.up, 'حد سود');
 
     // ⚠️ همان مشکلِ MazneChart: محدوده‌ی خودکارِ محور قیمت فقط از روی کندل‌ها
     // حساب می‌شود و از وجود حد ضرر/حد سود بی‌خبر است. بدون این، ناحیه‌ی رنگیِ
@@ -479,35 +479,35 @@ export function ArenaChart({
         />
 
         <div className={`relative flex-1 min-w-0 ${dragging ? '[&_canvas]:cursor-grabbing' : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''}`}>
-          <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-[#2a2e39]" />
+          <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
 
           <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 
           {hover && (
-            <div className="pointer-events-none absolute left-2 top-2 z-10 flex flex-wrap gap-x-3 rounded-lg border border-[#2a2e39] bg-[#131722]/90 px-2.5 py-1.5 text-[11px] font-mono" dir="ltr">
+            <div className="pointer-events-none absolute left-2 top-2 z-10 flex flex-wrap gap-x-3 rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-[11px] font-mono" dir="ltr">
               {([['O', hover.open], ['H', hover.high], ['L', hover.low], ['C', hover.close]] as const).map(([label, value]) => (
-                <span key={label} className="text-gray-400">{label} <span className={hoverUp ? 'text-emerald-400' : 'text-red-400'}>{num(Number(value), 2)}</span></span>
+                <span key={label} className="text-muted">{label} <span className={hoverUp ? 'text-up' : 'text-down-text'}>{num(Number(value), 2)}</span></span>
               ))}
             </div>
           )}
 
           {planning && candles.length > 0 && (
-            <div className="pointer-events-none absolute inset-y-0 right-0 border-r-2 border-dashed border-amber-400">
-              <span className="absolute right-2 top-12 whitespace-nowrap rounded bg-amber-500 px-2 py-1 text-[10px] font-bold text-slate-900">شروع میدان تصمیم</span>
+            <div className="pointer-events-none absolute inset-y-0 right-0 border-r-2 border-dashed border-brand">
+              <span className="absolute right-2 top-12 whitespace-nowrap rounded bg-brand px-2 py-1 text-[10px] font-bold text-surface">شروع میدان تصمیم</span>
             </div>
           )}
 
           {planning && candles.length === 0 && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6 text-center" role="status">
-              <div className="max-w-md rounded-xl border border-amber-500/30 bg-[#131722]/95 px-4 py-3 shadow-xl">
-                <p className="text-xs font-bold text-amber-300">برای این سناریو کندل زمینه تعریف نشده است</p>
-                <p className="mt-1.5 text-[11px] leading-5 text-gray-300">بازه سناریو از ابتدای دیتاست شروع شده؛ در پنل ادمین، شروع سناریو را بعد از چند کندل قرار بده تا گذشته بازار اینجا دیده شود.</p>
+              <div className="max-w-md rounded-xl border border-brand/30 bg-surface/95 px-4 py-3 shadow-xl">
+                <p className="text-xs font-bold text-brand">برای این سناریو کندل زمینه تعریف نشده است</p>
+                <p className="mt-1.5 text-[11px] leading-5 text-ink-2">بازه سناریو از ابتدای دیتاست شروع شده؛ در پنل ادمین، شروع سناریو را بعد از چند کندل قرار بده تا گذشته بازار اینجا دیده شود.</p>
               </div>
             </div>
           )}
 
           {tool !== 'none' && !textDraft && (
-            <div className="pointer-events-none absolute bottom-8 left-12 z-10 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300">
+            <div className="pointer-events-none absolute bottom-8 left-12 z-10 rounded-lg border border-brand/40 bg-brand/15 px-2.5 py-1 text-[11px] font-bold text-brand">
               {needed === 1
                 ? `${TOOL_LABEL[tool]}: روی چارت بزن`
                 : `${TOOL_LABEL[tool]}: نقطه ${pendingCount + 1} از ${needed}`}
@@ -515,7 +515,7 @@ export function ArenaChart({
           )}
 
           {textDraft && (
-            <div className="absolute bottom-8 left-12 z-20 flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-[#131722] p-1.5">
+            <div className="absolute bottom-8 left-12 z-20 flex items-center gap-1.5 rounded-lg border border-brand/50 bg-surface p-1.5">
               <input
                 autoFocus value={textDraft.value} maxLength={60}
                 onChange={(event) => setTextDraft({ ...textDraft, value: event.target.value })}
@@ -524,23 +524,23 @@ export function ArenaChart({
                   if (event.key === 'Escape') { setTextDraft(null); setTool('none'); }
                 }}
                 placeholder="یادداشتت را بنویس..."
-                className="w-40 bg-transparent text-[11px] text-white outline-none placeholder:text-gray-500"
+                className="w-40 bg-transparent text-[11px] text-ink outline-none placeholder:text-muted"
               />
-              <button onClick={commitText} className="px-1.5 text-[11px] font-bold text-amber-400">ثبت</button>
+              <button onClick={commitText} className="px-1.5 text-[11px] font-bold text-brand">ثبت</button>
             </div>
           )}
 
           {tool === 'none' && selected && (
-            <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-[#131722]/95 px-2 py-1.5">
-              <span className="text-[11px] font-bold text-amber-300">{TOOL_LABEL[selected.kind]} انتخاب شد</span>
-              <button onClick={removeSelected} className="flex items-center gap-1 rounded border border-red-500/30 px-1.5 py-0.5 text-[11px] font-bold text-red-400">
+            <div className="absolute bottom-8 left-12 z-10 flex items-center gap-2 rounded-lg border border-brand/40 bg-surface/95 px-2 py-1.5">
+              <span className="text-[11px] font-bold text-brand">{TOOL_LABEL[selected.kind]} انتخاب شد</span>
+              <button onClick={removeSelected} className="flex items-center gap-1 rounded border border-down/30 px-1.5 py-0.5 text-[11px] font-bold text-down-text">
                 <X className="h-3 w-3" /> حذف
               </button>
             </div>
           )}
         </div>
       </div>
-      <p className="text-[10px] text-gray-500">تحلیل‌ها فقط برای همین تلاش ذخیره می‌شوند و با جلو رفتن کندل‌ها جابه‌جا نمی‌شوند.</p>
+      <p className="text-[10px] text-muted">تحلیل‌ها فقط برای همین تلاش ذخیره می‌شوند و با جلو رفتن کندل‌ها جابه‌جا نمی‌شوند.</p>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   createChart, CandlestickSeries, LineSeries, ColorType,
   type IChartApi, type ISeriesApi,
 } from 'lightweight-charts';
+import { CHART_MARKER, CHART_MARKET, CHART_SURFACE } from '../lib/theme';
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number };
 export type Point = { index: number; price: number };
@@ -53,18 +54,18 @@ export function DrawChart({
     if (!box) return;
 
     const chart = createChart(box, {
-      layout: { background: { type: ColorType.Solid, color: '#171d2b' }, textColor: '#8e929e', fontFamily: 'inherit' },
-      grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
-      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.15, bottom: 0.15 } },
-      timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, barSpacing: 8, minBarSpacing: 2 },
+      layout: { background: { type: ColorType.Solid, color: CHART_SURFACE.background }, textColor: CHART_SURFACE.text, fontFamily: 'inherit' },
+      grid: { vertLines: { color: CHART_SURFACE.grid }, horzLines: { color: CHART_SURFACE.grid } },
+      rightPriceScale: { borderColor: CHART_SURFACE.border, scaleMargins: { top: 0.15, bottom: 0.15 } },
+      timeScale: { borderColor: CHART_SURFACE.border, timeVisible: true, secondsVisible: false, barSpacing: 8, minBarSpacing: 2 },
       crosshair: { mode: 0 },
       autoSize: true,
     });
 
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#10b981', downColor: '#ef4444',
-      borderUpColor: '#10b981', borderDownColor: '#ef4444',
-      wickUpColor: '#10b981', wickDownColor: '#ef4444',
+      upColor: CHART_MARKET.up, downColor: CHART_MARKET.down,
+      borderUpColor: CHART_MARKET.up, borderDownColor: CHART_MARKET.down,
+      wickUpColor: CHART_MARKET.up, wickDownColor: CHART_MARKET.down,
       priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
     });
 
@@ -113,8 +114,8 @@ export function DrawChart({
     const misses = highlight?.misses ?? [];
     series.setData(candles.map((c, i) => ({
       time: c.time as never, open: c.open, high: c.high, low: c.low, close: c.close,
-      ...(hits.includes(i) ? { color: '#38bdf8', wickColor: '#38bdf8', borderColor: '#38bdf8' } : {}),
-      ...(misses.includes(i) ? { color: '#f59e0b', wickColor: '#f59e0b', borderColor: '#f59e0b' } : {}),
+      ...(hits.includes(i) ? { color: CHART_MARKER.preview, wickColor: CHART_MARKER.preview, borderColor: CHART_MARKER.preview } : {}),
+      ...(misses.includes(i) ? { color: CHART_MARKER.brand, wickColor: CHART_MARKER.brand, borderColor: CHART_MARKER.brand } : {}),
     })));
   }, [highlight, candles]);
 
@@ -131,7 +132,7 @@ export function DrawChart({
     // خط در سراسر چارت امتداد پیدا می‌کند، نه فقط بین دو نقطه — چون سنجش هم
     // همین‌طور است: خط روند بعد از آخرین کف هم ادامه دارد.
     const series = chart.addSeries(LineSeries, {
-      color: '#f59e0b', lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+      color: CHART_MARKER.brand, lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
     });
     series.setData(candles.map((c, i) => ({
       time: c.time as never, value: a.price + slope * (i - a.index),
@@ -141,9 +142,9 @@ export function DrawChart({
 
   return (
     <div className="space-y-2">
-      <div ref={boxRef} className="w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-[#2a2e39] cursor-crosshair" />
+      <div ref={boxRef} className="w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-line cursor-crosshair" />
       {pending && (
-        <p className="text-[11px] text-amber-300">نقطه‌ی اول ثبت شد. حالا نقطه‌ی دوم را بزن.</p>
+        <p className="text-[11px] text-brand">نقطه‌ی اول ثبت شد. حالا نقطه‌ی دوم را بزن.</p>
       )}
     </div>
   );

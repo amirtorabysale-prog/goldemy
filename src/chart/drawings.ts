@@ -37,6 +37,7 @@ import {
   type ChartPoint, type Drawing, type DrawingKind, type Point,
 } from './geometry';
 import { formatPercent, formatPrice } from '../lib/format';
+import { CHART_LABEL, CHART_MARKET, CHART_SURFACE, DRAWING_COLORS } from '../lib/theme';
 
 // ریاضیِ خالص در دو ماژول جدا زندگی می‌کند تا تست‌پذیر بماند. اینجا دوباره
 // صادر می‌شود چون مصرف‌کننده‌ها همه‌ی چیزهای مربوط به رسم را از همین یک ماژول
@@ -55,21 +56,13 @@ export {
  * دقیقاً یک رنگِ طلایی بودند و روی چارتِ شلوغ از هم قابل تشخیص نبودند. خط‌کش
  * قاعده‌ی خودش را دارد (سبز/قرمز بر اساسِ جهتِ حرکت) و اینجا دخالتی نمی‌کند.
  */
-const KIND_COLOR: Record<DrawingKind, string> = {
-  trend: '#f59e0b',   // amber — ابزار اصلیِ تحلیل، همان رنگِ قبلی
-  hline: '#38bdf8',   // sky — سطح حمایت/مقاومت
-  vline: '#94a3b8',   // slate — فقط نشانه‌ی زمان، ادعای قیمتی ندارد
-  rect: '#a78bfa',    // violet — ناحیه‌ی عرضه/تقاضا
-  fib: '#2dd4bf',     // teal — فیبوناچی
-  channel: '#f472b6', // pink — کانال موازی
-  measure: '#f59e0b', // بی‌اثر: خط‌کش رنگش را از جهت حرکت می‌گیرد، نه از اینجا
-  text: '#facc15',    // yellow — یادداشت
-};
-/** سفیدِ خنثی برای انتخاب — چون حالا هر ابزار هویت رنگی خودش را دارد، رنگِ «انتخاب‌شده» نباید با هیچ‌کدام قاطی شود. */
-const COLOR_SELECTED = '#f8fafc';
-const COLOR_UP = '#10b981';
-const COLOR_DOWN = '#ef4444';
-const LABEL_BG = '#0d0f14';
+// رنگ‌ها همه از src/lib/theme.ts می‌آیند — یک منبع، تا نسخه‌ی دوم از سبزِ
+// بازار دوباره اینجا متولد نشود (یک‌بار شد).
+const KIND_COLOR: Record<DrawingKind, string> = DRAWING_COLORS;
+const COLOR_SELECTED = CHART_LABEL.selected;
+const COLOR_UP = CHART_MARKET.up;
+const COLOR_DOWN = CHART_MARKET.down;
+const LABEL_BG = CHART_LABEL.background;
 const WIDTH = 1.6;
 const WIDTH_SELECTED = 2.6;
 const HANDLE_RADIUS = 4;
@@ -263,7 +256,7 @@ class DrawingsRenderer implements IPrimitivePaneRenderer {
       ctx.arc(p.x * hr, p.y * vr, radius, 0, Math.PI * 2);
       ctx.fill();
       // حلقه‌ی تیره دور دستگیره تا روی کندل‌ها گم نشود
-      ctx.strokeStyle = '#171d2b';
+      ctx.strokeStyle = CHART_SURFACE.background;
       ctx.lineWidth = 1.5 * hr;
       ctx.stroke();
     }

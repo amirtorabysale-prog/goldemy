@@ -45,23 +45,23 @@ export function ScenarioRangeChart({ candles, startIndex, endIndex, contextBars,
         event.preventDefault();
         onChartClick?.(indexAt(event.clientX));
       }}
-      className={`absolute z-20 inset-y-0 left-0 right-[56px] overflow-hidden ${placementMode ? 'cursor-crosshair ring-2 ring-inset ring-fuchsia-400/70' : ''}`}
+      className={`absolute z-20 inset-y-0 left-0 right-[56px] overflow-hidden ${placementMode ? 'cursor-crosshair ring-2 ring-inset ring-info/70' : ''}`}
       dir="ltr"
       aria-label={placementMode ? 'یک کندل را برای نقطه حساس انتخاب کن' : undefined}
     >
-      <div className="absolute inset-y-0 bg-amber-400/10 border-x border-amber-300/40 pointer-events-none"
+      <div className="absolute inset-y-0 bg-brand/10 border-x border-brand/40 pointer-events-none"
         style={{ left: pct(startIndex), width: `${Math.max(0, (endIndex - startIndex) / last * 100)}%` }} />
-      <div className="absolute inset-y-0 bg-sky-400/10 pointer-events-none"
+      <div className="absolute inset-y-0 bg-info/10 pointer-events-none"
         style={{ left: pct(Math.max(0, startIndex - contextBars)), width: `${contextBars / last * 100}%` }} />
-      <div className="absolute inset-y-0 border-l-2 border-dashed border-sky-300 pointer-events-none" style={{ left: pct(startIndex) }}>
-        <span className="absolute top-2 left-1 text-[10px] bg-sky-500 text-white rounded px-1 whitespace-nowrap">مرز تصمیم</span>
+      <div className="absolute inset-y-0 border-l-2 border-dashed border-info pointer-events-none" style={{ left: pct(startIndex) }}>
+        <span className="absolute top-2 left-1 text-[10px] bg-info text-ink rounded px-1 whitespace-nowrap">مرز تصمیم</span>
       </div>
-      {criticalPoints.map((point) => <div key={point.ruleId} title={point.title} className={`absolute inset-y-6 pointer-events-none border ${point.ruleId === selectedRuleId ? 'border-fuchsia-300 bg-fuchsia-400/25' : 'border-amber-300/70 bg-amber-400/15'}`} style={{ left: pct(point.candleRange.start), width: `${Math.max(1, (point.candleRange.end - point.candleRange.start) / last * 100)}%` }} />)}
+      {criticalPoints.map((point) => <div key={point.ruleId} title={point.title} className={`absolute inset-y-6 pointer-events-none border ${point.ruleId === selectedRuleId ? 'border-info bg-info/25' : 'border-brand/70 bg-brand/15'}`} style={{ left: pct(point.candleRange.start), width: `${Math.max(1, (point.candleRange.end - point.candleRange.start) / last * 100)}%` }} />)}
       {(['start', 'end'] as const).map((which) => <button key={which} type="button" aria-label={which === 'start' ? 'جابجایی شروع' : 'جابجایی پایان'}
         onPointerDown={drag(which)} style={{ left: pct(which === 'start' ? startIndex : endIndex) }}
         className="absolute inset-y-0 -translate-x-1/2 w-8 cursor-ew-resize touch-none group">
-        <span className={`block mx-auto h-full border-l-2 ${which === 'start' ? 'border-emerald-400' : 'border-rose-400'}`} />
-        <span className={`absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full w-5 h-5 border-4 border-[#1e222d] ${which === 'start' ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+        <span className={`block mx-auto h-full border-l-2 ${which === 'start' ? 'border-series-2' : 'border-series-1'}`} />
+        <span className={`absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full w-5 h-5 border-4 border-surface-raised ${which === 'start' ? 'bg-series-2' : 'bg-series-1'}`} />
       </button>)}
     </div>
   </div>;

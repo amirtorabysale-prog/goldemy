@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { CHART_MARKET } from '../lib/theme';
 
 export function MiniPnlChart({ data }: { data: { time: string; pnl: number }[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -25,7 +26,7 @@ export function MiniPnlChart({ data }: { data: { time: string; pnl: number }[] }
       const y = h - ((d.pnl - minV) / range) * h;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = isPositive ? '#10b981' : '#ef4444';
+    ctx.strokeStyle = isPositive ? CHART_MARKET.up : CHART_MARKET.down;
     ctx.lineWidth = 2; ctx.stroke();
   }, [data]);
   return <canvas ref={canvasRef} className="w-full h-full" />;
