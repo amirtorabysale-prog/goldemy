@@ -18,7 +18,7 @@ import { ColorType } from 'lightweight-charts';
 
 /** سطوح — همان مقادیر --color-* در index.css. */
 export const CHART_SURFACE = {
-  /** زمینه‌ی خودِ بوم. کمی از --color-surface-raised تیره‌تر تا چارت از کارت جدا شود. */
+  /** زمینه‌ی خودِ بوم — همان --color-surface-chart در index.css. */
   background: '#171d2b',
   /** خطوط شبکه — روی --color-surface-raised نشسته‌اند. */
   grid: '#1e222d',

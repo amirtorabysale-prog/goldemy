@@ -119,7 +119,7 @@ export function Terminal({
   return (
     <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-white flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> ترمینال معاملاتی</h2>
+        <h2 className="text-sm font-bold text-ink flex items-center gap-2"><Activity className="h-4 w-4 text-brand" /> ترمینال معاملاتی</h2>
       </div>
 
       {/* سوئیچر تب در موبایل
@@ -127,12 +127,12 @@ export function Terminal({
           می‌گرفت — در حالی که ارقامش با Math.random ساخته می‌شوند و عمق واقعی
           بازار نیستند. حالا دو تب مانده (آنچه واقعاً کار می‌کنی) و دفتر سفارشات
           به‌صورت یک بخش جمع‌شونده زیر فرم سفارش رفته است. */}
-      <div className="flex xl:hidden bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1 gap-1">
+      <div className="flex xl:hidden bg-surface-raised border border-line rounded-xl p-1 gap-1">
         {([['chart', 'نمودار'], ['order', 'معامله']] as const).map(([id, label]) => (
           <button
             key={id}
             onClick={() => setMobileTerminalTab(id)}
-            className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === id ? 'bg-amber-500 text-slate-900 shadow-md' : 'text-gray-400 hover:text-white'}`}
+            className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === id ? 'bg-brand text-surface shadow-md' : 'text-muted hover:text-ink'}`}
           >
             {label}
           </button>
@@ -145,14 +145,14 @@ export function Terminal({
         <div className={`w-full xl:w-[65%] flex flex-col gap-2 ${mobileTerminalTab === 'chart' ? 'block' : 'hidden xl:flex'}`}>
           {/* نوار بالا: تایم‌فریم و سوئیچ نما. ابزارهای رسم عمداً اینجا
               نیستند — جایشان نوار عمودیِ کنار چارت است، مثل ابزارهای حرفه‌ای. */}
-          <div className="flex flex-wrap items-center gap-2 bg-[#1e222d] border border-[#2a2e39] rounded-xl p-1.5">
+          <div className="flex flex-wrap items-center gap-2 bg-surface-raised border border-line rounded-xl p-1.5">
             {chartView === 'mazne' && (
-              <div data-tour="terminal-timeframe" className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5">
+              <div data-tour="terminal-timeframe" className="flex bg-surface border border-line rounded-lg p-0.5 gap-0.5">
                 {TIMEFRAMES.map((tf) => (
                   <button
                     key={tf.value}
                     onClick={() => setTimeframe(tf.value)}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${timeframe === tf.value ? 'bg-brand text-surface' : 'text-muted hover:text-ink'}`}
                   >
                     {tf.label}
                   </button>
@@ -161,42 +161,44 @@ export function Terminal({
             )}
 
             {chartView === 'mazne' && historyLoading && (
-              <span className="flex items-center gap-1 text-[10px] text-sky-300">
+              <span className="flex items-center gap-1 text-[10px] text-info">
                 <RefreshCw className="h-3 w-3 animate-spin" /> دریافت تاریخچه…
               </span>
             )}
             {chartView === 'mazne' && !historyLoading && timeframe > 1 && historyState?.timeframe === timeframe && historyState.proxy && (
-              <span className="flex items-center gap-1 text-[10px] text-gray-400" title={historyState.source}>
+              <span className="flex items-center gap-1 text-[10px] text-muted" title={historyState.source}>
                 <Globe2 className="h-3 w-3" /> تاریخچهٔ بلندمدت از انس جهانی
               </span>
             )}
+            {/* ⚠️ نارنجیِ هشدار، نه قرمز. قرمز یعنی «ضرر کردی»؛ این یعنی «سرور
+                تاریخچه را نداد» و نباید با جهت بازار قاطی شود. */}
             {chartView === 'mazne' && historyError && (
-              <span className="text-[10px] text-red-300" title={historyError}>تاریخچه در دسترس نیست</span>
+              <span className="text-[10px] text-alert" title={historyError}>تاریخچه در دسترس نیست</span>
             )}
 
             {chartView === 'mazne' && tick?.marketOpen === false && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-300">
+              <div className="flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand">
                 <Clock className="h-3.5 w-3.5" />
                 {tick.marketStatus === 'DAILY_BREAK' ? 'وقفه روزانه بازار جهانی' : 'بازار جهانی بسته است'}
                 {candles.length > 0 && (
-                  <span className="font-normal text-gray-400">
+                  <span className="font-normal text-muted">
                     — آخرین کندل واقعی {dateTime(new Date(candles[candles.length - 1].time * 1000).toISOString())}
                   </span>
                 )}
               </div>
             )}
 
-            <div className="flex bg-[#131722] border border-[#2a2e39] rounded-lg p-0.5 gap-0.5 mr-auto">
+            <div className="flex bg-surface border border-line rounded-lg p-0.5 gap-0.5 mr-auto">
               <button
                 onClick={() => setChartView('mazne')}
-                className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-brand text-surface' : 'text-muted hover:text-ink'}`}
                 title="قیمت هر گرم — همان قیمتی که معامله می‌کنید"
               >
                 هر گرم
               </button>
               <button
                 onClick={() => setChartView('global')}
-                className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer flex items-center gap-1 ${chartView === 'global' ? 'bg-amber-500 text-slate-900' : 'text-gray-400 hover:text-white'}`}
+                className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer flex items-center gap-1 ${chartView === 'global' ? 'bg-brand text-surface' : 'text-muted hover:text-ink'}`}
                 title="اونس جهانی طلا (XAUUSD)"
               >
                 <Globe2 className="h-3 w-3" /> جهانی
@@ -222,7 +224,7 @@ export function Terminal({
             {/* ⚠️ عمداً flex-1 بدون قید نیست: در چیدمان ستونیِ موبایل،
                 flex-1 یعنی flex-basis صفر روی محور عمودی و ارتفاع ثابت را
                 بی‌اثر می‌کند — چارت تا ضخامت یک خط جمع می‌شود. */}
-            <div data-tour="terminal-chart" className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-[#171d2b] border border-[#2a2e39] rounded-xl overflow-hidden relative">
+            <div data-tour="terminal-chart" className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-surface-chart border border-line rounded-xl overflow-hidden relative">
               {chartView === 'mazne' ? (
                 tfCandles.length > 0
                   ? <MazneChart
@@ -279,7 +281,7 @@ export function Terminal({
                 ) : dailyPlan ? (
                   <button
                     onClick={() => setShowCheckIn(true)}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-brand/30 bg-brand/5 text-brand hover:bg-brand/10 hover:border-brand/60 transition-colors cursor-pointer text-[11px] font-bold"
                   >
                     <Clock className="h-3.5 w-3.5" /> پیمان امروزت را ببند
                   </button>
@@ -295,10 +297,10 @@ export function Terminal({
           <div data-tour="terminal-orderbook" className="xl:hidden mt-3">
             <button
               onClick={() => setShowMobileBook((v) => !v)}
-              className="w-full flex items-center justify-between bg-[#1e222d] border border-[#2a2e39] rounded-xl px-4 py-3 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
+              className="w-full flex items-center justify-between bg-surface-raised border border-line rounded-xl px-4 py-3 text-xs text-muted hover:text-ink transition-colors cursor-pointer"
             >
               <span className="font-bold">دفتر سفارشات</span>
-              <span className="text-[11px] text-gray-400">{showMobileBook ? 'بستن −' : 'نمایش +'}</span>
+              <span className="text-[11px] text-muted">{showMobileBook ? 'بستن −' : 'نمایش +'}</span>
             </button>
             {showMobileBook && orderBook && tick && (
               <div className="mt-2">
@@ -310,38 +312,38 @@ export function Terminal({
       </div>
 
       {/* موقعیت‌های باز و تاریخچه */}
-      <div ref={positionsSectionRef} data-tour="terminal-positions" className="bg-[#1e222d] border border-[#2a2e39] rounded-xl overflow-hidden mt-4 scroll-mt-20">
-        <div className="border-b border-[#2a2e39] bg-[#131722]/50 px-4 flex gap-4">
-           <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>موقعیت‌های باز</button>
-           <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-gray-300'}`}>تاریخچه معاملات</button>
+      <div ref={positionsSectionRef} data-tour="terminal-positions" className="bg-surface-raised border border-line rounded-xl overflow-hidden mt-4 scroll-mt-20">
+        <div className="border-b border-line bg-surface/50 px-4 flex gap-4">
+           <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-brand border-brand' : 'text-muted border-transparent hover:text-ink-2'}`}>موقعیت‌های باز</button>
+           <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-brand border-brand' : 'text-muted border-transparent hover:text-ink-2'}`}>تاریخچه معاملات</button>
         </div>
-        <div className="p-4 bg-[#131722]/20 max-h-[300px] overflow-y-auto">
+        <div className="p-4 bg-surface/20 max-h-[300px] overflow-y-auto">
            {bottomTab === 'positions' && (
              userState?.positions.length ? (
                <div className="overflow-x-auto">
-                 <table className="w-full text-right text-xs text-gray-300 min-w-[500px]">
-                   <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">انحلال</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
+                 <table className="w-full text-right text-xs text-ink-2 min-w-[500px]">
+                   <thead className="text-muted"><tr className="border-b border-line"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم (گرم)</th><th className="pb-3 font-medium">قیمت ورود</th><th className="pb-3 font-medium">حد سود/ضرر</th><th className="pb-3 font-medium">انحلال</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">عملیات</th></tr></thead>
                    <tbody>
                      {userState.positions.map(p => (
-                       <tr key={p.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
+                       <tr key={p.id} className="border-b border-line/30 hover:bg-white/5 transition-colors">
                          <td className="py-3">
                            <div className="flex items-center gap-1.5">
-                             <span className={`px-2 py-1 rounded text-[11px] font-bold ${p.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{p.type==='BUY'?'خرید':'فروش'}</span>
+                             <span className={`px-2 py-1 rounded text-[11px] font-bold ${p.type==='BUY'?'bg-up/10 text-up':'bg-down/10 text-down-text'}`}>{p.type==='BUY'?'خرید':'فروش'}</span>
                              {/* پوزیشن تعهدی باید در یک نگاه از نقدی جدا باشد — ریسکشان یکی نیست */}
-                             {(p.leverage||1) > 1 && <span className="px-1.5 py-0.5 rounded text-[11px] font-black bg-violet-500/15 text-violet-300 border border-violet-500/30">×{p.leverage}</span>}
+                             {(p.leverage||1) > 1 && <span className="px-1.5 py-0.5 rounded text-[11px] font-black bg-alert/15 text-alert border border-alert/30">×{p.leverage}</span>}
                            </div>
                          </td>
-                         <td className="py-3 font-mono text-white">{p.amount}</td>
+                         <td className="py-3 font-mono text-ink">{p.amount}</td>
                          <td className="py-3 font-mono">{num(p.entryPrice)}</td>
                          <td className="py-3 font-mono text-[11px]">
-                           {p.takeProfit ? <span className="text-emerald-400">{num(p.takeProfit)}</span> : <span className="text-gray-400">−</span>}
+                           {p.takeProfit ? <span className="text-up">{num(p.takeProfit)}</span> : <span className="text-muted">−</span>}
                            {' / '}
-                           {p.stopLoss ? <span className="text-red-400">{num(p.stopLoss)}</span> : <span className="text-gray-400">−</span>}
+                           {p.stopLoss ? <span className="text-down-text">{num(p.stopLoss)}</span> : <span className="text-muted">−</span>}
                          </td>
                          <td className="py-3 font-mono text-[11px]">
-                           {p.liquidationPrice ? <span className="text-red-400/80">{num(p.liquidationPrice)}</span> : <span className="text-gray-400">−</span>}
+                           {p.liquidationPrice ? <span className="text-down-text/80">{num(p.liquidationPrice)}</span> : <span className="text-muted">−</span>}
                          </td>
-                         <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>
+                         <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-up':'text-down-text'}`}>
                            {num(p.pnl)}
                            {/* برای پوزیشن اهرمی، عدد خام گمراه‌کننده است: مهم این است که
                                چند درصدِ وجه تضمین است، چون همان است که می‌سوزد یا چند برابر می‌شود. */}
@@ -351,13 +353,13 @@ export function Terminal({
                              </span>
                            )}
                          </td>
-                         <td><button onClick={()=>handleClosePosition(p.id)} className="bg-red-500/10 hover:bg-red-500 hover:text-white transition-colors text-red-400 px-3 py-1.5 rounded font-bold cursor-pointer text-[11px]">تسویه</button></td>
+                         <td><button onClick={()=>handleClosePosition(p.id)} className="bg-down/10 hover:bg-down hover:text-ink transition-colors text-down-text px-3 py-1.5 rounded font-bold cursor-pointer text-[11px]">تسویه</button></td>
                        </tr>
                      ))}
                    </tbody>
                  </table> 
                </div>
-             ) : <div className="text-center text-gray-400 text-xs py-10">موقعیت بازی وجود ندارد</div>
+             ) : <div className="text-center text-muted text-xs py-10">موقعیت بازی وجود ندارد</div>
            )}
            {bottomTab === 'history' && (
              userState?.completedTrades.length ? (
@@ -369,35 +371,35 @@ export function Terminal({
                    بخش نباید پشت یک اسکرول پنهان باشد. */}
                <div className="sm:hidden space-y-2.5">
                  {userState.completedTrades.map(t => (
-                   <div key={t.id} className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3 space-y-3">
+                   <div key={t.id} className="bg-surface border border-line rounded-xl p-3 space-y-3">
                      <div className="flex items-center justify-between gap-2">
                        <div className="flex items-center gap-2 min-w-0">
-                         <span className={`px-2 py-1 rounded text-[11px] font-bold shrink-0 ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span>
-                         <span className="text-[11px] text-gray-300 font-mono truncate">{t.amount} گرم</span>
+                         <span className={`px-2 py-1 rounded text-[11px] font-bold shrink-0 ${t.type==='BUY'?'bg-up/10 text-up':'bg-down/10 text-down-text'}`}>{t.type==='BUY'?'خرید':'فروش'}</span>
+                         <span className="text-[11px] text-ink-2 font-mono truncate">{t.amount} گرم</span>
                        </div>
-                       <span className={`font-mono font-bold text-sm shrink-0 ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{num(t.pnl)}</span>
+                       <span className={`font-mono font-bold text-sm shrink-0 ${(t.pnl||0)>=0?'text-up':'text-down-text'}`}>{num(t.pnl)}</span>
                      </div>
 
                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                       <span className="text-gray-400">ورود ← خروج</span>
-                       <span className="font-mono text-gray-300 truncate">{num(t.entryPrice)} ← {num(t.exitPrice)}</span>
+                       <span className="text-muted">ورود ← خروج</span>
+                       <span className="font-mono text-ink-2 truncate">{num(t.entryPrice)} ← {num(t.exitPrice)}</span>
                      </div>
 
-                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2a2e39]/60">
+                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-line/60">
                        {t.accuracy
                          ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
-                         : <span className="text-[11px] text-gray-400">بدون امتیاز</span>}
+                         : <span className="text-[11px] text-muted">بدون امتیاز</span>}
                        <div className="flex items-center gap-1.5 shrink-0">
                          <button
                            onClick={() => openAnalysis(t)}
-                           className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-500/40 bg-purple-500/15 text-purple-200 active:bg-purple-500/30 transition-colors cursor-pointer text-[11px] font-bold"
+                           className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-ai/40 bg-ai/15 text-ai-text active:bg-ai/30 transition-colors cursor-pointer text-[11px] font-bold"
                          >
                            <Sparkles className="h-3.5 w-3.5" /> ساده
                          </button>
                          <button
                            onClick={() => openDeepAnalysis(t)}
                            title="تحلیل عمیق — به‌زودی"
-                           className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-200 active:bg-amber-500/25 transition-colors cursor-pointer text-[11px] font-bold"
+                           className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-brand/40 bg-brand/10 text-brand active:bg-brand/25 transition-colors cursor-pointer text-[11px] font-bold"
                          >
                            <Telescope className="h-3.5 w-3.5" /> عمیق
                          </button>
@@ -408,34 +410,34 @@ export function Terminal({
                </div>
 
                <div className="hidden sm:block overflow-x-auto">
-                 <table className="w-full text-right text-xs text-gray-300 min-w-[560px]">
-                   <thead className="text-gray-400"><tr className="border-b border-[#2a2e39]"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">دقت</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
+                 <table className="w-full text-right text-xs text-ink-2 min-w-[560px]">
+                   <thead className="text-muted"><tr className="border-b border-line"><th className="pb-3 font-medium">نوع</th><th className="pb-3 font-medium">حجم</th><th className="pb-3 font-medium">ورود</th><th className="pb-3 font-medium">خروج</th><th className="pb-3 font-medium">سود/زیان</th><th className="pb-3 font-medium">دقت</th><th className="pb-3 font-medium">تحلیل مربی</th></tr></thead>
                    <tbody>
                      {userState.completedTrades.map(t => {
                        return (
-                       <tr key={t.id} className="border-b border-[#2a2e39]/30 hover:bg-white/5 transition-colors">
-                         <td className="py-2.5"><span className={`px-2 py-1 rounded text-[11px] font-bold ${t.type==='BUY'?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
+                       <tr key={t.id} className="border-b border-line/30 hover:bg-white/5 transition-colors">
+                         <td className="py-2.5"><span className={`px-2 py-1 rounded text-[11px] font-bold ${t.type==='BUY'?'bg-up/10 text-up':'bg-down/10 text-down-text'}`}>{t.type==='BUY'?'خرید':'فروش'}</span></td>
                          <td className="py-2.5 font-mono">{t.amount}</td>
                          <td className="py-2.5 font-mono">{num(t.entryPrice)}</td>
                          <td className="py-2.5 font-mono">{num(t.exitPrice)}</td>
-                         <td className={`py-2.5 font-mono font-bold ${(t.pnl||0)>=0?'text-emerald-400':'text-red-400'}`}>{num(t.pnl)}</td>
+                         <td className={`py-2.5 font-mono font-bold ${(t.pnl||0)>=0?'text-up':'text-down-text'}`}>{num(t.pnl)}</td>
                          <td className="py-2.5">
                            {t.accuracy
                              ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />
-                             : <span className="text-[11px] text-gray-400">—</span>}
+                             : <span className="text-[11px] text-muted">—</span>}
                          </td>
                          <td className="py-2.5">
                            <div className="flex items-center gap-1.5">
                              <button
                                onClick={() => openAnalysis(t)}
-                               className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+                               className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-ai/30 bg-ai/10 text-ai-text hover:bg-ai/20 hover:border-ai/60 transition-colors cursor-pointer text-[11px] font-bold"
                                title="مربی همین معامله را جزئی تحلیل می‌کند"
                              >
                                <Sparkles className="h-3 w-3" /> ساده
                              </button>
                              <button
                                onClick={() => openDeepAnalysis(t)}
-                               className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/60 transition-colors cursor-pointer text-[11px] font-bold"
+                               className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-brand/30 bg-brand/10 text-brand hover:bg-brand/20 hover:border-brand/60 transition-colors cursor-pointer text-[11px] font-bold"
                                title="تحلیل عمیق — با نقطه‌ی ورود دقیق و نقاط پیشنهادی (به‌زودی)"
                              >
                                <Telescope className="h-3 w-3" /> عمیق
@@ -449,7 +451,7 @@ export function Terminal({
                  </table>
                </div>
                </>
-             ) : <div className="text-center text-gray-400 text-xs py-10">تاریخچه‌ای وجود ندارد</div>
+             ) : <div className="text-center text-muted text-xs py-10">تاریخچه‌ای وجود ندارد</div>
            )}
         </div>
       </div>
