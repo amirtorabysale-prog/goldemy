@@ -21,8 +21,6 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Coins,
-  CheckCircle2,
   X,
   Wifi,
   WifiOff,
@@ -35,14 +33,8 @@ import {
   Menu,
   Lock,
   Clock,
-  TrendingUp,
   User,
   Shield,
-  Target,
-  BarChart3,
-  Trophy,
-  DollarSign,
-  MessageCircle,
   Send,
   Brain,
   GraduationCap,
@@ -82,6 +74,7 @@ import type {
   ProfileQuestion,
   ProfileQuizState,
   JourneyState,
+  NextAction,
 } from './types';
 import { useRoute, navigateTo, type RouteId } from './router';
 import { aggregateCandles, mergeCandles, TIMEFRAMES, type Timeframe } from './chart/candles';
@@ -90,13 +83,16 @@ import {
   loadCachedDrawings, cacheDrawings, clearCachedDrawings, fetchDrawings, pushDrawings,
 } from './chart/persistence';
 import { Avatar } from './ui/Avatar';
-import { Shimmer, OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './ui/Loading';
+import { OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton, MentorThinking, ButtonSpinner } from './ui/Loading';
 import { RouteTransition, PageFade } from './ui/LogoTransition';
 import { AdminPanel } from './pages/AdminPanel';
 import { AccountPage } from './pages/AccountPage';
 import { SkillPath } from './pages/SkillPath';
 import { Arena } from './pages/Arena';
 import { Pricing } from './pages/Pricing';
+import { Dna } from './pages/Dna';
+import { Mentor } from './pages/Mentor';
+import { Dashboard } from './pages/Dashboard';
 import { LandingPage } from './pages/LandingPage';
 
 // ── هوگو: مربی سایت ──
@@ -105,12 +101,12 @@ import { LandingPage } from './pages/LandingPage';
 import { HugoProvider, useHugo } from './hugo/HugoProvider';
 import { HugoAvatar } from './hugo/HugoAvatar';
 import { reactionForClosedTrade } from './hugo/reactions';
-import { JourneyCard, WelcomeGate, JourneyFinale } from './onboarding/Journey';
+import { WelcomeGate, JourneyFinale } from './onboarding/Journey';
 import { HugoTourProvider, type HugoTourApi } from './hugo/tour/HugoTourProvider';
 import { CHART_TOOL_HINTS } from './hugo/tour/steps';
 
 // ── ماژول‌های موضوعی ──
-import { BACKEND_URL, REPORT_INTERVAL_MS, AI_STARTERS, NEXT_ACTION_TONE } from './lib/constants';
+import { BACKEND_URL, REPORT_INTERVAL_MS, AI_STARTERS } from './lib/constants';
 import { num, gatewayErrorMessage } from './lib/format';
 import { playSyntheticSound } from './lib/sound';
 import { collectPrices, type LivePrices } from './lib/priceReporter';
@@ -118,7 +114,6 @@ import { collectPrices, type LivePrices } from './lib/priceReporter';
 import { MazneChart, type ChartPreview, type GhostTrade } from './chart/MazneChart';
 import { ChartToolRail, type ChartTool } from './chart/tools';
 import { TradingViewPanel } from './chart/TradingViewPanel';
-import { MiniPnlChart } from './chart/MiniPnlChart';
 
 import { OrderBookPanel } from './trading/OrderBook';
 import { OrderEntry } from './trading/OrderEntry';
@@ -126,12 +121,8 @@ import { OrderEntry } from './trading/OrderEntry';
 import { AccuracyBadge, AccuracyDetail } from './coach/Accuracy';
 import { WeeklyReportModal } from './coach/WeeklyReport';
 import { PlanStrip, DailyCheckIn, DayReviewModal } from './coach/DailyPlan';
-import { PatternsPanel } from './coach/Patterns';
-import { CommitmentCard } from './coach/Commitment';
-import { MentorMessage, AnalysisText } from './coach/MentorMessage';
+import { AnalysisText } from './coach/MentorMessage';
 
-import { DnaProfilePanel } from './dna/DnaProfile';
-import { DnaRadar, TONE_COLORS } from './dna/DnaRadar';
 
 import { AnnouncementBanner, type Announcement } from './shell/AnnouncementBanner';
 import { ErrorBoundary } from './shell/ErrorBoundary';
@@ -788,7 +779,7 @@ function MainApp() {
    * یک کار مشخص برای همین حالا. ترتیب اهمیت دارد: چیزی که باز و ناتمام است،
    * بر چیزی که فقط «خوب است انجام شود» اولویت دارد.
    */
-  const nextAction = useMemo(() => {
+  const nextAction = useMemo<NextAction | null>(() => {
     if (!userState) return null;
 
     if (totalTrades === 0 && openPositions === 0) {
@@ -2108,251 +2099,28 @@ function MainApp() {
 
           {/* ════ DASHBOARD PAGE ════ */}
           {route === 'dashboard' && (
-            <div className="space-y-5 max-w-5xl mx-auto">
-              {/* ── مسیر شروع ──
-                  بالاتر از «قدم بعدی» می‌نشیند و تا وقتی تمام نشده، همان قدم بعدیِ
-                  واقعیِ کاربر است. با تمام شدن یا کنار گذاشتنش، خودش از داشبورد
-                  می‌رود و جای اصلی را به کارت «الان چه کار کنم؟» می‌دهد. */}
-              {journey?.active && (
-                <JourneyCard state={journey} onGo={navigate} onSkip={skipJourney} />
-              )}
-
-              {/* مسیر کنار گذاشته شده — یک خط، نه یک کارت؛ ولی راه برگشت باز است. */}
-              {journey && journey.skipped && !journey.completed && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-4 py-2.5">
-                  <span className="text-[11px] text-gray-400">
-                    مسیر شروع را کنار گذاشته‌ای — {journey.doneCount} از {journey.total} قدم رفته.
-                  </span>
-                  <button
-                    onClick={resumeJourney}
-                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer shrink-0"
-                  >
-                    برگردان
-                  </button>
-                </div>
-              )}
-
-              {/* ── کارت «الان چه کار کنم؟» — قلب داشبورد ── */}
-              {nextAction && (
-                <div className={`relative overflow-hidden rounded-2xl border p-6 sm:p-7 ${NEXT_ACTION_TONE[nextAction.tone].shell}`}>
-                  <div className={`absolute -top-16 -left-16 w-56 h-56 rounded-full blur-3xl opacity-20 ${NEXT_ACTION_TONE[nextAction.tone].glow}`} />
-                  <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
-                    <div className={`shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center ${NEXT_ACTION_TONE[nextAction.tone].badge}`}>
-                      {(() => { const I = NEXT_ACTION_TONE[nextAction.tone].icon; return <I className="w-6 h-6" />; })()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-[11px] font-bold tracking-widest mb-1.5 ${NEXT_ACTION_TONE[nextAction.tone].kicker}`}>قدم بعدی تو</p>
-                      <h2 className="text-lg sm:text-xl font-black text-white leading-tight">{nextAction.title}</h2>
-                      <p className="text-xs text-gray-300 mt-2 leading-relaxed max-w-xl">{nextAction.body}</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        if ('act' in nextAction && nextAction.act) return nextAction.act();
-                        if ('focus' in nextAction && nextAction.focus) {
-                          setBottomTab(nextAction.focus);
-                          // جدول پوزیشن‌ها زیر چارت است و بدون اسکرول دیده نمی‌شود.
-                          setTimeout(() => positionsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
-                        }
-                        if ('go' in nextAction && nextAction.go) navigate(nextAction.go);
-                      }}
-                      className={`shrink-0 font-black py-3 px-6 rounded-xl text-sm transition-all cursor-pointer ${NEXT_ACTION_TONE[nextAction.tone].cta}`}
-                    >
-                      {nextAction.cta}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* ── سؤال امروزِ مربی ──
-                  به‌جای پرسیدن پانزده سؤال در ثبت‌نام، روزی یکی دو تا. قابل رد کردن
-                  است چون اجبار در یادگیری، نتیجه‌ی معکوس می‌دهد. */}
-              {quiz?.stage === 'daily' && quiz.questions[quizIndex] && !quizDismissed && (
-                <div className="bg-gradient-to-l from-purple-500/10 via-[#1e222d] to-[#1e222d] border border-purple-500/25 rounded-2xl p-5">
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0 overflow-hidden">
-                        <HugoAvatar mood="idle" size={28} animated={false} />
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-bold tracking-widest text-purple-400/80">سؤال امروزِ مربی</p>
-                        <p className="text-[11px] text-gray-400">
-                          شناخت تو: {num(quiz.progress.done)} از {num(quiz.progress.total)} سؤال
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => setQuizDismissed(true)}
-                      className="text-[11px] text-gray-400 hover:text-gray-300 transition-colors cursor-pointer shrink-0"
-                    >
-                      بعداً
-                    </button>
-                  </div>
-
-                  <h3 className="text-sm font-bold text-white leading-snug mb-3">{quiz.questions[quizIndex].question}</h3>
-
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    {quiz.questions[quizIndex].options.map((o) => (
-                      <button
-                        key={o.value}
-                        disabled={quizSaving}
-                        onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
-                        className="text-right bg-[#131722] border border-[#2a2e39] hover:border-purple-500/60 hover:bg-purple-500/5 rounded-xl px-3.5 py-2.5 text-[11px] text-gray-200 transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ── سطح و مسیر پیشرفت ── */}
-              <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
-                {progress ? (
-                  <>
-                    {/* نوارِ سطح: عدد سطح، عنوانش، و آنچه سطح بعد باز می‌کند */}
-                    <div className="flex items-center gap-4 mb-5">
-                      <div className="relative shrink-0">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-500/20">
-                          <span className="text-slate-900 text-xl font-black font-mono">{num(progress.level)}</span>
-                        </div>
-                        <Trophy className="absolute -bottom-1 -right-1 w-5 h-5 text-amber-400 bg-[#1e222d] rounded-full p-0.5" />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-baseline justify-between gap-2 mb-1.5">
-                          <h3 className="text-sm font-black text-white truncate">{progress.title}</h3>
-                          {/* dir=ltr لازم است: در متن راست‌چین، «۵۰ / ۱۰۰ XP» جابه‌جا
-                              رندر می‌شود و خوانده می‌شود «۱۰۰ از ۵۰» — یعنی برعکسِ واقعیت. */}
-                          <span className="text-[11px] text-gray-400 font-mono shrink-0" dir="ltr">
-                            {progress.nextLevel
-                              ? `${num(progress.xpIntoLevel)} / ${num(progress.xpForNextLevel)} XP`
-                              : `${num(progress.xp)} XP`}
-                          </span>
-                        </div>
-
-                        <div className="h-2 bg-[#0d0f14] rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-l from-amber-400 to-amber-600 transition-all duration-700"
-                            style={{ width: `${progress.percent}%` }}
-                          />
-                        </div>
-
-                        <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
-                          {progress.nextLevel
-                            ? <>سطح بعد: <span className="text-amber-400/90 font-bold">{progress.nextLevel.title}</span> — {num(progress.nextLevel.analyses)} تحلیل مربی در روز به‌جای {num(progress.analysesPerDay)}</>
-                            : <>بالاترین سطح. {num(progress.analysesPerDay)} تحلیل مربی در روز.</>}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="text-xs font-bold text-gray-300">مأموریت‌های تو</h4>
-                      <span className="text-[11px] text-gray-400">با هر مأموریت، امتیاز و سطح می‌گیری</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {missions.map((m) => {
-                        const percent = m.target ? Math.min(100, Math.round((m.current / m.target) * 100)) : 100;
-                        return (
-                          <div
-                            key={m.id}
-                            className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-[#131722] border-[#2a2e39]'}`}
-                          >
-                            <div className="flex items-start justify-between gap-2 mb-2">
-                              <div className="flex items-start gap-2 min-w-0">
-                                <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
-                                  {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[11px] font-black font-mono">{num(m.tier)}</span>}
-                                </div>
-                                <p className={`text-xs font-bold leading-snug ${m.done ? 'text-emerald-300' : 'text-white'}`}>{m.title}</p>
-                              </div>
-                              {/* «پله‌ی ۲ از ۵» یعنی هنوز راه هست — همان چیزی که نبودش
-                                  مسیر قبلی را بعد از چهار قدم به بن‌بست می‌رساند. */}
-                              <span className="text-[11px] text-gray-400 font-mono shrink-0 mt-0.5">
-                                {num(m.tier)}/{num(m.totalTiers)}
-                              </span>
-                            </div>
-
-                            <p className="text-[11px] text-gray-400 leading-relaxed mb-2.5">{m.hint}</p>
-
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-1 bg-[#0d0f14] rounded-full overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full transition-all duration-500 ${m.done ? 'bg-emerald-500' : 'bg-amber-500/70'}`}
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
-                              <span className="text-[11px] font-mono text-gray-400 shrink-0">
-                                {m.target ? `${num(m.current)}/${num(m.target)}` : 'کامل'}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-4">
-                      <Shimmer className="w-14 h-14 rounded-2xl" />
-                      <div className="flex-1 space-y-2">
-                        <Shimmer className="h-3 w-32" />
-                        <Shimmer className="h-2 w-full" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {Array.from({ length: 3 }).map((_, i) => <Shimmer key={i} className="h-24 rounded-xl" />)}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* ── آمار ── */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                {[
-                  { icon: DollarSign, color: 'text-emerald-400', label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
-                  { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? num(userState.goldBalance, 2) : '---', unit: 'گرم' },
-                  { icon: BarChart3, color: 'text-blue-400', label: 'معاملات بسته‌شده', value: num(totalTrades), unit: '' },
-                  { icon: Target, color: 'text-purple-400', label: 'نرخ برد', value: `${num(winRate)}٪`, unit: '' },
-                ].map((s) => (
-                  <div key={s.label} className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-4 sm:p-5 hover:border-[#3a3f4d] transition-colors">
-                    <s.icon className={`${s.color} w-5 h-5 mb-2.5`} />
-                    <p className="text-[11px] text-gray-400 mb-1">{s.label}</p>
-                    <p className="text-base sm:text-lg font-bold text-white font-mono truncate">
-                      {s.value}{s.unit && <span className="text-[11px] text-gray-400 mr-1">{s.unit}</span>}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-                {/* ── نمودار سود و زیان ── */}
-                <div className="lg:col-span-3 bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-5">
-                  <h3 className="text-sm font-bold text-gray-300 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-amber-400" /> سود و زیان تجمعی</h3>
-                  <div className="h-44">
-                    {userState && userState.pnlHistory.length > 1
-                      ? <MiniPnlChart data={userState.pnlHistory} />
-                      : <div className="h-full flex flex-col items-center justify-center text-center gap-2">
-                          <BarChart3 className="w-7 h-7 text-gray-700" />
-                          <p className="text-gray-400 text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>
-                        </div>}
-                  </div>
-                </div>
-
-                {/* ── مهم‌ترین نکته‌ی رفتاری ── */}
-                <div className="lg:col-span-2 bg-gradient-to-br from-purple-500/10 to-[#1e222d] border border-purple-500/25 rounded-2xl p-5 flex flex-col">
-                  <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2"><Brain className="w-4 h-4 text-purple-400" /> نکته‌ی رفتاری</h3>
-                  <p className="text-xs text-gray-300 leading-relaxed flex-1">
-                    {dnaInsights?.headline || 'در حال خواندن الگوی رفتاری‌ات...'}
-                  </p>
-                  <button
-                    onClick={() => navigate('profile')}
-                    className="mt-4 w-full text-center bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-200 text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer"
-                  >
-                    دیدن تحلیل کامل
-                  </button>
-                </div>
-              </div>
-            </div>
+            <Dashboard
+              journey={journey}
+              skipJourney={skipJourney}
+              resumeJourney={resumeJourney}
+              nextAction={nextAction}
+              navigate={navigate}
+              setBottomTab={setBottomTab}
+              positionsSectionRef={positionsSectionRef}
+              quiz={quiz}
+              quizIndex={quizIndex}
+              quizSaving={quizSaving}
+              quizDismissed={quizDismissed}
+              setQuizDismissed={setQuizDismissed}
+              answerQuiz={answerQuiz}
+              progress={progress}
+              missions={missions}
+              profile={profile}
+              userState={userState}
+              totalTrades={totalTrades}
+              winRate={winRate}
+              dnaInsights={dnaInsights}
+            />
           )}
 
           {/* ════ ARENA (DECISION FIELD) PAGE ════ */}
@@ -2363,219 +2131,28 @@ function MainApp() {
 
           {/* ════ PROFILE (DNA) PAGE ════ */}
           {route === 'profile' && (
-            <div className="space-y-6 max-w-5xl mx-auto">
-              <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2"><Brain className="h-6 w-6 text-purple-400" /> ترید دی‌ان‌ای (Trade DNA)</h2>
-                <p className="text-sm text-gray-300 mt-2 leading-6">تحلیل رفتار معاملاتی شما، محاسبه‌شده از روی تاریخچه‌ی واقعی معاملاتتان.</p>
-              </div>
-
-              {tDna ? (
-                <>
-                  {/* DNA کلی از همه‌ی معاملات بسته‌شده می‌آید و با DNA ماه جاری
-                      یکی نیست. جدا نشان دادن این دو، تناقض «ماه آماده نیست ولی
-                      نمودار دارم» را از بین می‌برد. */}
-                  <section className="rounded-2xl border border-purple-500/35 bg-gradient-to-l from-purple-500/15 via-[#1e222d] to-[#1e222d] p-6 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-bold text-purple-300">DNA کلی شما · براساس {num(tDna.totalTrades)} معامله بسته‌شده</p>
-                      {dnaInsights?.confidence != null && (
-                        <span className="text-xs text-gray-200 bg-black/20 border border-white/10 rounded-full px-3 py-1.5">
-                          پوشش داده: {num(dnaInsights.confidence)}٪
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-300 mb-1">تیپ معاملاتی فعلی شما</p>
-                      <h3 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                        {tDna.dominantTrait || 'در حال شکل‌گیری'}
-                      </h3>
-                    </div>
-                    <p className="text-sm sm:text-base text-gray-200 leading-7 max-w-3xl">
-                      {dnaInsights?.headline || 'با ادامه‌ی معاملات، تصویر دقیق‌تری از رفتار معاملاتی شما ساخته می‌شود.'}
-                    </p>
-                    <p className="text-xs text-gray-400 leading-5">پوشش داده، میزان کامل بودن نمونه است؛ پیش‌بینی سود یا تضمین صحت تحلیل نیست.</p>
-                  </section>
-
-                  {/* وضعیت مستقل DNA ماه جاری و روند ماهانه */}
-                  {dnaProfile && <DnaProfilePanel state={dnaProfile} />}
-
-                  <div className="bg-gradient-to-l from-purple-500/10 to-[#1e222d] border border-purple-500/30 rounded-2xl p-5 flex gap-4">
-                    <div className="bg-purple-500/10 p-1.5 rounded-full h-fit shrink-0 overflow-hidden"><HugoAvatar mood="idle" size={36} animated={false} /></div>
-                    <div className="space-y-3 flex-1">
-                      <div>
-                        <h3 className="text-base font-bold text-white">مهم‌ترین بینش این هفته</h3>
-                        <p className="text-xs text-gray-400 mt-1">تحلیل مربی هوشمند Goldemy</p>
-                      </div>
-                      <p className="text-sm text-gray-200 leading-7">
-                        {dnaInsights?.headline || 'در حال خواندن پروفایل رفتاری شما...'}
-                      </p>
-                      <details className="text-sm text-gray-300">
-                        <summary className="text-purple-300 hover:text-purple-200 font-bold cursor-pointer">این نتیجه چطور محاسبه شده؟</summary>
-                        <p className="mt-2 leading-6 text-gray-300 bg-black/15 border border-white/5 rounded-xl p-3">
-                          این نتیجه از {num(tDna.totalTrades)} معامله‌ی بسته‌شده ساخته شده است. ورود نزدیک سقف، معامله بعد از ضرر، مدت نگهداری، حد ضرر و اندازه‌ی پوزیشن در محاسبه بررسی می‌شوند؛ سود به‌تنهایی امتیاز نمی‌سازد.
-                        </p>
-                      </details>
-                      <button onClick={() => navigate('ai-mentor')} className="inline-flex items-center justify-center gap-2 bg-purple-500 hover:bg-purple-400 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-colors cursor-pointer">
-                        <MessageCircle className="h-4 w-4" /> درباره‌ی این نتیجه با مربی صحبت کن
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* رادار + تفسیر هر متریک */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                      <h3 className="text-base font-bold text-white mb-1">پروفایل رفتاری کلی</h3>
-                      <p className="text-sm text-gray-300 leading-6 mb-4">عدد هر محور کنار آن نوشته شده است. اگر داده کافی نباشد، به‌جای صفر عبارت «داده ناکافی» می‌بینید.</p>
-                      {dnaInsights ? <DnaRadar metrics={dnaInsights.metrics} /> : <div className="h-64 flex items-center justify-center text-gray-400 text-sm">در حال محاسبه...</div>}
-                      <div className="mt-4 pt-4 border-t border-[#2a2e39] flex justify-between items-center text-xs">
-                        <span className="text-sm text-gray-300">گرایش غالب DNA کلی</span>
-                        <span className="text-purple-300 font-bold bg-purple-500/10 border border-purple-500/20 rounded-full px-2.5 py-1">{tDna.dominantTrait}</span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {!dnaInsights?.ready && (
-                        <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-4 text-sm text-amber-100 leading-6">
-                          {dnaInsights
-                            ? `برای تحلیل معنادار رفتار، حداقل ${dnaInsights.tradesNeeded} معامله‌ی دیگر باز و بسته کن. تا آن موقع این اعداد فقط مقدار خنثی‌اند، نه واقعیت رفتار تو.`
-                            : 'در حال خواندن داده‌ها...'}
-                        </div>
-                      )}
-                      {(dnaInsights?.metrics || []).map((m) => {
-                        const tone = TONE_COLORS[m.tone] || TONE_COLORS.neutral;
-                        return (
-                          <div key={m.key} className={`bg-[#1e222d] border rounded-xl p-4 ${tone.ring} ${m.ready ? '' : 'opacity-60'}`}>
-                            <div className="flex justify-between items-center mb-2">
-                              <span className="text-sm font-bold text-white">{m.title}</span>
-                              <span className="flex items-center gap-2">
-                                <span className={`text-xs font-bold ${tone.text}`}>{m.label}</span>
-                                {/* عددِ متریکِ بدون حد نصاب یک مقدار جانشین است، نه اندازه‌گیری — نشانش نمی‌دهیم */}
-                                {m.ready ? <span className="text-sm font-mono text-white">{m.display}</span> : <span className="text-xs text-gray-300">داده ناکافی</span>}
-                              </span>
-                            </div>
-                            <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
-                              <div className={`h-full ${tone.bar} rounded-full transition-all`} style={{ width: m.ready ? `${Math.min(Math.max(m.value, 0), 100)}%` : '0%' }} />
-                            </div>
-                            {m.advice && <p className="text-sm text-gray-300 leading-6 mt-2.5">{m.advice}</p>}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* آمار خام — پشت تفسیر، برای کسی که عدد می‌خواهد */}
-                  <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6">
-                    <h3 className="text-sm font-bold text-white mb-4">آمار معاملات</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {[
-                        { label: 'کل معاملات', value: tDna.totalTrades, tone: 'text-white' },
-                        { label: 'نرخ برد', value: `${tDna.winRate}٪`, tone: tDna.winRate > 50 ? 'text-emerald-400' : 'text-red-400' },
-                        { label: 'معاملات احساسی', value: tDna.fomoTrades || 0, tone: (tDna.fomoTrades || 0) > 0 ? 'text-amber-400' : 'text-emerald-400' },
-                        { label: 'معاملات انتقام‌جویانه', value: tDna.revengeTrades || 0, tone: (tDna.revengeTrades || 0) > 0 ? 'text-red-400' : 'text-emerald-400' },
-                      ].map((s) => (
-                        <div key={s.label} className="bg-[#131722] border border-[#2a2e39] rounded-lg p-3 text-center">
-                          <div className={`text-lg font-black font-mono ${s.tone}`}>{s.value}</div>
-                          <div className="text-[11px] text-gray-400 mt-1">{s.label}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="bg-[#1e222d] border border-[#2a2e39] rounded-xl p-6 text-center text-gray-400 text-sm">
-                  در حال استخراج اطلاعات ژنتیکی شما...
-                </div>
-              )}
-            </div>
+            <Dna
+              tDna={tDna}
+              dnaInsights={dnaInsights}
+              dnaProfile={dnaProfile}
+              onNavigate={navigate}
+            />
           )}
 
           {/* ════ AI MENTOR PAGE ════ */}
           {route === 'ai-mentor' && (
-            <div className="flex flex-col h-full max-w-4xl mx-auto">
-              {/* حافظه‌ی معاملاتی *قبل* از پنجره‌ی گفتگو می‌آید: کاربر باید اول
-                  ببیند مربی درباره‌ی او چه می‌داند، بعد سؤال بپرسد. */}
-              {patterns && (
-                <div className="mb-4 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Brain className="h-4 w-4 text-purple-400" />
-                    <h3 className="text-sm font-bold text-white">مربی درباره‌ی تو چه می‌داند</h3>
-                  </div>
-                  {/* تعهد فعال بالای همه می‌آید: اولین چیزی که مربی در گفتگو
-                      پیش می‌کشد، باید اولین چیزی هم باشد که کاربر می‌بیند. */}
-                  {commitment?.evaluation && <CommitmentCard evaluation={commitment.evaluation} />}
-                  <PatternsPanel
-                    state={patterns}
-                    onAccept={commitment?.commitment ? undefined : acceptRule}
-                    accepting={acceptingRule}
-                    activePattern={commitment?.commitment?.patternId ?? null}
-                  />
-                </div>
-              )}
-
-              <div className="bg-[#1e222d] border border-[#2a2e39] p-4 rounded-t-2xl flex items-center gap-3">
-                <div className="bg-purple-500/20 p-2 rounded-lg"><MessageCircle className="text-purple-400 w-5 h-5"/></div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">گفتگو با مربی هوشمند</h3>
-                  <p className="text-[11px] text-gray-400">سوالات معاملاتی خود را بپرسید</p>
-                </div>
-              </div>
-              <div ref={aiScrollRef} className="flex-1 bg-[#131722] border-x border-[#2a2e39] p-4 overflow-y-auto space-y-4">
-                {aiMessages.length === 0 ? (
-                  <div className="py-8 space-y-5">
-                    <div className="text-center space-y-2">
-                      {/* همان هوگویی که در کل سایت کنار کاربر است — نه یک آیکن
-                          عمومی. اگر چهره‌اش این‌جا فرق می‌کرد، کاربر با دو
-                          «مربی» طرف می‌شد. */}
-                      <div className="w-20 h-20 mx-auto flex items-center justify-center">
-                        <HugoAvatar mood="happy" size={76} />
-                      </div>
-                      <h4 className="text-sm font-bold text-white">سلام، من هوگوام</h4>
-                      <p className="text-[11px] text-gray-400 max-w-sm mx-auto leading-relaxed">
-                        رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
-                      </p>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2 max-w-lg mx-auto">
-                      {AI_STARTERS.map((s) => (
-                        <button
-                          key={s}
-                          onClick={() => handleAiSend(s)}
-                          className="text-right bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] hover:border-purple-500/40 rounded-xl p-3 text-[11px] text-gray-300 hover:text-white transition-colors cursor-pointer"
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  aiMessages.map(msg => (
-                    msg.role === 'user' ? (
-                      <div key={msg.id} className="flex justify-end">
-                        <div className="max-w-[75%] p-3 rounded-2xl rounded-tl-sm text-xs leading-relaxed bg-amber-500/20 text-amber-100 border border-amber-500/30">
-                          {msg.content}
-                        </div>
-                      </div>
-                    ) : (
-                      <MentorMessage key={msg.id} msg={msg} onFollowUp={handleAiSend} />
-                    )
-                  ))
-                )}
-                {aiLoading && (
-                  <div className="flex gap-2.5 items-center">
-                    <div className="bg-purple-500/10 border border-purple-500/30 rounded-full w-8 h-8 flex items-center justify-center shrink-0 overflow-hidden">
-                      <HugoAvatar mood="thinking" size={28} />
-                    </div>
-                    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl rounded-tr-sm px-3.5 py-3 flex gap-1">
-                      {[0, 150, 300].map((delay) => (
-                        <span key={delay} className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: `${delay}ms` }} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="bg-[#1e222d] border border-[#2a2e39] p-3 rounded-b-2xl flex gap-2">
-                <input type="text" value={aiInput} onChange={(e) => setAiInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-[#131722] border border-[#2a2e39] rounded-xl px-4 text-xs text-white outline-none focus:border-purple-500/50" />
-                <button onClick={() => handleAiSend()} disabled={aiLoading || !aiInput.trim()} className="bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
-              </div>
-            </div>
+            <Mentor
+              patterns={patterns}
+              commitment={commitment}
+              acceptRule={acceptRule}
+              acceptingRule={acceptingRule}
+              scrollRef={aiScrollRef}
+              messages={aiMessages}
+              input={aiInput}
+              onInputChange={setAiInput}
+              loading={aiLoading}
+              onSend={handleAiSend}
+            />
           )}
 
           {/* ════ ACCOUNT PAGE ════ */}

@@ -456,3 +456,24 @@ export interface JourneyState {
   active: boolean;
   headline: { mood: string; line: string };
 }
+
+/**
+ * کارت «قدم بعدی تو» روی داشبورد.
+ *
+ * پیش‌تر تایپش inferred بود و از یک useMemo داخل App.tsx بیرون نمی‌آمد. حالا
+ * که داشبورد فایل جداست، به یک تایپ صریح نیاز دارد.
+ *
+ * سه راه اقدام، بسته به اینکه قدم بعدی کجاست:
+ *   go    — رفتن به یک بخش دیگر
+ *   focus — همان‌جا ماندن ولی یک تب مشخص را باز کردن
+ *   act   — باز کردن یک مودال، بدون جابه‌جایی
+ */
+export interface NextAction {
+  tone: 'start' | 'live' | 'learn' | 'insight';
+  title: string;
+  body: string;
+  cta: string;
+  go?: RouteId;
+  focus?: 'positions' | 'history';
+  act?: () => void;
+}
