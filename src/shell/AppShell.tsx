@@ -207,8 +207,10 @@ export function AppShell({
       )}
 
       <div className="flex items-center gap-1.5 sm:gap-3">
-        <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold font-mono text-emerald-400">
-          <span className="tnum" dir="ltr">{userState ? formatPrice(userState.rialBalance) : '---'}</span> <span className="text-[11px] text-emerald-500/70">تومان</span>
+        {/* ⚠️ موجودی خنثی است، نه سبز. سبز یعنی «بالا رفت»؛ موجودی فقط یک
+            عدد است و رنگی کردنش، سود را از سرمایه غیرقابل‌تشخیص می‌کند. */}
+        <div className="flex items-center gap-1 bg-white/5 border border-line px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold font-mono text-ink-2">
+          <span className="tnum" dir="ltr">{userState ? formatPrice(userState.rialBalance) : '---'}</span> <span className="text-[11px] text-muted">تومان</span>
         </div>
 
         {/* گزارش هفتگی همیشه یک در ورودی دارد، حتی بعد از اینکه خودش باز شد و
@@ -243,8 +245,18 @@ export function AppShell({
           </div>
         )}
 
-        <div className={`hidden sm:flex items-center gap-1 text-[11px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-          {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+        {/* ⚠️ وضعیت اتصال سبز/قرمز نیست. آن دو رنگ فقط جهت بازارند و اگر
+            اینجا هم خرج شوند، چشم دیگر بین «قطع شدم» و «ضرر کردم» فرق
+            نمی‌گذارد. خودِ آیکون تفاوت را می‌رساند؛ قطعی با نارنجیِ هشدار
+            برجسته می‌شود که با سود و زیان اشتباه نمی‌شود. */}
+        <div
+          title={connection === 'CONNECTED' ? 'متصل به بازار' : 'ارتباط قطع است'}
+          aria-label={connection === 'CONNECTED' ? 'متصل به بازار' : 'ارتباط قطع است'}
+          className={`hidden sm:flex items-center gap-1 text-[11px] px-2 py-1 rounded-full font-mono font-bold ${
+            connection === 'CONNECTED' ? 'bg-white/5 text-muted' : 'bg-alert/10 text-alert'
+          }`}
+        >
+          {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" aria-hidden="true" /> : <WifiOff className="h-3 w-3" aria-hidden="true" />}
         </div>
 
         {/* ── منوی کاربر ──
@@ -328,9 +340,9 @@ export function AppShell({
                       className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-2.5">
-                        {isMuted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} صدای اعلان‌ها
+                        {isMuted ? <VolumeX className="w-4 h-4 text-muted" aria-hidden="true" /> : <Volume2 className="w-4 h-4 text-ink-2" aria-hidden="true" />} صدای اعلان‌ها
                       </span>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-muted' : 'bg-white/10 text-ink-2'}`}>
                         {isMuted ? 'خاموش' : 'روشن'}
                       </span>
                     </button>

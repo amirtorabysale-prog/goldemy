@@ -21,7 +21,7 @@ import {
   CalendarCheck, Save, ArrowRight, Flag, X,
 } from 'lucide-react';
 
-import { num } from '../lib/format';
+import { formatPercent, num } from '../lib/format';
 import { parseQuizDraft, quizDraftKey, serializeQuizDraft } from '../lib/quizDraft';
 import { DrawChart, type Line } from '../practice/DrawChart';
 import { useHugo } from '../hugo/HugoProvider';
@@ -98,7 +98,11 @@ export function SkillPath({ token }: { token: string }) {
   const loadPath = useCallback(async () => {
     try {
       const data = await api('/path');
-      setCourses(data.courses);
+      // همان نرمال‌سازی که در میدان تصمیم لازم شد: null یعنی «هنوز نیامده».
+      // اگر پاسخ بدنه‌ی درستی نداشته باشد، undefined می‌نشیند و چون
+      // undefined !== null، حالتِ «در حال بارگذاری» رد می‌شود و کاربر یک‌راست
+      // «هنوز درسی نیست» می‌بیند — که دروغ است.
+      setCourses(Array.isArray(data?.courses) ? data.courses : []);
       setDueIds(data.dueLessonIds ?? []);
       setSummary(data.summary ?? null);
       setError(null);
@@ -128,12 +132,45 @@ export function SkillPath({ token }: { token: string }) {
 
       {summary && (
         <section className="rounded-2xl border border-amber-500/30 bg-gradient-to-l from-amber-500/10 to-[#1e222d] p-5 space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <PathStat label="پیشرفت کلی" value={`${num(summary.totalLessons ? Math.round(summary.completedLessons / summary.totalLessons * 100) : 0)}٪`} />
-            <PathStat label="درس کامل" value={`${num(summary.completedLessons)} از ${num(summary.totalLessons)}`} />
-            <PathStat label="مرحله باقی‌مانده" value={num(summary.remainingStages)} />
-            <PathStat label="مرور سررسیدشده" value={num(summary.dueReviews)} />
-          </div>
+          {/* یک معیار اصلی، نه چهار تا.
+              🐛 پیش‌تر «پیشرفت کلی ٪» و «درس کامل x از y» دو نمایشِ یک عدد
+              بودند، «مرحله باقی‌مانده» ربطش به آن دو معلوم نبود، و «مرور
+              سررسیدشده» همان عددی بود که روی دکمه‌ی پایین هم نوشته شده.
+              حالا یک نوار پیشرفت با عددِ ملموس، و بقیه به‌عنوان زمینه. */}
+          {(() => {
+            const percent = summary.totalLessons
+              ? Math.round(summary.completedLessons / summary.totalLessons * 100)
+              : 0;
+            return (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                  <p className="text-sm text-gray-300">
+                    <span className="text-2xl font-black text-white tnum" dir="ltr">{num(summary.completedLessons)}</span>
+                    <span className="mx-1.5">از</span>
+                    <span className="tnum" dir="ltr">{num(summary.totalLessons)}</span>
+                    <span className="mr-1.5">درس کامل شده</span>
+                  </p>
+                  <span className="text-xs text-gray-400 tnum">{formatPercent(percent, 0)}</span>
+                </div>
+                {/* ⚠️ از راست پر می‌شود — جهت خواندن فارسی. */}
+                <div
+                  className="h-2 rounded-full bg-black/30 overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="پیشرفت مسیر آموزش"
+                >
+                  <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${percent}%` }} />
+                </div>
+                {summary.remainingStages > 0 && (
+                  <p className="text-xs text-gray-400">
+                    <span className="tnum" dir="ltr">{num(summary.remainingStages)}</span> مرحله تا پایان مسیر
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex flex-col sm:flex-row gap-2">
             {summary.continueLessonId && <button onClick={() => { setOpenId(summary.continueLessonId); window.history.pushState({}, '', `/academy?lesson=${summary.continueLessonId}`); }} className="w-full sm:w-auto px-5 py-3 rounded-xl bg-amber-500 text-slate-900 text-sm font-black focus:outline-none focus:ring-2 focus:ring-amber-300">ادامه از آخرین مرحله</button>}
             <button onClick={() => setReviewsOpen(true)} className="w-full sm:w-auto px-5 py-3 rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-200 text-sm font-black"><CalendarCheck className="inline h-4 w-4 ml-1" />مرورهای امروز · {num(summary.dueReviews)}</button>
@@ -213,7 +250,7 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] font-bold text-white leading-6">{lesson.title}</span>
-        {state === 'passed' ? <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" /> : state === 'locked' ? <Lock className="h-4 w-4 text-gray-500" /> : null}
+        {state === 'passed' ? <Award className="h-4 w-4 text-brand shrink-0 mt-1" /> : state === 'locked' ? <Lock className="h-4 w-4 text-gray-500" /> : null}
       </div>
 
       {lesson.summary && <p className="text-[11px] text-gray-400 leading-relaxed">{lesson.summary}</p>}
@@ -224,7 +261,25 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
         <StagePill label="تمرین" done={lesson.state.passed.practice} optional={!lesson.state.available.practice} />
         <StagePill label="میدان" done={lesson.state.passed.arena} optional={!lesson.state.available.arena} />
       </div>
-      {lesson.lessonProgress?.overallScore != null && <div className="flex items-center gap-3" aria-label={`نمره کل درس ${lesson.lessonProgress.overallScore}`}><div className="h-1.5 flex-1 rounded-full bg-black/30 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-sky-400" style={{ width: `${lesson.lessonProgress.overallScore}%` }} /></div><span className="text-xs font-black text-white">نمره کل {num(lesson.lessonProgress.overallScore)}</span></div>}
+      {/* 🐛 شرط !locked لازم است: درسِ قفل هم می‌تواند رکورد نمره داشته باشد
+          (از مهاجرت داده یا محتوای اولیه) و نشان دادنش یعنی «قفل است ولی
+          نمره‌ی کامل دارد» — تناقضی که کاربر نمی‌تواند حلش کند.
+          ⚠️ نوار نمره طلایی است نه سبز؛ پیشرفت آموزشی جهت بازار نیست. */}
+      {!lesson.state.locked && lesson.lessonProgress?.overallScore != null && (
+        <div className="flex items-center gap-3">
+          <div
+            className="h-1.5 flex-1 rounded-full bg-black/30 overflow-hidden"
+            role="progressbar"
+            aria-valuenow={lesson.lessonProgress.overallScore}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="نمره کل درس"
+          >
+            <div className="h-full rounded-full bg-brand" style={{ width: `${lesson.lessonProgress.overallScore}%` }} />
+          </div>
+          <span className="text-xs font-black text-white">نمره کل <span className="tnum" dir="ltr">{num(lesson.lessonProgress.overallScore)}</span></span>
+        </div>
+      )}
       <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
         <span className="text-[10px] text-gray-500">{num(lesson.questionCount)} سؤال</span>
         <span className="text-[10px] text-gray-500">{num(lesson.estimatedMinutes)} دقیقه</span>
@@ -240,7 +295,7 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
             <Clock className="h-3 w-3" /> وقت مرور
           </span>
         )}
-        <span className={`mr-auto text-xs font-bold ${lesson.state.locked ? 'text-gray-500' : due ? 'text-orange-300' : lesson.state.complete ? 'text-emerald-400' : 'text-amber-300'}`}>
+        <span className={`mr-auto text-xs font-bold ${lesson.state.locked ? 'text-gray-500' : due ? 'text-orange-300' : lesson.state.complete ? 'text-brand' : 'text-amber-300'}`}>
           {lesson.state.locked ? 'بعد از تکمیل درس قبلی' : due ? 'وقت مرور' : lesson.state.nextStage === 'content' ? 'شروع یادگیری' : lesson.state.nextStage === 'quiz' ? 'آزمون باقی مانده' : lesson.state.nextStage === 'practice' ? 'تمرین باقی مانده' : lesson.state.nextStage === 'arena' ? 'میدان تصمیم باقی مانده' : 'تکمیل‌شده'}
         </span>
       </div>
@@ -782,16 +837,39 @@ function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; o
   );
 }
 
-function PathStat({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl border border-white/5 bg-black/15 p-3"><p className="text-xs text-gray-400">{label}</p><p className="mt-1 text-lg font-black text-white">{value}</p></div>;
-}
-
 function ScoreSummary({ label, last, best }: { label: string; last?: number | null; best?: number | null }) {
   return <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-sm font-bold text-white">{label}</p><p className="mt-2 text-xs text-gray-400">آخرین: <span className="text-gray-100">{last == null ? 'هنوز سنجیده نشده' : num(last)}</span></p><p className="mt-1 text-xs text-gray-400">بهترین: <span className="text-emerald-300">{best == null ? 'هنوز سنجیده نشده' : num(best)}</span></p></div>;
 }
 
+/**
+ * یک مرحله از چهار مرحله‌ی درس: آموزش · آزمون · تمرین · میدان.
+ *
+ * 🐛 پیش‌تر وضعیت «ناموجود» به‌صورت متن *جلوی* نام مرحله چسبانده می‌شد و
+ * «ناموجودمیدان» خوانده می‌شد. حالا وضعیت با آیکون و کم‌رنگی گفته می‌شود و
+ * نام مرحله همیشه دست‌نخورده می‌ماند.
+ *
+ * ⚠️ تیکِ مرحله‌ی تمام‌شده طلایی است نه سبز. سبز فقط برای جهت بازار است؛
+ * پیشرفت آموزشی رنگ برند می‌گیرد.
+ */
 function StagePill({ label, done, optional = false }: { label: string; done: boolean; optional?: boolean }) {
-  return <span className={`rounded-lg px-1.5 py-1 ${optional ? 'bg-gray-800 text-gray-500' : done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-gray-800 text-gray-400'}`}>{optional ? 'ناموجود' : done ? '✓ ' : ''}{label}</span>;
+  const status = optional ? 'این درس این مرحله را ندارد' : done ? 'انجام شد' : 'هنوز مانده';
+  return (
+    <span
+      title={`${label} — ${status}`}
+      aria-label={`${label}: ${status}`}
+      className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-1 ${
+        optional ? 'bg-gray-800/60 text-gray-500'
+        : done ? 'bg-brand/15 text-brand'
+        : 'bg-gray-800 text-gray-400'
+      }`}
+    >
+      {optional
+        ? <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+        : done ? <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+        : null}
+      {label}
+    </span>
+  );
 }
 
 function LessonStepper({ state }: { state: any }) {

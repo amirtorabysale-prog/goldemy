@@ -94,8 +94,12 @@ export function Arena({ token }: { token: string }) {
   const load = useCallback(async () => {
     try {
       const [scenarios, practice] = await Promise.all([api('/scenarios'), api('/practice')]);
-      setList(scenarios.scenarios);
-      setPracticeSessions(practice.sessions);
+      // 🐛 نرمال‌سازی لازم است. اینجا null یعنی «هنوز نیامده» و آرایه یعنی
+      // «آمد»؛ ولی اگر پاسخ بدنه‌ی درستی نداشته باشد، setList(undefined)
+      // می‌نشست — و چون undefined !== null، شرطِ «آمد» رد می‌شد و بعد
+      // list.length کل صفحه را می‌انداخت روی Error Boundary.
+      setList(Array.isArray(scenarios?.scenarios) ? scenarios.scenarios : []);
+      setPracticeSessions(Array.isArray(practice?.sessions) ? practice.sessions : []);
       if (Array.isArray(practice.intervals) && practice.intervals.length) setIntervals(practice.intervals);
       if (practice.intervalSteps) setIntervalSteps(practice.intervalSteps);
       if (practice.maxDatasetCandles || practice.minScenarioCandles) {
@@ -128,9 +132,22 @@ export function Arena({ token }: { token: string }) {
         </p>
       </div>
 
+      {/* ⚠️ نارنجیِ هشدار، نه قرمز. قرمز یعنی «ضرر کردی»؛ این یک خطای
+          سیستمی است و نباید با جهت بازار قاطی شود.
+          متن سه چیز را می‌گوید: چه شد، تقصیر که بود، حالا چه کند. */}
       {error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
-          <p className="text-[12px] text-red-300">{error}</p>
+        <div className="rounded-xl border border-alert/30 bg-alert/5 px-4 py-3 space-y-2" role="alert">
+          <p className="text-[13px] font-bold text-alert">سناریوها الان در دسترس نیستند</p>
+          <p className="text-[12px] text-gray-300 leading-6">
+            از سمت ما مشکلی پیش آمده، نه از سمت تو. می‌توانی دوباره تلاش کنی؛ اگر باز هم نشد،
+            تمرین آزاد پایین‌تر مستقل از این کار می‌کند.
+          </p>
+          <button
+            onClick={load}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-alert/40 bg-alert/10 px-3 py-1.5 text-[12px] font-bold text-alert transition-colors hover:bg-alert/20 cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> تلاش دوباره
+          </button>
         </div>
       )}
 

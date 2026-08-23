@@ -26,7 +26,9 @@ import type { RouteId } from '../router';
 
 /** رنگ‌بندی هر وضعیت — یک جا، تا سه نما دقیقاً یک‌شکل بمانند. */
 const NODE = {
-  done:    { ring: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300', line: 'bg-emerald-500/50', title: 'text-emerald-200' },
+  // ⚠️ تمام‌شده طلایی است نه سبز. سبز فقط جهت بازار را می‌گوید؛ اگر پیشرفت
+  // هم سبز باشد، کاربر «قدم را رفتم» و «سود کردم» را یک‌جور می‌بیند.
+  done:    { ring: 'border-brand/60 bg-brand/15 text-brand',                    line: 'bg-brand/50',       title: 'text-brand' },
   current: { ring: 'border-amber-400 bg-amber-500/20 text-amber-300',          line: 'bg-[#2a2e39]',      title: 'text-white' },
   locked:  { ring: 'border-[#2a2e39] bg-[#131722] text-gray-600',              line: 'bg-[#2a2e39]',      title: 'text-gray-500' },
 } as const;
@@ -55,7 +57,7 @@ function StepNode({ step, isLast, onGo }: { step: JourneyStep; isLast: boolean; 
       <div className={`flex-1 min-w-0 ${isLast ? 'pb-0' : 'pb-5'}`}>
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-[10px] font-bold tracking-widest text-gray-500">{step.kicker}</span>
-          {step.status === 'done' && <span className="text-[10px] font-bold text-emerald-400">انجام شد</span>}
+          {step.status === 'done' && <span className="text-[10px] font-bold text-brand">انجام شد</span>}
         </div>
         <h4 className={`text-sm font-black leading-snug mt-0.5 ${tone.title}`}>{step.title}</h4>
 
@@ -249,7 +251,7 @@ export function JourneyFinale({ onClose }: { onClose: () => void }) {
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', damping: 16, stiffness: 200 }}
-        className="relative w-full max-w-sm bg-[#1e222d] border border-emerald-500/30 rounded-3xl p-7 text-center z-10"
+        className="relative w-full max-w-sm bg-[#1e222d] border border-brand/30 rounded-3xl p-7 text-center z-10"
       >
         <HugoAvatar mood="celebrate" size={120} />
         <h3 className="text-lg font-black text-white mt-3">مسیر شروع تمام شد!</h3>
@@ -260,7 +262,7 @@ export function JourneyFinale({ onClose }: { onClose: () => void }) {
         </p>
         <button
           onClick={onClose}
-          className="mt-5 w-full bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-black text-sm py-3 rounded-xl transition-colors cursor-pointer"
+          className="mt-5 w-full bg-brand hover:bg-brand-soft text-slate-900 font-black text-sm py-3 rounded-xl transition-colors cursor-pointer"
         >
           ادامه می‌دهم
         </button>
