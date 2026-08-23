@@ -477,3 +477,15 @@ export interface NextAction {
   focus?: 'positions' | 'history';
   act?: () => void;
 }
+
+/** یک دور گفتگو با مربی درباره‌ی یک معامله‌ی مشخص. */
+export type AnalysisTurn = { question: string | null; content: string };
+
+/** وضعیت پنجره‌ی تحلیل معامله. سهمیه از سرور می‌آید، نه از شمارش سمت کلاینت. */
+export type AnalysisState = {
+  trade: CompletedTrade;
+  turns: AnalysisTurn[];
+  loading: boolean;
+  error: string;
+  quota: { remaining: number; limit: number } | null;
+};

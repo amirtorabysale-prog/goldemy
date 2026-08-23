@@ -19,27 +19,13 @@
  */
 
 import React, { useEffect, useState, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
-  X,
-  Wifi,
-  WifiOff,
   Home,
   Grid,
-  Award,
-  Settings,
-  LogOut,
-  Menu,
-  Lock,
-  Shield,
-  Send,
   Brain,
   GraduationCap,
   Swords,
-  Volume2,
-  VolumeX,
   Gem,
-  Compass,
 } from 'lucide-react';
 
 // ══════════════════════════════════════════════
@@ -68,6 +54,7 @@ import type {
   ProfileQuizState,
   JourneyState,
   NextAction,
+  AnalysisState,
 } from './types';
 import { useRoute, navigateTo, type RouteId } from './router';
 import { aggregateCandles, mergeCandles, type Timeframe } from './chart/candles';
@@ -75,9 +62,7 @@ import type { Drawing } from './chart/drawings';
 import {
   loadCachedDrawings, cacheDrawings, clearCachedDrawings, fetchDrawings, pushDrawings,
 } from './chart/persistence';
-import { Avatar } from './ui/Avatar';
-import { MentorThinking } from './ui/Loading';
-import { RouteTransition, PageFade } from './ui/LogoTransition';
+import { PageFade } from './ui/LogoTransition';
 /**
  * بخش‌های ثانویه با تأخیر بارگذاری می‌شوند.
  *
@@ -104,9 +89,7 @@ import { LandingPage } from './pages/LandingPage';
 // در همه‌ی بخش‌ها حاضر است و به رفتار کاربر واکنش نشان می‌دهد. جدولِ واکنش‌ها
 // در src/hugo/reactions.ts است؛ این‌جا فقط رویدادهای واقعی به آن وصل می‌شوند.
 import { HugoProvider, useHugo } from './hugo/HugoProvider';
-import { HugoAvatar } from './hugo/HugoAvatar';
 import { reactionForClosedTrade } from './hugo/reactions';
-import { WelcomeGate, JourneyFinale } from './onboarding/Journey';
 import { HugoTourProvider, type HugoTourApi } from './hugo/tour/HugoTourProvider';
 import { CHART_TOOL_HINTS } from './hugo/tour/steps';
 
@@ -121,27 +104,12 @@ import type { ChartTool } from './chart/tools';
 
 import { OrderEntry } from './trading/OrderEntry';
 
-import { AccuracyDetail } from './coach/Accuracy';
-import { WeeklyReportModal } from './coach/WeeklyReport';
-import { DailyCheckIn, DayReviewModal } from './coach/DailyPlan';
-import { AnalysisText } from './coach/MentorMessage';
 
 
 import { AnnouncementBanner, type Announcement } from './shell/AnnouncementBanner';
 import { ErrorBoundary } from './shell/ErrorBoundary';
-import { SupportWidget } from './shell/SupportWidget';
-
-/** یک دور گفتگو با مربی درباره‌ی یک معامله‌ی مشخص. */
-type AnalysisTurn = { question: string | null; content: string };
-
-/** وضعیت پنجره‌ی تحلیل معامله. سهمیه از سرور می‌آید، نه از شمارش سمت کلاینت. */
-type AnalysisState = {
-  trade: CompletedTrade;
-  turns: AnalysisTurn[];
-  loading: boolean;
-  error: string;
-  quota: { remaining: number; limit: number } | null;
-};
+import { AppShell } from './shell/AppShell';
+import { GlobalOverlays } from './shell/GlobalOverlays';
 
 // ══════════════════════════════════════════════
 // ══════════════════════════════════════════════
@@ -1486,654 +1454,169 @@ function MainApp() {
       }}
       onReady={(api) => { hugoTourApiRef.current = api; setTourStatus(api.status); }}
     >
-    <div className="min-h-screen bg-[#0d0f14] text-[#d1d4dc] font-sans flex flex-col select-none" dir="rtl">
+    <AppShell
+      route={route}
+      navigate={navigate}
+      isDrawerOpen={isDrawerOpen}
+      setIsDrawerOpen={setIsDrawerOpen}
+      accountMenuOpen={accountMenuOpen}
+      setAccountMenuOpen={setAccountMenuOpen}
+      connection={connection}
+      tick={tick}
+      priceFlash={priceFlash}
+      userState={userState}
+      profile={profile}
+      progress={progress}
+      displayName={displayName}
+      userPhone={userPhone}
+      totalTrades={totalTrades}
+      winRate={winRate}
+      isAdmin={isAdmin}
+      isMuted={isMuted}
+      toggleMute={toggleMute}
+      doLogout={doLogout}
+      weeklyReport={weeklyReport}
+      reportIsNew={reportIsNew}
+      setShowReport={setShowReport}
+      hugoTourApiRef={hugoTourApiRef}
+      overlays={<GlobalOverlays
+        authToken={authToken} route={route}
+        toasts={toasts} removeToast={removeToast}
+        quiz={quiz} quizIndex={quizIndex} quizSaving={quizSaving} answerQuiz={answerQuiz} onboardingOpen={onboardingOpen}
+        analysis={analysis} setAnalysis={setAnalysis}
+        analysisQuestion={analysisQuestion} setAnalysisQuestion={setAnalysisQuestion}
+        requestAnalysis={requestAnalysis} openAnalysis={openAnalysis}
+        accuracyTrade={accuracyTrade} setAccuracyTrade={setAccuracyTrade}
+        weeklyReport={weeklyReport} showReport={showReport} dismissReport={dismissReport}
+        dailyPlan={dailyPlan} showCheckIn={showCheckIn} skipCheckIn={skipCheckIn}
+        submitPlan={submitPlan} planSaving={planSaving} planError={planError}
+        showDayReview={showDayReview} setShowDayReview={setShowDayReview}
+        journey={journey} showWelcome={showWelcome} startJourney={startJourney}
+        skipJourney={skipJourney} displayName={displayName}
+        showFinale={showFinale} setShowFinale={setShowFinale}
+        tourHoldsScreen={tourHoldsScreen}
+      />}
+    >
+      <AnnouncementBanner announcement={announcement} onDismiss={dismissAnnouncement} />
+      <PageFade routeKey={route}>
+      <Suspense fallback={<RouteLoading />}>
 
-      {/* ── MOBILE DRAWER / SIDEBAR ── */}
-      <AnimatePresence>
-        {isDrawerOpen && (
-          <div className="fixed inset-0 z-[100] md:hidden flex" dir="rtl">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsDrawerOpen(false)}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm cursor-pointer"
-            />
-            
-            <motion.div 
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative w-[270px] bg-[#1e222d] border-l border-[#2a2e39] h-full flex flex-col z-10 mr-0 my-0"
-            >
-              <div className="p-4 border-b border-[#2a2e39] flex items-center justify-between bg-[#131722]">
-                <div className="flex items-center gap-2">
-                  <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-8 h-8 object-contain" />
-                  <span className="text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
-                </div>
-                <button 
-                  onClick={() => setIsDrawerOpen(false)} 
-                  className="p-1.5 text-gray-400 hover:text-white rounded-lg bg-[#1e222d] border border-[#2a2e39] cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+      {/* ════ TERMINAL PAGE ════ */}
+      {route === 'terminal' && (
+        <Terminal
+          tick={tick} orderBook={orderBook} userState={userState} dailyPlan={dailyPlan}
+          timeframe={timeframe} setTimeframe={setTimeframe} tfCandles={tfCandles} candles={candles}
+          historyState={historyState} historyLoading={historyLoading} historyError={historyError}
+          chartView={chartView} setChartView={setChartView} chartReset={chartReset} setChartReset={setChartReset}
+          chartTool={chartTool} setChartTool={setChartTool} handleToolDone={handleToolDone} hintChartToolOnce={hintChartToolOnce}
+          drawings={drawings} setDrawings={setDrawings}
+          handleAddDrawing={handleAddDrawing} handleRemoveDrawing={handleRemoveDrawing} handleUpdateDrawing={handleUpdateDrawing}
+          magnet={magnet} setMagnet={setMagnet} setVisibleCandles={setVisibleCandles}
+          selectedPrice={selectedPrice} setSelectedPrice={setSelectedPrice}
+          orderPreview={orderPreview} setOrderPreview={setOrderPreview}
+          openTpSlSignal={openTpSlSignal} revengeGhost={revengeGhost}
+          handlePlaceOrder={handlePlaceOrder} handleClosePosition={handleClosePosition}
+          openAnalysis={openAnalysis} openDeepAnalysis={openDeepAnalysis} setAccuracyTrade={setAccuracyTrade}
+          bottomTab={bottomTab} setBottomTab={setBottomTab} positionsSectionRef={positionsSectionRef}
+          mobileTerminalTab={mobileTerminalTab} setMobileTerminalTab={setMobileTerminalTab}
+          showMobileBook={showMobileBook} setShowMobileBook={setShowMobileBook}
+          setShowCheckIn={setShowCheckIn} setShowDayReview={setShowDayReview}
+        />
+      )}
 
-              <div className="py-4 px-3 space-y-2 flex-1 overflow-y-auto">
-                {navItems.map(item => { 
-                  const Icon = item.icon; 
-                  const isActive = route === item.id; 
-                  return (
-                    <button 
-                      key={item.id} 
-                      data-tour={`nav-${item.id}`}
-                      onClick={() => {
-                        navigate(item.id);
-                        setIsDrawerOpen(false);
-                      }} 
-                      className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-xs transition-all text-right border cursor-pointer ${
-                        isActive 
-                          ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold shadow-lg shadow-amber-500/5' 
-                          : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 text-amber-400" />
-                      <span>{item.label}</span>
-                    </button>
-                  ); 
-                })}
-              </div>
+      {/* ════ DASHBOARD PAGE ════ */}
+      {route === 'dashboard' && (
+        <Dashboard
+          journey={journey}
+          skipJourney={skipJourney}
+          resumeJourney={resumeJourney}
+          nextAction={nextAction}
+          navigate={navigate}
+          setBottomTab={setBottomTab}
+          positionsSectionRef={positionsSectionRef}
+          quiz={quiz}
+          quizIndex={quizIndex}
+          quizSaving={quizSaving}
+          quizDismissed={quizDismissed}
+          setQuizDismissed={setQuizDismissed}
+          answerQuiz={answerQuiz}
+          progress={progress}
+          missions={missions}
+          profile={profile}
+          userState={userState}
+          totalTrades={totalTrades}
+          winRate={winRate}
+          dnaInsights={dnaInsights}
+        />
+      )}
 
-              <div className="p-4 border-t border-[#2a2e39] bg-[#131722]/50">
-                <button 
-                  onClick={() => {
-                    setIsDrawerOpen(false);
-                    doLogout();
-                  }} 
-                  className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>خروج از حساب</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* ════ ARENA (DECISION FIELD) PAGE ════ */}
+      {route === 'arena' && <Arena token={authToken} />}
 
-      {/* ── HEADER (FIXED FOR MOBILE & DESKTOP) ── */}
-      <header className="bg-[#1e222d] border-b border-[#2a2e39] fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-3 sm:px-6 z-50">
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button 
-            onClick={() => setIsDrawerOpen(true)} 
-            className="md:hidden p-1.5 text-gray-400 hover:text-white rounded-lg cursor-pointer bg-[#131722] border border-[#2a2e39]"
-          >
-            <Menu className="h-5 w-5 text-amber-400" />
-          </button>
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('dashboard')}>
-            <img src="/logo-mark.png" alt="گلدِمی" width={32} height={32} className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
-            {/* 🐛 روی موبایل، نوشته‌ی برند کنار همبرگر و قیمت و موجودی و آواتار جا نمی‌شد
-                و آواتار از لبه‌ی چپ صفحه بیرون می‌زد. نشانِ G به‌تنهایی کاملاً شناخته
-                می‌شود، پس نوشته فقط از sm به بالا نمایش داده می‌شود. */}
-            <span className="hidden sm:inline text-base sm:text-lg font-extrabold text-white">Gold<span className="text-amber-400">emy</span></span>
-          </div>
-        </div>
-        
-        {/* قیمت کامل در دسکتاپ (با انیمیشن) */}
-        <div className={`hidden lg:flex items-center gap-4 text-xs bg-[#131722] border rounded-full py-1 px-4 transition-all duration-300 ${
-          priceFlash === 'up' ? 'border-emerald-500/50 shadow-[0_0_12px_rgba(16,185,129,0.2)] bg-emerald-950/20' : 
-          priceFlash === 'down' ? 'border-red-500/50 shadow-[0_0_12px_rgba(239,68,68,0.2)] bg-red-950/20' : 'border-[#2a2e39]'
-        }`}>
-          {tick && (<>
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">اونس جهانی:</span><span className="font-bold font-mono text-white">${tick?.globalGoldSpot?.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '---'}</span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">دلار (تتر):</span><span className="font-bold font-mono text-white">{tick?.usdIrtPrice?.toLocaleString('fa-IR-u-nu-latn') || '---'} <span className="text-[11px]">تومان</span></span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            {/* مظنه فقط مرجع بازار است — معامله با قیمت گرم انجام می‌شود */}
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">مظنه:</span><span className="font-mono text-gray-300">{num(tick?.maznePrice)}</span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">هر گرم:</span><span className={`font-bold font-mono transition-colors ${priceFlash === 'up' ? 'text-emerald-300 scale-105' : priceFlash === 'down' ? 'text-red-300 scale-105' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{num(tick?.price)}</span></div>
-            <div className="h-3 w-px bg-[#2a2e39]" />
-            <div className="flex items-center gap-1.5"><span className="text-[#8e929e]">تغییر:</span><span className={`font-bold font-mono ${(tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{(tick?.change || 0) >= 0 ? '+' : ''}{num(tick?.change)}</span></div>
-          </>)}
-        </div>
+      {/* ════ ACADEMY (SKILL PATH) PAGE ════ */}
+      {route === 'academy' && <SkillPath token={authToken} />}
 
-        {/* 📱 کپسول فشرده‌ی قیمت گرم مخصوص موبایل */}
-        {tick && (
-          <div className={`lg:hidden flex items-center gap-1 bg-[#131722] border px-2 py-1 rounded-full text-[11px] font-mono transition-all duration-300 ${
-            priceFlash === 'up' ? 'border-emerald-500/60 bg-emerald-950/30' : 
-            priceFlash === 'down' ? 'border-red-500/60 bg-red-950/30' : 'border-[#2a2e39]'
-          }`}>
-            <span className="hidden min-[430px]:inline text-gray-400 text-[11px]">هر گرم:</span>
-            <span className={`font-bold ${priceFlash === 'up' ? 'text-emerald-300' : priceFlash === 'down' ? 'text-red-300' : (tick?.change || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {num(tick?.price)}
-            </span>
-          </div>
-        )}
+      {/* ════ PROFILE (DNA) PAGE ════ */}
+      {route === 'profile' && (
+        <Dna
+          tDna={tDna}
+          dnaInsights={dnaInsights}
+          dnaProfile={dnaProfile}
+          onNavigate={navigate}
+        />
+      )}
 
-        <div className="flex items-center gap-1.5 sm:gap-3">
-          <div className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold font-mono text-emerald-400">
-            {userState ? num(userState.rialBalance) : '---'} <span className="text-[11px] text-emerald-500/70">ت</span>
-          </div>
+      {/* ════ AI MENTOR PAGE ════ */}
+      {route === 'ai-mentor' && (
+        <Mentor
+          patterns={patterns}
+          commitment={commitment}
+          acceptRule={acceptRule}
+          acceptingRule={acceptingRule}
+          scrollRef={aiScrollRef}
+          messages={aiMessages}
+          input={aiInput}
+          onInputChange={setAiInput}
+          loading={aiLoading}
+          onSend={handleAiSend}
+        />
+      )}
 
-          {/* گزارش هفتگی همیشه یک در ورودی دارد، حتی بعد از اینکه خودش باز شد و
-              بسته شد — وگرنه کاربر راهی برای برگشتن به آن ندارد. نقطه‌ی نبض‌دار
-              فقط وقتی هست که گزارش تازه‌ای دیده نشده باشد. */}
-          {weeklyReport && (
-            <button
-              onClick={() => setShowReport(true)}
-              title="گزارش هفتگی"
-              className="relative flex items-center gap-1 bg-amber-500/10 border border-amber-500/25 hover:border-amber-500/60 px-2 py-1 rounded-full text-[11px] font-bold text-amber-400 transition-colors cursor-pointer"
-            >
-              <Award className="h-3 w-3" />
-              <span className="hidden sm:inline">گزارش هفته</span>
-              {reportIsNew && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400" />
-                </span>
-              )}
-            </button>
-          )}
+      {/* ════ ACCOUNT PAGE ════ */}
+      {route === 'account' && (
+        <AccountPage
+          profile={profile}
+          progress={progress}
+          userPhone={userPhone}
+          totalTrades={totalTrades}
+          winRate={winRate}
+          totalPnl={userState?.pnl || 0}
+          accurateCount={accurateCount}
+          nameDraft={profileNameDraft}
+          emailDraft={profileEmailDraft}
+          onNameChange={setProfileNameDraft}
+          onEmailChange={setProfileEmailDraft}
+          onSave={saveProfile}
+          saving={profileSaving}
+          avatarSaving={avatarSaving}
+          onChooseAvatar={saveAvatar}
+          isMuted={isMuted}
+          onToggleMute={toggleMute}
+          confirmReset={confirmReset}
+          onConfirmReset={() => setConfirmReset(true)}
+          onCancelReset={() => setConfirmReset(false)}
+          onReset={() => { sendAction({ type: 'RESET_ACCOUNT' }); setConfirmReset(false); }}
+          onLogout={doLogout}
+        />
+      )}
 
-          {/* وجه تضمینِ قفل‌شده جدا نشان داده می‌شود، چون خرج نشده و برمی‌گردد.
-              بدون این، کاربر فکر می‌کند پولش را از دست داده است. */}
-          {!!userState?.blockedMargin && (
-            <div
-              title="وجه تضمین پوزیشن‌های تعهدی — با بستن پوزیشن آزاد می‌شود"
-              className="hidden sm:flex items-center gap-1 bg-violet-500/10 border border-violet-500/20 px-2 py-1 rounded-full text-[11px] font-bold font-mono text-violet-300"
-            >
-              <Lock className="h-2.5 w-2.5" />
-              {num(userState.blockedMargin)}
-            </div>
-          )}
-
-          <div className={`hidden sm:flex items-center gap-1 text-[11px] px-2 py-1 rounded-full font-mono font-bold ${connection === 'CONNECTED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-            {connection === 'CONNECTED' ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-          </div>
-
-          {/* ── منوی کاربر ──
-              حساب کاربری از فهرست اصلی برداشته شد. آن فهرست باید بگوید «چه کاری
-              می‌توانی بکنی» (داشبورد، ترمینال، مربی، DNA)؛ هویت و تنظیمات جای
-              دیگری دارند — پشت آواتار خودِ کاربر، همان‌جایی که هرکسی اول دنبالش می‌گردد. */}
-          <div className="relative">
-            <button
-              onClick={() => setAccountMenuOpen((v) => !v)}
-              className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${accountMenuOpen ? 'ring-2 ring-amber-400/60' : 'hover:ring-2 hover:ring-amber-400/30'}`}
-              title="حساب کاربری"
-            >
-              <Avatar id={profile?.avatarId} size={32} />
-              {/* نشانِ سطح روی آواتار: کاربر بدون رفتن به هیچ صفحه‌ای می‌بیند کجاست */}
-              {progress && (
-                <span className="absolute -bottom-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#0d0f14] border border-amber-500/50 text-amber-400 text-[11px] font-black font-mono flex items-center justify-center">
-                  {num(progress.level)}
-                </span>
-              )}
-            </button>
-
-            <AnimatePresence>
-              {accountMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setAccountMenuOpen(false)} />
-                  <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                    transition={{ duration: 0.14 }}
-                    className="absolute left-0 mt-2 w-60 bg-[#1e222d] border border-[#2a2e39] rounded-2xl shadow-2xl overflow-hidden z-50"
-                  >
-                    <div className="p-4 bg-gradient-to-l from-amber-500/10 to-transparent border-b border-[#2a2e39]">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar id={profile?.avatarId} size={36} className="shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-black text-white truncate">{displayName || 'معامله‌گر بی‌نام'}</p>
-                          {progress && (
-                            <p className="text-[11px] text-amber-400/90 font-bold">
-                              سطح {num(progress.level)} · {progress.title}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-gray-400 font-mono mt-2" dir="ltr">{profile?.phone || userPhone}</p>
-                      <div className="flex gap-3 mt-2.5 text-[11px]">
-                        <span className="text-gray-400">معاملات: <span className="text-white font-mono font-bold">{num(totalTrades)}</span></span>
-                        <span className="text-gray-400">برد: <span className={`font-mono font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-red-400'}`}>{num(winRate)}٪</span></span>
-                      </div>
-                    </div>
-
-                    <div className="p-1.5">
-                      <button
-                        onClick={() => { navigate('account'); setAccountMenuOpen(false); }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
-                      >
-                        <Settings className="w-4 h-4 text-gray-400" /> تنظیمات حساب
-                      </button>
-                      <button
-                        onClick={() => { navigate('profile'); setAccountMenuOpen(false); }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
-                      >
-                        <Brain className="w-4 h-4 text-purple-400" /> ترید دی‌ان‌ای
-                      </button>
-                      <button
-                        onClick={() => { hugoTourApiRef.current?.replay(); setAccountMenuOpen(false); }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer text-right"
-                      >
-                        <Compass className="w-4 h-4 text-amber-400" /> راهنمای محیط گلدمی
-                      </button>
-                      {isAdmin && (
-                        <button
-                          onClick={() => { navigate('admin'); setAccountMenuOpen(false); }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer text-right"
-                        >
-                          <Shield className="w-4 h-4" /> پنل مدیریت
-                        </button>
-                      )}
-                      <button
-                        onClick={toggleMute}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          {isMuted ? <VolumeX className="w-4 h-4 text-gray-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} صدای اعلان‌ها
-                        </span>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isMuted ? 'bg-gray-700/50 text-gray-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
-                          {isMuted ? 'خاموش' : 'روشن'}
-                        </span>
-                      </button>
-                    </div>
-
-                    <div className="p-1.5 border-t border-[#2a2e39]">
-                      <button
-                        onClick={doLogout}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-right"
-                      >
-                        <LogOut className="w-4 h-4" /> خروج از حساب
-                      </button>
-                    </div>
-                  </motion.div>
-                </>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-      </header>
-
-      <div className="flex flex-1 pt-14">
-        {/* ── SIDEBAR ── */}
-        <aside className="hidden md:flex w-[220px] bg-[#1e222d] border-l border-[#2a2e39] fixed right-0 top-14 bottom-0 flex-col z-40">
-          <div className="py-4 px-3 space-y-1 flex-1">
-            {navItems.map(item => { const Icon = item.icon; const isActive = route === item.id; return (
-              <button key={item.id} data-tour={`nav-${item.id}`} onClick={() => navigate(item.id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-[#131722] border-amber-500/30 text-amber-400 font-bold' : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'}`}>
-                <Icon className="h-4 w-4" /><span>{item.label}</span>
-              </button>
-            ); })}
-          </div>
-          <div className="p-3 border-t border-[#2a2e39]">
-            <button onClick={doLogout} className="w-full flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer"><LogOut className="h-4 w-4" /><span>خروج</span></button>
-          </div>
-        </aside>
-
-        {/* ── MAIN CONTENT ── */}
-        <main className="flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
-          <AnnouncementBanner announcement={announcement} onDismiss={dismissAnnouncement} />
-          <PageFade routeKey={route}>
-          <Suspense fallback={<RouteLoading />}>
-
-          {/* ════ TERMINAL PAGE ════ */}
-          {route === 'terminal' && (
-            <Terminal
-              tick={tick} orderBook={orderBook} userState={userState} dailyPlan={dailyPlan}
-              timeframe={timeframe} setTimeframe={setTimeframe} tfCandles={tfCandles} candles={candles}
-              historyState={historyState} historyLoading={historyLoading} historyError={historyError}
-              chartView={chartView} setChartView={setChartView} chartReset={chartReset} setChartReset={setChartReset}
-              chartTool={chartTool} setChartTool={setChartTool} handleToolDone={handleToolDone} hintChartToolOnce={hintChartToolOnce}
-              drawings={drawings} setDrawings={setDrawings}
-              handleAddDrawing={handleAddDrawing} handleRemoveDrawing={handleRemoveDrawing} handleUpdateDrawing={handleUpdateDrawing}
-              magnet={magnet} setMagnet={setMagnet} setVisibleCandles={setVisibleCandles}
-              selectedPrice={selectedPrice} setSelectedPrice={setSelectedPrice}
-              orderPreview={orderPreview} setOrderPreview={setOrderPreview}
-              openTpSlSignal={openTpSlSignal} revengeGhost={revengeGhost}
-              handlePlaceOrder={handlePlaceOrder} handleClosePosition={handleClosePosition}
-              openAnalysis={openAnalysis} openDeepAnalysis={openDeepAnalysis} setAccuracyTrade={setAccuracyTrade}
-              bottomTab={bottomTab} setBottomTab={setBottomTab} positionsSectionRef={positionsSectionRef}
-              mobileTerminalTab={mobileTerminalTab} setMobileTerminalTab={setMobileTerminalTab}
-              showMobileBook={showMobileBook} setShowMobileBook={setShowMobileBook}
-              setShowCheckIn={setShowCheckIn} setShowDayReview={setShowDayReview}
-            />
-          )}
-
-          {/* ════ DASHBOARD PAGE ════ */}
-          {route === 'dashboard' && (
-            <Dashboard
-              journey={journey}
-              skipJourney={skipJourney}
-              resumeJourney={resumeJourney}
-              nextAction={nextAction}
-              navigate={navigate}
-              setBottomTab={setBottomTab}
-              positionsSectionRef={positionsSectionRef}
-              quiz={quiz}
-              quizIndex={quizIndex}
-              quizSaving={quizSaving}
-              quizDismissed={quizDismissed}
-              setQuizDismissed={setQuizDismissed}
-              answerQuiz={answerQuiz}
-              progress={progress}
-              missions={missions}
-              profile={profile}
-              userState={userState}
-              totalTrades={totalTrades}
-              winRate={winRate}
-              dnaInsights={dnaInsights}
-            />
-          )}
-
-          {/* ════ ARENA (DECISION FIELD) PAGE ════ */}
-          {route === 'arena' && <Arena token={authToken} />}
-
-          {/* ════ ACADEMY (SKILL PATH) PAGE ════ */}
-          {route === 'academy' && <SkillPath token={authToken} />}
-
-          {/* ════ PROFILE (DNA) PAGE ════ */}
-          {route === 'profile' && (
-            <Dna
-              tDna={tDna}
-              dnaInsights={dnaInsights}
-              dnaProfile={dnaProfile}
-              onNavigate={navigate}
-            />
-          )}
-
-          {/* ════ AI MENTOR PAGE ════ */}
-          {route === 'ai-mentor' && (
-            <Mentor
-              patterns={patterns}
-              commitment={commitment}
-              acceptRule={acceptRule}
-              acceptingRule={acceptingRule}
-              scrollRef={aiScrollRef}
-              messages={aiMessages}
-              input={aiInput}
-              onInputChange={setAiInput}
-              loading={aiLoading}
-              onSend={handleAiSend}
-            />
-          )}
-
-          {/* ════ ACCOUNT PAGE ════ */}
-          {route === 'account' && (
-            <AccountPage
-              profile={profile}
-              progress={progress}
-              userPhone={userPhone}
-              totalTrades={totalTrades}
-              winRate={winRate}
-              totalPnl={userState?.pnl || 0}
-              accurateCount={accurateCount}
-              nameDraft={profileNameDraft}
-              emailDraft={profileEmailDraft}
-              onNameChange={setProfileNameDraft}
-              onEmailChange={setProfileEmailDraft}
-              onSave={saveProfile}
-              saving={profileSaving}
-              avatarSaving={avatarSaving}
-              onChooseAvatar={saveAvatar}
-              isMuted={isMuted}
-              onToggleMute={toggleMute}
-              confirmReset={confirmReset}
-              onConfirmReset={() => setConfirmReset(true)}
-              onCancelReset={() => setConfirmReset(false)}
-              onReset={() => { sendAction({ type: 'RESET_ACCOUNT' }); setConfirmReset(false); }}
-              onLogout={doLogout}
-            />
-          )}
-
-          {/* ════ PRICING PAGE ════ */}
-          {route === 'pricing' && (
-            <Pricing token={authToken} plan={profile?.plan} planExpiresAt={profile?.planExpiresAt} />
-          )}
-          </Suspense>
-          </PageFade>
-        </main>
-      </div>
-
-      <SupportWidget token={authToken} page={route} />
-
-      {/* پرده‌ی جابه‌جایی — با هر تغییر مسیر یک‌بار پخش می‌شود */}
-      <RouteTransition routeKey={route} />
-
-      {/* ── TOASTS ── */}
-      <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-        <AnimatePresence>{toasts.map(t => (
-          <motion.div key={t.id} initial={{ opacity: 0, x: 80 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 80 }} className="pointer-events-auto">
-            <div className={`p-4 rounded-xl flex items-center justify-between border-l-4 backdrop-blur-md shadow-lg ${t.type === 'success' ? 'bg-emerald-900/90 border-emerald-500 text-emerald-100' : t.type === 'error' ? 'bg-red-900/90 border-red-500 text-red-100' : 'bg-amber-900/90 border-amber-500 text-amber-100'}`}>
-              <span className="text-xs font-bold">{t.message}</span>
-              <button onClick={() => removeToast(t.id)} className="p-1 hover:bg-white/10 rounded cursor-pointer"><X className="h-4 w-4"/></button>
-            </div>
-          </motion.div>
-        ))}</AnimatePresence>
-      </div>
-
-      {/* ── مسیر شناخت کاربر: سؤال‌های شروع ──
-          فقط سه سؤال، و همان لحظه‌ی اول. بیشتر از این در ثبت‌نام، کاربر را فراری
-          می‌دهد؛ بقیه‌ی سؤال‌ها روزهای بعد و در دل استفاده‌ی عادی پرسیده می‌شوند. */}
-      <AnimatePresence>
-        {!showWelcome && !tourHoldsScreen && quiz?.stage === 'onboarding' && quiz.questions[quizIndex] && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" dir="rtl">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
-            <motion.div
-              key={quiz.questions[quizIndex].id}
-              initial={{ scale: 0.96, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              className="relative w-full max-w-md bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-6 z-10 space-y-5"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-bold tracking-widest text-amber-400">آشنایی اولیه</span>
-                  <span className="text-[11px] text-gray-400 font-mono">{quizIndex + 1} / {quiz.questions.length}</span>
-                </div>
-                <div className="h-1 bg-[#131722] rounded-full overflow-hidden mb-5">
-                  <div className="h-full bg-amber-500 rounded-full transition-all duration-300" style={{ width: `${((quizIndex) / quiz.questions.length) * 100}%` }} />
-                </div>
-                <h3 className="text-base font-black text-white leading-snug">{quiz.questions[quizIndex].question}</h3>
-                {quiz.questions[quizIndex].hint && (
-                  <p className="text-[11px] text-gray-400 mt-2 leading-relaxed">{quiz.questions[quizIndex].hint}</p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {quiz.questions[quizIndex].options.map((o) => (
-                  <button
-                    key={o.value}
-                    disabled={quizSaving}
-                    onClick={() => answerQuiz(quiz.questions[quizIndex], o.value)}
-                    className="w-full text-right bg-[#131722] border border-[#2a2e39] hover:border-amber-500/60 hover:bg-amber-500/5 rounded-xl px-4 py-3 text-xs text-gray-200 transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-
-              <p className="text-[11px] text-gray-400 text-center">
-                این‌ها فقط برای این است که مربی بداند با چه کسی حرف می‌زند.
-              </p>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── تحلیل معامله توسط مربی ──
-          مربی همین معامله را با بافتار چارت می‌بیند، نه به‌طور کلی. سهمیه‌ی روزانه
-          دارد چون هر تحلیل یک فراخوانی مدل زبانی است — و همین‌جاست که بعداً به
-          پلن اشتراک وصل می‌شود. */}
-      <AnimatePresence>
-        {analysis && (
-          <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-4" dir="rtl">
-            <div className="absolute inset-0 bg-black/75 backdrop-blur-sm cursor-pointer" onClick={() => !analysis.loading && setAnalysis(null)} />
-            <motion.div
-              initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
-              className="relative w-full sm:max-w-lg bg-[#1e222d] border border-[#2a2e39] rounded-t-2xl sm:rounded-2xl z-10 flex flex-col max-h-[88vh]"
-            >
-              {/* سرصفحه: هویت مربی + خودِ معامله، تا کاربر بداند درباره‌ی کدام معامله حرف می‌زنیم */}
-              <div className="shrink-0 p-5 pb-3.5 border-b border-[#2a2e39]">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-purple-500/10 border border-purple-500/30 flex items-center justify-center overflow-hidden">
-                      <HugoAvatar mood={analysis.loading ? 'thinking' : 'idle'} size={30} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-black text-white leading-tight">نقدِ هوگو</h3>
-                      <p className="text-[11px] text-gray-400">روی همین معامله، نه نصیحت کلی</p>
-                    </div>
-                  </div>
-                  <button onClick={() => !analysis.loading && setAnalysis(null)} className="p-1 text-gray-400 hover:text-white cursor-pointer"><X className="h-4 w-4" /></button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#131722] border border-[#2a2e39]/60 rounded-lg px-3 py-2 text-[11px] font-mono">
-                  <span className={analysis.trade.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}>
-                    {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {num(analysis.trade.amount, 2)} گرم
-                  </span>
-                  <span className="text-gray-400">{num(analysis.trade.entryPrice)} ← {num(analysis.trade.exitPrice ?? 0)}</span>
-                  <span className={`font-bold mr-auto ${(analysis.trade.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {num(analysis.trade.pnl)} ت
-                  </span>
-                </div>
-              </div>
-
-              {/* بدنه: تحلیل و دورهای پرسش‌وپاسخ */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                {analysis.turns.map((turn, i) => (
-                  <div key={i} className="space-y-2.5">
-                    {turn.question && (
-                      <div className="flex justify-end">
-                        <div className="bg-amber-500/10 border border-amber-500/25 text-amber-200 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[11px] max-w-[85%] leading-relaxed">
-                          {turn.question}
-                        </div>
-                      </div>
-                    )}
-                    <AnalysisText text={turn.content} />
-                    {i < analysis.turns.length - 1 && <div className="h-px bg-[#2a2e39]" />}
-                  </div>
-                ))}
-
-                {analysis.loading && <MentorThinking />}
-
-                {analysis.error && (
-                  <div className="bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2.5 space-y-2">
-                    <p className="text-red-300 text-[11px] leading-relaxed">{analysis.error}</p>
-                    {/* بن‌بست نشود: اگر ایراد گذرا بوده، یک دکمه کافی است.
-                        وقتی سهمیه تمام شده تلاش دوباره بی‌فایده است، پس نشان داده نمی‌شود. */}
-                    {analysis.quota?.remaining !== 0 && (
-                      <button
-                        onClick={() => requestAnalysis(analysis.trade, null)}
-                        disabled={analysis.loading}
-                        className="text-[11px] font-bold text-red-200 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-50"
-                      >
-                        دوباره تلاش کن
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* پاورقی: پرسش پیگیری + سهمیه */}
-              <div className="shrink-0 border-t border-[#2a2e39] p-4 space-y-2.5">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={analysisQuestion}
-                    onChange={(e) => setAnalysisQuestion(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && analysisQuestion.trim() && !analysis.loading) requestAnalysis(analysis.trade, analysisQuestion.trim());
-                    }}
-                    maxLength={300}
-                    disabled={analysis.loading}
-                    placeholder="سؤالی درباره‌ی این معامله داری؟"
-                    className="flex-1 min-w-0 bg-[#131722] border border-[#2a2e39] rounded-xl px-3.5 py-2.5 text-[11px] text-white outline-none focus:border-purple-500/50 transition-colors placeholder:text-gray-500 disabled:opacity-50"
-                  />
-                  <button
-                    onClick={() => requestAnalysis(analysis.trade, analysisQuestion.trim())}
-                    disabled={analysis.loading || !analysisQuestion.trim()}
-                    className="shrink-0 bg-purple-500 hover:bg-purple-600 disabled:opacity-40 disabled:hover:bg-purple-500 text-white w-10 h-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {analysis.quota && (
-                  <p className="text-[11px] text-gray-400 leading-relaxed">
-                    {analysis.quota.remaining > 0
-                      ? <>امروز {num(analysis.quota.remaining)} تحلیل از {num(analysis.quota.limit)} تحلیلِ رایگانت باقی مانده.</>
-                      : <>سهمیه‌ی امروزت تمام شد. فردا {num(analysis.quota.limit)} تحلیل تازه داری.</>}
-                  </p>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── جزئیات امتیاز دقت ── */}
-      <AnimatePresence>
-        {accuracyTrade?.accuracy && (
-          <AccuracyDetail
-            trade={accuracyTrade}
-            onClose={() => setAccuracyTrade(null)}
-            onAnalyze={() => { const t = accuracyTrade; setAccuracyTrade(null); openAnalysis(t); }}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* ── گزارش هفتگی ── */}
-      <AnimatePresence>
-        {showReport && weeklyReport && <WeeklyReportModal report={weeklyReport} onClose={dismissReport} />}
-      </AnimatePresence>
-
-      {/* ── چک‌این صبح ── */}
-      <AnimatePresence>
-        {/* ⚠️ دیده شدنِ چک‌این *مشتق* است، نه فقط یک پرچمِ قفل‌شده.
-            🐛 پیش‌تر فقط به showCheckIn نگاه می‌شد و چون پیمانِ روز زودتر از
-            وضعیتِ مسیر می‌رسید، چک‌این در همان پنجره‌ی کوتاه باز می‌شد و دیگر
-            بسته نمی‌شد — نتیجه‌اش این بود که تور و مودال خوش‌آمد روی یک چک‌این
-            بازِ زیرشان می‌نشستند. حالا هر کدام از این‌ها که روی صفحه باشد،
-            چک‌این کنار می‌رود و بعدش خودش برمی‌گردد. */}
-        {showCheckIn && !showWelcome && !tourHoldsScreen && !onboardingOpen && (
-          <DailyCheckIn
-            initial={dailyPlan?.plan ?? null}
-            onSubmit={submitPlan} onSkip={skipCheckIn}
-            saving={planSaving} error={planError}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* ── گزارش پایان روز ── */}
-      <AnimatePresence>
-        {showDayReview && dailyPlan?.review && (
-          <DayReviewModal review={dailyPlan.review} streak={dailyPlan.streak} onClose={() => setShowDayReview(false)} />
-        )}
-      </AnimatePresence>
-
-      {/* ── اولین برخورد: هوگو خودش را معرفی می‌کند و مسیر را نشان می‌دهد ──
-          ⚠️ پیش از سؤال‌های آشنایی می‌آید نه بعدش: اول باید معلوم شود کاربر کجا
-          آمده، بعد از او سؤال پرسیده شود. به همین دلیل هم مودال سؤال‌ها تا وقتی
-          این باز است، بسته می‌ماند. */}
-      <AnimatePresence>
-        {showWelcome && journey && (
-          <WelcomeGate
-            state={journey}
-            name={displayName || null}
-            onStart={startJourney}
-            onSkip={skipJourney}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* ── جشن پایان مسیر — سرور تضمین می‌کند فقط یک‌بار ── */}
-      <AnimatePresence>
-        {showFinale && <JourneyFinale onClose={() => setShowFinale(false)} />}
-      </AnimatePresence>
-    </div>
+      {/* ════ PRICING PAGE ════ */}
+      {route === 'pricing' && (
+        <Pricing token={authToken} plan={profile?.plan} planExpiresAt={profile?.planExpiresAt} />
+      )}
+      </Suspense>
+      </PageFade>
+    </AppShell>
     </HugoTourProvider>
   );
 }
