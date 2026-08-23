@@ -260,8 +260,12 @@ export function Terminal({
           {orderBook && tick ? <OrderBookPanel orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <OrderBookSkeleton />}
         </div>
 
-        {/* ۳. فرم ثبت سفارش */}
-        <div className={`w-full xl:w-[20%] xl:h-[550px] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
+        {/* ۳. فرم ثبت سفارش
+            ⚠️ اینجا xl:h-[550px] نیست و نباید برگردد. با ارتفاع ثابت، فرم
+            مجبور می‌شد اسکرول داخلی بگیرد؛ اندازه‌گیری شد که با حد سود/ضررِ
+            باز محتوا ۷۳۲ پیکسل می‌خواهد و فقط ۲۶۴ پیکسل جا بود. هم‌ترازیِ
+            ستون‌ها به قیمتِ اسکرول در یک فرم سفارش نمی‌ارزد. */}
+        <div className={`w-full xl:w-[20%] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
           {userState && tick ? (
             <OrderEntry
               currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance}
@@ -269,9 +273,8 @@ export function Terminal({
               breaches={dailyPlan?.breaches ?? null}
               onPreviewChange={setOrderPreview}
               openTpSlSignal={openTpSlSignal}
-              /* ⚠️ نوار پیمان *داخل* کارت می‌رود، نه بالای آن. بیرونش، ارتفاع
-                 ستون از ۵۵۰ پیکسلِ کارت بیشتر می‌شد و دکمه‌ی خرید زیر پنل
-                 پایینی می‌رفت — همان دسته باگی که یک‌بار با حد سود/ضرر رخ داد. */
+              /* نوار پیمان *داخل* کارت می‌رود، نه بالای آن: بخشی از تصمیمِ
+                 سفارش است، نه یک اعلان جدا بالای فرم. */
               planHeader={
                 dailyPlan?.plan && dailyPlan.status ? (
                   <PlanStrip
