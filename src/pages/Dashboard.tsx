@@ -211,14 +211,14 @@ export function Dashboard({
                 return (
                   <div
                     key={m.id}
-                    className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-[#131722] border-[#2a2e39]'}`}
+                    className={`relative rounded-xl border p-3.5 transition-colors ${m.done ? 'bg-brand/5 border-brand/30' : 'bg-[#131722] border-[#2a2e39]'}`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <div className="flex items-start gap-2 min-w-0">
-                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-emerald-500 text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
+                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${m.done ? 'bg-brand text-slate-900' : 'bg-[#2a2e39] text-gray-400'}`}>
                           {m.done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="text-[11px] font-black font-mono">{num(m.tier)}</span>}
                         </div>
-                        <p className={`text-xs font-bold leading-snug ${m.done ? 'text-emerald-300' : 'text-white'}`}>{m.title}</p>
+                        <p className={`text-xs font-bold leading-snug ${m.done ? 'text-brand' : 'text-white'}`}>{m.title}</p>
                       </div>
                       {/* «پله‌ی ۲ از ۵» یعنی هنوز راه هست — همان چیزی که نبودش
                           مسیر قبلی را بعد از چهار قدم به بن‌بست می‌رساند. */}
@@ -232,7 +232,7 @@ export function Dashboard({
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-1 bg-[#0d0f14] rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${m.done ? 'bg-emerald-500' : 'bg-amber-500/70'}`}
+                          className={`h-full rounded-full transition-all duration-500 ${m.done ? 'bg-brand' : 'bg-brand/50'}`}
                           style={{ width: `${percent}%` }}
                         />
                       </div>
@@ -264,7 +264,7 @@ export function Dashboard({
       {/* ── آمار ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { icon: DollarSign, color: 'text-emerald-400', label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
+          { icon: DollarSign, color: 'text-ink', label: 'موجودی ریالی', value: userState ? num(userState.rialBalance) : '---', unit: 'تومان' },
           { icon: Coins, color: 'text-amber-400', label: 'موجودی طلا', value: userState ? num(userState.goldBalance, 2) : '---', unit: 'گرم' },
           { icon: BarChart3, color: 'text-blue-400', label: 'معاملات بسته‌شده', value: num(totalTrades), unit: '' },
           { icon: Target, color: 'text-purple-400', label: 'نرخ برد', value: `${num(winRate)}٪`, unit: '' },
