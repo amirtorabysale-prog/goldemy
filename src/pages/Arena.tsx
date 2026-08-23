@@ -122,10 +122,10 @@ export function Arena({ token }: { token: string }) {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       <div>
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
-          <Swords className="h-6 w-6 text-amber-400" /> میدان تصمیم
+        <h2 className="text-xl font-bold text-ink flex items-center gap-2">
+          <Swords className="h-6 w-6 text-brand" /> میدان تصمیم
         </h2>
-        <p className="text-sm text-gray-300 mt-2 leading-6">
+        <p className="text-sm text-ink-2 mt-2 leading-6">
           یک بازه‌ی واقعی از بازار، کندل‌به‌کندل جلو می‌رود و تو تصمیم می‌گیری. آینده را نمی‌بینی —
           دقیقاً مثل بازار واقعی. در پایان نمره می‌گیری، ولی نمره‌ات بیشتر از روی نظم و پایبندی به
           برنامه‌ات می‌آید تا از روی سود و زیان.
@@ -138,7 +138,7 @@ export function Arena({ token }: { token: string }) {
       {error && (
         <div className="rounded-xl border border-alert/30 bg-alert/5 px-4 py-3 space-y-2" role="alert">
           <p className="text-[13px] font-bold text-alert">سناریوها الان در دسترس نیستند</p>
-          <p className="text-[12px] text-gray-300 leading-6">
+          <p className="text-[12px] text-ink-2 leading-6">
             از سمت ما مشکلی پیش آمده، نه از سمت تو. می‌توانی دوباره تلاش کنی؛ اگر باز هم نشد،
             تمرین آزاد پایین‌تر مستقل از این کار می‌کند.
           </p>
@@ -155,15 +155,15 @@ export function Arena({ token }: { token: string }) {
         onStarted={(scenarioId, attemptId) => setActive({ scenarioId, attemptId, free: true })} />
 
       <div>
-        <h3 className="text-sm font-bold text-white mb-3">سناریوهای آموزشی</h3>
+        <h3 className="text-sm font-bold text-ink mb-3">سناریوهای آموزشی</h3>
 
-        {list === null && !error && <p className="text-[12px] text-gray-400">در حال بارگذاری…</p>}
+        {list === null && !error && <p className="text-[12px] text-muted">در حال بارگذاری…</p>}
 
         {list !== null && list.length === 0 && (
-          <div className="rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-8 text-center">
-            <Flag className="h-8 w-8 text-gray-600 mx-auto mb-3" />
-            <p className="text-[13px] text-gray-300 font-bold">هنوز سناریویی منتشر نشده</p>
-            <p className="text-[11px] text-gray-400 mt-1.5">به‌زودی اولین سناریوها اینجا اضافه می‌شوند.</p>
+          <div className="rounded-2xl border border-line bg-surface-raised p-8 text-center">
+            <Flag className="h-8 w-8 text-line-loud mx-auto mb-3" />
+            <p className="text-[13px] text-ink-2 font-bold">هنوز سناریویی منتشر نشده</p>
+            <p className="text-[11px] text-muted mt-1.5">به‌زودی اولین سناریوها اینجا اضافه می‌شوند.</p>
           </div>
         )}
 
@@ -171,19 +171,19 @@ export function Arena({ token }: { token: string }) {
           {(list ?? []).map((s) => (
             <motion.button key={s.id} whileHover={s.locked ? undefined : { y: -2 }} disabled={s.locked}
               onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
-              className={`text-right bg-[#1e222d] border rounded-2xl p-4 transition-colors flex flex-col gap-2 ${s.locked ? 'border-[#2a2e39] opacity-70 cursor-not-allowed' : 'border-[#2a2e39] hover:border-amber-500/40 cursor-pointer'}`}>
+              className={`text-right bg-surface-raised border rounded-2xl p-4 transition-colors flex flex-col gap-2 ${s.locked ? 'border-line opacity-70 cursor-not-allowed' : 'border-line hover:border-brand/40 cursor-pointer'}`}>
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[13px] font-bold text-white leading-6">{s.title}</span>
-                {s.locked ? <Lock className="h-4 w-4 text-gray-500 shrink-0 mt-1" /> : s.bestScore != null && <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-1" />}
+                <span className="text-[13px] font-bold text-ink leading-6">{s.title}</span>
+                {s.locked ? <Lock className="h-4 w-4 text-muted shrink-0 mt-1" /> : s.bestScore != null && <Award className="h-4 w-4 text-brand shrink-0 mt-1" />}
               </div>
-              {s.lesson && <p className="text-[11px] text-sky-300">مرتبط با درس: {s.lesson.title}</p>}
-              {s.locked && <p className="text-[11px] text-amber-300 leading-5">قفل‌شده — {s.lockReason}</p>}
+              {s.lesson && <p className="text-[11px] text-info">مرتبط با درس: {s.lesson.title}</p>}
+              {s.locked && <p className="text-[11px] text-brand leading-5">قفل‌شده — {s.lockReason}</p>}
               <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
-                <span className="text-[10px] text-gray-500">{num(s.length)} کندل</span>
+                <span className="text-[10px] text-muted">{num(s.length)} کندل</span>
                 {s.bestScore != null
-                  ? <span className="text-[10px] font-bold text-emerald-400">بهترین نمره {num(s.bestScore)}</span>
-                  : <span className="text-[10px] text-amber-300">هنوز امتحان نکرده‌ای</span>}
-                {s.activeAttemptId && <span className="text-xs font-bold text-amber-300">ادامه تلاش نیمه‌تمام</span>}
+                  ? <span className="text-[10px] font-bold text-brand">بهترین نمره {num(s.bestScore)}</span>
+                  : <span className="text-[10px] text-brand">هنوز امتحان نکرده‌ای</span>}
+                {s.activeAttemptId && <span className="text-xs font-bold text-brand">ادامه تلاش نیمه‌تمام</span>}
               </div>
             </motion.button>
           ))}
@@ -253,12 +253,12 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
   const resume = (s: any) => { if (s.attemptId) onStarted(s.id, s.attemptId); };
 
   return (
-    <div className="bg-[#1e222d] border border-amber-500/20 rounded-2xl p-4 space-y-4">
+    <div className="bg-surface-raised border border-brand/20 rounded-2xl p-4 space-y-4">
       <div className="flex items-start gap-2.5">
-        <Compass className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+        <Compass className="h-5 w-5 text-brand shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm font-bold text-white">تمرین آزاد</p>
-          <p className="text-[12px] text-gray-400 leading-6 mt-1">
+          <p className="text-sm font-bold text-ink">تمرین آزاد</p>
+          <p className="text-[12px] text-muted leading-6 mt-1">
             خودت بازه و تایم‌فریم را انتخاب کن. چارت PAXG (طلای توکنیزه) با همه‌ی ابزارهای تحلیل لود می‌شود؛
             تحلیل می‌کنی، معامله باز می‌کنی، و مربی هوشمند همان‌جا نقدش را می‌گوید — بدون سناریوی از‌پیش‌نوشته و بدون رفتار خاصی که سنجیده شود.
           </p>
@@ -267,14 +267,14 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <label className="space-y-1">
-          <span className="text-[11px] text-gray-400">تایم‌فریم</span>
+          <span className="text-[11px] text-muted">تایم‌فریم</span>
           <select value={interval} onChange={(e) => setInterval_(e.target.value)}
-            className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white">
+            className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink">
             {intervals.map((iv) => <option key={iv} value={iv}>{INTERVAL_LABEL[iv] ?? iv}</option>)}
           </select>
         </label>
         <div className="space-y-1">
-          <span className="text-[11px] text-gray-400 block">بازه</span>
+          <span className="text-[11px] text-muted block">بازه</span>
           <div className="flex gap-1.5 flex-wrap">
             {RANGE_PRESETS.map((r) => {
               const candles = Math.ceil((r.days * 86400) / step);
@@ -282,13 +282,13 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
               return (
                 <button key={r.days} type="button" disabled={disabled} onClick={() => setDays(r.days)}
                   title={disabled ? (candles > candleBounds.max ? 'با این تایم‌فریم خیلی زیاد است' : 'با این تایم‌فریم خیلی کم است') : undefined}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors ${disabled ? 'cursor-not-allowed opacity-30 border-[#2a2e39] bg-[#131722] text-gray-500' : 'cursor-pointer'} ${!disabled && days === r.days ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : !disabled ? 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white' : ''}`}>
+                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors ${disabled ? 'cursor-not-allowed opacity-30 border-line bg-surface text-muted' : 'cursor-pointer'} ${!disabled && days === r.days ? 'border-brand/60 bg-brand/15 text-brand' : !disabled ? 'border-line bg-surface text-muted hover:text-ink' : ''}`}>
                   {r.label}
                 </button>
               );
             })}
             <button type="button" onClick={() => setDays(null)}
-              className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${days === null ? 'border-amber-500/60 bg-amber-500/15 text-amber-300' : 'border-[#2a2e39] bg-[#131722] text-gray-400 hover:text-white'}`}>
+              className={`rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${days === null ? 'border-brand/60 bg-brand/15 text-brand' : 'border-line bg-surface text-muted hover:text-ink'}`}>
               دلخواه
             </button>
           </div>
@@ -298,44 +298,44 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
       {days === null && (
         <div className="grid grid-cols-2 gap-2">
           <label className="space-y-1">
-            <span className="text-[11px] text-gray-400">از تاریخ</span>
+            <span className="text-[11px] text-muted">از تاریخ</span>
             <input type="date" value={customStart} max={customEnd} onChange={(e) => setCustomStart(e.target.value)} dir="ltr"
-              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+              className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] text-gray-400">تا تاریخ</span>
+            <span className="text-[11px] text-muted">تا تاریخ</span>
             <input type="date" value={customEnd} min={customStart} max={toDateInput(new Date())} onChange={(e) => setCustomEnd(e.target.value)} dir="ltr"
-              className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+              className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" />
           </label>
         </div>
       )}
 
       {/* تخمینِ کندل، همیشه دیده می‌شود — تا کاربر پیش از زدنِ دکمه بفهمد این
           ترکیب جواب می‌دهد یا نه، نه اینکه فقط بعد از خطا متوجه شود. */}
-      <p className={`text-[11px] ${rangeInvalid ? 'text-amber-300' : 'text-gray-500'}`}>
+      <p className={`text-[11px] ${rangeInvalid ? 'text-brand' : 'text-muted'}`}>
         {tooMany && `این بازه با تایم‌فریم ${INTERVAL_LABEL[interval] ?? interval} حدود ${num(estimatedCandles)} کندل می‌شود — بیشتر از سقفِ ${num(candleBounds.max)}. تایم‌فریم را بزرگ‌تر کن یا بازه را کوتاه‌تر.`}
         {tooFew && `این بازه با تایم‌فریم ${INTERVAL_LABEL[interval] ?? interval} فقط حدود ${num(estimatedCandles)} کندل می‌شود — کمتر از حداقلِ ${num(candleBounds.min)}. بازه را بلندتر بگیر یا تایم‌فریم را کوچک‌تر.`}
         {!rangeInvalid && `≈ ${num(estimatedCandles)} کندل`}
       </p>
 
-      {error && <p className="text-[11px] text-red-300 leading-relaxed whitespace-pre-line">{error}</p>}
+      {error && <p className="text-[11px] text-down-text leading-relaxed whitespace-pre-line">{error}</p>}
 
       <button disabled={busy || rangeInvalid} onClick={start}
-        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer">
+        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-brand hover:bg-brand disabled:opacity-30 text-surface text-[12px] font-black transition-colors cursor-pointer">
         {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         {busy ? 'در حال آماده‌سازی چارت…' : 'شروع تمرین آزاد'}
       </button>
 
       {sessions != null && sessions.length > 0 && (
-        <div className="space-y-1.5 pt-1 border-t border-[#2a2e39]">
-          <p className="text-[11px] text-gray-400 pt-2">تمرین‌های آزاد قبلی</p>
+        <div className="space-y-1.5 pt-1 border-t border-line">
+          <p className="text-[11px] text-muted pt-2">تمرین‌های آزاد قبلی</p>
           {sessions.slice(0, 5).map((s) => (
             <button key={s.id} onClick={() => resume(s)} disabled={!s.attemptId}
-              className="w-full flex items-center justify-between gap-2 rounded-lg bg-[#131722] border border-[#2a2e39] px-3 py-2 text-[11px] text-gray-300 hover:border-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer">
+              className="w-full flex items-center justify-between gap-2 rounded-lg bg-surface border border-line px-3 py-2 text-[11px] text-ink-2 hover:border-brand/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer">
               <span className="truncate">{s.title}</span>
               {s.finished
-                ? <span className="text-emerald-400 font-bold shrink-0">نمره {num(s.score ?? 0)}</span>
-                : <span className="text-amber-300 shrink-0">ادامه</span>}
+                ? <span className="text-up font-bold shrink-0">نمره {num(s.score ?? 0)}</span>
+                : <span className="text-brand shrink-0">ادامه</span>}
             </button>
           ))}
         </div>
@@ -443,27 +443,27 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
   }, [state?.status, state?.finished]);
 
   if (result) return <ResultView result={result} onExit={onExit} fromLesson={fromLesson} token={token} />;
-  if (!state) return <div className="space-y-4 max-w-2xl mx-auto"><BackLink onClick={onExit} />{error ? <ErrorBox text={error} /> : <p className="text-sm text-gray-300">در حال آماده‌سازی بازار…</p>}</div>;
+  if (!state) return <div className="space-y-4 max-w-2xl mx-auto"><BackLink onClick={onExit} />{error ? <ErrorBox text={error} /> : <p className="text-sm text-ink-2">در حال آماده‌سازی بازار…</p>}</div>;
 
   if (state.status === 'PLANNING') return <div className="space-y-5 max-w-5xl mx-auto" dir="rtl">
     <BackLink onClick={onExit} /><ArenaStepper current={1} />
-    <div><h2 className="text-lg font-bold text-white">ابتدا گذشته‌ی بازار را ببین</h2><p className="text-[13px] text-gray-300 mt-2 leading-6">این کندل‌ها همگی پیش از میدان تصمیم‌اند؛ هیچ کندلی از محدوده تصمیم یا آینده هنوز نمایش داده نشده است.</p></div>
+    <div><h2 className="text-lg font-bold text-ink">ابتدا گذشته‌ی بازار را ببین</h2><p className="text-[13px] text-ink-2 mt-2 leading-6">این کندل‌ها همگی پیش از میدان تصمیم‌اند؛ هیچ کندلی از محدوده تصمیم یا آینده هنوز نمایش داده نشده است.</p></div>
     <ArenaChart candles={state.context ?? []} marks={{}} contextCount={(state.context ?? []).length}
       timeframe={state.scenario?.timeframe ?? 1} analysisKey={state.attemptId} planning />
-    <p className="flex items-center gap-2 text-xs text-amber-300"><Lock className="h-4 w-4" /> خط مرزی، شروع میدان تصمیم را نشان می‌دهد.</p>
+    <p className="flex items-center gap-2 text-xs text-brand"><Lock className="h-4 w-4" /> خط مرزی، شروع میدان تصمیم را نشان می‌دهد.</p>
     {error && <ErrorBox text={error} />}
-    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
-      <p className="text-sm font-bold text-white">Pre-plan خود را ثبت کن</p>
-      <div className="space-y-1.5"><p className="text-[11px] text-gray-400">جهت مورد انتظار</p>{BIAS.map((item) => <button key={item.id} onClick={() => setBias(item.id)} className={`w-full text-right px-3 py-2.5 rounded-xl border text-xs ${bias === item.id ? 'border-amber-500/50 bg-amber-500/10 text-white' : 'border-[#2a2e39] bg-[#131722] text-gray-300'}`}>{item.label}</button>)}</div>
+    <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-3">
+      <p className="text-sm font-bold text-ink">Pre-plan خود را ثبت کن</p>
+      <div className="space-y-1.5"><p className="text-[11px] text-muted">جهت مورد انتظار</p>{BIAS.map((item) => <button key={item.id} onClick={() => setBias(item.id)} className={`w-full text-right px-3 py-2.5 rounded-xl border text-xs ${bias === item.id ? 'border-brand/50 bg-brand/10 text-ink' : 'border-line bg-surface text-ink-2'}`}>{item.label}</button>)}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <label className="space-y-1"><span className="text-[11px] text-gray-400">حداکثر ریسک مجاز (٪ سرمایه)</span><input type="number" value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" /></label>
-        <label className="space-y-1"><span className="text-[11px] text-gray-400">حداکثر تعداد معاملات</span><input type="number" value={maxTrades} onChange={(e) => setMaxTrades(e.target.value)} dir="ltr" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" /></label>
+        <label className="space-y-1"><span className="text-[11px] text-muted">حداکثر ریسک مجاز (٪ سرمایه)</span><input type="number" value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" /></label>
+        <label className="space-y-1"><span className="text-[11px] text-muted">حداکثر تعداد معاملات</span><input type="number" value={maxTrades} onChange={(e) => setMaxTrades(e.target.value)} dir="ltr" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" /></label>
       </div>
-      <label className="space-y-1 block"><span className="text-[11px] text-gray-400">شرایط ورود</span><textarea value={entryConditions} onChange={(e) => setEntryConditions(e.target.value)} rows={3} placeholder="دقیقاً در چه شرایطی وارد می‌شوی؟" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white leading-6" /></label>
-      <label className="space-y-1 block"><span className="text-[11px] text-gray-400">شرایط ابطال تحلیل</span><textarea value={invalidationConditions} onChange={(e) => setInvalidationConditions(e.target.value)} rows={3} placeholder="چه اتفاقی تحلیل تو را باطل می‌کند؟" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white leading-6" /></label>
-      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="یادداشت اختیاری" className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
-      <p className="text-[11px] text-amber-200">پس از تأیید، برنامه در سرور قفل می‌شود و قابل ویرایش نیست.</p>
-      <button disabled={busy || !entryConditions.trim() || !invalidationConditions.trim()} onClick={lockPlan} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 disabled:opacity-30 text-slate-900 text-sm font-black"><Play className="h-4 w-4" />{busy ? '…' : 'قفل برنامه و شروع میدان'}</button>
+      <label className="space-y-1 block"><span className="text-[11px] text-muted">شرایط ورود</span><textarea value={entryConditions} onChange={(e) => setEntryConditions(e.target.value)} rows={3} placeholder="دقیقاً در چه شرایطی وارد می‌شوی؟" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink leading-6" /></label>
+      <label className="space-y-1 block"><span className="text-[11px] text-muted">شرایط ابطال تحلیل</span><textarea value={invalidationConditions} onChange={(e) => setInvalidationConditions(e.target.value)} rows={3} placeholder="چه اتفاقی تحلیل تو را باطل می‌کند؟" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink leading-6" /></label>
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="یادداشت اختیاری" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" />
+      <p className="text-[11px] text-brand">پس از تأیید، برنامه در سرور قفل می‌شود و قابل ویرایش نیست.</p>
+      <button disabled={busy || !entryConditions.trim() || !invalidationConditions.trim()} onClick={lockPlan} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand disabled:opacity-30 text-surface text-sm font-black"><Play className="h-4 w-4" />{busy ? '…' : 'قفل برنامه و شروع میدان'}</button>
     </div>
   </div>;
 
@@ -595,12 +595,12 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
       <BackLink onClick={onExit} label="خروج از سناریو" />
       <ArenaStepper current={2} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-[#171d2b] px-4 py-3 text-xs">
-        <b className="text-white">{state.scenario?.title ?? 'نماد طلا'}</b><span>منبع: {state.scenario?.source}</span><span>{num(state.scenario?.timeframe)} دقیقه</span><span>{state.scenario?.historicalDate ? new Date(state.scenario.historicalDate * 1000).toLocaleDateString('fa-IR') : 'تاریخی'}</span>
-        <span className={online ? 'text-emerald-400' : 'text-red-400'}>{online ? 'متصل' : 'قطع اتصال — توقف خودکار'}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-surface-chart px-4 py-3 text-xs">
+        <b className="text-ink">{state.scenario?.title ?? 'نماد طلا'}</b><span>منبع: {state.scenario?.source}</span><span>{num(state.scenario?.timeframe)} دقیقه</span><span>{state.scenario?.historicalDate ? new Date(state.scenario.historicalDate * 1000).toLocaleDateString('fa-IR') : 'تاریخی'}</span>
+        <span className={online ? 'text-muted' : 'text-alert'}>{online ? 'متصل' : 'قطع اتصال — توقف خودکار'}</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[#1e222d] border border-[#2a2e39] rounded-2xl px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface-raised border border-line rounded-2xl px-4 py-3">
         <Stat label="کندل" value={`${num(state.cursor + 1)} / ${num(state.scenario?.length ?? 0)}`} />
         <Stat label="موجودی" value={num(state.balance ?? 0)} />
         {open && <Stat label="سود/زیان باز" value={num(state.unrealized ?? 0)}
@@ -611,8 +611,8 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
 
       {/* یادآوری برنامه، همیشه جلوی چشم. کل ایده این است که وسط هیجان یادت
           نرود چه قولی به خودت داده بودی. */}
-      <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 px-4 py-2.5">
-        <p className="text-[11px] text-sky-200">
+      <div className="rounded-xl border border-info/25 bg-info/5 px-4 py-2.5">
+        <p className="text-[11px] text-info">
           برنامه‌ات: {BIAS.find((b) => b.id === plan.bias)?.label ?? plan.bias}
           {plan.note ? ` — «${plan.note}»` : ''}
         </p>
@@ -629,13 +629,13 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
         side: open?.type ?? null,
       }} />
 
-      <div className={`rounded-2xl border p-3 transition-all duration-300 ${playing ? 'border-amber-500/50 bg-amber-500/[0.07] shadow-[0_0_24px_rgba(245,158,11,0.10)]' : 'border-[#2a2e39] bg-[#1e222d]'}`} aria-label="کنترل بازپخش">
+      <div className={`rounded-2xl border p-3 transition-all duration-300 ${playing ? 'border-brand/50 bg-brand/[0.07] shadow-[0_0_24px_color-mix(in_srgb,var(--color-brand)_10%,transparent)]' : 'border-line bg-surface-raised'}`} aria-label="کنترل بازپخش">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-[135px]">
-            <span className={`h-2.5 w-2.5 rounded-full ${playing ? 'bg-amber-400 animate-pulse shadow-[0_0_10px_rgba(251,191,36,0.9)]' : busy ? 'bg-sky-400 animate-pulse' : 'bg-gray-600'}`} />
+            <span className={`h-2.5 w-2.5 rounded-full ${playing ? 'bg-brand animate-pulse shadow-[0_0_10px_color-mix(in_srgb,var(--color-brand)_90%,transparent)]' : busy ? 'bg-info animate-pulse' : 'bg-line'}`} />
             <div>
-              <p className={`text-[11px] font-black ${playing ? 'text-amber-300' : 'text-gray-200'}`}>{busy ? 'در حال دریافت کندل…' : playing ? 'بازپخش در حال اجراست' : 'بازپخش متوقف است'}</p>
-              <p className="text-[9px] text-gray-500 mt-0.5">{num(state.cursor + 1)} از {num(state.scenario?.length ?? 0)} کندل</p>
+              <p className={`text-[11px] font-black ${playing ? 'text-brand' : 'text-ink-2'}`}>{busy ? 'در حال دریافت کندل…' : playing ? 'بازپخش در حال اجراست' : 'بازپخش متوقف است'}</p>
+              <p className="text-[9px] text-muted mt-0.5">{num(state.cursor + 1)} از {num(state.scenario?.length ?? 0)} کندل</p>
             </div>
           </div>
 
@@ -644,132 +644,132 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
               onClick={() => setPlaying((value) => !value)}
               disabled={busy || done || !online}
               aria-pressed={playing}
-              className={`min-w-[116px] flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[11px] font-black transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${playing ? 'border-amber-400 bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.25)]' : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'}`}>
+              className={`min-w-[116px] flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[11px] font-black transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${playing ? 'border-brand bg-brand text-surface shadow-[0_0_18px_color-mix(in_srgb,var(--color-brand)_25%,transparent)]' : 'border-brand/40 bg-brand/10 text-brand hover:bg-brand/20'}`}>
               {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
               {playing ? 'توقف' : 'شروع پخش'}
             </button>
             <button onClick={() => onAdvance(1)} disabled={busy || playing || done}
-              className="flex items-center gap-1.5 rounded-xl border border-[#343a48] bg-[#131722] px-3 py-2.5 text-[11px] font-bold text-gray-200 transition-all hover:border-sky-500/50 hover:text-sky-300 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed">
+              className="flex items-center gap-1.5 rounded-xl border border-line-loud bg-surface px-3 py-2.5 text-[11px] font-bold text-ink-2 transition-all hover:border-info/50 hover:text-info active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed">
               <SkipForward className="h-4 w-4" /> کندل بعدی
             </button>
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl border border-[#2a2e39] bg-[#131722] p-1" aria-label="سرعت بازپخش">
-            <Gauge className="h-3.5 w-3.5 text-gray-500 mx-1" />
+          <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1" aria-label="سرعت بازپخش">
+            <Gauge className="h-3.5 w-3.5 text-muted mx-1" />
             {[1,2,5].map(x => <button key={x} onClick={() => setSpeed(x)} aria-pressed={speed === x}
-              className={`min-w-9 rounded-lg px-2 py-1.5 text-[10px] font-black transition-all active:scale-95 ${speed === x ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>{x}x</button>)}
+              className={`min-w-9 rounded-lg px-2 py-1.5 text-[10px] font-black transition-all active:scale-95 ${speed === x ? 'bg-brand text-surface shadow-sm' : 'text-muted hover:bg-white/5 hover:text-ink'}`}>{x}x</button>)}
           </div>
         </div>
-        <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#131722]">
-          <div className={`h-full rounded-full transition-[width] duration-300 ${playing ? 'bg-amber-400' : 'bg-sky-500/70'}`}
+        <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface">
+          <div className={`h-full rounded-full transition-[width] duration-300 ${playing ? 'bg-brand' : 'bg-info/70'}`}
             style={{ width: `${Math.min(100, Math.max(0, ((state.cursor + 1) / Math.max(1, state.scenario?.length ?? 1)) * 100))}%` }} />
         </div>
       </div>
 
       {state.closedBy && (
         <div className={`rounded-xl border px-4 py-2.5 ${
-          state.closedBy === 'stop' ? 'border-red-500/30 bg-red-500/5' : 'border-emerald-500/30 bg-emerald-500/5'
+          state.closedBy === 'stop' ? 'border-down/30 bg-down/5' : 'border-up/30 bg-up/5'
         }`}>
-          <p className={`text-[11px] ${state.closedBy === 'stop' ? 'text-red-300' : 'text-emerald-300'}`}>
+          <p className={`text-[11px] ${state.closedBy === 'stop' ? 'text-down-text' : 'text-up'}`}>
             {state.closedBy === 'stop' ? 'حد ضررت خورد و معامله بسته شد.' : 'حد سودت خورد و معامله بسته شد.'}
           </p>
         </div>
       )}
 
       {done ? (
-        <div className="bg-[#1e222d] border border-amber-500/30 rounded-2xl p-4 space-y-2 text-center">
-          <p className="text-[13px] text-white font-bold">سناریو به پایان رسید</p>
-          <p className="text-[11px] text-gray-400">{used === 0 ? 'اگر آگاهانه وارد نشدی، تصمیمت را ثبت کن؛ بعد نتیجه را ببین.' : 'حالا می‌توانی نتیجه و تحلیل رفتاری‌ات را ببینی.'}</p>
+        <div className="bg-surface-raised border border-brand/30 rounded-2xl p-4 space-y-2 text-center">
+          <p className="text-[13px] text-ink font-bold">سناریو به پایان رسید</p>
+          <p className="text-[11px] text-muted">{used === 0 ? 'اگر آگاهانه وارد نشدی، تصمیمت را ثبت کن؛ بعد نتیجه را ببین.' : 'حالا می‌توانی نتیجه و تحلیل رفتاری‌ات را ببینی.'}</p>
           {used === 0 && (
             <button disabled={busy || noTradeRegistered} onClick={onNoTrade}
-              className={`w-full rounded-xl border py-2.5 text-[11px] font-bold transition-all active:scale-[0.99] disabled:cursor-not-allowed ${noTradeRegistered ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15'}`}>
+              className={`w-full rounded-xl border py-2.5 text-[11px] font-bold transition-all active:scale-[0.99] disabled:cursor-not-allowed ${noTradeRegistered ? 'border-brand/30 bg-brand/10 text-brand' : 'border-info/30 bg-info/10 text-info hover:bg-info/15'}`}>
               {noTradeRegistered ? '✓ تصمیم «عدم معامله» ثبت شد' : 'ثبت تصمیم: این موقعیت مناسب معامله نبود'}
             </button>
           )}
           <button disabled={busy} onClick={onFinish}
-            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
+            className="w-full py-3 rounded-xl bg-brand hover:bg-brand disabled:opacity-30 text-surface text-[13px] font-black transition-colors cursor-pointer">
             {busy ? '…' : 'دیدن نتیجه'}
           </button>
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
-          <div className="order-panel bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
-            <p className="text-[11px] text-gray-400">
-              قیمت این لحظه: <span className="font-mono text-white">{price != null ? num(price, 2) : '—'}</span>
+          <div className="order-panel bg-surface-raised border border-line rounded-2xl p-4 space-y-3">
+            <p className="text-[11px] text-muted">
+              قیمت این لحظه: <span className="font-mono text-ink">{price != null ? num(price, 2) : '—'}</span>
             </p>
 
             {open ? (
               <>
-                <p className="text-[12px] text-gray-200">
+                <p className="text-[12px] text-ink-2">
                   معامله‌ی باز: {open.type === 'buy' ? 'خرید' : 'فروش'} از {num(open.entryPrice, 2)}
                 </p>
                 <button disabled={busy} onClick={onClose}
-                  className="w-full py-2.5 rounded-xl border border-[#2a2e39] bg-[#131722] text-[12px] font-bold text-gray-200 hover:text-white disabled:opacity-30 transition-colors cursor-pointer">
+                  className="w-full py-2.5 rounded-xl border border-line bg-surface text-[12px] font-bold text-ink-2 hover:text-ink disabled:opacity-30 transition-colors cursor-pointer">
                   بستن معامله
                 </button>
               </>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-1" role="group" aria-label="جهت معامله">
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface p-1" role="group" aria-label="جهت معامله">
                   <button type="button" onClick={() => chooseSide('buy')} aria-pressed={side === 'buy'}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[11px] font-black transition-all active:scale-[0.98] ${side === 'buy' ? 'bg-emerald-500 text-slate-950 shadow-[0_0_14px_rgba(16,185,129,0.22)]' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[11px] font-black transition-all active:scale-[0.98] ${side === 'buy' ? 'bg-up text-surface shadow-[0_0_14px_color-mix(in_srgb,var(--color-up)_22%,transparent)]' : 'text-muted hover:bg-white/5 hover:text-ink'}`}>
                     <TrendingUp className="h-4 w-4" /> خرید
                   </button>
                   <button type="button" onClick={() => chooseSide('sell')} aria-pressed={side === 'sell'}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[11px] font-black transition-all active:scale-[0.98] ${side === 'sell' ? 'bg-red-500 text-white shadow-[0_0_14px_rgba(239,68,68,0.22)]' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[11px] font-black transition-all active:scale-[0.98] ${side === 'sell' ? 'bg-down text-ink shadow-[0_0_14px_color-mix(in_srgb,var(--color-down)_22%,transparent)]' : 'text-muted hover:bg-white/5 hover:text-ink'}`}>
                     <TrendingDown className="h-4 w-4" /> فروش
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] text-gray-400">٪ سرمایه درگیر</span>
+                    <span className="text-[10px] text-muted">٪ سرمایه درگیر</span>
                     <input type="number" value={percent} onChange={(e) => setPercent(e.target.value)} dir="ltr"
-                      className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-2 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
+                      className="w-full bg-surface border border-line rounded-lg px-2 py-2 text-[12px] font-mono text-ink outline-none focus:border-brand/50" />
                   </label>
-                  <label className="space-y-1"><span className="text-[10px] text-gray-400">اهرم</span><select value={leverage} onChange={e => setLeverage(e.target.value)} className="arena-input">{[1,2,3,4,5].map(x => <option key={x}>{x}</option>)}</select></label>
+                  <label className="space-y-1"><span className="text-[10px] text-muted">اهرم</span><select value={leverage} onChange={e => setLeverage(e.target.value)} className="arena-input">{[1,2,3,4,5].map(x => <option key={x}>{x}</option>)}</select></label>
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-[#2a2e39] bg-[#171b25] p-3">
+                <div className="space-y-3 rounded-xl border border-line bg-surface-chart p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-gray-200">حد سود و ضرر</span>
-                    <div className="flex rounded-lg bg-[#0f131c] p-0.5 text-[11px]">
+                    <span className="text-[12px] font-bold text-ink-2">حد سود و ضرر</span>
+                    <div className="flex rounded-lg bg-surface-sunken p-0.5 text-[11px]">
                       {(['percent', 'price'] as const).map((mode) => <button key={mode} type="button" onClick={() => {
                         if (mode === levelMode) return;
                         setLevelMode(mode); setStopLoss(''); setTakeProfit(''); setStopLossPercent(''); setTakeProfitPercent('');
-                      }} className={`rounded-md px-2.5 py-1.5 font-bold transition-colors ${levelMode === mode ? 'bg-[#2a2e39] text-white' : 'text-gray-500 hover:text-gray-300'}`}>{mode === 'percent' ? 'درصد' : 'قیمت'}</button>)}
+                      }} className={`rounded-md px-2.5 py-1.5 font-bold transition-colors ${levelMode === mode ? 'bg-line text-ink' : 'text-muted hover:text-ink-2'}`}>{mode === 'percent' ? 'درصد' : 'قیمت'}</button>)}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label className="space-y-1.5 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-2.5">
-                      <span className="flex items-center justify-between text-[11px]"><b className="text-red-300">حد ضرر</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
+                    <label className="space-y-1.5 rounded-xl border border-down/20 bg-down/[0.03] p-2.5">
+                      <span className="flex items-center justify-between text-[11px]"><b className="text-down-text">حد ضرر</b><span className="text-muted">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
                       {levelMode === 'percent' ? (
-                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-red-500/50"><input type="number" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[13px] font-mono text-white outline-none" /><span className="text-[11px] text-gray-500">٪</span></div>
+                        <div className="flex items-center rounded-lg border border-line bg-surface px-2 focus-within:border-down/50"><input type="number" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[13px] font-mono text-ink outline-none" /><span className="text-[11px] text-muted">٪</span></div>
                       ) : (
-                        <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[13px] font-mono text-white outline-none focus:border-red-500/50" />
+                        <input type="number" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-[13px] font-mono text-ink outline-none focus:border-down/50" />
                       )}
-                      <p className="text-[11px] text-red-300/80">{stopLevel ? `قیمت ${num(stopLevel, 2)}${stopPercentPreview != null ? ` · ${num(stopPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
+                      <p className="text-[11px] text-down-text/80">{stopLevel ? `قیمت ${num(stopLevel, 2)}${stopPercentPreview != null ? ` · ${num(stopPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
                     </label>
 
-                    <label className="space-y-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-2.5">
-                      <span className="flex items-center justify-between text-[11px]"><b className="text-emerald-300">حد سود</b><span className="text-gray-500">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
+                    <label className="space-y-1.5 rounded-xl border border-up/20 bg-up/[0.03] p-2.5">
+                      <span className="flex items-center justify-between text-[11px]"><b className="text-up">حد سود</b><span className="text-muted">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
                       {levelMode === 'percent' ? (
-                        <div className="flex items-center rounded-lg border border-[#2a2e39] bg-[#131722] px-2 focus-within:border-emerald-500/50"><input type="number" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[13px] font-mono text-white outline-none" /><span className="text-[11px] text-gray-500">٪</span></div>
+                        <div className="flex items-center rounded-lg border border-line bg-surface px-2 focus-within:border-up/50"><input type="number" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[13px] font-mono text-ink outline-none" /><span className="text-[11px] text-muted">٪</span></div>
                       ) : (
-                        <input type="number" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-2 text-[13px] font-mono text-white outline-none focus:border-emerald-500/50" />
+                        <input type="number" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-[13px] font-mono text-ink outline-none focus:border-up/50" />
                       )}
-                      <p className="text-[11px] text-emerald-300/80">{targetLevel ? `قیمت ${num(targetLevel, 2)}${targetPercentPreview != null ? ` · ${num(targetPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
+                      <p className="text-[11px] text-up/80">{targetLevel ? `قیمت ${num(targetLevel, 2)}${targetPercentPreview != null ? ` · ${num(targetPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
                     </label>
                   </div>
-                  {levelMode === 'percent' && <div className="grid grid-cols-4 gap-1.5">{[0.5, 1, 2, 3].map((value) => <button key={value} type="button" onClick={() => { setStopLossPercent(String(value)); setTakeProfitPercent(String(value * 2)); }} className="rounded-lg border border-[#2a2e39] bg-[#131722] py-1.5 text-[11px] text-gray-400 transition-colors hover:border-amber-500/40 hover:text-amber-300">ریسک {value}٪</button>)}</div>}
+                  {levelMode === 'percent' && <div className="grid grid-cols-4 gap-1.5">{[0.5, 1, 2, 3].map((value) => <button key={value} type="button" onClick={() => { setStopLossPercent(String(value)); setTakeProfitPercent(String(value * 2)); }} className="rounded-lg border border-line bg-surface py-1.5 text-[11px] text-muted transition-colors hover:border-brand/40 hover:text-brand">ریسک {value}٪</button>)}</div>}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#131722] p-3 text-[11px] text-gray-400"><span>ورود: <b className="text-white">{num(price,2)}</b></span><span>حجم: <b className="text-white">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-red-400' : 'text-white'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-white">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-emerald-400">{num(reward)}</b></span><span>ریسک به ریوارد: <b className="text-amber-300">{risk ? `1 : ${num(reward/risk,2)}` : '—'}</b></span></div>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface p-3 text-[11px] text-muted"><span>ورود: <b className="text-ink">{num(price,2)}</b></span><span>حجم: <b className="text-ink">{num(amount,3)}</b></span><span>ریسک: <b className={riskPct > Number(plan.maxRiskPercent) ? 'text-down-text' : 'text-ink'}>{num(risk)} ({num(riskPct,2)}٪)</b></span><span>فاصله حد ضرر: <b className="text-ink">{num(distance,2)}</b></span><span>سود احتمالی: <b className="text-up">{num(reward)}</b></span><span>ریسک به ریوارد: <b className="text-brand">{risk ? `1 : ${num(reward/risk,2)}` : '—'}</b></span></div>
 
-                {levelError && <p className="flex items-center gap-1.5 text-[11px] text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{levelError}</p>}
+                {levelError && <p className="flex items-center gap-1.5 text-[11px] text-brand"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{levelError}</p>}
                 <button disabled={busy || Boolean(levelError)} onClick={submitOpen}
-                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[12px] font-black transition-all active:scale-[0.99] disabled:opacity-30 ${side === 'buy' ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-[0_0_18px_rgba(16,185,129,0.15)]' : 'bg-red-500 text-white hover:bg-red-400 shadow-[0_0_18px_rgba(239,68,68,0.15)]'}`}>
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[12px] font-black transition-all active:scale-[0.99] disabled:opacity-30 ${side === 'buy' ? 'bg-up text-surface hover:bg-up shadow-[0_0_18px_color-mix(in_srgb,var(--color-up)_15%,transparent)]' : 'bg-down text-ink hover:bg-down shadow-[0_0_18px_color-mix(in_srgb,var(--color-down)_15%,transparent)]'}`}>
                   {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : side === 'buy' ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
                   {busy ? 'در حال ثبت…' : `ثبت سفارش ${side === 'buy' ? 'خرید' : 'فروش'}`}
                 </button>
@@ -779,20 +779,20 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
           </div>
 
           {free && (state.trades ?? []).some((t: any) => t.status === 'closed') && (
-            <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
-              <p className="text-[11px] text-gray-400">معاملات بسته‌شده</p>
+            <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-2">
+              <p className="text-[11px] text-muted">معاملات بسته‌شده</p>
               <div className="space-y-1.5">
                 {(state.trades ?? []).filter((t: any) => t.status === 'closed').map((t: any) => (
-                  <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#131722] p-2 text-[11px]">
-                    <span className={t.type === 'buy' ? 'text-emerald-400' : 'text-red-400'}>{t.type === 'buy' ? 'خرید' : 'فروش'} · {num(t.pnl ?? 0)} تومان</span>
+                  <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-surface p-2 text-[11px]">
+                    <span className={t.type === 'buy' ? 'text-up' : 'text-down-text'}>{t.type === 'buy' ? 'خرید' : 'فروش'} · {num(t.pnl ?? 0)} تومان</span>
                     <div className="flex items-center gap-1.5">
                       <button onClick={() => onAnalyzeTrade({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
-                        className="flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">
+                        className="flex items-center gap-1 rounded-lg border border-ai/30 bg-ai/10 px-2 py-1 text-[10px] font-bold text-ai-text hover:bg-ai/20 transition-colors cursor-pointer">
                         <Sparkles className="h-3 w-3" /> ساده
                       </button>
                       <button onClick={() => onAnalyzeTradeDeep({ id: t.id, type: t.type, goldAmount: t.goldAmount, entryPrice: t.entryPrice, exitPrice: t.exitPrice, pnl: t.pnl })}
                         title="تحلیل عمیق — با نقطه‌ی ورود دقیق و نقاط پیشنهادی (به‌زودی)"
-                        className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer">
+                        className="flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand hover:bg-brand/20 transition-colors cursor-pointer">
                         <Telescope className="h-3 w-3" /> عمیق
                       </button>
                     </div>
@@ -802,10 +802,10 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
             </div>
           )}
 
-          <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
-            <p className="text-[11px] text-gray-400">تاریخچه Attempt</p>
-            <div className="max-h-48 space-y-1 overflow-auto">{(state.events ?? []).map((event:any) => <div key={event.id} className="rounded bg-[#131722] p-2 text-[10px] text-gray-300">کندل {num(event.atCursor+1)} · {{open:'سفارش',close:'خروج / سود و زیان',modify:'تغییر Stop/Target',advance:'کندل بعدی','no-trade':'عدم معامله'}[event.kind] ?? event.kind}{event.payload?.pnl != null ? ` · ${num(event.payload.pnl)}` : ''}</div>)}</div>
-            <p className="text-[10px] text-gray-500 leading-relaxed flex items-start gap-1">
+          <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-2">
+            <p className="text-[11px] text-muted">تاریخچه Attempt</p>
+            <div className="max-h-48 space-y-1 overflow-auto">{(state.events ?? []).map((event:any) => <div key={event.id} className="rounded bg-surface p-2 text-[10px] text-ink-2">کندل {num(event.atCursor+1)} · {{open:'سفارش',close:'خروج / سود و زیان',modify:'تغییر Stop/Target',advance:'کندل بعدی','no-trade':'عدم معامله'}[event.kind] ?? event.kind}{event.payload?.pnl != null ? ` · ${num(event.payload.pnl)}` : ''}</div>)}</div>
+            <p className="text-[10px] text-muted leading-relaxed flex items-start gap-1">
               <Hand className="h-3 w-3 shrink-0 mt-0.5" />
               صبر کردن هم یک تصمیم است. لازم نیست در هر کندل کاری بکنی.
             </p>
@@ -834,31 +834,31 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
     <div className="space-y-4 max-w-3xl mx-auto">
       <ArenaStepper current={3} />
       <div className={`rounded-2xl border p-6 text-center ${
-        isFreePractice ? 'border-sky-500/30 bg-sky-500/5' : good ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'
+        isFreePractice ? 'border-info/30 bg-info/5' : good ? 'border-up/30 bg-up/5' : 'border-brand/30 bg-brand/5'
       }`}>
-        <p className={`text-4xl font-black font-mono ${isFreePractice ? 'text-sky-400' : good ? 'text-emerald-400' : 'text-amber-400'}`}>
+        <p className={`text-4xl font-black font-mono ${isFreePractice ? 'text-info' : good ? 'text-up' : 'text-brand'}`}>
           {num(result.score)}
         </p>
-        <p className="text-[12px] text-gray-300 mt-2">
+        <p className="text-[12px] text-ink-2 mt-2">
           سود و زیان این سناریو: <span className="font-mono">{num(result.pnl ?? 0)}</span>
         </p>
         {isFreePractice
-          ? <p className="text-[11px] text-gray-400 mt-1">این عدد فقط بازخورد است؛ تمرین آزاد قبولی یا ردی ندارد.</p>
-          : <p className="text-[11px] text-gray-400 mt-1">حد قبولی این درس: {num(passThreshold)}</p>}
+          ? <p className="text-[11px] text-muted mt-1">این عدد فقط بازخورد است؛ تمرین آزاد قبولی یا ردی ندارد.</p>
+          : <p className="text-[11px] text-muted mt-1">حد قبولی این درس: {num(passThreshold)}</p>}
         {result.scenario?.testedBehavior && result.scenario.testedBehavior !== 'free-practice' && (
-          <p className="text-[12px] text-sky-300 mt-3">
+          <p className="text-[12px] text-info mt-3">
             رفتاری که سنجیده می‌شد: {BEHAVIOR_LABEL[result.scenario.testedBehavior] ?? result.scenario.testedBehavior}
           </p>
         )}
       </div>
 
       {/* تفکیک نمره — بدون این، عدد بالا فقط یک قضاوت است نه یک بازخورد. */}
-      <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
-        <p className="text-[12px] font-bold text-white">نمره از کجا آمد</p>
+      <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-3">
+        <p className="text-[12px] font-bold text-ink">نمره از کجا آمد</p>
         <Bar label="پایبندی به برنامه" value={b.discipline ?? 0} weight={b.weights?.discipline} />
         <Bar label="انضباط ریسک" value={b.risk ?? 0} weight={b.weights?.risk} />
         <Bar label="نتیجه" value={b.outcome ?? 0} weight={b.weights?.outcome} />
-        <p className="text-[10px] text-gray-500 leading-relaxed pt-1">
+        <p className="text-[10px] text-muted leading-relaxed pt-1">
           وزن نتیجه عمداً کم است. معامله‌گری که با نظم کار می‌کند و این بار بازار خلافش رفته،
           بهتر از کسی است که بی‌برنامه وارد شده و شانس آورده.
         </p>
@@ -868,12 +868,12 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
         <div className="space-y-2">
           {result.notes.map((n: any) => (
             <div key={n.flag} className={`rounded-xl border px-4 py-3 flex items-start gap-2 ${
-              n.flag === 'stayed-out' ? 'border-emerald-500/25 bg-[#1e222d]' : 'border-amber-500/25 bg-[#1e222d]'
+              n.flag === 'stayed-out' ? 'border-up/25 bg-surface-raised' : 'border-brand/25 bg-surface-raised'
             }`}>
               {n.flag === 'stayed-out'
-                ? <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                : <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />}
-              <p className="text-[12px] text-gray-200 leading-6">{n.text}</p>
+                ? <CheckCircle2 className="h-4 w-4 text-up shrink-0 mt-0.5" />
+                : <AlertTriangle className="h-4 w-4 text-brand shrink-0 mt-0.5" />}
+              <p className="text-[12px] text-ink-2 leading-6">{n.text}</p>
             </div>
           ))}
         </div>
@@ -887,11 +887,11 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
           سناریو دخالتی ندارد. اگر کاربر اصلاً خطی نکشیده و معامله‌ای هم نکرده،
           چیزی برای سنجش نیست. */}
       {result.analysis?.score != null && (
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+        <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[12px] font-bold text-white">تحلیلت را چقدر جدی گرفتی</p>
+            <p className="text-[12px] font-bold text-ink">تحلیلت را چقدر جدی گرفتی</p>
             <button onClick={() => setShowAiReview(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5 text-[11px] font-bold text-purple-300 hover:bg-purple-500/20 transition-colors cursor-pointer">
+              className="flex items-center gap-1.5 rounded-lg border border-ai/30 bg-ai/10 px-2.5 py-1.5 text-[11px] font-bold text-ai-text hover:bg-ai/20 transition-colors cursor-pointer">
               <Bot className="h-3.5 w-3.5" /> نظر هوش مصنوعی
             </button>
           </div>
@@ -899,22 +899,22 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
           {result.analysis.alignment != null && <Bar label="پایبندی به تحلیل" value={result.analysis.alignment} />}
           {(result.analysis.notes ?? []).map((n: any) => (
             <div key={n.flag} className={`rounded-xl border px-4 py-3 flex items-start gap-2 ${
-              n.flag === 'aligned' ? 'border-emerald-500/25 bg-[#171d2b]' : 'border-sky-500/25 bg-[#171d2b]'
+              n.flag === 'aligned' ? 'border-up/25 bg-surface-chart' : 'border-info/25 bg-surface-chart'
             }`}>
               {n.flag === 'aligned'
-                ? <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                : <AlertTriangle className="h-4 w-4 text-sky-400 shrink-0 mt-0.5" />}
-              <p className="text-[12px] text-gray-200 leading-6">{n.text}</p>
+                ? <CheckCircle2 className="h-4 w-4 text-up shrink-0 mt-0.5" />
+                : <AlertTriangle className="h-4 w-4 text-info shrink-0 mt-0.5" />}
+              <p className="text-[12px] text-ink-2 leading-6">{n.text}</p>
             </div>
           ))}
         </div>
       )}
 
       {(result.breakdown?.risks ?? []).length > 0 && (
-        <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-2">
-          <p className="text-sm font-bold text-white">ریسک واقعی معاملات</p>
+        <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-2">
+          <p className="text-sm font-bold text-ink">ریسک واقعی معاملات</p>
           {result.breakdown.risks.map((risk: any, i: number) => (
-            <p key={risk.tradeId ?? i} className="text-sm text-gray-300">
+            <p key={risk.tradeId ?? i} className="text-sm text-ink-2">
               معامله {num(i + 1)}: {risk.percent == null ? 'بدون حد ضرر؛ قابل محاسبه نیست' : `${num(risk.amount)} تومان · ${num(risk.percent, 2)}٪ سرمایه`}
             </p>
           ))}
@@ -922,12 +922,12 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
       )}
 
       <button onClick={onExit}
-        className="w-full flex items-center justify-center gap-1.5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-[13px] font-black transition-colors cursor-pointer">
+        className="w-full flex items-center justify-center gap-1.5 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-[13px] font-black transition-colors cursor-pointer">
         <RefreshCw className="h-4 w-4" /> بازگشت به میدان
       </button>
       {fromLesson && (
         <button onClick={() => { window.location.href = `/academy?lesson=${encodeURIComponent(fromLesson)}&stage=summary`; }}
-          className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 text-sm font-black">
+          className="w-full py-3 rounded-xl bg-up hover:bg-up text-surface text-sm font-black">
           دیدن جمع‌بندی مهارت
         </button>
       )}
@@ -947,12 +947,12 @@ function ResultView({ result, onExit, fromLesson, token }: { result: any; onExit
 
 function ArenaStepper({ current }: { current: number }) {
   const steps = ['مشاهده بازار', 'ثبت برنامه', 'میدان تصمیم', 'نتیجه'];
-  return <ol dir="rtl" className="grid grid-cols-4 gap-1 rounded-xl border border-[#2a2e39] bg-[#1e222d] p-2" aria-label="مراحل سناریو">{steps.map((label, index) => <li key={label} className={`rounded-lg px-1 py-2 text-center text-[10px] sm:text-xs ${index <= current ? 'bg-amber-500/10 text-amber-300 font-bold' : 'text-gray-500'}`}><span className="block font-mono">{num(index + 1)}</span>{label}</li>)}</ol>;
+  return <ol dir="rtl" className="grid grid-cols-4 gap-1 rounded-xl border border-line bg-surface-raised p-2" aria-label="مراحل سناریو">{steps.map((label, index) => <li key={label} className={`rounded-lg px-1 py-2 text-center text-[10px] sm:text-xs ${index <= current ? 'bg-brand/10 text-brand font-bold' : 'text-muted'}`}><span className="block font-mono">{num(index + 1)}</span>{label}</li>)}</ol>;
 }
 
 function BackLink({ onClick, label = 'بازگشت به میدان' }: { onClick: () => void; label?: string }) {
   return (
-    <button onClick={onClick} className="flex items-center gap-1 text-[12px] text-gray-400 hover:text-white transition-colors cursor-pointer">
+    <button onClick={onClick} className="flex items-center gap-1 text-[12px] text-muted hover:text-ink transition-colors cursor-pointer">
       <ChevronLeft className="h-4 w-4" /> {label}
     </button>
   );
@@ -960,17 +960,17 @@ function BackLink({ onClick, label = 'بازگشت به میدان' }: { onClick
 
 function ErrorBox({ text }: { text: string }) {
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
-      <p className="text-[12px] text-red-300 leading-relaxed">{text}</p>
+    <div className="rounded-xl border border-down/30 bg-down/5 px-4 py-3">
+      <p className="text-[12px] text-down-text leading-relaxed">{text}</p>
     </div>
   );
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'up' | 'down' }) {
-  const color = tone === 'up' ? 'text-emerald-400' : tone === 'down' ? 'text-red-400' : 'text-white';
+  const color = tone === 'up' ? 'text-up' : tone === 'down' ? 'text-down-text' : 'text-ink';
   return (
     <span className="flex items-baseline gap-1.5">
-      <span className="text-[10px] text-gray-400">{label}</span>
+      <span className="text-[10px] text-muted">{label}</span>
       <span className={`text-[12px] font-mono font-bold ${color}`}>{value}</span>
     </span>
   );
@@ -980,11 +980,11 @@ function Bar({ label, value, weight }: { label: string; value: number; weight?: 
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-[11px]">
-        <span className="text-gray-300">{label}{weight ? ` · وزن ${num(weight * 100)}٪` : ''}</span>
-        <span className="font-mono text-white">{num(value)}</span>
+        <span className="text-ink-2">{label}{weight ? ` · وزن ${num(weight * 100)}٪` : ''}</span>
+        <span className="font-mono text-ink">{num(value)}</span>
       </div>
-      <div className="h-1.5 bg-[#131722] rounded-full overflow-hidden">
-        <div className={`h-full rounded-full ${value >= 70 ? 'bg-emerald-500' : value >= 40 ? 'bg-amber-500' : 'bg-red-500'}`}
+      <div className="h-1.5 bg-surface rounded-full overflow-hidden">
+        <div className={`h-full rounded-full ${value >= 70 ? 'bg-up' : value >= 40 ? 'bg-brand' : 'bg-down'}`}
           style={{ width: `${Math.max(2, Math.min(100, value))}%` }} />
       </div>
     </div>
@@ -999,46 +999,46 @@ function Bar({ label, value, weight }: { label: string; value: number; weight?: 
 function TwinCard({ twin }: { twin: any }) {
   const hasDecision = !twin.insufficientData && twin.twinDecision;
   return (
-    <div className="bg-[#1e222d] border border-[#2a2e39] rounded-2xl p-4 space-y-3">
+    <div className="bg-surface-raised border border-line rounded-2xl p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] font-bold text-white">دوقلوی معاملاتی</p>
+        <p className="text-[12px] font-bold text-ink">دوقلوی معاملاتی</p>
         {!twin.insufficientData && (
-          <span className="text-[10px] font-mono text-gray-400">اطمینان {num(twin.confidence)}٪</span>
+          <span className="text-[10px] font-mono text-muted">اطمینان {num(twin.confidence)}٪</span>
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3 text-center">
-          <p className="text-[10px] text-gray-400 mb-1">تصمیمِ تو</p>
-          <p className="text-sm font-black text-sky-300">{DECISION_LABEL_FA[twin.userDecision] ?? twin.userDecision}</p>
+        <div className="rounded-xl border border-line bg-surface p-3 text-center">
+          <p className="text-[10px] text-muted mb-1">تصمیمِ تو</p>
+          <p className="text-sm font-black text-info">{DECISION_LABEL_FA[twin.userDecision] ?? twin.userDecision}</p>
         </div>
-        <div className="rounded-xl border border-[#2a2e39] bg-[#131722] p-3 text-center">
-          <p className="text-[10px] text-gray-400 mb-1">دوقلوی معاملاتی</p>
-          <p className={`text-sm font-black ${hasDecision ? 'text-purple-300' : 'text-gray-400'}`}>
+        <div className="rounded-xl border border-line bg-surface p-3 text-center">
+          <p className="text-[10px] text-muted mb-1">دوقلوی معاملاتی</p>
+          <p className={`text-sm font-black ${hasDecision ? 'text-ai-text' : 'text-muted'}`}>
             {hasDecision ? DECISION_LABEL_FA[twin.twinDecision] ?? twin.twinDecision : 'اطمینان کم'}
           </p>
         </div>
       </div>
 
-      <p className="text-[12px] text-gray-200 leading-6">هوگو: «{twin.explanation}»</p>
+      <p className="text-[12px] text-ink-2 leading-6">هوگو: «{twin.explanation}»</p>
 
       {/* توضیح‌پذیری — چرا این تصمیم؟ فقط وقتی اطمینان کافی است؛ زیر آستانه،
           به‌جای عامل‌های ساختگی صریحاً می‌گوییم هنوز مطمئن نیستیم. */}
-      <div className="pt-3 border-t border-[#2a2e39]/60">
-        <p className="text-[11px] font-bold text-gray-300 mb-2">چرا دوقلوی من این تصمیم را گرفت؟</p>
+      <div className="pt-3 border-t border-line/60">
+        <p className="text-[11px] font-bold text-ink-2 mb-2">چرا دوقلوی من این تصمیم را گرفت؟</p>
         {twin.insufficientData || !(twin.topSignals?.length > 0) ? (
-          <p className="text-[11px] text-gray-400 leading-relaxed">اطمینان کافی نیست — با معاملاتِ واقعیِ بیشتر، این بخش کامل‌تر می‌شود.</p>
+          <p className="text-[11px] text-muted leading-relaxed">اطمینان کافی نیست — با معاملاتِ واقعیِ بیشتر، این بخش کامل‌تر می‌شود.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {twin.topSignals.map((signal: any) => (
-              <span key={signal.id} className="inline-flex items-center gap-1 rounded-lg border border-[#2a2e39] bg-[#131722] px-2 py-1 text-[10px] text-gray-300">
+              <span key={signal.id} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[10px] text-ink-2">
                 {signal.effect === 'up'
-                  ? <TrendingUp className="h-3 w-3 text-amber-400 shrink-0" />
+                  ? <TrendingUp className="h-3 w-3 text-brand shrink-0" />
                   : signal.effect === 'down'
-                    ? <TrendingDown className="h-3 w-3 text-sky-400 shrink-0" />
+                    ? <TrendingDown className="h-3 w-3 text-info shrink-0" />
                     : null}
                 <span>{signal.label}</span>
-                <span className="text-gray-500">· {signal.level}</span>
+                <span className="text-muted">· {signal.level}</span>
               </span>
             ))}
           </div>
