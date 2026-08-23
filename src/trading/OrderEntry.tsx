@@ -152,8 +152,8 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
       </div>
 
       <div data-tour="terminal-buy-sell" className="flex p-3 gap-2">
-        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-up text-ink shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-surface text-muted hover:text-ink border border-line'}`}>خرید</button>
-        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-down text-ink shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-surface text-muted hover:text-ink border border-line'}`}>فروش</button>
+        <button onClick={() => setOrderSide('BUY')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'BUY' ? 'bg-up text-ink shadow-[0_0_15px_color-mix(in_srgb,var(--color-up)_20%,transparent)]' : 'bg-surface text-muted hover:text-ink border border-line'}`}>خرید</button>
+        <button onClick={() => setOrderSide('SELL')} className={`flex-1 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${orderSide === 'SELL' ? 'bg-down text-ink shadow-[0_0_15px_color-mix(in_srgb,var(--color-down)_20%,transparent)]' : 'bg-surface text-muted hover:text-ink border border-line'}`}>فروش</button>
       </div>
 
       {/* 🐛 این بخش باید خودش اسکرول بخورد، نه اینکه بقیه را بیرون بیندازد.
