@@ -13,7 +13,7 @@
  * نمی‌فرستد و اینجا هم جایی برای نگه‌داشتنش نیست — نمره‌دهی کامل سمت سرور است.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
@@ -78,6 +78,7 @@ function currentExercise(exercises: any[], lessonProgress: any) {
 }
 
 export function SkillPath({ token }: { token: string }) {
+  const hugo = useHugo();
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [summary, setSummary] = useState<any>(null);
   const [dueIds, setDueIds] = useState<string[]>([]);
@@ -110,6 +111,32 @@ export function SkillPath({ token }: { token: string }) {
   }, [api]);
 
   useEffect(() => { loadPath(); }, [loadPath]);
+
+  /**
+   * جشنِ «درس تمام شد» — فقط برای تکمیلی که *در همین نشست* اتفاق افتاد.
+   *
+   * ⚠️ اولین باری که این افکت داده می‌گیرد، فقط پایه را ثبت می‌کند و چیزی
+   * نمی‌گوید — وگرنه کاربری با ده درسِ قدیمیِ تمام‌شده، همین لحظه ده بار
+   * پشتِ‌سرهم «درس تمام شد!» می‌شنید. جشن فقط برای گذاری است که خودِ همین
+   * بار دیده می‌شود.
+   */
+  const seenCompleteRef = useRef<Set<string>>(new Set());
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!courses) return;
+    const seen = seenCompleteRef.current;
+    const completedNow = courses.flatMap((c) => c.lessons).filter((l) => l.state?.complete).map((l) => l.id);
+
+    if (!seededRef.current) {
+      seededRef.current = true;
+      for (const id of completedNow) seen.add(id);
+      return;
+    }
+    for (const id of completedNow) {
+      if (!seen.has(id)) { seen.add(id); hugo.react('lesson_completed'); }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courses]);
 
   if (openId) {
     return <LessonView lessonId={openId} api={api} onBack={() => { setOpenId(null); window.history.pushState({}, '', '/academy'); loadPath(); }} />;

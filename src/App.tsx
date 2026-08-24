@@ -1057,6 +1057,38 @@ function MainApp() {
     hugo.react(journey.completed ? 'journey_complete' : 'journey_step_done');
   }, [journey, hugo]);
 
+  /**
+   * تبریکِ ارتقای سطح — همان الگوی journeyDoneRef: اولین بار فقط عدد را
+   * ثبت کن، تبریک فقط برای *افزایش* بعدش.
+   */
+  const levelRef = useRef<number | null>(null);
+  useEffect(() => {
+    const level = progress?.level;
+    if (level == null) return;
+    const previous = levelRef.current;
+    levelRef.current = level;
+    if (previous === null || level <= previous) return;
+    hugo.react('level_up');
+  }, [progress?.level, hugo]);
+
+  /**
+   * تبریکِ تداومِ روزانه — یک‌بار در روز، فقط وقتی زنجیره‌ی پایبندی به قدری
+   * رسیده که «چند روز پشت سر هم» را واقعاً معنا کند. کلید دیدن‌شده روی
+   * تاریخِ سرور است نه یک پرچمِ دائمی، وگرنه فردا که زنجیره یک روز دیگر بلند
+   * شود، دیگر هیچ‌وقت تبریک نمی‌گیرد.
+   */
+  const prevStreakRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!dailyPlan) return;
+    const streak = dailyPlan.streak;
+    const previous = prevStreakRef.current;
+    prevStreakRef.current = streak;
+    // اولین بار فقط پایه را ثبت کن: کاربری که از قبل زنجیره‌ی پنج‌روزه دارد،
+    // با هر رفرشِ صفحه دوباره تبریک نمی‌گیرد — فقط با *افزایشِ واقعیِ* زنجیره.
+    if (previous === null || streak <= previous) return;
+    if (streak >= 3) hugo.react('streak');
+  }, [dailyPlan, hugo]);
+
   const startJourney = useCallback(() => {
     localStorage.setItem('goldemy_hugo_welcomed', 'true');
     setWelcomeSeen(true);

@@ -24,7 +24,6 @@ import type { HugoMood } from './moods';
 /** رویدادهایی که هوگو به آن‌ها واکنش نشان می‌دهد. */
 export type HugoEvent =
   // ورود و مسیر شروع
-  | 'welcome'
   | 'journey_step_done'
   | 'journey_complete'
   | 'journey_idle'
@@ -36,7 +35,6 @@ export type HugoEvent =
   | 'trade_big_loss'
   | 'liquidation'
   | 'high_leverage'
-  | 'overtrading'
   | 'revenge_trade'
   | 'plan_breach'
   // آموزش
@@ -67,13 +65,6 @@ export interface HugoReaction {
 type Variant = Omit<HugoReaction, 'line'> & { lines: string[] };
 
 const TABLE: Record<HugoEvent, Variant> = {
-  welcome: {
-    mood: 'playful', ttl: 9000, priority: 5,
-    lines: [
-      'سلام! من هوگوام، مربی این‌جا. نگران نباش، تنهایت نمی‌گذارم.',
-      'خوش آمدی! من هوگوام. یک مسیر چهارقدمی برایت چیده‌ام — با هم می‌رویم.',
-    ],
-  },
   journey_step_done: {
     mood: 'proud', ttl: 7000, priority: 6,
     lines: ['یک قدم دیگر رفت. همین‌طور جلو.', 'آفرین — این قدم بسته شد.'],
@@ -130,14 +121,6 @@ const TABLE: Record<HugoEvent, Variant> = {
       'این اهرم برای حسابِ تو زیاد است. با این عدد، یک نوسان عادیِ بازار هم کافی است که کارت تمام شود.',
       'نگرانِ این اهرمم. پایین‌ترش بیاور — همین‌طوری بازار لازم نیست خلافِ تو باشد، فقط باید یک‌ذره تکان بخورد.',
       'با این اهرم، فاصله‌ی «معامله‌ی معمولی» تا «لیکویید» خیلی کم شده. بیا احتیاط کنیم.',
-    ],
-  },
-  overtrading: {
-    mood: 'worried', ttl: 11000, priority: 8,
-    lines: [
-      'امروز معامله‌هات زیاد شده. بد نیست یک لحظه مکث کنی و از خودت بپرسی هر کدام واقعاً تحلیلِ تازه داشت یا نه.',
-      'چند معامله پشتِ‌سرهم زدی. هر کدام کارمزد دارد — بیا مطمئن شویم پشتِ همه‌شان یک دلیل واقعی است.',
-      'این تعداد معامله در این بازه‌ی زمانی زیاد است. یک نفس بکش، بعد تصمیمِ بعدی را بگیر.',
     ],
   },
   revenge_trade: {

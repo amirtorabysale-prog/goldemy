@@ -63,16 +63,16 @@ test('دارایی صفر یا نامعتبر باعث تقسیم بر صفر ن
 // ══════════════════════════════════════════════
 
 test('override.lines معتبر جایگزین جمله‌های پیش‌فرض می‌شود', () => {
-  const r = hugoReaction('welcome', 0, { lines: ['یک سلامِ تازه از ادمین'] });
+  const r = hugoReaction('level_up', 0, { lines: ['یک سلامِ تازه از ادمین'] });
   assert.equal(r.line, 'یک سلامِ تازه از ادمین');
   // فیلدهای دست‌نخورده (مود، اولویت، ttl) از جدولِ اصلی می‌آیند.
-  assert.equal(r.mood, hugoReaction('welcome', 0).mood);
-  assert.equal(r.ttl, hugoReaction('welcome', 0).ttl);
+  assert.equal(r.mood, hugoReaction('level_up', 0).mood);
+  assert.equal(r.ttl, hugoReaction('level_up', 0).ttl);
 });
 
 test('override.lines خالی یا نامعتبر نادیده گرفته می‌شود و پیش‌فرض جایش را می‌گیرد', () => {
-  assert.equal(hugoReaction('welcome', 0, { lines: [] }).line, hugoReaction('welcome', 0).line);
-  assert.equal(hugoReaction('welcome', 0, undefined).line, hugoReaction('welcome', 0).line);
+  assert.equal(hugoReaction('level_up', 0, { lines: [] }).line, hugoReaction('level_up', 0).line);
+  assert.equal(hugoReaction('level_up', 0, undefined).line, hugoReaction('level_up', 0).line);
 });
 
 test('override می‌تواند مود، اولویت و مدتِ نمایش را هم عوض کند', () => {

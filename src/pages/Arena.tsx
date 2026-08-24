@@ -214,6 +214,7 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
   sessions: any[] | null;
   onStarted: (scenarioId: string, attemptId: string) => void;
 }) {
+  const hugo = useHugo();
   const [interval, setInterval_] = useState('15m');
   const [days, setDays] = useState<number | null>(3);
   const [customStart, setCustomStart] = useState(() => toDateInput(new Date(Date.now() - 3 * 86400_000)));
@@ -246,6 +247,8 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
         method: 'POST',
         body: JSON.stringify({ interval, startTime, endTime }),
       });
+      // ⚠️ فقط اینجا — resume() یک تلاشِ *قبلاً شروع‌شده* را ادامه می‌دهد.
+      hugo.react('arena_started');
       onStarted(data.scenario.id, data.attemptId);
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -374,11 +377,18 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
 
   useEffect(() => {
     let cancelled = false;
+    const isNewAttempt = !initialAttemptId;
     const request = initialAttemptId
       ? api(`/attempts/${initialAttemptId}`)
       : api('/attempts', { method: 'POST', body: JSON.stringify({ scenarioId }) });
-    request.then((data) => { if (!cancelled) setState(data); }).catch((e) => { if (!cancelled) setError(e.message); });
+    request.then((data) => {
+      if (cancelled) return;
+      setState(data);
+      // ⚠️ فقط تلاشِ تازه — ادامه‌ی تلاشِ قبلی (initialAttemptId) «شروع» نیست.
+      if (isNewAttempt) hugo.react('arena_started');
+    }).catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, initialAttemptId, scenarioId]);
 
   const lockPlan = async () => {

@@ -16,6 +16,7 @@ import type { OrderType } from '../types';
 import type { ChartPreview } from '../chart/MazneChart';
 import { priceAtPercent } from './tpSl';
 import { formatGram, formatPercent, formatPrice, num } from '../lib/format';
+import { useHugo } from '../hugo/HugoProvider';
 
 /** سقفِ مقیاسِ نوار ریسک، برحسب درصدِ سرمایه. */
 const RISK_SCALE = 5;
@@ -51,6 +52,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
   /** با هر افزایش (نه مقدارش)، بخشِ حد سود/ضرر را باز می‌کند — تورِ راهنما برای رسیدن به قدمِ «حد ضرر» از این استفاده می‌کند. */
   openTpSlSignal?: number;
 }) {
+  const hugo = useHugo();
   const safeCurrentPrice = Number(currentPrice || 1);
   const [orderSide, setOrderSide] = useState<OrderType>('BUY');
   const [orderMode, setOrderMode] = useState<'MARKET' | 'LIMIT'>('MARKET');
@@ -444,7 +446,9 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
                 className="flex-[2] py-2.5 rounded-lg bg-up hover:bg-up text-surface text-[12px] font-black transition-colors cursor-pointer whitespace-nowrap"
               >سر پیمانم می‌مانم</button>
               <button
-                onClick={submit}
+                // ⚠️ هوگو دقیقاً همین‌جا حرف می‌زند، نه هنگام باز شدنِ همین پنل:
+                // خواندنِ هشدار پیمان‌شکنی نیست، *زدن‌اش* است.
+                onClick={() => { hugo.react('plan_breach'); submit(); }}
                 className="flex-1 py-2.5 rounded-lg bg-transparent border border-line text-muted hover:text-ink-2 text-[12px] font-bold transition-colors cursor-pointer whitespace-nowrap"
               >با این حال ثبت کن</button>
             </div>
