@@ -15,7 +15,7 @@
 import type { RefObject } from 'react';
 import { BarChart3, Brain, CheckCircle2, Coins, DollarSign, Target, TrendingUp, Trophy } from 'lucide-react';
 
-import { MiniPnlChart } from '../chart/MiniPnlChart';
+import { PnlChart } from '../chart/PnlChart';
 import { HugoAvatar } from '../hugo/HugoAvatar';
 import { NEXT_ACTION_TONE } from '../lib/constants';
 import { formatChange, num } from '../lib/format';
@@ -325,9 +325,13 @@ export function Dashboard({
         {/* ── نمودار سود و زیان ── */}
         <div className="lg:col-span-3 bg-surface-raised border border-line rounded-2xl p-5">
           <h3 className="text-sm font-bold text-ink-2 mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-brand" /> سود و زیان تجمعی</h3>
-          <div className="h-44">
-            {userState && userState.pnlHistory.length > 1
-              ? <MiniPnlChart data={userState.pnlHistory} />
+          {/* ⚠️ ورودی `completedTrades` است نه `pnlHistory`. آن آرایه فقط
+              ساعت و دقیقه دارد (server/index.js) و با ساعتِ خالی نه می‌شود
+              بازه‌ی روزانه ساخت نه تاریخ نشان داد. همان داده از روی
+              معامله‌ها اینجا دوباره ساخته می‌شود، این بار با timestamp. */}
+          <div className="h-64 sm:h-56">
+            {userState && userState.completedTrades.length > 0
+              ? <PnlChart trades={userState.completedTrades} />
               : <div className="h-full flex flex-col items-center justify-center text-center gap-2">
                   <BarChart3 className="w-7 h-7 text-line-loud" />
                   <p className="text-muted text-xs">بعد از چند معامله، مسیر سود و زیانت اینجا رسم می‌شود.</p>

@@ -286,6 +286,12 @@ export interface UserState {
   positions: Position[];
   pnl: number;
   completedTrades: CompletedTrade[];
+  /**
+   * ⚠️ کلاینت دیگر از این استفاده نمی‌کند. `time` فقط ساعت و دقیقه است
+   * (server/index.js) و با آن نه می‌شود بازه‌ی روزانه ساخت نه تاریخ نشان
+   * داد؛ نمودار داشبورد سری را از روی `completedTrades` می‌سازد که
+   * timestamp کامل دارد. اینجا مانده چون سرور هنوز می‌فرستدش.
+   */
   pnlHistory: { time: string; pnl: number }[];
   tradingDNA?: TradingDNA;
 }

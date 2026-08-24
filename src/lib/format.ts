@@ -61,7 +61,7 @@ export const REPORT_DATE = (iso: string) =>
   new Date(iso).toLocaleDateString(FA_LATIN, { month: 'long', day: 'numeric' });
 
 /** تاریخ و ساعت — قالب مشترک جدول‌های پنل مدیریت. */
-export const dateTime = (iso: string) =>
+export const dateTime = (iso: string | number | Date) =>
   new Date(iso).toLocaleString(FA_LATIN, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** همان، ولی با سال — برای جایی که داده‌ی چند ساله کنار هم می‌نشیند. */

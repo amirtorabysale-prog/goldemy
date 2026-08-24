@@ -15,7 +15,12 @@ import {
 import type { OrderType } from '../types';
 import type { ChartPreview } from '../chart/MazneChart';
 import { priceAtPercent } from './tpSl';
-import { formatGram, formatPrice, num } from '../lib/format';
+import { formatGram, formatPercent, formatPrice, num } from '../lib/format';
+
+/** سقفِ مقیاسِ نوار ریسک، برحسب درصدِ سرمایه. */
+const RISK_SCALE = 5;
+/** از این درصد به بالا، نوار ریسک هشدار می‌شود. */
+const RISK_HOT_AT = 3;
 
 const PROFIT_PRESETS = [1, 2, 3, 5];
 const LOSS_PRESETS = [0.5, 1, 2, 3];
@@ -89,6 +94,14 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
   const rewardAmount = calculatedTakeProfit != null ? Math.abs(calculatedTakeProfit - safeCurrentPrice) * previewAmount : null;
   const riskReward = riskAmount && rewardAmount ? rewardAmount / riskAmount : null;
 
+  // ⚠️ مخرج «سرمایه» است، نه «ارزش معامله». درصدِ ریسک نسبت به ارزش معامله
+  // همیشه همان درصد حد ضرر است و هیچ چیز تازه‌ای نمی‌گوید؛ چیزی که معامله‌گر
+  // باید ببیند این است که این یک معامله چند درصد از کل سرمایه‌اش را می‌برد.
+  // آستانه‌ها قرارداد رایج مدیریت سرمایه‌اند: تا 1٪ سالم، تا 3٪ قابل دفاع.
+  const capital = Number(rialBalance || 0);
+  const riskShare = riskAmount != null && capital > 0 ? (riskAmount / capital) * 100 : null;
+  const riskHot = riskShare != null && riskShare > RISK_HOT_AT;
+
   // چارت باید همان لحظه‌ای که کاربر درصد را عوض می‌کند، ناحیه‌ی ریسک/ریوارد را نشان بدهد.
   useEffect(() => {
     if (!onPreviewChange) return;
@@ -141,11 +154,12 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
     submit();
   };
 
+  // ⚠️ این کارت ارتفاع ثابت ندارد و نباید بگیرد — نه اینجا، نه از ستونِ
+  // والدش در Terminal.tsx. با ارتفاع ثابت، بخش میانی اسکرول داخلی می‌گرفت
+  // و یک فرم سفارش هیچ‌وقت نباید اسکرول داشته باشد: کاربر نمی‌بیند
+  // پایین‌تر چه چیزی هست و دکمه‌ی ثبت را گم می‌کند.
   return (
-    // ⚠️ ارتفاع ثابت فقط روی دسکتاپ لازم است تا سه ستون هم‌تراز بمانند. روی موبایل
-    // ثابت بودنش یعنی وقتی پنل حد سود/ضرر باز می‌شود، محتوا از کادر بیرون می‌زند و
-    // بریده می‌شود — پس آنجا ارتفاع به اندازه‌ی محتوا رشد می‌کند.
-    <div className="bg-surface-raised border border-line rounded-xl flex flex-col xl:h-[550px] overflow-hidden select-none">
+    <div className="bg-surface-raised border border-line rounded-xl flex flex-col overflow-hidden select-none">
       <div data-tour="terminal-order-type" className="flex border-b border-line bg-surface/50">
         <button onClick={() => setOrderMode('MARKET')} className={`flex-1 py-3 text-[12px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'MARKET' ? 'text-brand border-brand bg-white/5' : 'text-muted border-transparent hover:text-ink'}`}>بازار</button>
         <button onClick={() => setOrderMode('LIMIT')} className={`flex-1 py-3 text-[12px] font-bold border-b-2 transition-all cursor-pointer ${orderMode === 'LIMIT' ? 'text-brand border-brand bg-white/5' : 'text-muted border-transparent hover:text-ink'}`}>با سقف قیمت</button>
@@ -176,14 +190,12 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
         </button>
       </div>
 
-      {/* 🐛 این بخش باید خودش اسکرول بخورد، نه اینکه بقیه را بیرون بیندازد.
-          پیش‌تر فقط flex-1 بود: با باز شدن حد سود/ضرر محتوا از ۵۵۰ پیکسل بلندتر
-          می‌شد، پاورقی — که دکمه‌ی خرید داخلش است — پایین‌تر می‌رفت و
-          overflow-hidden می‌بریدش. یعنی دقیقاً وقتی کاربر ریسکش را تعریف کرده
-          بود، دکمه‌ی ثبت سفارش ناپدید می‌شد.
-          min-h-0 هم لازم است: بدون آن، فرزندِ فلکس کوچک‌تر از محتوایش نمی‌شود و
-          overflow-y-auto هیچ اثری ندارد. */}
-      <div className="px-3 space-y-4 flex-1 min-h-0 overflow-y-auto">
+      {/* 🐛 اینجا نه flex-1 دارد نه overflow-y-auto — هر دو عمداً حذف شدند.
+          با ارتفاع ثابت، این بخش اسکرول داخلی می‌گرفت و کاربر نمی‌دید پایین‌تر
+          چه چیزی هست؛ قبل‌تر از آن هم که اسکرول نبود، پاورقی — که دکمه‌ی خرید
+          داخلش است — از کادر بیرون می‌زد و overflow-hidden می‌بریدش. حالا کارت
+          به اندازه‌ی محتوا رشد می‌کند و هیچ‌کدام پیش نمی‌آید. */}
+      <div className="px-3 space-y-3">
         {planHeader}
         {/* نقدی یا تعهدی — تفاوتشان اینجا با یک جمله توضیح داده می‌شود، نه در یک
             صفحه‌ی راهنمای جدا که کسی نمی‌خواندش. */}
@@ -191,16 +203,11 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           <button onClick={() => setLeverage(1)} className={`py-2 rounded-lg text-[12px] font-bold border transition-all cursor-pointer ${leverage === 1 ? 'bg-brand/10 border-brand/50 text-brand' : 'bg-surface border-line text-muted hover:text-ink'}`}>نقدی</button>
           <button onClick={() => setLeverage(5)} className={`py-2 rounded-lg text-[12px] font-bold border transition-all cursor-pointer ${leverage === 5 ? 'bg-ai/10 border-ai/50 text-ai-text' : 'bg-surface border-line text-muted hover:text-ink'}`}>تعهدی · اهرم 5</button>
         </div>
-        <p className="text-[12px] text-muted leading-relaxed px-1 -mt-2">
+        <p className="text-caption text-muted px-1 -mt-1">
           {leverage === 1
-            ? 'طلا واقعاً خریده می‌شود و کل مبلغ از موجودی کم می‌شود. بیشتر از چیزی که گذاشته‌اید ضرر نمی‌کنید.'
-            : 'طلایی جابه‌جا نمی‌شود؛ فقط وجه تضمین قفل می‌شود و تفاوت قیمت تسویه می‌گردد. سود و ضرر هر دو 5 برابر می‌شوند.'}
+            ? 'طلا واقعاً خریده می‌شود؛ بیشتر از چیزی که گذاشتی ضرر نمی‌کنی.'
+            : 'طلا جابه‌جا نمی‌شود؛ فقط وجه تضمین قفل می‌شود. سود و ضرر هر دو 5 برابر.'}
         </p>
-
-        <div className="flex justify-between text-[12px] text-muted bg-surface p-2.5 rounded border border-line/50">
-          <span>موجودی مجاز:</span>
-          <span className="font-mono text-ink">{orderSide === 'BUY' || leverage > 1 ? `${formatPrice(rialBalance||0)} تومان` : `${formatGram(goldBalance||0)} گرم`}</span>
-        </div>
 
         <div className={`border rounded-xl flex items-center px-3 py-3 transition-colors ${orderMode === 'MARKET' ? 'bg-surface/50 border-line/50' : 'bg-surface border-line focus-within:border-brand/50'}`}>
           <span className="text-muted text-[12px] w-16">{orderMode === 'MARKET' ? 'قیمت' : (orderSide === 'BUY' ? 'حداکثر' : 'حداقل')}</span>
@@ -218,7 +225,14 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           </p>
         )}
 
-        <div data-tour="terminal-amount" className="bg-surface border border-line rounded-xl flex items-center px-3 py-3 focus-within:border-brand/50 transition-colors">
+        {/* موجودی اینجاست نه بالای فرم: عددی است که فقط موقع نوشتن «مقدار»
+            به درد می‌خورد، و کادرِ جدا برایش ۴۰ پیکسل می‌گرفت. */}
+        <div className="flex justify-between items-baseline px-1 text-caption text-muted">
+          <span>موجودی مجاز</span>
+          <span className="font-mono text-ink-2 tnum">{orderSide === 'BUY' || leverage > 1 ? `${formatPrice(rialBalance||0)} تومان` : `${formatGram(goldBalance||0)} گرم`}</span>
+        </div>
+
+        <div data-tour="terminal-amount" className="bg-surface border border-line rounded-xl flex items-center px-3 py-3 focus-within:border-brand/50 transition-colors -mt-1">
           <span className="text-muted text-[12px] w-16">مقدار</span>
           <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" step="0.1" min="0.1" />
           <span className="text-muted text-[12px] mr-2">گرم</span>
@@ -233,8 +247,25 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           ))}
         </div>
 
-        <button onClick={() => setShowTpSl(v => !v)} className="w-full text-[12px] text-muted hover:text-brand transition-colors cursor-pointer text-right">
-          {showTpSl ? '− پنهان کردن حد سود/ضرر' : '+ افزودن حد سود / حد ضرر (اختیاری)'}
+        {/* ⚠️ برچسب پیش‌تر می‌گفت «(اختیاری)» — دقیقاً برخلاف چیزی که محصول
+            آموزش می‌دهد. هوگو بابت نبودِ حد ضرر تذکر می‌دهد و امتیاز دقت
+            برایش نمره کم می‌کند، ولی خودِ فرم می‌گفت مهم نیست.
+            بازِ پیش‌فرض هم راه‌حل نبود: آن پنل ۳۴۹ پیکسل است و برای کسی که
+            استفاده نمی‌کند، کل فرم را بلند می‌کند.
+            «چرا»یش هم اینجا نوشته نمی‌شود: نوار ریسکِ پایین، چسبیده به دکمه‌ی
+            ثبت، همان حرف را در لحظه‌ی تصمیم می‌زند. دو بار گفتنش نویز است. */}
+        <button
+          onClick={() => setShowTpSl(v => !v)}
+          aria-expanded={showTpSl}
+          className={`w-full rounded-lg border px-3 py-2 transition-colors cursor-pointer text-right ${
+            showTpSl
+              ? 'border-line bg-surface text-muted hover:text-ink-2'
+              : 'border-brand/30 bg-brand/5 text-brand hover:bg-brand/10'
+          }`}
+        >
+          <span className="block text-caption font-bold">
+            {showTpSl ? 'پنهان کردن حد سود و ضرر' : 'حد سود و ضرر بگذار'}
+          </span>
         </button>
         {showTpSl && (
           <div className="space-y-3">
@@ -271,16 +302,19 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
               {calculatedStopLoss && <p className="text-[12px] text-down-text px-1">قیمت خروج: <span className="font-mono">{formatPrice(calculatedStopLoss)}</span></p>}
             </div>
 
+            {/* ⚠️ دو ستون، نه سه. این پنل روی دسکتاپ حدود ۲۰۰ پیکسل عرض
+                دارد و «ریسک به ریوارد» در یک‌سومِ آن دو خط می‌شکست. */}
             {(riskAmount != null || rewardAmount != null) && (
-              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-surface border border-line p-2.5 text-[12px] text-muted">
-                <span className="flex flex-col gap-0.5">ریسک<b className="font-mono text-[12px] text-down-text">{riskAmount != null ? formatPrice(riskAmount) : '—'}</b></span>
-                <span className="flex flex-col gap-0.5">سود احتمالی<b className="font-mono text-[12px] text-up">{rewardAmount != null ? formatPrice(rewardAmount) : '—'}</b></span>
-                <span className="flex flex-col gap-0.5">ریسک به ریوارد<b className="font-mono text-[12px] text-brand">{riskReward != null ? `1 : ${num(riskReward, 2)}` : '—'}</b></span>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-2 rounded-xl bg-surface border border-line p-2.5 text-caption text-muted">
+                <span className="flex flex-col gap-0.5">ریسک<b className="font-mono text-caption text-down-text tnum">{riskAmount != null ? formatPrice(riskAmount) : '—'}</b></span>
+                <span className="flex flex-col gap-0.5">سود احتمالی<b className="font-mono text-caption text-up tnum">{rewardAmount != null ? formatPrice(rewardAmount) : '—'}</b></span>
+                <span className="col-span-2 flex items-baseline justify-between gap-2 border-t border-line pt-2">ریسک به ریوارد<b className="font-mono text-caption text-brand tnum">{riskReward != null ? `1 : ${num(riskReward, 2)}` : '—'}</b></span>
               </div>
             )}
 
-            <p className="text-[12px] text-muted leading-relaxed px-1">
-              درصد را از قیمت زنده انتخاب کنید؛ برای فروش، جهت سود و ضرر خودکار برعکس می‌شود. با رسیدن قیمت به سطح، پوزیشن حتی در حالت آفلاین تسویه می‌شود. تا وقتی این بخش باز است، محدوده‌اش روی چارت هم دیده می‌شود.
+            <p className="text-caption text-muted px-1">
+              درصدها از قیمت زنده حساب می‌شوند و محدوده‌شان روی چارت دیده می‌شود.
+              با رسیدن قیمت به سطح، پوزیشن حتی اگر آفلاین باشی تسویه می‌شود.
             </p>
           </div>
         )}
@@ -288,26 +322,81 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
 
       {/* shrink-0: پاورقی هیچ‌وقت نباید برای جا باز کردن به بقیه، خودش جمع شود */}
       <div className="shrink-0 p-4 bg-surface/80 border-t border-line">
-        <div className="flex justify-between items-center gap-2 mb-1">
-          <span className="text-[12px] text-muted whitespace-nowrap shrink-0">ارزش معامله</span>
-          <span className="text-ink font-mono font-bold text-sm truncate">{formatPrice(notional)}</span>
+        {/* ⚠️ برچسب بالای عدد است، نه کنارش. کنارِ هم، «۲۸٬۶۷۸٬۲۰۰ تومان»
+            به‌علاوه‌ی برچسب از ۱۶۸ پیکسلِ داخل ستون بیشتر می‌شد و truncate
+            دقیقاً واحد را می‌برید — عددی بدون واحد. */}
+        <div className="mb-1">
+          <div className="text-caption text-muted">ارزش معامله</div>
+          <div className="text-ink font-mono font-bold text-sm tnum">
+            {formatPrice(notional)} <span className="text-caption font-normal text-muted">تومان</span>
+          </div>
         </div>
 
         {/* در حالت تعهدی، عددی که واقعاً از جیب کاربر می‌رود وجه تضمین است، نه
             ارزش پوزیشن. اگر این را نبیند، فکر می‌کند دارد ۹۰ میلیون خرج می‌کند. */}
         {leverage > 1 && (
-          <div className="space-y-1 mb-3 pt-1">
-            <div className="flex justify-between items-center gap-2">
-              <span className="text-[12px] text-ai-text whitespace-nowrap shrink-0" title="این مبلغ قفل می‌شود و با بستن پوزیشن آزاد می‌گردد">وجه تضمین</span>
-              <span className="text-ai-text font-mono font-bold text-sm truncate">{formatPrice(margin)}</span>
+          <div className="grid grid-cols-2 gap-2 mb-3 pt-1">
+            <div>
+              <div className="text-caption text-ai-text" title="این مبلغ قفل می‌شود و با بستن پوزیشن آزاد می‌گردد">وجه تضمین</div>
+              <div className="text-ai-text font-mono font-bold text-caption tnum">{formatPrice(margin)}</div>
             </div>
-            <div className="flex justify-between items-center gap-2">
-              <span className="text-[12px] text-muted whitespace-nowrap shrink-0">قیمت انحلال</span>
-              <span className="text-down-text/90 font-mono text-xs truncate">{liqPrice != null ? formatPrice(liqPrice) : '—'}</span>
+            <div>
+              <div className="text-caption text-muted">قیمت انحلال</div>
+              <div className="text-down-text/90 font-mono text-caption tnum">{liqPrice != null ? formatPrice(liqPrice) : '—'}</div>
             </div>
+            <p className="col-span-2 text-caption text-muted">هر دو عدد به تومان است.</p>
           </div>
         )}
         {leverage === 1 && <div className="mb-3" />}
+
+        {/* نوار ریسک — همیشه دیده می‌شود، نه فقط وقتی پنل حد سود/ضرر باز است.
+            کل حرف محصول همین یک عدد است: این معامله چند درصد از سرمایه را
+            می‌برد. جای درستش هم اینجاست، چسبیده به دکمه‌ی ثبت. */}
+        {orderAmount > 0 && (
+          riskShare != null ? (
+            <div className="mb-3 space-y-1.5">
+              <div>
+                <div className="text-caption text-muted">ریسک این معامله</div>
+                <div className={`font-mono text-sm font-bold tnum ${riskHot ? 'text-alert' : 'text-ink-2'}`}>
+                  {formatPercent(riskShare, 1)}{' '}
+                  <span className="text-caption font-normal text-muted">از سرمایه</span>
+                </div>
+              </div>
+              {/* ⚠️ مقیاس نوار ۰ تا ۵ درصد است، نه ۰ تا ۱۰۰. با مقیاس صد،
+                  یک درصدِ ریسک یک خطِ نامرئی می‌شد و کل نوار بی‌فایده بود؛
+                  ریسکِ هر معامله عملاً همیشه زیر ۵ درصد زندگی می‌کند.
+                  خودِ عدد بالای نوار نوشته شده، پس نوار فقط تصویری است و
+                  aria-hidden می‌گیرد — وگرنه صفحه‌خوان یک بار دیگر تکرارش
+                  می‌کند، آن هم روی مقیاسی که توضیحش اینجا نیست. */}
+              <div aria-hidden="true" className="relative h-2 rounded-full bg-surface-sunken overflow-hidden">
+                {/* از راست پر می‌شود — همه‌ی نوارهای محصول همین‌طورند. */}
+                <div
+                  className={`h-full rounded-full transition-all ${riskHot ? 'bg-alert' : 'bg-muted'}`}
+                  style={{ width: `${Math.min(100, (riskShare / RISK_SCALE) * 100)}%` }}
+                />
+                {/* خطِ سه درصد: مرزی که رنگ نوار عوض می‌شود، تا معلوم باشد
+                    این عدد نسبت به چه چیزی «زیاد» است. */}
+                <span
+                  className="absolute inset-y-0 w-px bg-line-loud"
+                  style={{ right: `${(RISK_HOT_AT / RISK_SCALE) * 100}%` }}
+                />
+              </div>
+              <p className="text-caption text-muted">
+                حداکثر {formatPrice(riskAmount ?? 0)} تومان
+                {riskHot ? ` — بیش از ${formatPercent(RISK_HOT_AT, 0)} سرمایه در یک معامله.` : ''}
+              </p>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowTpSl(true)}
+              className="mb-3 w-full rounded-lg border border-alert/30 bg-alert/5 px-3 py-2 text-right transition-colors cursor-pointer hover:bg-alert/10"
+            >
+              <span className="block text-caption font-bold text-alert">سقف ضرر این معامله مشخص نیست</span>
+              <span className="block text-caption text-muted">حد ضرر بگذار تا ببینی چقدر از سرمایه‌ات را ریسک می‌کنی</span>
+            </button>
+          )
+        )}
 
         {/* چک‌این احساسی — اختیاری، برای همین بدون هیچ برچسبِ اجباری‌بودن. */}
         <div className="mb-3">
@@ -369,7 +458,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
               بخش عمده‌ی {formatPrice(margin)} تومان وجه تضمین از بین می‌رود.
             </p>
             <p className="text-[12px] text-muted leading-relaxed">
-              پیشنهاد: حد ضرر بگذارید تا خودتان جای خروج را تعیین کنید، نه کال مارجین.
+              پیشنهاد: حد ضرر بگذار تا خودت جای خروج را تعیین کنی، نه کال مارجین.
             </p>
             <div className="flex gap-2">
               <button
