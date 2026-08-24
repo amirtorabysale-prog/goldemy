@@ -365,10 +365,27 @@ function MainApp() {
         }
 
         if (msg.type === 'USER_UPDATE') setUserState(msg.data);
+        // به‌روزرسانیِ سبکِ هر-ثانیه: فقط سود/زیانِ لحظه‌ایِ پوزیشن‌های باز.
+        // ⚠️ سرور دیگر کلِ وضعیت کاربر را در هر تیک نمی‌فرستد؛ بقیه‌ی فیلدها
+        // فقط با USER_UPDATE (بعد از یک اقدام واقعی) عوض می‌شوند.
+        if (msg.type === 'POSITIONS_PNL') {
+          const moved: Record<string, number> = {};
+          for (const p of msg.data.positions) moved[p.id] = p.pnl;
+          setUserState(prev => {
+            if (!prev?.positions?.length) return prev;
+            return {
+              ...prev,
+              positions: prev.positions.map(p => (p.id in moved ? { ...p, pnl: moved[p.id] } : p)),
+            };
+          });
+        }
         if (msg.type === 'NOTIFICATION') {
           addToast(msg.data.message, msg.data.type);
           if (msg.data.message.includes('تسویه شد')) {
-            playSyntheticSound(msg.data.type === 'success' ? 'profit' : 'loss', isMuted);
+            // 🐛 پیش‌تر صدا از روی *نوعِ* پیام انتخاب می‌شد و تسویه‌ی زیان‌ده با
+            // نوع error می‌آمد — یعنی «ضرر کردی» و «سیستم خراب شد» یک قاب و یک
+            // صدا می‌گرفتند. حالا سرور خودِ عدد را می‌فرستد.
+            playSyntheticSound((msg.data.pnl ?? 0) >= 0 ? 'profit' : 'loss', isMuted);
           }
           // کال مارجین از هر ضرر دیگری جدا است: تحلیل اشتباه نبوده، اندازه‌ی
           // ریسک اشتباه بوده — و هوگو باید همین را بگوید، نه یک دلداریِ کلی.
@@ -390,7 +407,12 @@ function MainApp() {
         return;
       }
 
-      const backoffTime = Math.min(4000 * Math.pow(2, appReconnectAttempts.current), 60000);
+      // ⚠️ عددِ تصادفی (jitter) عمدی است. وقتی سرور شلوغ می‌شود، اتصال‌ها
+      // دسته‌جمعی می‌افتند؛ بدون این، همه دقیقاً هم‌زمان برمی‌گردند و همان
+      // لحظه‌ای که سرور در بدترین حالش است یک موج ورودِ هم‌زمان می‌سازند —
+      // یعنی خودِ بازیابی، خرابی را تشدید می‌کند.
+      const base = Math.min(4000 * Math.pow(2, appReconnectAttempts.current), 60000);
+      const backoffTime = base * (0.5 + Math.random() * 0.5);
       appReconnectAttempts.current += 1;
       setTimeout(() => connectWebSocket(), backoffTime);
     };
