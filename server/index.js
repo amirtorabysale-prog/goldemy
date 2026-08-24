@@ -16,7 +16,7 @@ import jwt from 'jsonwebtoken';
 import prisma from './config/db.js';
 import { MarketEngine } from './services/marketEngine.js';
 import { PriceService } from './services/priceService.js';
-import { fetchGoldSpot, fetchUsdIrt } from './services/upstreamPrices.js';
+import { fetchGoldSpot, fetchUsdIrt, getUsdSourceReport } from './services/upstreamPrices.js';
 import {
   INITIAL_RIAL_BALANCE, computePortfolio, unrealizedPnl,
   normalizeAmount, validateOrder, checkPriceLimit, checkAffordability,
@@ -139,7 +139,7 @@ app.use(helmet({
       workerSrc: ["'self'", 'blob:'],
       connectSrc: [
         "'self'", 'ws:', 'wss:',
-        'https://api.nobitex.ir', 'https://api1.tabdeal.org', 'https://api.allorigins.win',
+        'https://api.nobitex.ir', 'https://api.wallex.ir', 'https://api.allorigins.win',
         'https://scanner.tradingview.com',
         'https://www.google-analytics.com', 'https://*.google-analytics.com',
         'https://*.clarity.ms', 'https://c.bing.com',
@@ -449,18 +449,49 @@ const refreshUsdPrice = async () => {
     const usdIrtPrice = await fetchUsdIrt(NAVASAN_API_KEY);
     if (usdIrtPrice !== null) {
       PriceService.setUpstream({ usdIrtPrice });
-    } else if (!NAVASAN_API_KEY) {
-      Logger.warn('⚠️ منابع رایگان دلار در دسترس نبودند و NAVASAN_API_KEY تنظیم نشده — اجماع کلاینت‌ها جایگزین می‌شود.');
     } else {
-      Logger.warn('⚠️ هیچ‌کدام از منابع دلار (شامل نواسان) پاسخ ندادند — اجماع کلاینت‌ها جایگزین می‌شود.');
+      // 🐛 قبلاً فقط یک جمله‌ی کلی لاگ می‌شد و معلوم نبود کدام منبع چرا شکسته.
+      // نتیجه‌اش این بود که دلار روزها روی مقدار موقت ماند بدون هیچ سرنخی.
+      const detail = getUsdSourceReport().map((r) => `${r.source}: ${r.ok ? r.value : r.reason}`).join(' · ');
+      Logger.warn(`⚠️ هیچ منبعی نرخ دلار نداد — اجماع کلاینت‌ها جایگزین می‌شود. ${detail}`);
     }
   } catch (err) {
     Logger.error('USD price refresh failed', err);
   }
 };
 
+/**
+ * 🐛 تا وقتی دلار هنوز همان عددِ موقتِ نوشته‌شده در کد است (seed = ۱۸۵٬۰۰۰)،
+ * منتظرِ نوبتِ بعدیِ ۸ ساعته نمی‌مانیم.
+ *
+ * چرا لازم شد: یک شکستِ گذرا در لحظه‌ی بالا آمدن سرور کافی بود تا دلار هشت
+ * ساعتِ تمام روی seed بماند و کلِ محصول با قیمتِ ساختگی کار کند. اجماع
+ * کلاینت‌ها هم نجاتش نمی‌داد، چون با کمتر از دو گزارش‌دهنده‌ی مستقل هر تیک فقط
+ * ۰٫۰۵٪ حرکت می‌کند.
+ *
+ * چرا محدود و با فاصله‌ی رو به رشد: سهمیه‌ی رایگانِ نواسان ماهی ۱۲۰ درخواست است.
+ * حداکثر چهار تلاشِ اضافه در هر ری‌استارت، هزینه‌ی قابل‌قبولی برای بیرون آمدن از
+ * seed است.
+ */
+const USD_BOOTSTRAP_RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 45 * 60_000];
+let usdBootstrapTimer = null;
+
+const usdIsSeed = () => PriceService.getDiagnostics().usd.source === 'seed';
+
+const scheduleUsdBootstrapRetry = (attempt = 0) => {
+  if (attempt >= USD_BOOTSTRAP_RETRY_MS.length || !usdIsSeed()) return;
+
+  usdBootstrapTimer = setTimeout(async () => {
+    if (!usdIsSeed()) return;
+    Logger.warn(`⏳ دلار هنوز روی مقدار موقت است — تلاش مجدد ${attempt + 1} از ${USD_BOOTSTRAP_RETRY_MS.length}.`);
+    await refreshUsdPrice();
+    scheduleUsdBootstrapRetry(attempt + 1);
+  }, USD_BOOTSTRAP_RETRY_MS[attempt]);
+  usdBootstrapTimer.unref?.();
+};
+
 refreshGoldPrice();
-refreshUsdPrice();
+refreshUsdPrice().then(() => scheduleUsdBootstrapRetry());
 const goldInterval = setInterval(refreshGoldPrice, GOLD_REFRESH_MS);
 const usdInterval = setInterval(refreshUsdPrice, USD_REFRESH_MS);
 
@@ -781,7 +812,12 @@ wss.on('connection', (ws) => {
 // oracle در پاسخ می‌آید تا بتوان تأیید کرد منبع مورد اعتماد سرور در دسترس است.
 // اگر source برابر 'upstream' نبود، یعنی سرور به APIهای قیمت نمی‌رسد و
 // سیستم روی اجماع کلاینت‌ها (حالت پشتیبان) کار می‌کند.
-app.get('/api/health', (req, res) => res.json({ status: 'ok', oracle: PriceService.getDiagnostics() }));
+app.get('/api/health', (req, res) => res.json({
+  status: 'ok',
+  oracle: PriceService.getDiagnostics(),
+  // آخرین تلاشِ هر منبعِ دلار — بدون این، شکستِ upstream از بیرون نامرئی بود.
+  usdSources: getUsdSourceReport(),
+}));
 app.use('/api', createMarketRoutes({ marketEngine }));
 // پنل ادمین. tick و تعداد اتصال‌ها تزریق می‌شوند تا admin.js به موتور بازار
 // وابسته نشود و بشود جدا تستش کرد.
@@ -885,6 +921,7 @@ const gracefulShutdown = async (signal) => {
   clearInterval(marketInterval);
   clearInterval(goldInterval);
   clearInterval(usdInterval);
+  if (usdBootstrapTimer) clearTimeout(usdBootstrapTimer);
   clearInterval(heartbeatInterval);
   clearInterval(marketingSchedulerInterval);
   clearInterval(marketingPlannerInterval);

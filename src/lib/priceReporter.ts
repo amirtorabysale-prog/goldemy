@@ -28,10 +28,16 @@ async function fromNobitex(): Promise<number | null> {
   return null;
 }
 
-async function fromTabdeal(): Promise<number | null> {
-  const res = await fetch('https://api1.tabdeal.org/api/v1/ticker/price?symbol=USDTIRT');
+/**
+ * ⚠️ تبدیل حذف شد: آدرسِ `api1.tabdeal.org/.../ticker/price` الان ۴۰۴ می‌دهد،
+ * یعنی مدت‌ها بود بی‌صدا شکست می‌خورد و فقط یک منبعِ ظاهری بود.
+ * والکس جایش آمد — همان جفت‌ارز، مستقیم به تومان، و از خارج ایران هم در دسترس.
+ */
+async function fromWallex(): Promise<number | null> {
+  const res = await fetch('https://api.wallex.ir/v1/markets');
   const data = await res.json();
-  return data?.price ? Math.floor(Number(data.price)) : null;
+  const raw = data?.result?.symbols?.USDTTMN?.stats?.lastPrice;
+  return raw ? Math.floor(Number(raw)) : null;
 }
 
 /** پراکسی، برای وقتی که VPN روشن است و دسترسی مستقیم به صرافی ایرانی نیست. */
@@ -75,7 +81,7 @@ async function firstOf(sources: (() => Promise<number | null>)[]): Promise<numbe
  */
 export async function collectPrices(previous: LivePrices): Promise<LivePrices> {
   const [usd, gold] = await Promise.all([
-    firstOf([fromNobitex, fromTabdeal, fromProxy]),
+    firstOf([fromNobitex, fromWallex, fromProxy]),
     firstOf([fromTradingView]),
   ]);
 
