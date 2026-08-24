@@ -20,15 +20,36 @@ import { SEVERITY } from './severity.js';
 const TITLE_MAX = 200;
 
 /**
- * خیلی از خطاهای Prisma چندخطی‌اند و شامل مسیرِ فایل روی دیسکِ سرور می‌شوند
- * (مثلاً «C:\...\server.cjs:14398:45»). عنوانِ حادثه باید یک خط، خوانا و بدون
- * جزئیاتِ داخلیِ سرور باشد — همان الگویی که server/services/reliability.js
- * برای خطای پینگِ دیتابیس استفاده می‌کند.
+ * خیلی از خطاهای Prisma چندخطی‌اند: خطِ اولشان فقط می‌گوید کدام کوئری شکست خورده
+ * («Invalid `db.trade.findMany()` invocation in») و خطوطِ بعدی مسیرِ فایلِ روی
+ * دیسکِ سرور است. علتِ واقعی — «Can't reach database server» یا «Timed out
+ * fetching a new connection from the connection pool» — انتهای پیام می‌آید.
+ *
+ * 🐛 پیش‌تر همیشه خطِ اول نگه داشته می‌شد، پس در «سلامت سیستم» همه‌ی خطاهای
+ * دیتابیس زیر یک عنوانِ بی‌محتوا جمع می‌شدند و ادمین هیچ‌وقت نمی‌فهمید مشکل
+ * قطعیِ شبکه است یا پر شدنِ استخرِ اتصال. حالا علت انتخاب می‌شود و کدِ خطای
+ * Prisma (P1001، P2024، …) هم کنارش می‌آید تا قابلِ جست‌وجو باشد.
+ *
+ * عنوان همچنان یک‌خطی و بدونِ مسیرِ فایلِ سرور است.
  */
+// خطِ مسیرِ فایلِ سرور همیشه به «:خط:ستون» ختم می‌شود؛ همان علامتِ کافی برای انداختنش.
+const FILE_PATH_LINE = /:\d+:\d+\)?$/;
+const PRISMA_INVOCATION_LINE = /^Invalid `.*` invocation/;
+
 export function cleanErrorTitle(err, fallback) {
   const raw = String(err?.message || fallback || 'خطای سیستم');
-  const firstLine = raw.split('\n').find((line) => line.trim().length > 0) || raw;
-  return firstLine.trim().slice(0, TITLE_MAX);
+  const lines = raw.split('\n').map((line) => line.trim()).filter(Boolean);
+
+  const meaningful = lines.filter(
+    (line) => !FILE_PATH_LINE.test(line) && !PRISMA_INVOCATION_LINE.test(line),
+  );
+
+  // آخرین خطِ بامعنا علت است. اگر چیزی جز خطِ invocation نمانده، همان می‌ماند —
+  // بهتر از عنوانِ خالی است.
+  const chosen = meaningful[meaningful.length - 1] || lines[0] || raw;
+  const code = err?.code ? `${err.code}: ` : '';
+
+  return `${code}${chosen}`.trim().slice(0, TITLE_MAX);
 }
 
 export async function reportSystemFailure(err, { severity, feature, route, userId, correlationId } = {}) {

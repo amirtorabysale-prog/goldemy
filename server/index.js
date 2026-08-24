@@ -459,8 +459,38 @@ const refreshUsdPrice = async () => {
   }
 };
 
+/**
+ * 🐛 تا وقتی دلار هنوز همان عددِ موقتِ نوشته‌شده در کد است (seed = ۱۸۵٬۰۰۰)،
+ * منتظرِ نوبتِ بعدیِ ۸ ساعته نمی‌مانیم.
+ *
+ * چرا لازم شد: یک شکستِ گذرا در لحظه‌ی بالا آمدن سرور (شبکه، تایم‌اوتِ نواسان)
+ * کافی بود تا دلار هشت ساعتِ تمام روی seed بماند. اجماع کلاینت‌ها هم نجاتش
+ * نمی‌داد، چون با کمتر از دو گزارش‌دهنده‌ی مستقل هر تیک فقط ۰٫۰۵٪ حرکت می‌کند.
+ * نتیجه: کلِ محصول با یک قیمتِ دلارِ ساختگی کار می‌کرد.
+ *
+ * چرا محدود و با فاصله‌ی رو به رشد: سهمیه‌ی رایگانِ نواسان ۱۲۰ درخواست در ماه
+ * است. حداکثر چهار تلاشِ اضافه در هر ری‌استارت، هزینه‌ی قابل‌قبولی برای بیرون
+ * آمدن از seed است؛ تکرارِ بی‌پایان نیست.
+ */
+const USD_BOOTSTRAP_RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 45 * 60_000];
+let usdBootstrapTimer = null;
+
+const usdIsSeed = () => PriceService.getDiagnostics().usd.source === 'seed';
+
+const scheduleUsdBootstrapRetry = (attempt = 0) => {
+  if (attempt >= USD_BOOTSTRAP_RETRY_MS.length || !usdIsSeed()) return;
+
+  usdBootstrapTimer = setTimeout(async () => {
+    if (!usdIsSeed()) return;
+    Logger.warn(`⏳ دلار هنوز روی مقدار موقت است — تلاش مجدد ${attempt + 1} از ${USD_BOOTSTRAP_RETRY_MS.length}.`);
+    await refreshUsdPrice();
+    scheduleUsdBootstrapRetry(attempt + 1);
+  }, USD_BOOTSTRAP_RETRY_MS[attempt]);
+  usdBootstrapTimer.unref?.();
+};
+
 refreshGoldPrice();
-refreshUsdPrice();
+refreshUsdPrice().then(() => scheduleUsdBootstrapRetry());
 const goldInterval = setInterval(refreshGoldPrice, GOLD_REFRESH_MS);
 const usdInterval = setInterval(refreshUsdPrice, USD_REFRESH_MS);
 
@@ -884,6 +914,7 @@ const gracefulShutdown = async (signal) => {
   clearInterval(marketInterval);
   clearInterval(goldInterval);
   clearInterval(usdInterval);
+  if (usdBootstrapTimer) clearTimeout(usdBootstrapTimer);
   clearInterval(heartbeatInterval);
   clearInterval(marketingSchedulerInterval);
   clearInterval(marketingPlannerInterval);

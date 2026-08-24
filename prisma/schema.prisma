@@ -230,7 +230,12 @@ model Trade {
   pnl        Int?
   status     String    @default("open")
   notes      String?
-  emotion    String?
+  // ⚠️ فیلدِ `emotion` این‌جا بود ولی هیچ مهاجرتی هرگز ستونش را در دیتابیس نساخت
+  // (ستونِ قدیمیِ دیتابیس `emotionScore` است) و هیچ‌جای کد هم از آن استفاده
+  // نمی‌شد. نتیجه‌اش این بود که هر `trade.findMany()` — که همه‌ی ستون‌ها را
+  // می‌خواهد — روی پروداکشن می‌شکست: «The column Trade.emotion does not exist».
+  // حلقه‌ی تیکِ بازار همین را هر چند ثانیه تکرار می‌کرد (۱۹٬۱۲۰ بار در سیاهه‌ی
+  // سلامت سیستم). حذف شد تا اسکیما با دیتابیسِ واقعی یکی باشد.
   createdAt  DateTime  @default(now())
   closedAt   DateTime?
 
