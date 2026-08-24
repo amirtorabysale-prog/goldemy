@@ -296,7 +296,9 @@ export interface UserState {
   tradingDNA?: TradingDNA;
 }
 
-export type ServerMessageType = 'INIT' | 'TICK' | 'CANDLE_UPDATE' | 'USER_UPDATE' | 'NOTIFICATION';
+// POSITIONS_PNL: به‌روزرسانیِ سبکِ هر-ثانیه — فقط سود/زیانِ پوزیشن‌های باز.
+// USER_UPDATE فقط بعد از یک اقدامِ واقعی (سفارش، تسویه، ریست) می‌آید.
+export type ServerMessageType = 'INIT' | 'TICK' | 'CANDLE_UPDATE' | 'USER_UPDATE' | 'POSITIONS_PNL' | 'NOTIFICATION';
 
 export interface ServerMessage {
   type: ServerMessageType;

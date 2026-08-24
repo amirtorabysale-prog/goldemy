@@ -29,6 +29,7 @@ import { goldMarketStatusAt } from './services/marketSchedule.js';
 import { ensureMarketHistory } from './services/marketHistory.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
 import { scoreTrade } from './services/accuracy.js';
+import { OpenPositionIndex } from './services/openPositionIndex.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -83,7 +84,8 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const WS_RATE_LIMIT = 5;                     // پیام بر ثانیه در هر اتصال
 const WS_MAX_PAYLOAD_BYTES = 16 * 1024;
 const WS_AUTH_TIMEOUT_MS = 15_000;
-const WS_HEARTBEAT_MS = 30_000;
+// ۶۰ ثانیه × دو دورِ بی‌پاسخ = تا دو دقیقه صبر پیش از قطع کردن یک اتصال.
+const WS_HEARTBEAT_MS = 60_000;
 // TradingView — رایگان و بدون محدودیت سهمیه. چون دیگر نویز تصادفی روی قیمت
 // اضافه نمی‌شود (marketEngine.tick())، تنها منبع حرکتِ واقعیِ چارت همین است؛
 // اگر خیلی کند باشد، بیشتر کندل‌ها در بازه‌ی ۱۰ ثانیه‌ای‌شان کاملاً صاف می‌مانند.
@@ -194,6 +196,11 @@ migrateToGramUnits(prisma)
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
+// پوزیشن‌های باز، در حافظه — تا حلقه‌ی تیک هر ثانیه جدول را جارو نکند.
+const openPositions = new OpenPositionIndex();
+// نگهبانِ هم‌پوشانی: هر لحظه فقط یک دورِ تسویه در جریان باشد.
+let settlementInFlight = false;
+
 server.on('upgrade', (request, socket, head) => {
   const pathname = (request.url || '').split('?')[0];
   if (pathname === '/ws' || pathname === '/ws/' || pathname.endsWith('/ws')) {
@@ -212,7 +219,10 @@ const safeSend = (ws, payload) => {
   }
 };
 
-const notify = (ws, message, type = 'info') => safeSend(ws, { type: 'NOTIFICATION', data: { message, type } });
+// extra برای داده‌ی ساختاریافته کنار متن (مثلاً pnl) — تا کلاینت مجبور نباشد
+// تصمیمش را از روی *متنِ* پیام بگیرد.
+const notify = (ws, message, type = 'info', extra = null) =>
+  safeSend(ws, { type: 'NOTIFICATION', data: { message, type, ...(extra || {}) } });
 
 // 💰 محاسبات مالی در server/services/portfolio.js متمرکز شده‌اند (قابل تست، بدون دیتابیس).
 
@@ -233,7 +243,18 @@ async function settleOpenTrade(tx, { id, userId, exitPrice, pnl, isFomo, isReven
   });
   if (updated.count !== 1) throw new OrderError('این معامله پیش‌تر تسویه شده است.');
 
-  const closedTrades = await tx.trade.findMany({ where: { userId, status: 'closed' } });
+  // ⚡ فقط ستون‌هایی که computeDnaSnapshot واقعاً می‌خواند. پیش‌تر کلِ ردیف
+  // خوانده می‌شد — شاملِ متن یادداشت و ستون‌هایی که در این محاسبه هیچ نقشی
+  // ندارند. برای کاربری با هزاران معامله، همین تفاوت یعنی چند برابر داده‌ی
+  // کمتر روی شبکه و کارِ کمترِ deserialize، آن هم داخلِ تراکنشی که ردیفِ کاربر
+  // را قفل نگه داشته است.
+  const closedTrades = await tx.trade.findMany({
+    where: { userId, status: 'closed' },
+    select: {
+      pnl: true, isFomo: true, isRevenge: true,
+      goldAmount: true, entryPrice: true, createdAt: true, closedAt: true,
+    },
+  });
   const dnaSnapshot = computeDnaSnapshot(closedTrades, INITIAL_RIAL_BALANCE);
 
   await tx.userTradingDNA.upsert({
@@ -243,9 +264,41 @@ async function settleOpenTrade(tx, { id, userId, exitPrice, pnl, isFomo, isReven
   });
 }
 
+/**
+ * امتیازِ دقتِ یک معامله‌ی بسته‌شده هیچ‌وقت عوض نمی‌شود، ولی hydrateUserState
+ * پس از *هر* دستور کاربر آن را برای ۵۰ معامله‌ی آخر از نو حساب می‌کرد. با ۵۰۰
+ * کاربر فعال یعنی ده‌ها هزار محاسبه‌ی تکراری در دقیقه، روی همان تک‌رشته‌ای که
+ * باید به بقیه‌ی سایت هم برسد.
+ *
+ * کش با کلیدِ شناسه‌ی معامله، و سقفِ ساده‌ی FIFO تا حافظه بی‌مرز رشد نکند.
+ */
+const ACCURACY_CACHE_MAX = 20_000;
+const accuracyCache = new Map();
+
+function cachedAccuracy(trade) {
+  const hit = accuracyCache.get(trade.id);
+  if (hit) return hit;
+
+  const { score, grade, tone, factors, biggestMistake } = scoreTrade(trade);
+  const value = { score, grade, tone, factors, biggestMistake };
+
+  if (accuracyCache.size >= ACCURACY_CACHE_MAX) {
+    accuracyCache.delete(accuracyCache.keys().next().value);
+  }
+  accuracyCache.set(trade.id, value);
+  return value;
+}
+
 async function hydrateUserState(userId, currentPrice) {
-  let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
-  if (!dna) dna = await prisma.userTradingDNA.create({ data: { userId } });
+  // 🐛 پیش‌تر این‌جا findUnique و سپس create بود. اگر کاربر دو تب باز می‌کرد،
+  // هر دو اتصال «نبود» را می‌دیدند و هر دو create می‌زدند؛ دومی با نقض قید
+  // یکتایی می‌شکست و کاربر یک خطای بی‌ربط می‌دید. upsert همین رقابت را در
+  // خودِ دیتابیس حل می‌کند.
+  const dna = await prisma.userTradingDNA.upsert({
+    where: { userId },
+    create: { userId },
+    update: {},
+  });
 
   const [portfolio, recentClosedRaw] = await Promise.all([
     computePortfolio(prisma, userId, currentPrice),
@@ -259,7 +312,7 @@ async function hydrateUserState(userId, currentPrice) {
   const completedTrades = recentClosedRaw.map((t) => {
     // امتیاز دقت همراه خودِ معامله می‌رود: قطعی، آنی و بدون هزینه محاسبه می‌شود،
     // پس دلیلی ندارد کاربر برای دیدنش درخواست جدا بفرستد یا سهمیه خرج کند.
-    const { score, grade, tone, factors, biggestMistake } = scoreTrade(t);
+    const { score, grade, tone, factors, biggestMistake } = cachedAccuracy(t);
     return {
       id: t.id, type: t.type, amount: t.goldAmount, entryPrice: t.entryPrice,
       exitPrice: t.exitPrice, pnl: t.pnl ?? 0,
@@ -328,17 +381,15 @@ const applyOraclePrices = () => {
  * ساده‌تر و برای کاربر قابل پیش‌بینی‌تر از شبیه‌سازی لغزش قیمت (slippage).
  */
 async function checkTakeProfitStopLoss(currentPrice) {
-  const candidates = await prisma.trade.findMany({
-    where: { status: 'open', OR: [{ takeProfit: { not: null } }, { stopLoss: { not: null } }] },
-  });
+  // ⚡ پیش‌تر این‌جا هر ثانیه کلِ معاملاتِ بازِ *همه‌ی* کاربران از دیتابیس خوانده
+  // می‌شد. حالا فهرست در حافظه است (openPositionIndex) و دیتابیس فقط وقتی لمس
+  // می‌شود که واقعاً چیزی برخورد کرده باشد.
+  const candidates = openPositions
+    .triggered(currentPrice, { checkTpSlTrigger, checkLiquidation })
+    .filter((hit) => hit.kind !== 'liquidation');
   if (candidates.length === 0) return;
 
-  for (const position of candidates) {
-    const trigger = checkTpSlTrigger({
-      type: position.type, takeProfit: position.takeProfit, stopLoss: position.stopLoss, currentPrice,
-    });
-    if (!trigger) continue;
-
+  for (const { position, kind: trigger } of candidates) {
     const exitPrice = trigger === 'takeProfit' ? position.takeProfit : position.stopLoss;
     const pnl = Math.round(unrealizedPnl(position, exitPrice));
     const isFomo = detectFomo({ type: position.type, entryPrice: position.entryPrice, high24h: marketEngine.currentTick.high24h });
@@ -353,8 +404,11 @@ async function checkTakeProfitStopLoss(currentPrice) {
         await lockUserRow(tx, position.userId);
         await settleOpenTrade(tx, { id: position.id, userId: position.userId, exitPrice, pnl, isFomo, isRevenge });
       });
+      openPositions.untrack(position.id);
     } catch (err) {
       // کاربر خودش هم‌زمان دستی تسویه کرده — نه خطا، فقط رقابت بی‌ضرر روی زمان.
+      // در هر دو حالت دیگر باز نیست، پس از نمایه بیرون می‌رود.
+      openPositions.untrack(position.id);
       if (err instanceof OrderError) continue;
       Logger.error('TP/SL auto-settle failed', err);
       reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'auto-settlement-tp-sl', userId: position.userId });
@@ -387,12 +441,14 @@ async function checkTakeProfitStopLoss(currentPrice) {
  * غلط می‌دهد: در بازار واقعی هم انحلال دقیقاً سر عدد اتفاق نمی‌افتد.
  */
 async function checkLiquidations(currentPrice) {
-  const positions = await prisma.trade.findMany({ where: { status: 'open', leverage: { gt: 1 } } });
+  // ⚡ مثل حد سود/ضرر، از نمایه‌ی حافظه — نه یک اسکنِ جدول در هر ثانیه.
+  const positions = openPositions
+    .triggered(currentPrice, { checkTpSlTrigger, checkLiquidation })
+    .filter((hit) => hit.kind === 'liquidation')
+    .map((hit) => hit.position);
   if (positions.length === 0) return;
 
   for (const position of positions) {
-    if (!checkLiquidation(position, currentPrice)) continue;
-
     const pnl = Math.round(unrealizedPnl(position, currentPrice));
     const isFomo = detectFomo({ type: position.type, entryPrice: position.entryPrice, high24h: marketEngine.currentTick.high24h });
     const lastTrade = await prisma.trade.findFirst({
@@ -406,7 +462,9 @@ async function checkLiquidations(currentPrice) {
         await lockUserRow(tx, position.userId);
         await settleOpenTrade(tx, { id: position.id, userId: position.userId, exitPrice: currentPrice, pnl, isFomo, isRevenge });
       });
+      openPositions.untrack(position.id);
     } catch (err) {
+      openPositions.untrack(position.id);
       if (err instanceof OrderError) continue;
       Logger.error('liquidation settle failed', err);
       reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'auto-settlement-liquidation', userId: position.userId });
@@ -512,12 +570,17 @@ const marketInterval = setInterval(() => {
     safeSend(client, payload);
 
     if (client.isAuthenticated && client.userState?.positions?.length > 0) {
-      let changed = false;
+      // ⚡ پیش‌تر این‌جا هر ثانیه *کلِ* userState دوباره سریال و فرستاده می‌شد —
+      // شاملِ ۵۰ معامله‌ی بسته‌شده با تحلیل دقتشان، نمودار سود و شناسنامه‌ی
+      // رفتاری — فقط برای اینکه یک عددِ سود/زیانِ لحظه‌ای تغییر کرده بود.
+      // با ۵۰۰ کاربر یعنی ده‌ها مگابایت در ثانیه سریال‌سازی روی همان تک‌رشته.
+      // حالا فقط همان چند عددِ تغییرکرده می‌رود.
+      const moved = [];
       client.userState.positions.forEach((p) => {
         const newPnl = unrealizedPnl(p, result.tick.price);
-        if (newPnl !== p.pnl) { p.pnl = newPnl; changed = true; }
+        if (newPnl !== p.pnl) { p.pnl = newPnl; moved.push({ id: p.id, pnl: newPnl }); }
       });
-      if (changed) safeSend(client, { type: 'USER_UPDATE', data: client.userState });
+      if (moved.length) safeSend(client, { type: 'POSITIONS_PNL', data: { positions: moved } });
     }
   });
 
@@ -537,14 +600,26 @@ const marketInterval = setInterval(() => {
   // ⚠️ ترتیب مهم است: حد ضرر قبل از انحلال. حد ضررِ کاربر همیشه نزدیک‌تر به
   // قیمت ورود از سطح انحلال است، پس اگر هر دو در یک تیک برخورد کنند، کاربر
   // باید با حد ضرر خودش خارج شود نه با کال مارجین.
-  checkTakeProfitStopLoss(result.tick.price)
-    .then(() => checkLiquidations(result.tick.price))
-    .catch((err) => {
-      Logger.error('auto-settle failed', err);
-      // این خطا از داخلِ هیچ حلقه‌ای نیامده (آن‌ها خودشان catch دارند) —
-      // یعنی یک چیزِ سیستمی خراب است، مثلاً خودِ کوئریِ اولیه به دیتابیس نرسیده.
-      reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'market-tick-loop' });
-    });
+  // نمایه‌ی پوزیشن‌ها هر دقیقه کامل از دیتابیس بازسازی می‌شود. این تنها کوئریِ
+  // دوره‌ای این حلقه است — به‌جای دو کوئری در هر ثانیه.
+  // ⚠️ اگر یک دورِ تسویه بیشتر از یک ثانیه طول بکشد (مثلاً ده‌ها پوزیشن هم‌زمان
+  // به حد ضرر خورده‌اند)، دورِ بعدی نباید رویش سوار شود. بدون این نگهبان،
+  // دورهای نیمه‌تمام روی هم انباشته می‌شوند و همان پوزیشن‌ها را دوباره می‌بینند —
+  // یعنی درست در بدترین لحظه، فشار چند برابر می‌شود.
+  if (!settlementInFlight) {
+    settlementInFlight = true;
+    openPositions.resyncIfDue(prisma)
+      .catch((err) => Logger.warn('بازسازی نمایه‌ی پوزیشن‌ها ناموفق بود', err?.message))
+      .then(() => checkTakeProfitStopLoss(result.tick.price))
+      .then(() => checkLiquidations(result.tick.price))
+      .catch((err) => {
+        Logger.error('auto-settle failed', err);
+        // این خطا از داخلِ هیچ حلقه‌ای نیامده (آن‌ها خودشان catch دارند) —
+        // یعنی یک چیزِ سیستمی خراب است، مثلاً خودِ کوئریِ اولیه به دیتابیس نرسیده.
+        reportSystemFailure(err, { severity: SEVERITY.CRITICAL, feature: 'market-tick-loop' });
+      })
+      .finally(() => { settlementInFlight = false; });
+  }
 }, OPTIMIZED_TICK_INTERVAL);
 
 // ══════════════════════════════════════════════
@@ -570,11 +645,21 @@ const marketingPlannerInterval = setInterval(() => {
   });
 }, MARKETING_PLANNER_INTERVAL_MS);
 
-// اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند
+/**
+ * اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند.
+ *
+ * 🐛 پیش‌تر یک دورِ بی‌پاسخ (۳۰ ثانیه) کافی بود تا اتصال کشته شود. زیر بار، وقتی
+ * حلقه‌ی Node شلوغ است، pong کاربرانِ کاملاً سالم دیر خوانده می‌شود و سرور
+ * خودش آن‌ها را بیرون می‌انداخت. در تست بار، ۱۰۳ اتصال از ۲۰۰ همین‌طور افتادند —
+ * و چون کلاینت خودکار وصل می‌شود، همه با هم برمی‌گشتند و فشار را بیشتر می‌کردند.
+ *
+ * حالا دو دورِ بی‌پاسخ لازم است. یعنی برای تشخیصِ یک اتصالِ واقعاً مرده حداکثر
+ * دو برابر طول می‌کشد — هزینه‌ی ناچیزی در برابر قطع کردنِ کاربرِ سالم.
+ */
 const heartbeatInterval = setInterval(() => {
   wss.clients.forEach((client) => {
-    if (client.isAlive === false) return client.terminate();
-    client.isAlive = false;
+    if (client.missedPongs >= 2) return client.terminate();
+    client.missedPongs = (client.missedPongs || 0) + 1;
     try { client.ping(); } catch { /* در حال بسته شدن */ }
   });
 }, WS_HEARTBEAT_MS);
@@ -586,14 +671,14 @@ const heartbeatInterval = setInterval(() => {
 let connectionCounter = 0;
 
 wss.on('connection', (ws) => {
-  ws.isAlive = true;
+  ws.missedPongs = 0;
   ws.isAuthenticated = false;
   ws.userId = null;
   ws.reporterId = `ws_${++connectionCounter}_${Date.now()}`;
   ws.messageCount = 0;
   ws.lastMessageTime = Date.now();
 
-  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('pong', () => { ws.missedPongs = 0; });
 
   applyOraclePrices();
   const snapshot = marketEngine.getSnapshot();
@@ -706,6 +791,7 @@ wss.on('connection', (ws) => {
         });
         if (!tpSl.ok) return notify(ws, tpSl.error, 'error');
 
+        let createdTrade = null;
         try {
           // ✅ چک موجودی داخل تراکنش و روی داده‌ی دیتابیس انجام می‌شود، نه روی کش اتصال
           await prisma.$transaction(async (tx) => {
@@ -715,7 +801,7 @@ wss.on('connection', (ws) => {
             const affordability = checkAffordability({ type, amount: orderAmount, executionPrice, rialBalance, goldBalance, leverage });
             if (!affordability.ok) throw new OrderError(affordability.error);
 
-            await tx.trade.create({
+            createdTrade = await tx.trade.create({
               data: {
                 userId, type, goldAmount: orderAmount, entryPrice: executionPrice,
                 takeProfit: tpSl.takeProfit, stopLoss: tpSl.stopLoss,
@@ -729,6 +815,10 @@ wss.on('connection', (ws) => {
           if (err instanceof OrderError) return notify(ws, err.message, 'error');
           throw err;
         }
+
+        // ⚠️ فقط بعد از commit موفق وارد نمایه می‌شود — پوزیشنی که ثبت نشده نباید
+        // پایش شود، و پوزیشنی که ثبت شده باید از همان تیکِ بعدی پایش شود.
+        if (createdTrade) openPositions.track(createdTrade);
 
         ws.userState = await hydrateUserState(userId, executionPrice);
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
@@ -766,14 +856,20 @@ wss.on('connection', (ws) => {
             await lockUserRow(tx, userId);
             await settleOpenTrade(tx, { id, userId, exitPrice: currentPrice, pnl, isFomo, isRevenge });
           });
+          openPositions.untrack(id);
         } catch (err) {
+          // چه تسویه شده باشد چه پیش‌تر تسویه شده بود، دیگر باز نیست.
+          openPositions.untrack(id);
           if (err instanceof OrderError) return notify(ws, err.message, 'error');
           throw err;
         }
 
         ws.userState = await hydrateUserState(userId, currentPrice);
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
-        return notify(ws, `تسویه شد. سود/زیان: ${pnl.toLocaleString('fa-IR-u-nu-latn')} ت`, pnl >= 0 ? 'success' : 'error');
+        // ⚠️ «تسویه با زیان» یک نتیجه‌ی طبیعیِ بازار است، نه خطای سیستم. اگر با
+        // نوع error بیاید، همان قاب و صدایی را می‌گیرد که «سرور خراب شد» —
+        // ‏(‏CLAUDE.md: سبز و قرمز فقط برای جهت بازار).
+        return notify(ws, `تسویه شد. سود/زیان: ${pnl.toLocaleString('fa-IR-u-nu-latn')} تومان`, 'info', { pnl });
       }
 
       // ── ریست حساب ──
@@ -790,6 +886,10 @@ wss.on('connection', (ws) => {
             update: dnaSnapshot,
           });
         });
+
+        // پوزیشن‌های این کاربر پاک شده‌اند؛ نمایه هم باید همان را ببیند، وگرنه
+        // حلقه‌ی تیک تا بازسازیِ بعدی سراغ معاملاتی می‌رود که دیگر وجود ندارند.
+        openPositions.untrackUser(userId);
 
         ws.userState = await hydrateUserState(userId, currentPrice);
         safeSend(ws, { type: 'USER_UPDATE', data: ws.userState });
@@ -864,13 +964,43 @@ app.use('/api/onboarding', onboardingRoutes);
 app.use('/api', (req, res) => res.status(404).json({ success: false, error: 'مسیر API یافت نشد.' }));
 
 const distPath = path.join(process.cwd(), 'dist');
-app.use(express.static(distPath));
-app.get('*', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
+
+/**
+ * ⚡ فایل‌های ساخته‌شده‌ی Vite هش در نامشان دارند (app-a1b2c3.js)، یعنی محتوای‌شان
+ * هیچ‌وقت عوض نمی‌شود؛ نسخه‌ی جدید = نامِ جدید. پس مرورگر می‌تواند برای همیشه
+ * نگهشان دارد و اصلاً دوباره درخواست نکند.
+ *
+ * بدون این، هر بازدید دوباره‌ی هر کاربر یک دور درخواستِ اضافه به همان پردازه‌ای
+ * می‌زد که موتور بازار در آن می‌چرخد — کاری که اصلاً لازم نبود انجام شود.
+ *
+ * ⚠️ index.html استثناست و هرگز کش نمی‌شود: اگر کش شود، کاربر بعد از هر انتشار
+ * روی نسخه‌ی قدیمی گیر می‌کند و فایل‌های هش‌دارِ جدید را هیچ‌وقت نمی‌بیند.
+ */
+app.use(express.static(distPath, {
+  maxAge: '1y',
+  immutable: true,
+  index: false,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
+
+app.get('*', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(distPath, 'index.html'));
+});
 
 app.use(errorHandler);
 
 server.listen(PORT, '0.0.0.0', () => {
   Logger.info(`🚀 Goldemy Enterprise Backend running on port ${PORT}`);
+
+  // ⚠️ تا وقتی نمایه پر نشده، حلقه‌ی تیک هیچ پوزیشنی نمی‌بیند. اولین بازسازی
+  // باید همین‌جا و زودتر از هر چیز انجام شود، وگرنه در فاصله‌ی بین بالا آمدن
+  // سرور و اولین بازسازیِ دوره‌ای، حد ضررِ کاربران پایش نمی‌شود.
+  openPositions.resync(prisma)
+    .then((count) => Logger.info(`📌 ${count} پوزیشن باز در نمایه بارگذاری شد.`))
+    .catch((err) => Logger.error('بارگذاری اولیه‌ی نمایه‌ی پوزیشن‌ها ناموفق بود', err));
 
   // پس از رسیدن اولین قیمت واقعی، بایگانی بلندمدت در پس‌زمینه و فقط در صورت
   // خالی‌بودن ساخته می‌شود. بالا آمدن سایت منتظر منبع بیرونی نمی‌ماند.

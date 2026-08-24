@@ -196,3 +196,75 @@ test('snapshot تعداد FOMO و انتقام را از روی خودِ رکو�
   assert.equal(snapshot.fomoTrades, 2);
   assert.equal(snapshot.revengeTrades, 2);
 });
+
+// ══════════════════════════════════════════════
+// computeAvgRiskRatio — بازنویسیِ O(n log n)
+// ⚠️ نسخه‌ی قبلی O(n²) بود و داخل تراکنشِ بستنِ هر معامله اجرا می‌شد؛ در تست بار
+// همین یک تابع سرورِ تک‌رشته‌ای را ده‌ها ثانیه قفل می‌کرد. این تست تضمین می‌کند
+// بازنویسی، عددِ خروجی را عوض نکرده باشد.
+// ══════════════════════════════════════════════
+
+/** پیاده‌سازیِ سرراست و کندِ همان تعریف — مرجعِ درستی. */
+function naiveAvgRiskRatio(closedTrades, initialBalance) {
+  if (closedTrades.length === 0) return 0;
+  const ratios = closedTrades.map((trade) => {
+    const openedAt = new Date(trade.createdAt).getTime();
+    const realizedBeforeOpen = closedTrades
+      .filter((other) => other.closedAt && new Date(other.closedAt).getTime() < openedAt)
+      .reduce((sum, other) => sum + (other.pnl ?? 0), 0);
+    const equityAtOpen = Math.max(initialBalance + realizedBeforeOpen, initialBalance * 0.05);
+    return (trade.goldAmount * trade.entryPrice) / equityAtOpen;
+  });
+  return ratios.reduce((sum, r) => sum + r, 0) / ratios.length;
+}
+
+test('نسخه‌ی سریع دقیقاً همان عددِ نسخه‌ی سرراست را می‌دهد', () => {
+  // دانه‌ی ثابت تا شکست، تکرارپذیر باشد.
+  let seed = 987654321;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+  for (const count of [0, 1, 2, 7, 40, 200]) {
+    const base = Date.UTC(2026, 0, 1);
+    const trades = Array.from({ length: count }, () => {
+      const createdAt = new Date(base + Math.floor(rand() * 5_000_000));
+      return {
+        createdAt,
+        closedAt: new Date(createdAt.getTime() + Math.floor(rand() * 900_000)),
+        goldAmount: 0.05 + rand(),
+        entryPrice: 4_000_000 + Math.floor(rand() * 500_000),
+        pnl: Math.floor((rand() - 0.5) * 4_000_000),
+      };
+    });
+
+    const fast = computeAvgRiskRatio(trades, 50_000_000);
+    const slow = naiveAvgRiskRatio(trades, 50_000_000);
+    assert.ok(Math.abs(fast - slow) < 1e-9, `اختلاف در ${count} معامله: ${fast} ≠ ${slow}`);
+  }
+});
+
+test('معامله‌ای که دقیقاً هم‌زمان با باز شدنِ دیگری بسته شده، جزو «قبل» حساب نمی‌شود', () => {
+  // مرزِ «اکیداً قبل‌تر» — اگر جست‌وجوی دودویی به lower_bound تبدیل نمی‌شد،
+  // این حالت بی‌سروصدا عوض می‌شد.
+  const at = new Date('2026-01-01T10:00:00Z');
+  const trades = [
+    { createdAt: new Date('2026-01-01T09:00:00Z'), closedAt: at, goldAmount: 1, entryPrice: 1000, pnl: -500 },
+    { createdAt: at, closedAt: new Date('2026-01-01T11:00:00Z'), goldAmount: 1, entryPrice: 1000, pnl: 0 },
+  ];
+  assert.equal(computeAvgRiskRatio(trades, 10_000), naiveAvgRiskRatio(trades, 10_000));
+});
+
+test('۵٬۰۰۰ معامله در کسری از ثانیه محاسبه می‌شود', () => {
+  const base = Date.UTC(2026, 0, 1);
+  const trades = Array.from({ length: 5000 }, (_, i) => ({
+    createdAt: new Date(base + i * 1000),
+    closedAt: new Date(base + i * 1000 + 60_000),
+    goldAmount: 0.5, entryPrice: 4_000_000, pnl: i % 3 === 0 ? -10_000 : 12_000,
+  }));
+
+  const started = performance.now();
+  computeAvgRiskRatio(trades, 50_000_000);
+  const elapsed = performance.now() - started;
+
+  // با پیاده‌سازیِ O(n²) این حدود ۲۵ میلیون عملیات بود و ثانیه‌ها طول می‌کشید.
+  assert.ok(elapsed < 250, `خیلی کند است: ${Math.round(elapsed)}ms`);
+});

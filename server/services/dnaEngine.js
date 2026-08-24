@@ -111,20 +111,49 @@ export function computeDiscipline(closedTrades) {
 export function computeAvgRiskRatio(closedTrades, initialBalance) {
   if (closedTrades.length === 0) return 0;
 
-  const ratios = closedTrades.map((trade) => {
+  // ⚡ نسخه‌ی اولِ این تابع برای *هر* معامله، *همه‌ی* معاملات را فیلتر می‌کرد —
+  // یعنی O(n²). با ۱٬۰۰۰ معامله می‌شد یک میلیون عملیات، و چون این محاسبه داخل
+  // تراکنشِ بستنِ هر معامله اجرا می‌شود (settleOpenTrade)، کلِ سرور — که تک‌رشته‌ای
+  // است — همان‌جا قفل می‌شد. در تست بار، همین یک تابع سرور را ده‌ها ثانیه
+  // متوقف می‌کرد و کاربرانِ دیگر حتی صفحه‌ی اصلی را هم بالا نمی‌آوردند.
+  //
+  // حالا معاملات یک‌بار بر اساس زمانِ *بسته شدن* مرتب می‌شوند و سود تجمعی‌شان
+  // به‌صورت پیشوندی نگه داشته می‌شود؛ برای هر معامله با یک جست‌وجوی دودویی
+  // می‌فهمیم تا لحظه‌ی باز شدنش چقدر سود/زیان محقق شده بود. نتیجه‌ی عددی
+  // دقیقاً همان قبلی است — فقط O(n log n).
+  const settled = closedTrades
+    .filter((t) => t.closedAt)
+    .map((t) => ({ at: new Date(t.closedAt).getTime(), pnl: t.pnl ?? 0 }))
+    .sort((a, b) => a.at - b.at);
+
+  const closedTimes = settled.map((s) => s.at);
+  const cumulativePnl = new Array(settled.length + 1).fill(0);
+  for (let i = 0; i < settled.length; i++) cumulativePnl[i + 1] = cumulativePnl[i] + settled[i].pnl;
+
+  /** چند معامله *اکیداً پیش از* این لحظه بسته شده بودند. */
+  const countClosedBefore = (time) => {
+    let lo = 0;
+    let hi = closedTimes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (closedTimes[mid] < time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  let sum = 0;
+  for (const trade of closedTrades) {
     const openedAt = new Date(trade.createdAt).getTime();
-    const realizedBeforeOpen = closedTrades
-      .filter((other) => other.closedAt && new Date(other.closedAt).getTime() < openedAt)
-      .reduce((sum, other) => sum + (other.pnl ?? 0), 0);
+    const realizedBeforeOpen = cumulativePnl[countClosedBefore(openedAt)];
 
     // سرمایه هرگز کمتر از موجودی اولیه فرض نمی‌شود — از تقسیم بر عددی نزدیک صفر
     // یا منفی (وقتی کاربر در ضرر عمیق است) جلوگیری می‌کند.
     const equityAtOpen = Math.max(initialBalance + realizedBeforeOpen, initialBalance * 0.05);
-    const notional = trade.goldAmount * trade.entryPrice;
-    return notional / equityAtOpen;
-  });
+    sum += (trade.goldAmount * trade.entryPrice) / equityAtOpen;
+  }
 
-  return ratios.reduce((sum, r) => sum + r, 0) / ratios.length;
+  return sum / closedTrades.length;
 }
 
 /** برچسب توصیفی — کدام گرایش از بقیه برجسته‌تر است. */
