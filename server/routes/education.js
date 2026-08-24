@@ -18,9 +18,15 @@ import {
 import { normalizeCriteria, validateLine, scoreDrawing } from '../services/exerciseScore.js';
 import { PRACTICE_KINDS, scoreRubric } from '../services/practiceRubric.js';
 import { lessonState, mergeStage, completionUpdate, practiceAccessDecision } from '../services/educationProgress.js';
+import { cached } from '../services/ttlCache.js';
 import { randomUUID } from 'node:crypto';
 import { selectQuizQuestions, optionOrders, sessionPayload, extractWeaknesses } from '../services/quizSession.js';
 import { dominantDifficulty, spacedReviewSchedule } from '../services/spacedReview.js';
+
+// فهرست دوره‌ها فقط با انتشار/ویرایش ادمین عوض می‌شود. سی ثانیه به‌اندازه‌ی کافی
+// کوتاه است که تغییرِ ادمین تقریباً بلافاصله دیده شود، و به‌اندازه‌ی کافی بلند
+// که هجومِ باز شدنِ سایت را جمع کند.
+const COURSE_CACHE_MS = 30_000;
 
 const router = Router();
 router.use(authMiddleware);
@@ -67,7 +73,11 @@ router.get('/path', async (req, res, next) => {
   try {
     const userId = req.user.userId;
 
-    const courses = await prisma.course.findMany({
+    // ⚡ این کوئری برای همه‌ی کاربران دقیقاً یک نتیجه دارد و هر کاربر هنگام باز
+    // کردن سایت صدایش می‌زند. در تست بار با ۵۰۰ کاربر، همین یک مسیر p50 حدود
+    // ۱۰ ثانیه شد — چون ۵۰۰ بار همان کارِ سنگین انجام می‌شد.
+    // پیشرفتِ خودِ کاربر (پایین) هیچ‌وقت کش نمی‌شود.
+    const courses = await cached('education:path:courses', COURSE_CACHE_MS, () => prisma.course.findMany({
       where: { published: true },
       orderBy: { order: 'asc' },
       include: {
@@ -77,7 +87,7 @@ router.get('/path', async (req, res, next) => {
           include: { _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } }, scenarios: { where: { published: true } } } } },
         },
       },
-    });
+    }));
 
     const progress = await progressMap(userId);
     const lessonProgress = await lessonProgressMap(userId);

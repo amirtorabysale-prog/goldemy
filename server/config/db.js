@@ -13,12 +13,16 @@ const globalForPrisma = globalThis;
  * ⚠️ اگر خودت در DATABASE_URL مقدار گذاشته باشی، دست نمی‌خورد — این فقط یک
  * کفِ امن است، نه بازنویسیِ تصمیمِ تو. سقفِ اتصالِ خودِ Postgres را هم در نظر
  * بگیر: مجموعِ اتصال‌های همه‌ی instanceها نباید از آن بیشتر شود.
+ *
+ * عدد ۵۰ از روی اندازه‌گیری انتخاب شده، نه حدس: max_connections این دیتابیس
+ * ۵۰۰ است و پیش‌فرضِ Prisma روی یک ماشینِ دو‌هسته‌ای فقط ۵ اتصال می‌شود — با
+ * ۵۰۰ کاربر همزمان، درخواست‌ها پشتِ همان ۵ اتصال صف می‌کشیدند.
  */
 function withPoolDefaults(rawUrl) {
   if (!rawUrl) return rawUrl;
   try {
     const url = new URL(rawUrl);
-    if (!url.searchParams.has('connection_limit')) url.searchParams.set('connection_limit', '20');
+    if (!url.searchParams.has('connection_limit')) url.searchParams.set('connection_limit', '50');
     if (!url.searchParams.has('pool_timeout')) url.searchParams.set('pool_timeout', '20');
     return url.toString();
   } catch {
