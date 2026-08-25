@@ -129,7 +129,7 @@ export function AccuracyDetail({ trade, onClose, onAnalyze }: {
           className={`relative p-5 border-b border-line ${palette.bg}`}
           style={{ boxShadow: `inset 0 -40px 60px -50px ${palette.glow}` }}
         >
-          <button onClick={onClose} className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} aria-label="بستن" className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className="flex items-center gap-4">
             <AccuracyRing score={accuracy.score} tone={accuracy.tone} size={72} stroke={5} />
             <div className="min-w-0">

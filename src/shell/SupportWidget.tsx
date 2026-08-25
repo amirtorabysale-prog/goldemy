@@ -99,7 +99,7 @@ export function SupportWidget({ token, page }: { token: string; page: RouteId })
                 <p className="text-[13px] font-black text-ink flex items-center gap-2">
                   <LifeBuoy className="h-4 w-4 text-brand" /> گزارش مشکل
                 </p>
-                <button onClick={close} className="text-muted hover:text-ink cursor-pointer"><X className="h-4 w-4" /></button>
+                <button onClick={close} aria-label="بستن" className="text-muted hover:text-ink cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
 
               {result ? (

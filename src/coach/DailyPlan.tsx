@@ -238,7 +238,7 @@ export function DayReviewModal({ review, streak, onClose }: { review: DayReview;
         className="relative w-full max-w-md bg-surface-raised border border-line rounded-2xl z-10 overflow-hidden max-h-[90vh] flex flex-col"
       >
         <div className={`relative px-5 pt-5 pb-4 border-b border-line bg-gradient-to-l ${meta.bg} via-transparent to-transparent`}>
-          <button onClick={onClose} className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} aria-label="بستن" className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className={`flex items-center gap-2 ${meta.tone}`}>
             <meta.Icon className="h-4 w-4" />
             <span className="text-[11px] font-black">{meta.label}</span>
