@@ -25,6 +25,28 @@ export function dayKey(date = new Date()) {
   return new Date(date.getTime() + TEHRAN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * تقسیمِ معاملاتِ یک بازه به روزهای تهران — همان چیزی که `tradesOfDay` برای
+ * *یک* روز می‌دهد، ولی برای همه‌ی روزها با یک بار خواندن.
+ *
+ * ⚠️ کلیدها باید دقیقاً همان کلیدِ `dayKey` باشند وگرنه پیمانِ آن روز با
+ * معاملاتِ روزِ دیگری سنجیده می‌شود.
+ */
+export function bucketByDay(opened, closed) {
+  const byDay = new Map();
+  const bucket = (key) => {
+    let b = byDay.get(key);
+    if (!b) byDay.set(key, (b = { openedToday: [], closedToday: [] }));
+    return b;
+  };
+  for (const t of opened) bucket(dayKey(t.createdAt)).openedToday.push(t);
+  for (const t of closed) if (t.closedAt) bucket(dayKey(t.closedAt)).closedToday.push(t);
+  return byDay;
+}
+
+/** روزی که هیچ معامله‌ای نداشت. */
+export const EMPTY_DAY = { openedToday: [], closedToday: [] };
+
 /** بازه‌ی زمانیِ مطلقِ یک روزِ تهران. */
 export function dayRange(key) {
   const start = new Date(`${key}T00:00:00.000Z`).getTime() - TEHRAN_OFFSET_MS;

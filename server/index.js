@@ -277,7 +277,7 @@ async function settleOpenTrade(tx, { id, userId, exitPrice, pnl, isFomo, isReven
  * ولی به‌جای اینکه همه ۳۸ ثانیه صبر کنند، نفرات اول تقریباً آنی جواب می‌گیرند و
  * بقیه به‌ترتیب — و مهم‌تر: بقیه‌ی سایت زیر پای این هجوم از دست نمی‌رود.
  */
-const HYDRATE_CONCURRENCY = 12;
+const HYDRATE_CONCURRENCY = 24;
 let hydrateActive = 0;
 const hydrateQueue = [];
 
@@ -321,8 +321,50 @@ function cachedAccuracy(trade) {
   return value;
 }
 
-async function hydrateUserState(userId, currentPrice) {
-  return withHydrateSlot(() => buildUserState(userId, currentPrice));
+/**
+ * بارگذاری‌های پشت‌سرهمِ *یک* کاربر با هم جمع می‌شوند.
+ *
+ * 🐛 در تست ۵۰۰ کاربره، p95 «از اتصال تا آماده شدن حساب» حتی با دروازه ۱۰.۷
+ * ثانیه ماند. علتش این بود که هر اقدامِ کاربر (ثبت سفارش، بستن پوزیشن، برخوردِ
+ * حد ضرر) هم یک بارگذاریِ کاملِ دیگر می‌سازد؛ صف پر از کارِ تکراری می‌شد و
+ * ورودِ تازه پشتشان می‌ماند.
+ *
+ * ⚠️ نمی‌شود صرفاً بارگذاریِ *در جریان* را به همه پس داد: اگر آن یکی پیش از
+ * ثبتِ سفارشِ جدید شروع شده باشد، نتیجه‌اش آن سفارش را ندارد و کاربر معامله‌اش
+ * را نمی‌بیند. پس به‌جای آن، درخواست‌های تازه به یک بارگذاریِ *صف‌شده* وصل
+ * می‌شوند که هنوز شروع نشده — چنین بارگذاری‌ای قطعاً بعد از همه‌ی نوشتن‌های
+ * همین لحظه اجرا می‌شود، پس برای همه‌شان جواب درست است.
+ */
+const hydrateTail = new Map(); // آخرین بارگذاریِ در جریان یا صف‌شده‌ی هر کاربر
+const hydrateQueued = new Map(); // بارگذاریِ صف‌شده‌ای که هنوز شروع نشده
+
+function hydrateUserState(userId, currentPrice) {
+  const queued = hydrateQueued.get(userId);
+  if (queued) return queued;
+
+  const tail = hydrateTail.get(userId);
+  const build = () => withHydrateSlot(() => buildUserState(userId, currentPrice));
+
+  let promise;
+  if (!tail) {
+    promise = build();
+  } else {
+    const startNow = () => {
+      // از لحظه‌ی *شروع* دیگر تازه نیست؛ درخواستِ بعدی باید بارگذاریِ خودش را بگیرد.
+      if (hydrateQueued.get(userId) === promise) hydrateQueued.delete(userId);
+      return build();
+    };
+    promise = tail.then(startNow, startNow);
+    hydrateQueued.set(userId, promise);
+  }
+
+  const cleanup = () => {
+    if (hydrateTail.get(userId) === promise) hydrateTail.delete(userId);
+    if (hydrateQueued.get(userId) === promise) hydrateQueued.delete(userId);
+  };
+  hydrateTail.set(userId, promise);
+  promise.then(cleanup, cleanup);
+  return promise;
 }
 
 async function buildUserState(userId, currentPrice) {
