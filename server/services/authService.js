@@ -38,12 +38,22 @@ class AuthService {
     // فضای کامل ۱۰۰٬۰۰۰ حالت (شامل کدهای دارای صفر ابتدایی)
     const code = crypto.randomInt(0, 10 ** OTP_LENGTH).toString().padStart(OTP_LENGTH, '0');
 
-    await prisma.otpRecord.create({
+    const record = await prisma.otpRecord.create({
       data: {
         userId: user.id, code, purpose: 'login',
         expiresAt: new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000),
       },
     });
+
+    /**
+     * ⚠️ کدی که به دستِ کاربر نرسیده نباید مسیرِ تلاشِ دوباره را ببندد.
+     * بالای همین تابع، وجودِ یک کدِ معتبر باعث می‌شود درخواستِ بعدی با «کد قبلی
+     * هنوز معتبر است، ۱۷۰ ثانیه صبر کن» رد شود. اگر رکورد بماند، کاربری که
+     * ارسالش شکست خورده سه دقیقه قفل می‌شود — برای خطایی که تقصیرِ او نبوده.
+     */
+    const discardCode = async () => {
+      await prisma.otpRecord.delete({ where: { id: record.id } }).catch(() => {});
+    };
 
     // کد همیشه فقط در لاگ سرور چاپ می‌شود (قابل مشاهده در Railway Logs)
     console.log(`\n🔑 OTP for ${phone}: ${code}\n`);
@@ -68,6 +78,7 @@ class AuthService {
       console.error('⚠️ نه تلگرام تنظیم است نه SMS_API_KEY — کد تایید برای کاربر ارسال نشد. فقط در لاگ سرور موجود است.');
       // ⚠️ نباید «ارسال شد» بگوییم وقتی هیچ‌جا نرفته. کاربری که منتظرِ کدی
       // می‌ماند که هرگز نمی‌آید، بدتر از کاربری است که می‌داند چه شده.
+      await discardCode();
       return { success: false, message: 'ارسال کد تایید موقتاً ممکن نیست. کمی بعد دوباره امتحان کن.' };
     }
 
