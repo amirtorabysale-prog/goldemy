@@ -34,7 +34,13 @@ import { MemoryEngine } from '../services/MemoryEngine.js';
 import { detectPatterns } from '../services/patterns.js';
 import { biasToSide, buildTradingTwin } from '../services/tradingTwin.js';
 
+import { cached } from '../services/ttlCache.js';
+
 const router = Router();
+
+/** فهرستِ سناریوها کند تغییر می‌کند؛ ادمین که منتشر کند حداکثر یک دقیقه طول می‌کشد. */
+const CATALOG_CACHE_MS = 60_000;
+
 router.use(authMiddleware);
 
 /** نشانگرِ داخلیِ سناریوهای «تمرین آزاد» — هیچ‌وقت به مرورگر لو نمی‌رود مگر پس از پایان (fullScenario). */
@@ -113,17 +119,50 @@ function attemptState(attempt) {
  */
 router.get('/scenarios', async (req, res, next) => {
   try {
-    const rows = await prisma.scenario.findMany({
-      where: { published: true, status: 'PUBLISHED', archivedAt: null },
-      orderBy: { createdAt: 'asc' },
-      include: {
-        dataset: { select: { timeframe: true, source: true, candles: true } },
-        lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, quizPassScore: true, exercisePassScore: true, exerciseRequired: true, _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } } } } } },
-      },
+    // ⚠️ فهرستِ سناریوها و کیفیتِ داده‌شان برای همه‌ی کاربران یکسان است، ولی
+    // هر درخواست کلِ کندل‌های هر دیتاست را از دیتابیس می‌کشید تا فقط کیفیت را
+    // بسنجد. در تست ۵۰۰ کاربره p95 این مسیر به ۷.۶ ثانیه رسید. حالا این نیمه
+    // یک بار ساخته و کش می‌شود؛ کندل‌ها اصلاً از کش بیرون نمی‌آیند.
+    const { catalog, previousLessons } = await cached('arena:catalog', CATALOG_CACHE_MS, async () => {
+      const rows = await prisma.scenario.findMany({
+        where: { published: true, status: 'PUBLISHED', archivedAt: null },
+        orderBy: { createdAt: 'asc' },
+        include: {
+          dataset: { select: { timeframe: true, source: true, candles: true } },
+          lesson: { select: { id: true, title: true, skill: true, courseId: true, order: true, arenaPassScore: true, quizPassScore: true, exercisePassScore: true, exerciseRequired: true, _count: { select: { questionLinks: { where: { question: { status: 'published' } } }, exercises: { where: { published: true } } } } } },
+        },
+      });
+
+      const lessons = await prisma.lesson.findMany({
+        where: { published: true, OR: rows.filter((s) => s.lesson).map((s) => ({ courseId: s.lesson.courseId, order: { lt: s.lesson.order } })) },
+        orderBy: { order: 'desc' }, select: { id: true, courseId: true, order: true },
+      });
+
+      return {
+        previousLessons: lessons,
+        catalog: rows.map((s) => {
+          const quality = assessCandleQuality(s.dataset?.candles, (s.dataset?.timeframe ?? 1) * 60);
+          return {
+            id: s.id,
+            title: s.title,
+            lessonId: s.lessonId,
+            lesson: s.lesson,
+            length: scenarioLength(s),
+            timeframe: s.dataset?.timeframe ?? 1,
+            source: s.dataset?.source ?? null,
+            passThreshold: arenaPassThreshold(s.lesson),
+            dataQuality: {
+              acceptable: quality.acceptable,
+              coveragePercent: Math.round(quality.coverageRatio * 100),
+              missingBars: quality.missingBars,
+            },
+          };
+        }),
+      };
     });
 
     const attempts = await prisma.attempt.findMany({
-      where: { userId: req.user.userId, scenarioId: { in: rows.map((r) => r.id) } },
+      where: { userId: req.user.userId, scenarioId: { in: catalog.map((r) => r.id) } },
       select: { id: true, scenarioId: true, score: true, finishedAt: true, startedAt: true },
     });
 
@@ -133,25 +172,20 @@ router.get('/scenarios', async (req, res, next) => {
       return acc;
     }, {});
 
-    const previousLessons = await prisma.lesson.findMany({
-      where: { published: true, OR: rows.filter((s) => s.lesson).map((s) => ({ courseId: s.lesson.courseId, order: { lt: s.lesson.order } })) },
-      orderBy: { order: 'desc' }, select: { id: true, courseId: true, order: true },
-    });
     const progress = await prisma.lessonProgress.findMany({
       where: { userId: req.user.userId, lessonId: { in: [
-        ...rows.map((s) => s.lessonId).filter(Boolean),
+        ...catalog.map((s) => s.lessonId).filter(Boolean),
         ...previousLessons.map((l) => l.id),
       ] } },
     });
 
     res.json({
-      scenarios: rows.map((s) => {
+      scenarios: catalog.map((s) => {
         const lessonProgress = progress.find((p) => p.lessonId === s.lessonId);
         const previous = s.lesson && previousLessons.find((l) => l.courseId === s.lesson.courseId && l.order < s.lesson.order);
         const previousProgress = previous && progress.find((p) => p.lessonId === previous.id);
-        const quality = assessCandleQuality(s.dataset?.candles, (s.dataset?.timeframe ?? 1) * 60);
         let lockReason = null;
-        if (!quality.acceptable) lockReason = 'داده‌ی تاریخی این سناریو کیفیت کافی ندارد و باید توسط ادمین جایگزین شود.';
+        if (!s.dataQuality.acceptable) lockReason = 'داده‌ی تاریخی این سناریو کیفیت کافی ندارد و باید توسط ادمین جایگزین شود.';
         else if (previous && !previousProgress?.completedAt) lockReason = 'ابتدا درس قبلی را کامل کن.';
         else if (s.lesson && !lessonProgress?.contentCompletedAt) lockReason = 'ابتدا محتوای این درس را کامل کن.';
         else if (s.lesson?._count.questionLinks > 0 && !stagePassed(lessonProgress, 'theory', s.lesson.quizPassScore)) lockReason = 'ابتدا در آزمون این درس قبول شو.';
@@ -159,21 +193,17 @@ router.get('/scenarios', async (req, res, next) => {
         return ({
         id: s.id,
         title: s.title,
-        length: scenarioLength(s),
-        timeframe: s.dataset?.timeframe ?? 1,
-        source: s.dataset?.source ?? null,
+        length: s.length,
+        timeframe: s.timeframe,
+        source: s.source,
         lesson: s.lesson,
         bestScore: best[s.id] ?? null,
         attempted: attempts.some((a) => a.scenarioId === s.id),
         activeAttemptId: attempts.find((a) => a.scenarioId === s.id && a.finishedAt == null)?.id ?? null,
         locked: Boolean(lockReason),
         lockReason,
-        passThreshold: arenaPassThreshold(s.lesson),
-        dataQuality: {
-          acceptable: quality.acceptable,
-          coveragePercent: Math.round(quality.coverageRatio * 100),
-          missingBars: quality.missingBars,
-        },
+        passThreshold: s.passThreshold,
+        dataQuality: s.dataQuality,
       }); }),
       startBalance: ARENA_BALANCE,
     });

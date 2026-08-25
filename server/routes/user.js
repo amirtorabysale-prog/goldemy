@@ -7,7 +7,7 @@ import { computePortfolio, INITIAL_RIAL_BALANCE } from '../services/portfolio.js
 import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment, KNOWN_COMMITMENTS } from '../services/commitments.js';
 import { buildDnaProfile, monthKey, monthRange, previousMonth } from '../services/dnaProfile.js';
-import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, breachesFor, BIASES } from '../services/dailyPlan.js';
+import { dayKey, dayRange, validatePlan, liveStatus, reviewDay, keptStreak, breachesFor, bucketByDay, EMPTY_DAY, BIASES } from '../services/dailyPlan.js';
 
 /** آستانه‌ی «معامله‌ی دقیق» — همان مرز درجه‌ی «عالی» در accuracy.js. */
 const ACCURATE_THRESHOLD = 85;
@@ -51,7 +51,7 @@ export async function levelStatsFor(userId) {
   };
 }
 
-router.get('/profile', async (req, res) => {
+router.get('/profile', async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
@@ -74,11 +74,11 @@ router.get('/profile', async (req, res) => {
       plan: user.plan, planExpiresAt: user.planExpiresAt,
     });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.put('/profile', async (req, res) => {
+router.put('/profile', async (req, res, next) => {
   try {
     const { displayName, email, avatarId } = req.body;
     const data = {};
@@ -120,11 +120,11 @@ router.put('/profile', async (req, res) => {
     });
     res.json({ message: 'پروفایل آپدیت شد.', user });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.get('/trades', async (req, res) => {
+router.get('/trades', async (req, res, next) => {
   try {
     const { status } = req.query;
     // بدون کران، parseInt روی ورودی نامعتبر NaN می‌داد و مقدار بزرگ کوئری سنگین می‌ساخت
@@ -140,7 +140,7 @@ router.get('/trades', async (req, res) => {
     ]);
     res.json({ trades, total });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
@@ -158,7 +158,7 @@ router.get('/trades', async (req, res) => {
 // فرانت‌اند هرگز از این مسیر استفاده نمی‌کرد.
 // ══════════════════════════════════════════════════════════════════════════
 
-router.get('/dna', async (req, res) => {
+router.get('/dna', async (req, res, next) => {
   try {
     const dna = await MemoryEngine.getUserDNA(req.user.userId);
     // تفسیر کنار خود اعداد می‌آید تا فرانت‌اند مجبور نباشد آستانه‌ها را دوباره تعریف کند
@@ -174,7 +174,7 @@ router.get('/dna', async (req, res) => {
     });
     res.json({ ...dna, insights });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
@@ -277,7 +277,7 @@ export default router;
 // «گزارش تازه» بتواند خودش را نشان بدهد بدون اینکه گزارشِ بیات نگه داریم.
 // ══════════════════════════════════════════════
 
-router.get('/weekly-report', async (req, res) => {
+router.get('/weekly-report', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const week = reportableWeek();
@@ -296,11 +296,11 @@ router.get('/weekly-report', async (req, res) => {
     const report = buildWeeklyReport({ weekKey: week.key, start: week.start, end: week.end, trades, previousTrades });
     res.json({ report, isNew: user?.lastReportSeen !== week.key });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.post('/weekly-report/seen', async (req, res) => {
+router.post('/weekly-report/seen', async (req, res, next) => {
   try {
     await prisma.user.update({
       where: { id: req.user.userId },
@@ -308,7 +308,7 @@ router.post('/weekly-report/seen', async (req, res) => {
     });
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
@@ -329,7 +329,28 @@ async function tradesOfDay(userId, key) {
   return { openedToday, closedToday };
 }
 
-router.get('/daily-plan', async (req, res) => {
+/**
+ * بازبینیِ چند روز — با دو کوئری، نه دو کوئری برای هر روز.
+ *
+ * ⚠️ نسخه‌ی قبلی برای هر پیمان `tradesOfDay` را صدا می‌زد؛ یعنی ۲×N کوئریِ
+ * پشت‌سرهم در یک درخواست. در تست ۵۰۰ کاربره همین الگو در `/dna-profile` که شش
+ * ماه را می‌سازد به صدها رفت‌وبرگشت می‌رسید و استخر اتصال را برای *بقیه‌ی* سایت
+ * هم می‌بلعید. حالا کل بازه یک بار خوانده و در حافظه به روز تقسیم می‌شود.
+ */
+async function reviewsForPlans(userId, plans) {
+  if (!plans.length) return [];
+  const ranges = plans.map((p) => dayRange(p.date));
+  const start = new Date(Math.min(...ranges.map((r) => r.start.getTime())));
+  const end = new Date(Math.max(...ranges.map((r) => r.end.getTime())));
+  const [opened, closed] = await Promise.all([
+    prisma.trade.findMany({ where: { userId, createdAt: { gte: start, lt: end } } }),
+    prisma.trade.findMany({ where: { userId, status: 'closed', closedAt: { gte: start, lt: end } } }),
+  ]);
+  const byDay = bucketByDay(opened, closed);
+  return plans.map((p) => reviewDay({ plan: p, ...(byDay.get(p.date) ?? EMPTY_DAY) }));
+}
+
+router.get('/daily-plan', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const today = dayKey();
@@ -347,10 +368,7 @@ router.get('/daily-plan', async (req, res) => {
     const recent = await prisma.dailyPlan.findMany({
       where: { userId }, orderBy: { date: 'desc' }, take: 60,
     });
-    const reviews = await Promise.all(recent.map(async (p) => {
-      const t = p.date === today ? day : await tradesOfDay(userId, p.date);
-      return reviewDay({ plan: p, ...t });
-    }));
+    const reviews = await reviewsForPlans(userId, recent);
 
     const status = liveStatus(plan, day);
     res.json({
@@ -365,11 +383,11 @@ router.get('/daily-plan', async (req, res) => {
       biases: BIASES,
     });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.post('/daily-plan', async (req, res) => {
+router.post('/daily-plan', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const today = dayKey();
@@ -390,7 +408,7 @@ router.post('/daily-plan', async (req, res) => {
     const day = await tradesOfDay(userId, today);
     res.json({ plan, status: liveStatus(plan, day), today });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
@@ -400,7 +418,7 @@ router.post('/daily-plan', async (req, res) => {
  * همان چیزی که به پرامپت مربی داده می‌شود، اینجا مستقیم هم نشان داده می‌شود:
  * محاسبه‌اش قطعی و رایگان است، پس دلیلی ندارد پشت سهمیه‌ی تحلیل قفل بماند.
  */
-router.get('/patterns', async (req, res) => {
+router.get('/patterns', async (req, res, next) => {
   try {
     const trades = await prisma.trade.findMany({
       where: { userId: req.user.userId, status: 'closed' },
@@ -409,7 +427,7 @@ router.get('/patterns', async (req, res) => {
     });
     res.json(detectPatterns(trades));
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
@@ -419,42 +437,52 @@ router.get('/patterns', async (req, res) => {
  * گزارش ذخیره نمی‌شود؛ هر بار از روی معاملات واقعی همان ماه ساخته می‌شود، پس
  * هیچ‌وقت با داده ناسازگار نمی‌شود.
  */
-router.get('/dna-profile', async (req, res) => {
+router.get('/dna-profile', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const current = monthKey();
 
-    /** معاملات و گزارش‌های روزانه‌ی یک ماه. */
-    const monthData = async (key) => {
-      const { start, end } = monthRange(key);
-      const [trades, plans] = await Promise.all([
-        prisma.trade.findMany({ where: { userId, status: 'closed', closedAt: { gte: start, lt: end } } }),
-        prisma.dailyPlan.findMany({ where: { userId, date: { gte: key + '-01', lte: key + '-31' } } }),
-      ]);
-      const reviews = await Promise.all(plans.map(async (p) => reviewDay({ plan: p, ...(await tradesOfDay(userId, p.date)) })));
+    // شش ماهِ آخر، از قدیم به جدید.
+    const keys = [];
+    let cursor = current;
+    for (let n = 0; n < 6; n++) { keys.unshift(cursor); cursor = previousMonth(cursor); }
+    const prevKey = previousMonth(current);
+
+    // ⚠️ قبلاً هر ماه کوئری‌های خودش را داشت و برای هر پیمانِ هر ماه هم دو
+    // کوئریِ دیگر — یعنی صدها رفت‌وبرگشت در یک درخواست. حالا کلِ شش ماه در سه
+    // کوئری خوانده می‌شود و تقسیمِ ماه و روز در حافظه انجام می‌گیرد.
+    const span = { start: monthRange(keys[0]).start, end: monthRange(current).end };
+    const [closedTrades, openedTrades, plans] = await Promise.all([
+      prisma.trade.findMany({ where: { userId, status: 'closed', closedAt: { gte: span.start, lt: span.end } } }),
+      prisma.trade.findMany({ where: { userId, createdAt: { gte: span.start, lt: span.end } } }),
+      prisma.dailyPlan.findMany({ where: { userId, date: { gte: keys[0] + '-01', lte: current + '-31' } } }),
+    ]);
+
+    const byDay = bucketByDay(openedTrades, closedTrades);
+    const monthOf = (key) => {
+      const trades = closedTrades.filter((t) => monthKey(t.closedAt) === key);
+      const reviews = plans
+        .filter((pl) => pl.date.slice(0, 7) === key)
+        .map((pl) => reviewDay({ plan: pl, ...(byDay.get(pl.date) ?? EMPTY_DAY) }));
       return { trades, reviews };
     };
 
-    const prevKey = previousMonth(current);
-    const [now, prev] = await Promise.all([monthData(current), monthData(prevKey)]);
+    const data = new Map(keys.map((key) => [key, monthOf(key)]));
+    const now = data.get(current);
+    const prev = data.get(prevKey) ?? { trades: [], reviews: [] };
 
     const previousProfile = buildDnaProfile({ ...prev, initialBalance: INITIAL_RIAL_BALANCE, period: prevKey });
     const profile = buildDnaProfile({ ...now, initialBalance: INITIAL_RIAL_BALANCE, period: current, previous: previousProfile });
 
     // روند شش ماه — فقط نمره‌ها، برای نمودار تکامل.
-    const keys = [];
-    let cursor = current;
-    for (let i = 0; i < 6; i++) { keys.unshift(cursor); cursor = previousMonth(cursor); }
-    const history = [];
-    for (const key of keys) {
-      const data = key === current ? now : key === prevKey ? prev : await monthData(key);
-      const p = buildDnaProfile({ ...data, initialBalance: INITIAL_RIAL_BALANCE, period: key });
-      history.push({ period: key, ready: p.ready, scores: p.ready ? p.scores : null, trades: p.trades });
-    }
+    const history = keys.map((key) => {
+      const pr = buildDnaProfile({ ...data.get(key), initialBalance: INITIAL_RIAL_BALANCE, period: key });
+      return { period: key, ready: pr.ready, scores: pr.ready ? pr.scores : null, trades: pr.trades };
+    });
 
     res.json({ profile, history });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
@@ -465,7 +493,7 @@ router.get('/dna-profile', async (req, res) => {
 // رفتارش نسبت به آن سنجیده می‌شود. مربی در هر گفتگو اول همین را پیگیری می‌کند.
 // ══════════════════════════════════════════════
 
-router.get('/commitment', async (req, res) => {
+router.get('/commitment', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const active = await prisma.commitment.findFirst({
@@ -477,15 +505,15 @@ router.get('/commitment', async (req, res) => {
       prisma.trade.findMany({ where: { userId, status: 'closed' } }),
       prisma.dailyPlan.findMany({ where: { userId }, orderBy: { date: 'desc' }, take: 30 }),
     ]);
-    const reviews = await Promise.all(plans.map(async (p) => reviewDay({ plan: p, ...(await tradesOfDay(userId, p.date)) })));
+    const reviews = await reviewsForPlans(userId, plans);
 
     res.json({ commitment: active, evaluation: evaluateCommitment(active, trades, reviews) });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.post('/commitment', async (req, res) => {
+router.post('/commitment', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const { patternId } = req.body || {};
@@ -520,7 +548,7 @@ router.post('/commitment', async (req, res) => {
     });
     res.json({ commitment });
   } catch (err) {
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 

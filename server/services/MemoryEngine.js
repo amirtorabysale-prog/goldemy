@@ -3,9 +3,18 @@ import prisma from '../config/db.js';
 class MemoryEngine {
 
   static async getUserDNA(userId) {
+    // 🐛 در تست ۵۰۰ کاربره این مسیر چند بار ۵۰۰ داد: خواندنِ «نبود» و بعد
+    // ساختن، وقتی دو درخواستِ همان کاربر هم‌زمان می‌آیند (سوکت و /api/user/dna
+    // در لحظه‌ی باز شدن سایت)، هر دو «نبود» را می‌بینند و دومی با P2002 می‌شکند.
+    // همان شکلِ درستی که در hydrate هم نشست: اگر کسِ دیگری زودتر ساخت، همان را بردار.
     let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
     if (!dna) {
-      dna = await prisma.userTradingDNA.create({ data: { userId } });
+      try {
+        dna = await prisma.userTradingDNA.create({ data: { userId } });
+      } catch (err) {
+        if (err?.code !== 'P2002') throw err;
+        dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
+      }
     }
     return {
       level: dna.level, daysActive: dna.daysActive, totalTrades: dna.totalTrades,

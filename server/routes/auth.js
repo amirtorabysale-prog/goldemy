@@ -6,7 +6,7 @@ import prisma from '../config/db.js';
 
 const router = Router();
 
-router.post('/send-otp', otpLimiter, async (req, res) => {
+router.post('/send-otp', otpLimiter, async (req, res, next) => {
   try {
     const { phone } = req.body;
     const result = await AuthService.sendOtp(phone);
@@ -18,11 +18,11 @@ router.post('/send-otp', otpLimiter, async (req, res) => {
     res.json(result);
   } catch (err) {
     console.error('Error in send-otp:', err);
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
+router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
   try {
     const { phone, code } = req.body;
     const result = await AuthService.verifyOtp(phone, code);
@@ -45,11 +45,11 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error('Error in verify-otp:', err);
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
-router.get('/me', authMiddleware, async (req, res) => {
+router.get('/me', authMiddleware, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
@@ -66,7 +66,7 @@ router.get('/me', authMiddleware, async (req, res) => {
     res.json({ user });
   } catch (err) {
     console.error('Error in /me:', err);
-    res.status(500).json({ error: 'خطای سرور.' });
+    next(err);
   }
 });
 
