@@ -30,6 +30,7 @@ import { ensureMarketHistory } from './services/marketHistory.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
 import { scoreTrade } from './services/accuracy.js';
 import { OpenPositionIndex } from './services/openPositionIndex.js';
+import { startRuntimeHealth, runtimeSnapshot } from './services/runtimeHealth.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -265,6 +266,37 @@ async function settleOpenTrade(tx, { id, userId, exitPrice, pnl, isFomo, isReven
 }
 
 /**
+ * دروازه‌ی ورود — حداکثر چند نفر هم‌زمان می‌توانند «حسابشان بارگذاری» شود.
+ *
+ * 🐛 در تست بار با ۵۰۰ کاربر، زمانِ «از اتصال تا آماده شدن حساب» به ۳۸ ثانیه
+ * رسید. علتش سقفِ ظرفیت نبود، هجوم بود: وقتی چند صد نفر با هم وارد می‌شوند،
+ * هر کدام چند کوئری می‌زند و همه با هم روی استخرِ اتصال می‌ریزند. نتیجه این
+ * می‌شود که *همه* کند می‌شوند — حتی کسی که تنها یک صفحه باز کرده.
+ *
+ * با یک صف، هر لحظه تعداد محدودی بارگذاری در جریان است. مجموعِ زمان همان است،
+ * ولی به‌جای اینکه همه ۳۸ ثانیه صبر کنند، نفرات اول تقریباً آنی جواب می‌گیرند و
+ * بقیه به‌ترتیب — و مهم‌تر: بقیه‌ی سایت زیر پای این هجوم از دست نمی‌رود.
+ */
+const HYDRATE_CONCURRENCY = 12;
+let hydrateActive = 0;
+const hydrateQueue = [];
+
+function withHydrateSlot(task) {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      hydrateActive += 1;
+      task().then(resolve, reject).finally(() => {
+        hydrateActive -= 1;
+        const next = hydrateQueue.shift();
+        if (next) next();
+      });
+    };
+    if (hydrateActive < HYDRATE_CONCURRENCY) run();
+    else hydrateQueue.push(run);
+  });
+}
+
+/**
  * امتیازِ دقتِ یک معامله‌ی بسته‌شده هیچ‌وقت عوض نمی‌شود، ولی hydrateUserState
  * پس از *هر* دستور کاربر آن را برای ۵۰ معامله‌ی آخر از نو حساب می‌کرد. با ۵۰۰
  * کاربر فعال یعنی ده‌ها هزار محاسبه‌ی تکراری در دقیقه، روی همان تک‌رشته‌ای که
@@ -290,15 +322,31 @@ function cachedAccuracy(trade) {
 }
 
 async function hydrateUserState(userId, currentPrice) {
-  // 🐛 پیش‌تر این‌جا findUnique و سپس create بود. اگر کاربر دو تب باز می‌کرد،
-  // هر دو اتصال «نبود» را می‌دیدند و هر دو create می‌زدند؛ دومی با نقض قید
-  // یکتایی می‌شکست و کاربر یک خطای بی‌ربط می‌دید. upsert همین رقابت را در
-  // خودِ دیتابیس حل می‌کند.
-  const dna = await prisma.userTradingDNA.upsert({
-    where: { userId },
-    create: { userId },
-    update: {},
-  });
+  return withHydrateSlot(() => buildUserState(userId, currentPrice));
+}
+
+async function buildUserState(userId, currentPrice) {
+  // این تابع پس از *هر* اقدام کاربر و در هر ورود صدا زده می‌شود، پس مسیرِ
+  // معمولی‌اش باید فقط خواندن باشد.
+  //
+  // 🐛 دو اشتباه پشت‌سرهم این‌جا رخ داد و هر دو در تست بار خودشان را نشان دادند:
+  //   ۱. اولش findUnique و سپس create بود — دو تبِ هم‌زمانِ یک کاربر هر دو
+  //      «نبود» را می‌دیدند و دومی با P2002 می‌شکست.
+  //   ۲. بعد به upsert تغییر کرد، که رقابت را حل نکرد (Prisma این‌جا هنوز
+  //      P2002 می‌دهد) و بدتر: هر ورود را به یک *نوشتن* تبدیل کرد. با ۵۰۰
+  //      کاربر که هم‌زمان وارد می‌شوند، همان طوفانِ نوشتن سرور را زمین زد.
+  //
+  // شکلِ درست: خواندن، و فقط اگر واقعاً نبود ساختن — و اگر همان لحظه کسِ دیگری
+  // زودتر ساخت، همان را برداشتن. مسیرِ معمولی هیچ نوشتنی ندارد.
+  let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
+  if (!dna) {
+    try {
+      dna = await prisma.userTradingDNA.create({ data: { userId } });
+    } catch (err) {
+      if (err?.code !== 'P2002') throw err;
+      dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
+    }
+  }
 
   const [portfolio, recentClosedRaw] = await Promise.all([
     computePortfolio(prisma, userId, currentPrice),
@@ -917,6 +965,9 @@ app.get('/api/health', (req, res) => res.json({
   oracle: PriceService.getDiagnostics(),
   // آخرین تلاشِ هر منبعِ دلار — بدون این، شکستِ upstream از بیرون نامرئی بود.
   usdSources: getUsdSourceReport(),
+  // بدون این اعداد، هر تشخیصی درباره‌ی کندیِ سایت حدس است — رجوع کنید به
+  // server/services/runtimeHealth.js.
+  runtime: runtimeSnapshot({ wsClients: wss.clients.size, openPositions: openPositions.size() }),
 }));
 app.use('/api', createMarketRoutes({ marketEngine }));
 // پنل ادمین. tick و تعداد اتصال‌ها تزریق می‌شوند تا admin.js به موتور بازار
@@ -994,6 +1045,7 @@ app.use(errorHandler);
 
 server.listen(PORT, '0.0.0.0', () => {
   Logger.info(`🚀 Goldemy Enterprise Backend running on port ${PORT}`);
+  startRuntimeHealth();
 
   // ⚠️ تا وقتی نمایه پر نشده، حلقه‌ی تیک هیچ پوزیشنی نمی‌بیند. اولین بازسازی
   // باید همین‌جا و زودتر از هر چیز انجام شود، وگرنه در فاصله‌ی بین بالا آمدن
