@@ -85,7 +85,7 @@ export function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; o
       >
         {/* سرصفحه: تنها جایی از سایت که یک بازه‌ی زمانیِ بسته را گزارش می‌کند */}
         <div className="relative px-5 pt-5 pb-4 border-b border-line bg-gradient-to-l from-brand/10 via-transparent to-transparent">
-          <button onClick={onClose} className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} aria-label="بستن" className="absolute top-4 left-4 text-muted hover:text-ink transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
           <div className="flex items-center gap-2 text-brand">
             <Award className="h-4 w-4" />
             <span className="text-[11px] font-black">گزارش هفتگی</span>

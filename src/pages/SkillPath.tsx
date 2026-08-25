@@ -199,7 +199,7 @@ export function SkillPath({ token }: { token: string }) {
             );
           })()}
           <div className="flex flex-col sm:flex-row gap-2">
-            {summary.continueLessonId && <button onClick={() => { setOpenId(summary.continueLessonId); window.history.pushState({}, '', `/academy?lesson=${summary.continueLessonId}`); }} className="w-full sm:w-auto px-5 py-3 rounded-xl bg-brand text-surface text-sm font-black focus:outline-none focus:ring-2 focus:ring-brand">ادامه از آخرین مرحله</button>}
+            {summary.continueLessonId && <button onClick={() => { setOpenId(summary.continueLessonId); window.history.pushState({}, '', `/academy?lesson=${summary.continueLessonId}`); }} className="w-full sm:w-auto px-5 py-3 rounded-xl bg-brand text-surface text-sm font-black">ادامه از آخرین مرحله</button>}
             <button onClick={() => setReviewsOpen(true)} className="w-full sm:w-auto px-5 py-3 rounded-xl border border-info/30 bg-info/10 text-info text-sm font-black"><CalendarCheck className="inline h-4 w-4 ml-1" />مرورهای امروز · {num(summary.dueReviews)}</button>
           </div>
         </section>
@@ -273,7 +273,7 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
       whileHover={{ y: -2 }}
       onClick={onOpen}
       disabled={lesson.state.locked}
-      className={`relative w-full text-right bg-surface-raised border ${ring} rounded-2xl p-4 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer flex flex-col gap-3 focus:outline-none focus:ring-2 focus:ring-brand/60`}
+      className={`relative w-full text-right bg-surface-raised border ${ring} rounded-2xl p-4 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer flex flex-col gap-3`}
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] font-bold text-ink leading-6">{lesson.title}</span>
@@ -467,7 +467,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
           {data.lesson.videoUrl && <SafeVideo url={data.lesson.videoUrl} />}
 
           {!data.state.passed.content && (
-            <button disabled={reading} onClick={markRead} className="w-full py-3 rounded-xl bg-info hover:bg-info text-surface text-sm font-black focus:outline-none focus:ring-2 focus:ring-info">
+            <button disabled={reading} onClick={markRead} className="w-full py-3 rounded-xl bg-info hover:bg-info text-surface text-sm font-black">
               {reading ? 'در حال ثبت…' : 'درس را خواندم · شروع آزمون'}
             </button>
           )}
@@ -558,7 +558,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
 
           {data.state.passed.practice && data.scenarios?.[0] && (
             <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(data.scenarios[0].id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-sm font-black focus:outline-none focus:ring-2 focus:ring-brand">
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-sm font-black">
               <Swords className="h-4 w-4" /> شروع یا ادامه میدان تصمیم
             </button>
           )}
@@ -710,12 +710,12 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
               )}
               {result.passed && (scenario ? (
                   <button onClick={() => { window.location.href = `/arena?scenario=${encodeURIComponent(scenario.id)}&fromLesson=${encodeURIComponent(lessonId)}`; }}
-                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-sm font-black focus:outline-none focus:ring-2 focus:ring-brand">
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-sm font-black">
                     <Swords className="h-4 w-4" /> ورود به میدان تصمیم
                   </button>
                 ) : (
                   <button onClick={() => { window.location.href = '/academy'; }}
-                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-sm font-black focus:outline-none focus:ring-2 focus:ring-brand">
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand hover:bg-brand text-surface text-sm font-black">
                     <CheckCircle2 className="h-4 w-4" /> تکمیل درس و ادامه مسیر
                   </button>
                 ))}
