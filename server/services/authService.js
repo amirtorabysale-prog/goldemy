@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
 import { generateAccessToken, generateRefreshToken } from '../middleware/auth.js';
+import { sendOtpViaTelegram, telegramGatewayEnabled } from './notify/telegramGateway.js';
 
 const OTP_EXPIRY_MINUTES = 3;
 const OTP_LENGTH = 5;
@@ -51,11 +52,26 @@ class AuthService {
       return { success: true, message: 'کد تایید ارسال شد.', devOtp: code };
     }
 
-    if (!process.env.SMS_API_KEY) {
-      console.error('⚠️ SMS_API_KEY تنظیم نشده است — کد تایید برای کاربر ارسال نشد. فقط در لاگ سرور موجود است.');
+    // ── مسیرِ اول: تلگرام ──
+    // ⚠️ ترتیب عمدی است: تلگرام برای کاربرِ ایرانی تقریباً همیشه در دسترس است و
+    // برخلافِ پیامک نه فیلترِ اپراتور دارد نه تأخیرِ چنددقیقه‌ای.
+    if (telegramGatewayEnabled()) {
+      const sent = await sendOtpViaTelegram(phone, code, { ttlSeconds: OTP_EXPIRY_MINUTES * 60 });
+      if (sent.ok) {
+        return { success: true, message: 'کد تایید در تلگرام برایت فرستاده شد.', channel: 'telegram' };
+      }
+      console.error('⚠️ ارسالِ کد از تلگرام نشد؛ سراغِ پیامک می‌رویم.', sent.error);
     }
 
-    return { success: true, message: 'کد تایید پیامکی ارسال شد.' };
+    // ── مسیرِ دوم: پیامک ──
+    if (!process.env.SMS_API_KEY) {
+      console.error('⚠️ نه تلگرام تنظیم است نه SMS_API_KEY — کد تایید برای کاربر ارسال نشد. فقط در لاگ سرور موجود است.');
+      // ⚠️ نباید «ارسال شد» بگوییم وقتی هیچ‌جا نرفته. کاربری که منتظرِ کدی
+      // می‌ماند که هرگز نمی‌آید، بدتر از کاربری است که می‌داند چه شده.
+      return { success: false, message: 'ارسال کد تایید موقتاً ممکن نیست. کمی بعد دوباره امتحان کن.' };
+    }
+
+    return { success: true, message: 'کد تایید پیامکی ارسال شد.', channel: 'sms' };
   }
 
   static async verifyOtp(phone, code) {
