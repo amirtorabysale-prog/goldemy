@@ -55,6 +55,7 @@ import { createMarketRoutes } from './routes/market.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMarketingRoutes } from './routes/marketing.js';
 import createMarketingCallbackRoutes from './routes/marketingCallback.js';
+import createTelegramWebhookRoutes from './routes/telegramWebhook.js';
 import { runSchedulerTick } from './services/marketing/scheduler.js';
 import { runPlannerTick } from './services/marketing/planner.js';
 
@@ -1022,6 +1023,8 @@ app.use('/api/admin', createAdminRoutes({
 // n8n (بدون احراز هویتِ کاربر؛ با Secretِ مشترک تأیید می‌شود — marketingCallback.js).
 app.use('/api/admin/marketing', createMarketingRoutes());
 app.use('/api/internal/marketing', createMarketingCallbackRoutes());
+// وب‌هوکِ تلگرام — هویتش با secret_token خودِ تلگرام تأیید می‌شود (telegramWebhook.js).
+app.use('/api/internal/telegram', createTelegramWebhookRoutes());
 // اعلان فعال — عمداً بدون احراز هویت و فقط-خواندنی: نوار اطلاع‌رسانی باید حتی
 // پیش از ورود هم دیده شود (مثلاً «امشب سرویس قطع است»).
 app.get('/api/announcement', async (req, res) => {

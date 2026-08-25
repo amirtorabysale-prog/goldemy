@@ -12,11 +12,13 @@ import { randomBytes } from 'node:crypto';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { generalLimiter } from '../middleware/rateLimiter.js';
+import { notifyAdmin } from '../services/notify/adminNotify.js';
 
 const router = Router();
 router.use(authMiddleware);
 
 const CATEGORIES = ['bug', 'subscription', 'other'];
+const CATEGORY_LABEL = { bug: 'باگ', subscription: 'اشتراک', other: 'سایر' };
 const MESSAGE_MAX = 2000;
 const PAGE_MAX = 80;
 const USER_AGENT_MAX = 300;
@@ -79,6 +81,21 @@ router.post('/reports', generalLimiter, async (req, res, next) => {
     });
 
     res.json({ trackingCode, telegram: supportTelegram(), correlationId: req.correlationId || null });
+
+    // ⚠️ بعد از پاسخ و بدونِ await: کاربر نباید منتظرِ تلگرام بماند و اگر اعلان
+    // شکست خورد، گزارشش که ثبت شده نباید خطا بگیرد.
+    notifyAdmin({
+      level: category === 'bug' ? 'warning' : 'info',
+      title: 'گزارشِ تازه از کاربر',
+      fields: [
+        ['کد پیگیری', trackingCode],
+        ['دسته', CATEGORY_LABEL[category] || category],
+        ['صفحه', page],
+        ['نسخه', appRelease],
+        ['correlationId', req.correlationId],
+      ],
+      body: message,
+    }).catch(() => {});
   } catch (err) { next(err); }
 });
 

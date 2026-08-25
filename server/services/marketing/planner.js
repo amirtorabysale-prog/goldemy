@@ -17,6 +17,8 @@ import { checkContentQuality } from './qualityCheck.js';
 import { canAutoPublish, isAutomationEnabled } from './scheduler.js';
 import { tehranDayOfWeek, tehranDayStart, nextTehranClockTime } from './tehranTime.js';
 import { PROMPT_VERSION } from './personas.js';
+import { notifyContentAwaitingApproval } from './approvalNotice.js';
+import { notifyAdmin } from '../notify/adminNotify.js';
 
 const RECENT_CONTENT_SAMPLE = 30;
 
@@ -97,9 +99,21 @@ export async function runPlannerTick() {
         });
         results.push({ channelId: item.channelId, contentId: created.id, autoScheduled: true });
       } else {
+        // در حالتِ APPROVAL محتوا این‌جا متوقف می‌ماند تا ادمین تصمیم بگیرد —
+        // پس همین‌جا باید خبرش برود، وگرنه بی‌صدا در پنل می‌ماند.
+        await notifyContentAwaitingApproval(created, item.channel);
         results.push({ channelId: item.channelId, contentId: created.id, autoScheduled: false });
       }
     } catch (err) {
+      // 🐛 این خطا قبلاً فقط در آرایه‌ی برگشتی می‌نشست و هیچ‌کس نمی‌خواندش. دو
+      // روزِ کاملِ بدونِ محتوا در تاریخچه هست که دلیلش هیچ‌جا ثبت نشده.
+      console.error('[marketing-planner] ساختِ محتوا ناموفق', item.channelId, err?.message);
+      await notifyAdmin({
+        level: 'warning',
+        title: 'برنامه‌ریزِ بازاریابی نتوانست محتوا بسازد',
+        fields: [['کانال', item.channel?.slug], ['نوع', item.contentType]],
+        body: String(err?.message || err).slice(0, 300),
+      });
       results.push({ channelId: item.channelId, error: String(err?.message || err) });
     }
   }
