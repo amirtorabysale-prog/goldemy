@@ -7,6 +7,7 @@ import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import path from 'path';
+import fs from 'fs';
 import { WebSocketServer } from 'ws';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -31,6 +32,7 @@ import { migrateToGramUnits } from './services/unitMigration.js';
 import { scoreTrade } from './services/accuracy.js';
 import { OpenPositionIndex } from './services/openPositionIndex.js';
 import { startRuntimeHealth, runtimeSnapshot } from './services/runtimeHealth.js';
+import { applySeo, pageFor } from './services/seo.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -1090,9 +1092,35 @@ app.use(express.static(distPath, {
   },
 }));
 
+/**
+ * index.html یک بار خوانده و در حافظه نگه داشته می‌شود؛ برای هر درخواست فقط
+ * متادیتای همان مسیر داخلش می‌نشیند (server/services/seo.js).
+ */
+let indexHtmlCache = null;
+function readIndexHtml() {
+  if (indexHtmlCache == null) {
+    indexHtmlCache = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+  }
+  return indexHtmlCache;
+}
+
 app.get('*', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(distPath, 'index.html'));
+
+  const known = pageFor(req.path);
+  let html;
+  try {
+    html = applySeo(readIndexHtml(), req.path);
+  } catch (err) {
+    // اگر خواندنِ فایل شکست خورد، سایت نباید بالا نیاید.
+    Logger.error('serving index.html failed', err);
+    return res.status(500).send('خطای سرور.');
+  }
+
+  // ⚠️ آدرسِ ناشناخته باید ۴۰۴ بگیرد، نه ۲۰۰. تا امروز هر آدرسی ۲۰۰ می‌گرفت و
+  // گوگل صفحه‌ای «موجود» می‌دید که محتوایش تکراری بود (soft-404). خودِ برنامه
+  // همچنان رندر می‌شود و کاربر صفحه‌ی سالم می‌بیند — فقط کدِ وضعیت راست می‌گوید.
+  res.status(known ? 200 : 404).send(html);
 });
 
 app.use(errorHandler);

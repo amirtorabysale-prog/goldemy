@@ -1,4 +1,22 @@
+# گلدِمی — https://goldemy.org
+#
+# ⚠️ مسیرهای زیر پشتِ ورود‌اند. برای بازدیدکننده‌ی واردنشده — و خزنده هم
+# واردنشده است — همگی عیناً صفحه‌ی فرود را نشان می‌دهند. اگر باز بمانند،
+# چند نسخه‌ی تکراری از صفحه‌ی اصلی به گوگل داده می‌شود و اعتبارِ صفحه‌ی
+# اصلی بینشان تقسیم می‌شود.
+#
+# ⚠️ Disallow جلوی ایندکس شدن را *تضمین* نمی‌کند (آدرسی که از جای دیگر لینک
+# شده باشد باز هم می‌تواند ایندکس شود). تضمینِ اصلی، متاتگِ noindex است که
+# سرور روی همین مسیرها می‌گذارد — server/services/seo.js.
+
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /terminal
+Disallow: /mentor
+Disallow: /dna
+Disallow: /arena
+Disallow: /api/
 
 Sitemap: https://goldemy.org/sitemap.xml
