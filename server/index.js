@@ -1011,6 +1011,15 @@ app.get('/api/health', (req, res) => res.json({
   // بدون این اعداد، هر تشخیصی درباره‌ی کندیِ سایت حدس است — رجوع کنید به
   // server/services/runtimeHealth.js.
   runtime: runtimeSnapshot({ wsClients: wss.clients.size, openPositions: openPositions.size() }),
+  // ⚠️ فقط *وجودِ* پیکربندی، نه مقدارش. بدون این، «کد ارسال نشد» دو علتِ کاملاً
+  // متفاوت داشت — توکن تنظیم نشده، یا تنظیم شده و خودِ ارسال شکست خورده — و از
+  // بیرون هیچ راهی برای تفکیکشان نبود.
+  delivery: {
+    otpTelegram: Boolean(process.env.TELEGRAM_GATEWAY_TOKEN),
+    otpSms: Boolean(process.env.SMS_API_KEY),
+    adminAlerts: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_ALERT_CHAT_ID),
+    telegramWebhook: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET),
+  },
 }));
 app.use('/api', createMarketRoutes({ marketEngine }));
 // پنل ادمین. tick و تعداد اتصال‌ها تزریق می‌شوند تا admin.js به موتور بازار
