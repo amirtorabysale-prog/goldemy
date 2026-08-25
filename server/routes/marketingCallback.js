@@ -11,6 +11,7 @@
 
 import express from 'express';
 import prisma from '../config/db.js';
+import { notifyAdmin } from '../services/notify/adminNotify.js';
 
 export default function createMarketingCallbackRoutes() {
   const router = express.Router();
@@ -63,7 +64,7 @@ export default function createMarketingCallbackRoutes() {
         },
       });
     } else {
-      await prisma.marketingContent.update({
+      const failed = await prisma.marketingContent.update({
         where: { id: contentId },
         data: {
           status: 'FAILED',
@@ -71,6 +72,14 @@ export default function createMarketingCallbackRoutes() {
           failureMessage: String(error || 'خطای نامشخص از n8n').slice(0, 1000),
         },
       });
+      // شکستِ انتشار تنها چیزی است که خودش را نشان نمی‌دهد: پستی که نیامده،
+      // دیده نمی‌شود. پس باید خبرش برود.
+      notifyAdmin({
+        level: 'warning',
+        title: 'انتشار در کانال شکست خورد',
+        fields: [['عنوان', failed.title], ['کد خطا', 'TELEGRAM_SEND_FAILED']],
+        body: String(error || 'خطای نامشخص از n8n').slice(0, 300),
+      }).catch(() => {});
     }
 
     res.json({ ok: true });

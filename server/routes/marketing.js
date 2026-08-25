@@ -17,9 +17,15 @@ import { generateContentVariants } from '../services/marketing/contentGenerator.
 import {
   isAutomationEnabled, setAutomationEnabled, publishContentNow, sendTestMessage, retryContent,
 } from '../services/marketing/scheduler.js';
-import { tehranDayStart } from '../services/marketing/tehranTime.js';
+import { tehranDayStart, nextTehranClockTime } from '../services/marketing/tehranTime.js';
 
 const CONTENT_PAGE_SIZE = 20;
+
+/** نزدیک‌ترین ساعتِ ترجیحیِ آینده‌ی کانال — نه همیشه اولی. */
+function nextPreferredTime(preferredTimes) {
+  const times = Array.isArray(preferredTimes) && preferredTimes.length ? preferredTimes : ['09:00'];
+  return times.map((t) => nextTehranClockTime(t)).reduce((a, b) => (a.getTime() <= b.getTime() ? a : b));
+}
 
 export function createMarketingRoutes() {
   const router = express.Router();
@@ -367,10 +373,20 @@ export function createMarketingRoutes() {
       if (!existing) return res.status(404).json({ error: 'محتوا یافت نشد.' });
       if (!['DRAFT', 'REVIEW'].includes(existing.status)) return res.status(400).json({ error: 'فقط پیش‌نویس یا منتظرِ تأیید قابلِ تأیید است.' });
 
+      // 🐛 تا امروز این‌جا فقط status = APPROVED می‌شد — ولی زمان‌بند فقط
+      // SCHEDULED را برمی‌دارد (scheduler.js). یعنی ادمین «تأیید» می‌زد، ظاهراً
+      // کار تمام بود، و محتوا تا ابد منتشر نمی‌شد. تأیید بدونِ زمان، تصمیمی
+      // است که هیچ‌وقت اجرا نمی‌شود؛ پس همین‌جا زمانش هم گذاشته می‌شود.
+      const channel = await prisma.marketingChannel.findUnique({ where: { id: existing.channelId } });
       const content = await prisma.marketingContent.update({
-        where: { id: existing.id }, data: { status: 'APPROVED', approvedBy: req.admin.id },
+        where: { id: existing.id },
+        data: {
+          status: 'SCHEDULED',
+          approvedBy: req.admin.id,
+          scheduledAt: existing.scheduledAt ?? nextPreferredTime(channel?.preferredTimes),
+        },
       });
-      await audit(req.admin, 'marketing.content.approve', { targetId: content.id });
+      await audit(req.admin, 'marketing.content.approve', { targetId: content.id, detail: { scheduledAt: content.scheduledAt } });
       res.json({ content });
     } catch (err) { next(err); }
   });
