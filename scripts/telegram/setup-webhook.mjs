@@ -8,7 +8,8 @@
  * بدونِ این، دکمه‌های «تأیید / رد» زیرِ پیام‌ها ظاهر می‌شوند ولی فشردنشان هیچ
  * کاری نمی‌کند — تلگرام نمی‌داند نتیجه را کجا بفرستد.
  */
-import { setTelegramWebhook, getTelegramWebhookInfo } from '../../server/services/notify/telegramBot.js';
+import { setTelegramWebhook, getTelegramWebhookInfo, setTelegramCommands } from '../../server/services/notify/telegramBot.js';
+import { COMMANDS } from '../../server/services/notify/telegramCommands.js';
 
 const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -20,6 +21,11 @@ if (!secret || secret.length < 16) throw new Error('TELEGRAM_WEBHOOK_SECRET لا
 const url = `${base}/api/internal/telegram/webhook`;
 const set = await setTelegramWebhook(url, secret);
 console.log(set.ok ? `✅ وب‌هوک روی ${url} نشست.` : `❌ ناموفق: ${set.error}`);
+
+// منوی «/» کنارِ کادرِ نوشتن — بدونِ این، دستورها کار می‌کنند ولی کسی
+// نمی‌داند چه دستورهایی هست.
+const menu = await setTelegramCommands(COMMANDS);
+console.log(menu.ok ? `✅ منویِ ${COMMANDS.length} دستور ثبت شد.` : `⚠️ منو ثبت نشد: ${menu.error}`);
 
 const info = await getTelegramWebhookInfo();
 if (info.ok) {

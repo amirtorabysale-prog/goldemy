@@ -13,7 +13,8 @@
 
 import { captureServerError } from './sentry.js';
 import { recordIncident } from './incidents.js';
-import { sendTelegramAlert } from './telegramAlert.js';
+import { notifyAdmin } from './notify/adminNotify.js';
+import { INCIDENT_FIX_PREFIX } from './notify/telegramCommands.js';
 import { appRelease } from './release.js';
 import { SEVERITY } from './severity.js';
 
@@ -59,7 +60,7 @@ export async function reportSystemFailure(err, { severity, feature, route, userI
     if (severity !== SEVERITY.CRITICAL && severity !== SEVERITY.HIGH) return;
 
     const title = cleanErrorTitle(err, feature);
-    const { isNew } = await recordIncident({
+    const { isNew, id } = await recordIncident({
       severity,
       source: 'server',
       route: route || feature || null,
@@ -70,9 +71,19 @@ export async function reportSystemFailure(err, { severity, feature, route, userI
     });
 
     if (isNew && severity === SEVERITY.CRITICAL) {
-      await sendTelegramAlert(
-        `🔴 حادثه‌ی بحرانی جدید در گلدمی\nبخش: ${feature || route || 'نامشخص'}\nپیام: ${title}\nنسخه: ${appRelease()}`,
-      );
+      // از notifyAdmin می‌رود نه sendTelegramAlert، چون فقط این مسیر دکمه‌ی
+      // «حل شد» را می‌شناسد — و adminNotify همان «یک درِ خروجی» است که
+      // خودش می‌گوید همه‌ی خبرهای ادمین باید از آن رد شوند.
+      await notifyAdmin({
+        level: 'critical',
+        title: 'حادثه‌ی بحرانی تازه',
+        fields: [
+          ['بخش', feature || route || 'نامشخص'],
+          ['نسخه', appRelease()],
+        ],
+        body: title,
+        buttons: id ? [[{ text: '✅ حل شد', callbackData: INCIDENT_FIX_PREFIX + id }]] : undefined,
+      });
     }
   } catch {
     // گزارش‌دهی هیچ‌وقت نباید چیزِ دیگری را بشکند.

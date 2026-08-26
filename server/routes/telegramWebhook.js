@@ -15,9 +15,13 @@
 
 import express from 'express';
 import prisma from '../config/db.js';
-import { answerCallbackQuery, editMessageText } from '../services/notify/telegramBot.js';
+import { answerCallbackQuery, editMessageText, sendTelegramMessage } from '../services/notify/telegramBot.js';
 import { APPROVE_PREFIX, REJECT_PREFIX, decisionSummary } from '../services/marketing/approvalNotice.js';
 import { nextTehranClockTime } from '../services/marketing/tehranTime.js';
+import {
+  INCIDENT_FIX_PREFIX, REPORT_DONE_PREFIX, parseCommand, runCommand,
+} from '../services/notify/telegramCommands.js';
+import { updateIncidentStatus } from '../services/incidents.js';
 
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ALERT_CHAT_ID || '';
 
@@ -29,13 +33,25 @@ function nextScheduledAt(preferredTimes) {
   return candidates.reduce((a, b) => (a.getTime() <= b.getTime() ? a : b));
 }
 
-export default function createTelegramWebhookRoutes() {
+/**
+ * @param {{getStatus?: () => object}} deps سنجه‌های زنده‌ی سرور برای `/status`.
+ *   تزریق می‌شود چون در server/index.js زندگی می‌کنند و این روتر نباید به
+ *   موتور بازار وابسته شود — همان الگوی createAdminRoutes.
+ */
+export default function createTelegramWebhookRoutes(deps = {}) {
   const router = express.Router();
 
   router.post('/webhook', async (req, res) => {
     const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
     const got = req.headers['x-telegram-bot-api-secret-token'];
     if (!expected || got !== expected) return res.status(401).json({ ok: false });
+
+    // ── پیامِ متنی: دستورهای ادمین ──
+    const message = req.body?.message;
+    if (message) {
+      await handleMessage(message, deps);
+      return res.json({ ok: true });
+    }
 
     const query = req.body?.callback_query;
     if (!query) return res.json({ ok: true });
@@ -47,6 +63,13 @@ export default function createTelegramWebhookRoutes() {
     }
 
     const data = String(query.data || '');
+
+    // ── دکمه‌های «حل شد» روی خودِ اعلانِ حادثه و گزارش ──
+    if (data.startsWith(INCIDENT_FIX_PREFIX) || data.startsWith(REPORT_DONE_PREFIX)) {
+      await handleResolveButton(query, data, fromChat);
+      return res.json({ ok: true });
+    }
+
     const approve = data.startsWith(APPROVE_PREFIX);
     const reject = data.startsWith(REJECT_PREFIX);
     if (!approve && !reject) {
@@ -110,4 +133,71 @@ export default function createTelegramWebhookRoutes() {
   });
 
   return router;
+}
+
+/**
+ * ⚠️ فقط از chatِ ادمین. کسی که به هر دلیلی به این بات پیام بدهد، جوابِ
+ * «اجازه نداری» هم نمی‌گیرد: سکوت، بهترین جوابِ یک درِ ناشناخته است.
+ *
+ * ⚠️ خطا هرگز به بیرون پرت نمی‌شود — پاسخِ غیر۲۰۰ باعث می‌شود تلگرام همان
+ * آپدیت را بارها بفرستد و یک دستورِ خراب به یک حلقه تبدیل شود.
+ */
+async function handleMessage(message, deps) {
+  const fromChat = String(message.chat?.id ?? '');
+  if (!ADMIN_CHAT_ID || fromChat !== String(ADMIN_CHAT_ID)) return;
+
+  const parsed = parseCommand(message.text);
+  if (!parsed) return;
+
+  try {
+    const { text, buttons } = await runCommand(parsed, deps);
+    await sendTelegramMessage({ chatId: fromChat, text, buttons });
+  } catch (err) {
+    console.error('[telegram-webhook] اجرای دستور ناموفق', parsed.name, err?.message);
+    await sendTelegramMessage({ chatId: fromChat, text: 'خطای سرور. از پنل ادمین اقدام کن.' });
+  }
+}
+
+/** بستنِ حادثه یا گزارش با یک ضربه، از روی همان پیامِ اعلانی که خبرش را داد. */
+async function handleResolveButton(query, data, fromChat) {
+  const incident = data.startsWith(INCIDENT_FIX_PREFIX);
+  const id = data.slice((incident ? INCIDENT_FIX_PREFIX : REPORT_DONE_PREFIX).length);
+  const actor = query.from?.username ? `@${query.from.username}` : (query.from?.first_name || 'ادمین');
+
+  try {
+    if (incident) {
+      await updateIncidentStatus(id, { status: 'FIXED', actor: { phone: `telegram:${query.from?.id ?? '?'}` } });
+    } else {
+      const report = await prisma.issueReport.findUnique({ where: { id } });
+      if (!report) {
+        await answerCallbackQuery(query.id, 'این گزارش دیگر وجود ندارد.');
+        return;
+      }
+      if (report.status === 'resolved') {
+        await answerCallbackQuery(query.id, 'از قبل بسته بود.');
+        return;
+      }
+      await prisma.issueReport.update({
+        where: { id }, data: { status: 'resolved', resolvedAt: new Date() },
+      });
+    }
+
+    await answerCallbackQuery(query.id, 'بسته شد.');
+    // متنِ پیام عوض می‌شود تا دکمه‌ی مصرف‌شده دیگر قابلِ فشردن نباشد — همان
+    // کاری که تأییدِ محتوا می‌کند. متنِ اصلی نگه داشته می‌شود چون خودِ خبر
+    // هنوز ارزشِ خواندن دارد.
+    const original = query.message?.text ? escapeForEdit(query.message.text) : '';
+    await editMessageText({
+      chatId: fromChat, messageId: query.message.message_id,
+      text: `${original}\n\n✅ <b>بسته شد</b> توسط ${escapeForEdit(actor)}`,
+    });
+  } catch (err) {
+    console.error('[telegram-webhook] بستنِ مورد ناموفق', err?.message);
+    await answerCallbackQuery(query.id, 'نشد. از پنل ادمین اقدام کن.');
+  }
+}
+
+/** متنِ پیامِ قبلی از تلگرام بدونِ تگ می‌آید؛ برای بازفرستادن با parse_mode باید escape شود. */
+function escapeForEdit(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

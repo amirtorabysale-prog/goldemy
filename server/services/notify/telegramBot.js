@@ -75,8 +75,19 @@ export async function setTelegramWebhook(url, secret) {
   return call('setWebhook', {
     url,
     secret_token: secret,
-    allowed_updates: ['callback_query'],
+    // ⚠️ `message` هم لازم است، وگرنه تلگرام دستورهای متنی را اصلاً تحویل
+    // نمی‌دهد و `/status` بی‌صدا بی‌جواب می‌ماند — بدون هیچ خطایی، چون از
+    // دیدِ ما اصلاً درخواستی نیامده. هر بار که این فهرست عوض شود باید
+    // setup-webhook دوباره اجرا شود.
+    allowed_updates: ['callback_query', 'message'],
     drop_pending_updates: true,
+  });
+}
+
+/** منوی دستورها در خودِ تلگرام (دکمه‌ی «/» کنارِ کادرِ نوشتن). */
+export async function setTelegramCommands(commands) {
+  return call('setMyCommands', {
+    commands: commands.map((c) => ({ command: c.name, description: c.about })),
   });
 }
 

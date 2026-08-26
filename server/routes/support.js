@@ -13,6 +13,7 @@ import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { generalLimiter } from '../middleware/rateLimiter.js';
 import { notifyAdmin } from '../services/notify/adminNotify.js';
+import { REPORT_DONE_PREFIX } from '../services/notify/telegramCommands.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -70,7 +71,7 @@ router.post('/reports', generalLimiter, async (req, res, next) => {
     const sentryEventId = String(req.body?.sentryEventId || '').trim().slice(0, SENTRY_EVENT_ID_MAX) || null;
 
     const trackingCode = await uniqueTrackingCode();
-    await prisma.issueReport.create({
+    const created = await prisma.issueReport.create({
       data: {
         userId: req.user.userId, category, page, message, trackingCode,
         // correlationId از میان‌افزار می‌آید (server/middleware/correlationId.js)، نه از بدنه‌ی
@@ -95,6 +96,7 @@ router.post('/reports', generalLimiter, async (req, res, next) => {
         ['correlationId', req.correlationId],
       ],
       body: message,
+      buttons: [[{ text: '✅ رسیدگی شد', callbackData: REPORT_DONE_PREFIX + created.id }]],
     }).catch(() => {});
   } catch (err) { next(err); }
 });

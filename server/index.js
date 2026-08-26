@@ -1005,7 +1005,12 @@ wss.on('connection', (ws) => {
 // oracle در پاسخ می‌آید تا بتوان تأیید کرد منبع مورد اعتماد سرور در دسترس است.
 // اگر source برابر 'upstream' نبود، یعنی سرور به APIهای قیمت نمی‌رسد و
 // سیستم روی اجماع کلاینت‌ها (حالت پشتیبان) کار می‌کند.
-app.get('/api/health', (req, res) => res.json({
+/**
+ * یک منبع برای «حالِ سرور» — هم `/api/health` از آن ساخته می‌شود هم دستورِ
+ * `/status` باتِ تلگرام. اگر دو جا جدا محاسبه شوند، روزی که از هم جدا بیفتند
+ * هیچ‌کس نمی‌فهمد کدام درست است.
+ */
+const healthSnapshot = () => ({
   status: 'ok',
   oracle: PriceService.getDiagnostics(),
   // آخرین تلاشِ هر منبعِ دلار — بدون این، شکستِ upstream از بیرون نامرئی بود.
@@ -1022,7 +1027,8 @@ app.get('/api/health', (req, res) => res.json({
     adminAlerts: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_ALERT_CHAT_ID),
     telegramWebhook: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET),
   },
-}));
+});
+app.get('/api/health', (req, res) => res.json(healthSnapshot()));
 app.use('/api', createMarketRoutes({ marketEngine }));
 // پنل ادمین. tick و تعداد اتصال‌ها تزریق می‌شوند تا admin.js به موتور بازار
 // وابسته نشود و بشود جدا تستش کرد.
@@ -1035,7 +1041,7 @@ app.use('/api/admin', createAdminRoutes({
 app.use('/api/admin/marketing', createMarketingRoutes());
 app.use('/api/internal/marketing', createMarketingCallbackRoutes());
 // وب‌هوکِ تلگرام — هویتش با secret_token خودِ تلگرام تأیید می‌شود (telegramWebhook.js).
-app.use('/api/internal/telegram', createTelegramWebhookRoutes());
+app.use('/api/internal/telegram', createTelegramWebhookRoutes({ getStatus: healthSnapshot }));
 // اعلان فعال — عمداً بدون احراز هویت و فقط-خواندنی: نوار اطلاع‌رسانی باید حتی
 // پیش از ورود هم دیده شود (مثلاً «امشب سرویس قطع است»).
 app.get('/api/announcement', async (req, res) => {
