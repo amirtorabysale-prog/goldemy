@@ -16,6 +16,7 @@
 import { publishToChannel } from '../notify/telegramBot.js';
 import { buildTelegramMessage } from './telegramFormat.js';
 import { buildTrackedLink } from './utm.js';
+import { cardUrl } from '../../routes/marketingCard.js';
 
 /**
  * ⚠️ تلگرام دو سقفِ متفاوت دارد: کپشنِ عکس ۱۰۲۴ نویسه، پیامِ متنی ۴۰۹۶. اگر
@@ -59,10 +60,15 @@ function safeTruncate(text, limit) {
  *   هیچ‌وقت throw نمی‌کند — تصمیمِ «حالا وضعیت را چه بگذاریم» مالِ scheduler است.
  */
 export async function publishContent(content, channel) {
+  // ⚠️ `mediaUrl`ِ دستیِ ادمین اولویت دارد. اگر نگذاشته باشد، کارتِ خودکار
+  // می‌آید — ولی فقط وقتی PUBLIC_URL تنظیم است، چون تلگرام باید خودش آن آدرس
+  // را باز کند و آدرسِ نسبی برایش بی‌معناست.
+  const photoUrl = content.mediaUrl || cardUrl(content.id);
+
   const res = await publishToChannel({
     chatId: channel.telegramChatId,
-    text: buildChannelMessage(content, channel),
-    photoUrl: content.mediaUrl || null,
+    text: buildChannelMessage({ ...content, mediaUrl: photoUrl }, channel),
+    photoUrl,
   });
 
   if (!res.ok) return { ok: false, error: res.error || 'خطای نامشخصِ تلگرام' };

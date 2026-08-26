@@ -113,6 +113,16 @@ export async function publishToChannel({ chatId, text, photoUrl }) {
   }, token);
 }
 
+/**
+ * عکس با کپشنِ **متنِ خام** — بدونِ parse_mode.
+ *
+ * ⚠️ برای کپشنی که قرار است کاربر کپی کند و جای دیگری (اینستاگرام) بگذارد.
+ * با parse_mode، آنچه کپی می‌شود پر از `<b>` است.
+ */
+export async function sendChannelPhoto({ chatId, photoUrl, caption }) {
+  return call('sendPhoto', { chat_id: chatId, photo: photoUrl, caption });
+}
+
 /** منوی دستورها در خودِ تلگرام (دکمه‌ی «/» کنارِ کادرِ نوشتن). */
 export async function setTelegramCommands(commands) {
   return call('setMyCommands', {

@@ -15,13 +15,14 @@
 
 import express from 'express';
 import prisma from '../config/db.js';
-import { answerCallbackQuery, editMessageText, sendTelegramMessage } from '../services/notify/telegramBot.js';
-import { APPROVE_PREFIX, REJECT_PREFIX, decisionSummary } from '../services/marketing/approvalNotice.js';
+import { answerCallbackQuery, editMessageText, sendTelegramMessage, sendChannelPhoto } from '../services/notify/telegramBot.js';
+import { APPROVE_PREFIX, REJECT_PREFIX, INSTAGRAM_PREFIX, decisionSummary } from '../services/marketing/approvalNotice.js';
 import { nextTehranClockTime } from '../services/marketing/tehranTime.js';
 import {
   INCIDENT_FIX_PREFIX, REPORT_DONE_PREFIX, parseCommand, runCommand,
 } from '../services/notify/telegramCommands.js';
 import { updateIncidentStatus } from '../services/incidents.js';
+import { cardUrl } from './marketingCard.js';
 
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ALERT_CHAT_ID || '';
 
@@ -67,6 +68,12 @@ export default function createTelegramWebhookRoutes(deps = {}) {
     // ── دکمه‌های «حل شد» روی خودِ اعلانِ حادثه و گزارش ──
     if (data.startsWith(INCIDENT_FIX_PREFIX) || data.startsWith(REPORT_DONE_PREFIX)) {
       await handleResolveButton(query, data, fromChat);
+      return res.json({ ok: true });
+    }
+
+    // ── نسخه‌ی مربعِ اینستاگرام ──
+    if (data.startsWith(INSTAGRAM_PREFIX)) {
+      await handleInstagramButton(query, data.slice(INSTAGRAM_PREFIX.length), fromChat);
       return res.json({ ok: true });
     }
 
@@ -195,6 +202,53 @@ async function handleResolveButton(query, data, fromChat) {
     console.error('[telegram-webhook] بستنِ مورد ناموفق', err?.message);
     await answerCallbackQuery(query.id, 'نشد. از پنل ادمین اقدام کن.');
   }
+}
+
+/**
+ * نسخه‌ی آماده‌ی اینستاگرام: کارتِ مربع + کپشنِ قابلِ کپی، در همان چتِ ادمین.
+ *
+ * ⚠️ گلدمی خودش در اینستاگرام منتشر نمی‌کند — این عمدی است. انتشارِ خودکار
+ * نیاز به `instagram_business_content_publish` و App Review دارد. تا آن روز،
+ * این دکمه همان کارِ عملی را می‌کند: عکس و متن آماده، تو خودت می‌گذاری.
+ *
+ * ⚠️ کپشن *بدونِ* تگِ HTML فرستاده می‌شود. کپشنِ اینستاگرام HTML نمی‌فهمد و
+ * اگر با parse_mode بفرستیم، چیزی که کپی می‌کنی پر از `<b>` است.
+ */
+async function handleInstagramButton(query, contentId, fromChat) {
+  try {
+    const content = await prisma.marketingContent.findUnique({
+      where: { id: contentId },
+      select: { title: true, body: true, cta: true },
+    });
+    if (!content) {
+      await answerCallbackQuery(query.id, 'این محتوا دیگر وجود ندارد.');
+      return;
+    }
+
+    const url = cardUrl(contentId, 'instagram');
+    if (!url) {
+      await answerCallbackQuery(query.id, 'PUBLIC_URL روی سرور تنظیم نشده.');
+      return;
+    }
+
+    await answerCallbackQuery(query.id, 'فرستادم.');
+    await sendChannelPhoto({
+      chatId: fromChat,
+      photoUrl: url,
+      caption: instagramCaption(content),
+    });
+  } catch (err) {
+    console.error('[telegram-webhook] نسخه‌ی اینستاگرام ناموفق', err?.message);
+    await answerCallbackQuery(query.id, 'نشد. دوباره بزن.');
+  }
+}
+
+/** متنِ ساده و قابلِ کپی — بدونِ HTML، چون مقصدش اینستاگرام است نه تلگرام. */
+export function instagramCaption({ title, body, cta }) {
+  return [title, '', body, cta ? `\n${cta}` : null, '\n📊 goldemy.org']
+    .filter((l) => l !== null)
+    .join('\n')
+    .slice(0, 2200); // سقفِ کپشنِ اینستاگرام
 }
 
 /** متنِ پیامِ قبلی از تلگرام بدونِ تگ می‌آید؛ برای بازفرستادن با parse_mode باید escape شود. */

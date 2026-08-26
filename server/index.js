@@ -56,6 +56,7 @@ import { backfillEducationProgress } from './services/backfillEducationProgress.
 import { createMarketRoutes } from './routes/market.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMarketingRoutes } from './routes/marketing.js';
+import createMarketingCardRoutes from './routes/marketingCard.js';
 import createTelegramWebhookRoutes from './routes/telegramWebhook.js';
 import { runSchedulerTick } from './services/marketing/scheduler.js';
 import { runPlannerTick } from './services/marketing/planner.js';
@@ -1038,6 +1039,8 @@ app.use('/api/admin', createAdminRoutes({
 // 📣 مرکز بازاریابی هوشمند — احراز هویت داخلِ خودِ روتر. انتشار مستقیم با باتِ
 // خودِ گلدمی انجام می‌شود؛ مسیرِ callbackِ n8n دیگر وجود ندارد.
 app.use('/api/admin/marketing', createMarketingRoutes());
+// تصویرِ کارتِ هر پست — عمومی، چون خودِ تلگرام آن را باز می‌کند (marketingCard.js).
+app.use('/api/card', createMarketingCardRoutes());
 // وب‌هوکِ تلگرام — هویتش با secret_token خودِ تلگرام تأیید می‌شود (telegramWebhook.js).
 app.use('/api/internal/telegram', createTelegramWebhookRoutes({ getStatus: healthSnapshot }));
 // اعلان فعال — عمداً بدون احراز هویت و فقط-خواندنی: نوار اطلاع‌رسانی باید حتی
