@@ -16,7 +16,8 @@
 import express from 'express';
 import prisma from '../config/db.js';
 import {
-  answerCallbackQuery, editMessageText, sendTelegramMessage, sendChannelPhoto, sendForceReply,
+  answerCallbackQuery, editMessageText, editMessageCaption, sendTelegramMessage,
+  sendChannelPhoto, sendForceReply, sendPhotoCard,
 } from '../services/notify/telegramBot.js';
 import { APPROVE_PREFIX, REJECT_PREFIX, INSTAGRAM_PREFIX, decisionSummary } from '../services/marketing/approvalNotice.js';
 import { nextTehranClockTime } from '../services/marketing/tehranTime.js';
@@ -169,7 +170,7 @@ async function handleMessage(message, deps) {
   if (prompt) {
     const handled = await handleReply(prompt, message.text, message.from?.id ?? '?');
     if (handled) {
-      await sendTelegramMessage({ chatId: fromChat, text: handled.text, buttons: handled.buttons });
+      await sendCard(fromChat, handled);
       return;
     }
   }
@@ -178,8 +179,10 @@ async function handleMessage(message, deps) {
   if (!parsed) return;
 
   try {
-    const { text, buttons } = await runCommand(parsed, deps);
+    const { text, buttons, cards } = await runCommand(parsed, deps);
     await sendTelegramMessage({ chatId: fromChat, text, buttons });
+    // بعضی دستورها (مثلِ /pending) علاوه بر سرصفحه، چند کارتِ عکس‌دار هم دارند.
+    for (const card of cards || []) await sendCard(fromChat, card);
   } catch (err) {
     console.error('[telegram-webhook] اجرای دستور ناموفق', parsed.name, err?.message);
     await sendTelegramMessage({ chatId: fromChat, text: 'خطای سرور. از پنل ادمین اقدام کن.' });
@@ -196,6 +199,25 @@ async function handleMessage(message, deps) {
  * می‌ماند و بعد هم تایم‌اوت می‌دهد — کاربر فکر می‌کند دکمه کار نکرده و
  * دوباره می‌زند.
  */
+/**
+ * کارت‌ها عکس دارند و منوها ندارند — و یک کارت باید در هر دو حالت برود.
+ *
+ * ⚠️ اگر تلگرام عکس را رد کند (آدرس در دسترس نبود، تصویر خراب بود)، *متن* هم
+ * از دست می‌رفت. پس شکستِ عکس به ارسالِ متنی برمی‌گردد: پستی که پیش‌نمایشش
+ * بی‌عکس است، هزار بار بهتر از پستی است که اصلاً نمی‌آید.
+ */
+async function sendCard(chatId, card) {
+  if (!card.photoUrl) return sendTelegramMessage({ chatId, ...card });
+
+  const res = await sendPhotoCard({
+    chatId, photoUrl: card.photoUrl, caption: card.text, buttons: card.buttons,
+  });
+  if (res.ok) return res;
+
+  console.error('[telegram] پیش‌نمایشِ عکس نرفت؛ متنی می‌فرستم.', res.error);
+  return sendTelegramMessage({ chatId, text: card.text, buttons: card.buttons });
+}
+
 async function runMarketingCallback(query, data, fromChat) {
   const actor = String(query.from?.id ?? '?');
   const slow = data.startsWith('mk:ty:') || data.startsWith('mk:now:');
@@ -206,18 +228,17 @@ async function runMarketingCallback(query, data, fromChat) {
     if (!slow) await answerCallbackQuery(query.id, out.toast || undefined);
 
     if (out.replace) {
-      await editMessageText({
-        chatId: fromChat,
-        messageId: query.message.message_id,
-        text: out.replace.text,
-        buttons: out.replace.buttons,
-      });
+      // ⚠️ همان پیام ممکن است عکس‌دار باشد (کارتِ محتوا) یا نه (منو). تلگرام
+      // برای هرکدام متدِ متفاوتی می‌خواهد و متدِ اشتباه با خطا رد می‌شود.
+      const isPhoto = Boolean(query.message?.photo?.length);
+      const common = { chatId: fromChat, messageId: query.message.message_id, buttons: out.replace.buttons };
+      await (isPhoto
+        ? editMessageCaption({ ...common, caption: out.replace.text })
+        : editMessageText({ ...common, text: out.replace.text }));
     }
     if (out.forceReply) await sendForceReply({ chatId: fromChat, text: out.forceReply });
-    if (out.send) await sendTelegramMessage({ chatId: fromChat, ...out.send });
-    for (const card of out.cards || []) {
-      await sendTelegramMessage({ chatId: fromChat, ...card });
-    }
+    if (out.send) await sendCard(fromChat, out.send);
+    for (const card of out.cards || []) await sendCard(fromChat, card);
   } catch (err) {
     console.error('[telegram-webhook] مارکتینگ ناموفق', data, err?.message);
     await sendTelegramMessage({

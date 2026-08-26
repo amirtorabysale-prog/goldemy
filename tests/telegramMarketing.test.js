@@ -120,3 +120,29 @@ test('زمانِ نامعتبر رد می‌شود، نه اینکه تاریخ�
     assert.equal(parseWhen(bad), null, bad);
   }
 });
+
+// ── پیش‌نمایشِ عکس ──
+
+test('کارت آدرسِ همان تصویری را دارد که منتشر می‌شود', async () => {
+  process.env.PUBLIC_URL = 'https://goldemy.org';
+  const { contentCard: card } = await import(
+    `../server/services/notify/telegramMarketing.js?p=${Date.now()}`
+  );
+  const out = card(draft);
+  assert.ok(out.photoUrl?.includes(CUID), 'پیش‌نمایش باید کارتِ همین محتوا باشد');
+  assert.ok(out.photoUrl.startsWith('https://'), 'تلگرام آدرسِ نسبی را نمی‌فهمد');
+});
+
+test('⚠️ کپشن زیرِ سقفِ ۱۰۲۴ می‌ماند و شناسه را از دست نمی‌دهد', () => {
+  // 🐛 برشِ کپشن یک بار خطِ شناسه را — که آخرِ متن است — می‌خورد. و چون کلِ
+  // ویرایش و زمان‌بندی شناسه را از همان متن بازمی‌خوانند، دکمه‌هایشان بی‌صدا
+  // از کار می‌افتادند. حالا شناسه بعد از برش اضافه می‌شود.
+  const card = contentCard({
+    ...draft,
+    title: 'ت'.repeat(200),
+    body: 'ب'.repeat(4000),
+    qualityIssues: [{ message: 'ا'.repeat(300) }],
+  });
+  assert.ok(card.text.length <= 1024, `${card.text.length} نویسه`);
+  assert.equal(contentIdFromReply(card.text.replace(/<[^>]+>/g, '')), CUID);
+});

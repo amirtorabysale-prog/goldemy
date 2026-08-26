@@ -117,6 +117,18 @@ export async function publishToChannel({ chatId, text, photoUrl }) {
 }
 
 /**
+ * ⚠️ پیامِ عکس‌دار «متن» ندارد، «کپشن» دارد — و `editMessageText` رویش با خطای
+ * `there is no text in the message to edit` رد می‌شود. کارت‌های مارکتینگ
+ * عکس دارند، پس بعد از هر اقدام باید از این راه به‌روز شوند.
+ */
+export async function editMessageCaption({ chatId, messageId, caption, buttons }) {
+  return call('editMessageCaption', {
+    chat_id: chatId, message_id: messageId, caption, parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: (buttons || []).map((row) => row.map((b) => ({ text: b.text, callback_data: b.callbackData }))) },
+  });
+}
+
+/**
  * پیامی که تلگرام کادرِ پاسخ را برایش باز می‌کند.
  *
  * ⚠️ این جایگزینِ «نشستِ کاربر» است: شناسه‌ی چیزی که ویرایش می‌شود داخلِ متنِ
@@ -140,6 +152,24 @@ export async function sendForceReply({ chatId, text }) {
  */
 export async function sendChannelPhoto({ chatId, photoUrl, caption }) {
   return call('sendPhoto', { chat_id: chatId, photo: photoUrl, caption });
+}
+
+/**
+ * عکس + کپشنِ HTML + دکمه — پیش‌نمایشِ همان چیزی که در کانال منتشر می‌شود.
+ *
+ * ⚠️ کپشنِ عکس سقفِ ۱۰۲۴ نویسه دارد (پیامِ متنی ۴۰۹۶). فراخوان مسئولِ کوتاه
+ * نگه داشتنش است، وگرنه تلگرام کلِ ارسال را رد می‌کند.
+ */
+export async function sendPhotoCard({ chatId, photoUrl, caption, buttons }) {
+  return call('sendPhoto', {
+    chat_id: chatId,
+    photo: photoUrl,
+    caption,
+    parse_mode: 'HTML',
+    ...(buttons?.length
+      ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callbackData }))) } }
+      : {}),
+  });
 }
 
 /** منوی دستورها در خودِ تلگرام (دکمه‌ی «/» کنارِ کادرِ نوشتن). */

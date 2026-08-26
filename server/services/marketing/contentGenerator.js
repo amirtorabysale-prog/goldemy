@@ -11,6 +11,7 @@ import { resolveModelName } from '../aiModel.js';
 import { BRAND_VOICE_RULES, HUGO_PERSONA_PROMPT, MESSAGE_STRUCTURE_HINT, PROMPT_VERSION } from './personas.js';
 import { CONTENT_TYPE_LABEL } from './contentTypes.js';
 import { fetchNews, newsBriefing } from './newsFeeds.js';
+import { marketPromptSection } from './marketSnapshot.js';
 
 const AI_TIMEOUT_MS = 30000;
 const DEFAULT_VARIANT_COUNT = 3;
@@ -78,16 +79,12 @@ ${briefing}
 `.trim();
 }
 
-/** قیمتِ زنده‌ی خودِ گلدمی — دقیق‌ترین دادهٔ در دسترس، و هیچ رقیبی ندارد. */
-export function buildMarketSection(market) {
-  if (!market?.gold?.value) return '';
-  const fmt = (v) => new Intl.NumberFormat('en-US').format(Math.round(v));
-  return `
-قیمتِ زنده‌ی همین لحظه از خودِ گلدمی (این عدد واقعی است و می‌توانی به آن استناد کنی):
-- طلای آبشده: ${fmt(market.gold.value)} تومان بر گرم
-${market.usd?.value ? `- دلار: ${fmt(market.usd.value)} تومان` : ''}
-`.trim();
-}
+/**
+ * 🐛 نسخه‌ی اول `oracle.gold.value` را «تومان بر گرم» برچسب می‌زد، در حالی که
+ * آن عدد **دلار بر اونس** است. مدل پستی نوشت با «نرخ طلا ۴۶۱۴ تومان» — چهار
+ * مرتبه‌ی بزرگی خطا. واحدها حالا در marketSnapshot.js زندگی می‌کنند.
+ */
+export { marketPromptSection as buildMarketSection } from './marketSnapshot.js';
 
 function buildPrompt({ channel, type, topic, tone, length, recentTopics, briefing, market }) {
   const persona = isHugoContent(channel, type) ? HUGO_PERSONA_PROMPT : '';
@@ -119,7 +116,7 @@ ${Array.isArray(channel.forbiddenWords) && channel.forbiddenWords.length ? `- ا
 ${Array.isArray(channel.forbiddenTopics) && channel.forbiddenTopics.length ? `- این موضوعات مطلقاً ممنوع‌اند: ${channel.forbiddenTopics.join('، ')}` : ''}
 ${topic ? `موضوعِ مشخصی که باید دربارهٔ آن بنویسی: «${topic}»` : 'موضوع را خودت با توجه به دسته‌ی کانال انتخاب کن.'}
 
-${buildMarketSection(market)}
+${marketPromptSection(market)}
 
 ${needsNews(type) ? buildNewsSection(briefing) : ''}
 

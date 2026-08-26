@@ -17,7 +17,7 @@ import express from 'express';
 import prisma from '../config/db.js';
 import { renderCard, CARD_SIZES } from '../services/marketing/cardRenderer.js';
 import { CONTENT_TYPE_LABEL } from '../services/marketing/contentTypes.js';
-import { PriceService } from '../services/priceService.js';
+import { marketSnapshot } from '../services/marketing/marketSnapshot.js';
 
 /** فقط این نوع‌ها کادرِ قیمت می‌گیرند — «نکته‌ی هوگو» با یک عدد ربطی ندارد. */
 const PRICE_TYPES = new Set(['MARKET_NEWS', 'GOLDEMY_STATS']);
@@ -34,12 +34,15 @@ export default function createMarketingCardRoutes() {
       });
       if (!content) return res.status(404).end();
 
+      // ⚠️ `gram`، نه `oracle.gold.value`. آن یکی دلار بر اونس است و کارت
+      // زیرش نوشته بود «تومان بر گرم» — چهار مرتبه‌ی بزرگی خطا، روی تصویری
+      // که قرار بود در کانالِ عمومی منتشر شود.
       const png = renderCard({
         size,
         kicker: CONTENT_TYPE_LABEL[content.type] || null,
         title: content.title || '',
         body: content.body || '',
-        price: PRICE_TYPES.has(content.type) ? PriceService.getDiagnostics()?.gold?.value : null,
+        price: PRICE_TYPES.has(content.type) ? marketSnapshot().gram : null,
       });
 
       res.set('Content-Type', 'image/png');

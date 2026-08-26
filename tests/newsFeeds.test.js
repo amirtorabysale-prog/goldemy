@@ -139,11 +139,29 @@ test('بخشِ خبری، مدل را به همان فهرست محدود می�
   assert.ok(text.includes('Gold up'));
 });
 
-test('قیمتِ زنده فقط وقتی هست که واقعاً عددی باشد', async () => {
-  const { buildMarketSection } = await import('../server/services/marketing/contentGenerator.js');
-  assert.equal(buildMarketSection(null), '');
-  assert.equal(buildMarketSection({ gold: {} }), '');
-  const text = buildMarketSection({ gold: { value: 4619.56 }, usd: { value: 198000 } });
-  assert.ok(text.includes('4,620'));
-  assert.ok(text.includes('198,000'));
+test('⚠️ واحدِ هر قیمت صریح نوشته می‌شود', async () => {
+  // 🐛 نسخه‌ی اول `oracle.gold.value` را «تومان بر گرم» برچسب زد، در حالی که
+  // آن عدد **دلار بر اونس** است (priceService.js خطِ ۲۹). مدل پستی نوشت با
+  // «نرخ طلا ۴۶۱۴ تومان» — چهار مرتبه‌ی بزرگی خطا، در یک محصولِ مالی.
+  const { marketPromptSection } = await import('../server/services/marketing/marketSnapshot.js');
+
+  assert.equal(marketPromptSection(null), '');
+  assert.equal(marketPromptSection({}), '');
+
+  const text = marketPromptSection({
+    gram: 9_150_000, mazne: 42_000_000, usdIrt: 198_000, spotUsd: 4619.56,
+  });
+  assert.match(text, /9,150,000 تومان بر هر گرم/);
+  assert.match(text, /4,620 دلار/);
+  // نشانه‌ی صریح، تنها چیزی است که مدل را از جابه‌جا کردنِ واحدها بازمی‌دارد.
+  assert.ok(text.includes('دلار بر اونس، نه تومان'));
+  assert.ok(text.includes('واحدها را جابه‌جا نکن'));
+});
+
+test('قیمتِ بذر (seed) به مدل داده نمی‌شود', async () => {
+  const { marketPromptSection } = await import('../server/services/marketing/marketSnapshot.js');
+  // فقط تومانِ واقعی — بدونِ اونس، چون منبعش هنوز upstream نشده.
+  const text = marketPromptSection({ gram: 9_150_000, spotUsd: null });
+  assert.ok(text.includes('9,150,000'));
+  assert.ok(!text.includes('اونسِ جهانی'));
 });

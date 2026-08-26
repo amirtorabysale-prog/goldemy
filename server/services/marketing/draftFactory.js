@@ -10,7 +10,7 @@
 import prisma from '../../config/db.js';
 import { generateContentVariants } from './contentGenerator.js';
 import { checkContentQuality } from './qualityCheck.js';
-import { PriceService } from '../priceService.js';
+import { marketSnapshot } from './marketSnapshot.js';
 
 const RECENT_SAMPLE = 30;
 
@@ -37,8 +37,8 @@ export async function generateDrafts({ channel, type, topic, tone, length, creat
 
   const { variants, promptVersion } = await generateContentVariants({
     channel, type, topic, tone, length, recentTopics,
-    // قیمتِ زنده‌ی خودمان — تنها عددی که مدل حق دارد به آن استناد کند.
-    market: PriceService.getDiagnostics(),
+    // قیمتِ زنده با واحدهای درست — نه خروجیِ خامِ اوراکل که اونسِ دلاری است.
+    market: marketSnapshot(),
   });
 
   const created = [];

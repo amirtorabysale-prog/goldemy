@@ -18,9 +18,7 @@
 
 import prisma from '../../config/db.js';
 import { escapeHtml } from './adminNotify.js';
-import {
-  sendTelegramMessage, editMessageText, answerCallbackQuery, sendForceReply,
-} from './telegramBot.js';
+import { cardUrl } from '../../routes/marketingCard.js';
 import { CONTENT_TYPES, CONTENT_TYPE_LABEL, CONTENT_TYPE_IDS } from '../marketing/contentTypes.js';
 import { generateDrafts, reviseContent } from '../marketing/draftFactory.js';
 import {
@@ -52,6 +50,13 @@ const ID_MARK = 'شناسه: ';
 
 const QUEUE_MAX = 8;
 const PREVIEW = 350;
+
+/**
+ * ⚠️ کارت با عکس می‌رود، و کپشنِ عکس در تلگرام سقفِ ۱۰۲۴ نویسه دارد — نه ۴۰۹۶.
+ * اگر رد شود، تلگرام کلِ ارسال را برمی‌گرداند و ادمین *هیچ* پیامی نمی‌گیرد،
+ * نه پیامِ بریده. پس این‌جا کوتاه می‌شود، آن‌جا نه.
+ */
+const CAPTION_MAX = 1000;
 
 const idLine = (contentId) => `\n<code>${ID_MARK}${contentId}</code>`;
 
@@ -170,7 +175,6 @@ export function contentCard(content) {
   const body = String(content.body || '');
   lines.push('', escapeHtml(body.length > PREVIEW ? `${body.slice(0, PREVIEW)}…` : body));
   if (content.cta) lines.push('', `↩️ ${escapeHtml(content.cta)}`);
-  lines.push(idLine(content.id));
 
   const decided = ['PUBLISHED', 'PUBLISHING', 'CANCELLED'].includes(content.status);
   const buttons = decided ? [] : [
@@ -188,7 +192,30 @@ export function contentCard(content) {
     ],
   ];
 
-  return { text: lines.join('\n'), buttons };
+  // ⚠️ خطِ شناسه *بعد* از بریدن اضافه می‌شود. اگر پیش از آن اضافه شود، برشِ
+  // کپشن همان خط را می‌خورد — و چون کلِ ویرایش و زمان‌بندی شناسه را از همین
+  // متن بازمی‌خوانند، دکمه‌هایشان بی‌صدا از کار می‌افتادند.
+  const idText = idLine(content.id);
+  const text = clampCaption(lines.join('\n'), idText.length) + idText;
+
+  // ⚠️ همان تصویری که واقعاً منتشر می‌شود، نه یک پیش‌نمایشِ تقریبی: هر دو از
+  // `cardUrl` می‌آیند. اگر PUBLIC_URL نباشد، عکس نیست و کارت متنی می‌ماند —
+  // همان‌طور که خودِ پست هم بی‌عکس منتشر می‌شود.
+  return { text, buttons, photoUrl: cardUrl(content.id) };
+}
+
+/**
+ * بریدن بدونِ شکستنِ تگِ HTML — تگِ نیمه، ارسال را با خطای entity parsing رد
+ * می‌کند. `<code>` شناسه آخرِ متن است، پس اگر برش لازم شد، از وسطِ *متن* برش
+ * می‌خورد نه از انتها.
+ */
+function clampCaption(text, reserved = 0) {
+  const limit = CAPTION_MAX - reserved;
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const lastOpen = cut.lastIndexOf('<');
+  const lastClose = cut.lastIndexOf('>');
+  return `${lastOpen > lastClose ? cut.slice(0, lastOpen) : cut}…`;
 }
 
 // ══════════════════════════════════════════════
