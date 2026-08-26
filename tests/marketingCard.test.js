@@ -213,7 +213,6 @@ test('هوگو فقط وقتی می‌آید که داده شود، و متن ا
 
   assert.ok(!without.includes('<image'));
   assert.ok(withHugo.includes('<image'));
-  assert.ok(withHugo.includes('clip-path'), 'هوگو باید داخلِ دایره بریده شود');
 
   // ⚠️ عرضِ متن باید کم شود، وگرنه تیتر روی تصویر می‌افتد.
   const lines = (s) => (s.match(/font-weight="700" fill="#ffffff"/g) || []).length;
@@ -224,9 +223,10 @@ test('تصویرِ هوگو کش می‌شود و حالتِ ناموجود کا
   const { hugoImage } = await import('../server/services/marketing/cardRenderer.js');
   assert.equal(hugoImage(null), null);
   assert.equal(hugoImage('there-is-no-such-mood'), null);
-  const first = hugoImage('determined');
+  // `neutral-friendly` خروجیِ scripts/marketing/hugo-cutout.mjs است.
+  const first = hugoImage('neutral-friendly');
   assert.ok(first?.startsWith('data:image/png;base64,'));
-  assert.equal(hugoImage('determined'), first, 'بار دوم باید از کش بیاید');
+  assert.equal(hugoImage('neutral-friendly'), first, 'بار دوم باید از کش بیاید');
 });
 
 test('🐛 خطِ خالیِ بینِ بندها روی کارت حفظ می‌شود', async () => {
@@ -241,4 +241,18 @@ test('🐛 خطِ خالیِ بینِ بندها روی کارت حفظ می‌�
 test('خطِ خالیِ ابتدای متن نادیده گرفته می‌شود', async () => {
   const { wrapText: wrap } = await import('../server/services/marketing/cardRenderer.js');
   assert.equal(wrap('\n\nمتن', 600, 30)[0], 'متن');
+});
+
+test('هوگو بدونِ دایره و بالای خطِ فوتر می‌ایستد', async () => {
+  // ⚠️ نسخه‌ی اول هوگو را داخلِ دایره می‌برید، چون تصویرِ آن‌موقع پس‌زمینه
+  // داشت. حالا که بریده و شفاف است، دایره فقط بدنش را قیچی می‌کند.
+  const { buildCardSvg: build, CARD_SIZES: sizes } = await import(
+    '../server/services/marketing/cardRenderer.js'
+  );
+  const svg = build({ type: 'HUGO_TIP', title: 'ت', hugoDataUri: 'data:image/png;base64,AA==' });
+
+  assert.ok(!svg.includes('clipPath'), 'تصویرِ بریده نباید دوباره بریده شود');
+  const img = svg.match(/<image[^>]*y="(\d+)"[^>]*height="(\d+)"/);
+  const bottom = Number(img[1]) + Number(img[2]);
+  assert.ok(bottom < sizes.telegram.h - 30, `هوگو تا ${bottom} می‌آید و روی فوتر می‌افتد`);
 });

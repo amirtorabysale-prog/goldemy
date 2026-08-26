@@ -131,6 +131,9 @@ export const CARD_SIZES = {
 
 const PRICE_BOX_H = 120;
 
+/** جای خطِ «goldemy.org» در پایینِ کارت. */
+const FOOTER_ROOM = 34;
+
 /** ناحیه‌های رزروشده‌ی دو سرِ کادرِ قیمت — نمودار فقط بینِ این دو جا دارد. */
 const CHANGE_ZONE = 170;
 const PRICE_ZONE = 350;
@@ -317,7 +320,7 @@ export function buildCardSvg({
   const titleSize = square ? 60 : 52;
   const bodySize = square ? 34 : 28;
 
-  const hugoSize = square ? 300 : 230;
+  const hugoSize = square ? 380 : 300;
   // ⚠️ وقتی هوگو هست، متن باید از او فاصله بگیرد وگرنه روی هم می‌افتند.
   const textWidth = w - pad * 2 - (hugoDataUri ? hugoSize + 32 : 0);
 
@@ -356,15 +359,25 @@ export function buildCardSvg({
 
   if (hugoDataUri) {
     // ⚠️ سمتِ چپ، چون کارت راست‌به‌چپ است و متن از راست شروع می‌شود.
-    const hy = Math.round(h * 0.5 - hugoSize / 2);
-    const cx = pad + hugoSize / 2;
-    const cy = hy + hugoSize / 2;
+    //
+    // ⚠️ بدونِ دایره و بدونِ قاب. نسخه‌ی اول هوگو را داخلِ یک دایره می‌برید،
+    // چون تصویرِ آن‌موقع پس‌زمینه‌ی کتابخانه داشت و باید پنهان می‌شد. حالا که
+    // تصویرها بریده و شفاف‌اند، دایره فقط بدنش را قیچی می‌کند.
+    //
+    // پایین‌چین است تا روی کفِ کارت *بایستد*، نه اینکه وسطِ هوا شناور باشد.
+    // ⚠️ پایش باید *بالای* خطِ فوتر بنشیند. بدونِ این فاصله، هوگو روی
+    // «goldemy.org» می‌ایستاد.
+    const hy = h - pad - FOOTER_ROOM - hugoSize;
+    const glowR = Math.round(hugoSize * 0.55);
     parts.push(
-      `<defs><clipPath id="hc"><circle cx="${cx}" cy="${cy}" r="${hugoSize / 2}"/></clipPath></defs>`,
+      // هاله‌ی ملایمِ پشتِ هوگو — او را از پس‌زمینه جدا می‌کند بدونِ خطِ سخت.
+      `<defs><radialGradient id="hg">`
+      + `<stop offset="0" stop-color="${theme.accent}" stop-opacity="0.18"/>`
+      + `<stop offset="1" stop-color="${theme.accent}" stop-opacity="0"/>`
+      + '</radialGradient></defs>'
+      + `<circle cx="${pad + hugoSize / 2}" cy="${hy + hugoSize * 0.55}" r="${glowR}" fill="url(#hg)"/>`,
       `<image href="${hugoDataUri}" x="${pad}" y="${hy}" width="${hugoSize}" height="${hugoSize}"`
-      + ' clip-path="url(#hc)"/>',
-      `<circle cx="${cx}" cy="${cy}" r="${hugoSize / 2}" fill="none"`
-      + ` stroke="${theme.accent}" stroke-width="4" opacity="0.7"/>`,
+      + ' preserveAspectRatio="xMidYMax meet"/>',
     );
   }
 

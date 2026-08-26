@@ -30,11 +30,17 @@ const PRICE_TYPES = new Set(['MARKET_NEWS', 'GOLDEMY_STATS']);
  * فقط جا را تنگ می‌کند و از عدد می‌دزدد. هوگو جایی می‌آید که *خودش* حرف
  * می‌زند — نکته، ریسک، روانشناسی، آموزش.
  */
+/**
+ * ⚠️ فعلاً همه به یک حالت می‌روند چون فقط یک تصویر داریم. وقتی بقیه‌ی
+ * حالت‌ها آمدند، فقط همین جدول عوض می‌شود — `hugoImage` هر نامی را که فایلش
+ * موجود باشد برمی‌دارد و نبودِ فایل کارت را نمی‌شکند.
+ */
 const HUGO_MOOD = {
-  HUGO_TIP: 'determined',
-  RISK_MANAGEMENT: 'alert',
-  PSYCHOLOGY: 'skeptical',
-  EDUCATIONAL: 'focused',
+  HUGO_TIP: 'neutral-friendly',
+  RISK_MANAGEMENT: 'neutral-friendly',
+  PSYCHOLOGY: 'neutral-friendly',
+  EDUCATIONAL: 'neutral-friendly',
+  PRODUCT_FEATURE: 'neutral-friendly',
 };
 
 export default function createMarketingCardRoutes() {
