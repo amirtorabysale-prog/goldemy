@@ -15,7 +15,9 @@
 
 import express from 'express';
 import prisma from '../config/db.js';
-import { answerCallbackQuery, editMessageText, sendTelegramMessage, sendChannelPhoto } from '../services/notify/telegramBot.js';
+import {
+  answerCallbackQuery, editMessageText, sendTelegramMessage, sendChannelPhoto, sendForceReply,
+} from '../services/notify/telegramBot.js';
 import { APPROVE_PREFIX, REJECT_PREFIX, INSTAGRAM_PREFIX, decisionSummary } from '../services/marketing/approvalNotice.js';
 import { nextTehranClockTime } from '../services/marketing/tehranTime.js';
 import {
@@ -23,6 +25,7 @@ import {
 } from '../services/notify/telegramCommands.js';
 import { updateIncidentStatus } from '../services/incidents.js';
 import { cardUrl } from './marketingCard.js';
+import { handleMarketingCallback, handleReply } from '../services/notify/telegramMarketing.js';
 
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ALERT_CHAT_ID || '';
 
@@ -74,6 +77,12 @@ export default function createTelegramWebhookRoutes(deps = {}) {
     // ── نسخه‌ی مربعِ اینستاگرام ──
     if (data.startsWith(INSTAGRAM_PREFIX)) {
       await handleInstagramButton(query, data.slice(INSTAGRAM_PREFIX.length), fromChat);
+      return res.json({ ok: true });
+    }
+
+    // ── گردشِ کارِ مارکتینگ ──
+    if (data.startsWith('mk:')) {
+      await runMarketingCallback(query, data, fromChat);
       return res.json({ ok: true });
     }
 
@@ -153,6 +162,18 @@ async function handleMessage(message, deps) {
   const fromChat = String(message.chat?.id ?? '');
   if (!ADMIN_CHAT_ID || fromChat !== String(ADMIN_CHAT_ID)) return;
 
+  // ⚠️ پاسخ به یک force_reply *قبل* از تجزیه‌ی دستور بررسی می‌شود: متنِ تازه‌ی
+  // یک پست ممکن است خودش با «/» شروع شود و آن‌وقت به‌جای ویرایش، دستور
+  // حساب می‌شد.
+  const prompt = message.reply_to_message?.text;
+  if (prompt) {
+    const handled = await handleReply(prompt, message.text, message.from?.id ?? '?');
+    if (handled) {
+      await sendTelegramMessage({ chatId: fromChat, text: handled.text, buttons: handled.buttons });
+      return;
+    }
+  }
+
   const parsed = parseCommand(message.text);
   if (!parsed) return;
 
@@ -162,6 +183,47 @@ async function handleMessage(message, deps) {
   } catch (err) {
     console.error('[telegram-webhook] اجرای دستور ناموفق', parsed.name, err?.message);
     await sendTelegramMessage({ chatId: fromChat, text: 'خطای سرور. از پنل ادمین اقدام کن.' });
+  }
+}
+
+/**
+ * گردشِ کارِ مارکتینگ. هر اقدام می‌تواند سه چیز برگرداند و هر سه اختیاری‌اند:
+ * `replace` همان پیام را عوض می‌کند، `send`/`cards` پیامِ تازه می‌فرستد، و
+ * `forceReply` کادرِ پاسخ باز می‌کند.
+ *
+ * ⚠️ `answerCallbackQuery` باید *زودتر* از کارهای کند بیاید. تولیدِ محتوا با
+ * AI چند ثانیه طول می‌کشد و تلگرام تا این پاسخ نیاید، ساعتِ چرخان روی دکمه
+ * می‌ماند و بعد هم تایم‌اوت می‌دهد — کاربر فکر می‌کند دکمه کار نکرده و
+ * دوباره می‌زند.
+ */
+async function runMarketingCallback(query, data, fromChat) {
+  const actor = String(query.from?.id ?? '?');
+  const slow = data.startsWith('mk:ty:') || data.startsWith('mk:now:');
+  if (slow) await answerCallbackQuery(query.id, 'در حالِ انجام…');
+
+  try {
+    const out = await handleMarketingCallback(data, actor);
+    if (!slow) await answerCallbackQuery(query.id, out.toast || undefined);
+
+    if (out.replace) {
+      await editMessageText({
+        chatId: fromChat,
+        messageId: query.message.message_id,
+        text: out.replace.text,
+        buttons: out.replace.buttons,
+      });
+    }
+    if (out.forceReply) await sendForceReply({ chatId: fromChat, text: out.forceReply });
+    if (out.send) await sendTelegramMessage({ chatId: fromChat, ...out.send });
+    for (const card of out.cards || []) {
+      await sendTelegramMessage({ chatId: fromChat, ...card });
+    }
+  } catch (err) {
+    console.error('[telegram-webhook] مارکتینگ ناموفق', data, err?.message);
+    await sendTelegramMessage({
+      chatId: fromChat,
+      text: `نشد: ${escapeForEdit(String(err?.message || 'خطای نامشخص').slice(0, 300))}`,
+    });
   }
 }
 

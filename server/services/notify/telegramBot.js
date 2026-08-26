@@ -62,9 +62,12 @@ export async function answerCallbackQuery(callbackQueryId, text) {
 }
 
 /** متنِ پیامِ قبلی را عوض می‌کند تا دکمه‌های مصرف‌شده دیگر قابلِ فشردن نباشند. */
-export async function editMessageText({ chatId, messageId, text }) {
+export async function editMessageText({ chatId, messageId, text, buttons }) {
   return call('editMessageText', {
     chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML', disable_web_page_preview: true,
+    // ⚠️ نبودِ این کلید یعنی «دکمه‌ها را دست نزن»، نه «پاکشان کن». برای منویی
+    // که با هر ضربه عوض می‌شود، دکمه‌های قدیمی باید صریحاً برداشته شوند.
+    reply_markup: { inline_keyboard: (buttons || []).map((row) => row.map((b) => ({ text: b.text, callback_data: b.callbackData }))) },
   });
 }
 
@@ -111,6 +114,22 @@ export async function publishToChannel({ chatId, text, photoUrl }) {
   return call('sendMessage', {
     chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: false,
   }, token);
+}
+
+/**
+ * پیامی که تلگرام کادرِ پاسخ را برایش باز می‌کند.
+ *
+ * ⚠️ این جایگزینِ «نشستِ کاربر» است: شناسه‌ی چیزی که ویرایش می‌شود داخلِ متنِ
+ * همین پیام است، و در پاسخ به‌صورت `reply_to_message` برمی‌گردد. یعنی سرور
+ * هیچ حالتی نگه نمی‌دارد و ری‌استارت وسطِ ویرایش چیزی را خراب نمی‌کند.
+ */
+export async function sendForceReply({ chatId, text }) {
+  return call('sendMessage', {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    reply_markup: { force_reply: true, input_field_placeholder: 'همین‌جا بنویس…' },
+  });
 }
 
 /**

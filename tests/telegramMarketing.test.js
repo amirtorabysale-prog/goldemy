@@ -1,0 +1,122 @@
+/**
+ * گردشِ کارِ مارکتینگ در بات — بخش‌های خالص.
+ *
+ * ⚠️ آنچه اینجا محافظت می‌شود، همان چیزی است که در تلگرام بی‌صدا می‌شکند:
+ * سقفِ ۶۴ بایتیِ callback_data، و بازخوانیِ شناسه از پیامی که ادمین به آن
+ * reply زده — چون *تمامِ* حالتِ ویرایش در همان متن زندگی می‌کند و اگر خوانده
+ * نشود، ویرایش بی‌سر و صدا نادیده گرفته می‌شود.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MK, BOT_TYPES, contentCard, typePicker, parseWhen,
+  contentIdFromReply, isEditPrompt, isWhenPrompt,
+} from '../server/services/notify/telegramMarketing.js';
+import { CONTENT_TYPE_IDS } from '../server/services/marketing/contentTypes.js';
+
+const CUID = 'clz9k2h4x0000abcdefghijkl';
+
+const draft = {
+  id: CUID,
+  title: 'دلار عقب نشست',
+  body: 'متنِ پست.',
+  type: 'MARKET_NEWS',
+  status: 'DRAFT',
+  qualityScore: 82,
+  qualityIssues: [],
+  channel: { name: 'کانال اصلی', slug: 'main' },
+};
+
+const allButtons = (card) => card.buttons.flat();
+
+test('⚠️ هیچ callback_data از سقفِ ۶۴ بایتِ تلگرام رد نمی‌شود', () => {
+  const cards = [contentCard(draft), typePicker(CUID)];
+  for (const card of cards) {
+    for (const b of allButtons(card)) {
+      assert.ok(
+        Buffer.byteLength(b.callbackData) <= 64,
+        `${b.callbackData} — ${Buffer.byteLength(b.callbackData)} بایت`,
+      );
+    }
+  }
+});
+
+test('همه‌ی نوع‌های باتِ تولید، نوعِ معتبرِ محصول‌اند', () => {
+  for (const t of BOT_TYPES) assert.ok(CONTENT_TYPE_IDS.includes(t), t);
+});
+
+test('کارتِ پیش‌نویس هر شش اقدام را دارد', () => {
+  const data = allButtons(contentCard(draft)).map((b) => b.callbackData);
+  for (const prefix of [MK.approve, MK.now, MK.edit, MK.when, MK.reject]) {
+    assert.ok(data.some((d) => d.startsWith(prefix)), prefix);
+  }
+  assert.ok(data.some((d) => d.startsWith('mkt:i:')), 'دکمه‌ی اینستاگرام');
+});
+
+test('محتوای منتشرشده دیگر دکمه‌ی اقدام ندارد', () => {
+  // ⚠️ وگرنه فشردنِ دکمه‌ی یک پستِ قدیمی، دوباره منتشرش می‌کند.
+  for (const status of ['PUBLISHED', 'PUBLISHING', 'CANCELLED']) {
+    assert.equal(contentCard({ ...draft, status }).buttons.length, 0, status);
+  }
+});
+
+test('ایرادهای کیفیت بالای متن دیده می‌شوند', () => {
+  const card = contentCard({
+    ...draft, qualityScore: 40,
+    qualityIssues: [{ message: 'وعده‌ی سود' }, { message: 'CTA ندارد' }],
+  });
+  const issuesAt = card.text.indexOf('وعده‌ی سود');
+  const bodyAt = card.text.indexOf('متنِ پست');
+  assert.ok(issuesAt > -1 && issuesAt < bodyAt, 'ایرادها باید پیش از متن بیایند');
+});
+
+test('متنِ کاربر و مدل در کارت escape می‌شود', () => {
+  const card = contentCard({ ...draft, title: '<b>هک</b>', body: 'a & b' });
+  assert.ok(card.text.includes('&lt;b&gt;'));
+  assert.ok(!card.text.includes('<b>هک'));
+});
+
+// ── بازخوانیِ شناسه از reply ──
+
+test('⚠️ شناسه از پیامی که به آن reply شده بازخوانده می‌شود', () => {
+  const card = contentCard(draft);
+  assert.equal(contentIdFromReply(card.text.replace(/<[^>]+>/g, '')), CUID);
+});
+
+test('پیامی بدونِ شناسه، null می‌دهد', () => {
+  assert.equal(contentIdFromReply('یک پیامِ معمولی'), null);
+  assert.equal(contentIdFromReply(''), null);
+  assert.equal(contentIdFromReply(null), null);
+});
+
+test('دو نوعِ درخواستِ پاسخ از هم تفکیک می‌شوند', () => {
+  const edit = `✏️ متنِ تازه را در پاسخِ همین پیام بفرست.\nشناسه: ${CUID}`;
+  const when = `🕐 زمان را در پاسخِ همین پیام بفرست.\nشناسه: ${CUID}`;
+  assert.ok(isEditPrompt(edit) && !isWhenPrompt(edit));
+  assert.ok(isWhenPrompt(when) && !isEditPrompt(when));
+});
+
+// ── زمان ──
+
+test('ساعتِ تنها یعنی نزدیک‌ترین باری که به آن می‌رسیم', () => {
+  const when = parseWhen('20:30');
+  assert.ok(when instanceof Date);
+  assert.ok(when.getTime() > Date.now(), 'زمانِ گذشته بی‌معناست');
+});
+
+test('ارقام فارسی در زمان هم پذیرفته می‌شوند', () => {
+  assert.ok(parseWhen('۲۰:۳۰') instanceof Date);
+});
+
+test('+N یعنی N دقیقه‌ی دیگر', () => {
+  const when = parseWhen('+45');
+  const delta = (when.getTime() - Date.now()) / 60_000;
+  assert.ok(delta > 44 && delta < 46, `${delta} دقیقه`);
+});
+
+test('زمانِ نامعتبر رد می‌شود، نه اینکه تاریخِ عجیب بسازد', () => {
+  for (const bad of ['فردا', '99:99', '25:00', '20:99', '', 'abc', '2030']) {
+    assert.equal(parseWhen(bad), null, bad);
+  }
+});

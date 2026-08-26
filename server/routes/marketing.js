@@ -234,45 +234,9 @@ export function createMarketingRoutes() {
       const tone = req.body?.tone ? String(req.body.tone).trim() : undefined;
       const length = req.body?.length ? Math.floor(Number(req.body.length)) : undefined;
 
-      const recent = await prisma.marketingContent.findMany({
-        where: { channelId: channel.id },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-        select: { topic: true, title: true, body: true },
+      const created = await generateDrafts({
+        channel, type: req.body.type, topic, tone, length, createdBy: req.admin.id,
       });
-      const recentTopics = recent.map((r) => r.topic || r.title).filter(Boolean);
-
-      const { variants, promptVersion } = await generateContentVariants({
-        channel, type: req.body.type, topic, tone, length, recentTopics,
-        // قیمتِ زنده‌ی خودمان — تنها عددی که مدل حق دارد به آن استناد کند.
-        market: PriceService.getDiagnostics(),
-      });
-
-      const created = [];
-      for (const variant of variants) {
-        const quality = checkContentQuality(
-          { title: variant.title, body: variant.body, cta: variant.cta, topic: topic || variant.title },
-          channel,
-          recent,
-        );
-        const row = await prisma.marketingContent.create({
-          data: {
-            channelId: channel.id,
-            type: req.body.type,
-            topic: topic || variant.title,
-            title: variant.title,
-            body: variant.body,
-            cta: variant.cta || null,
-            status: 'DRAFT',
-            aiGenerated: true,
-            aiPromptVersion: promptVersion,
-            qualityScore: quality.score,
-            qualityIssues: quality.issues,
-            createdBy: req.admin.id,
-          },
-        });
-        created.push(row);
-      }
 
       await audit(req.admin, 'marketing.content.generate', {
         targetId: channel.id, detail: { type: req.body.type, count: created.length },

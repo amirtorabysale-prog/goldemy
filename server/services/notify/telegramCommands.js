@@ -19,6 +19,8 @@
 import prisma from '../../config/db.js';
 import { listIncidents, updateIncidentStatus } from '../incidents.js';
 import { escapeHtml } from './adminNotify.js';
+import { marketingMenu } from './telegramMarketing.js';
+import { notifyContentAwaitingApproval } from '../marketing/approvalNotice.js';
 
 /**
  * ⚠️ callback_data تلگرام حداکثر ۶۴ بایت است (همان محدودیتی که
@@ -30,6 +32,7 @@ export const REPORT_DONE_PREFIX = 'rep:d:';
 
 /** منبعِ یکتای فهرستِ دستورها — هم `/help` از این ساخته می‌شود هم منوی BotFather. */
 export const COMMANDS = [
+  { name: 'marketing', usage: '/marketing', about: 'تولید، بررسی، ویرایش و انتشارِ محتوا' },
   { name: 'status', usage: '/status', about: 'قیمت‌ها، منابع دلار، بار سرور، کاربران آنلاین' },
   { name: 'users', usage: '/users', about: 'کل کاربران، تازه‌های امروز، فعالِ 24 ساعت' },
   { name: 'reports', usage: '/reports', about: 'گزارش‌های بازِ کاربران' },
@@ -170,15 +173,18 @@ export function formatIncidents({ total, rows }) {
   return lines.join('\n');
 }
 
+/**
+ * ⚠️ این فقط سرصفحه است — خودِ محتواها بعدش هرکدام در پیامِ *جداگانه* با
+ * دکمه‌های خودشان می‌آیند.
+ *
+ * 🐛 نسخه‌ی اول یک فهرستِ متنی می‌داد و می‌گفت «پیامِ خودِ هر محتوا را بالاتر
+ * پیدا کن» — ولی آن پیام فقط وقتی وجود داشت که برنامه‌ریزِ روزانه ساخته باشدش.
+ * محتوایی که ادمین دستی از پنل تولید می‌کرد هیچ اعلانی نداشت، پس `/pending`
+ * یک بن‌بست بود: می‌گفت چیزی منتظر است و هیچ راهی برای تأییدش نمی‌داد.
+ */
 export function formatPending(rows) {
   if (!rows.length) return '✅ <b>محتوای منتظرِ تأیید</b>\n\nچیزی منتظر نیست.';
-
-  const lines = [`📣 <b>${n(rows.length)} محتوا منتظرِ تأیید</b>`, ''];
-  for (const c of rows.slice(0, LIST_MAX)) {
-    lines.push(`• ${escapeHtml(c.title || '—')} — ${escapeHtml(c.channel?.name || c.channel?.slug || '—')}`);
-  }
-  lines.push('', 'برای تأیید، پیامِ خودِ هر محتوا را بالاتر پیدا کن و دکمه‌اش را بزن.');
-  return lines.join('\n');
+  return `📣 <b>${n(rows.length)} محتوا منتظرِ تأیید</b>\n\nهرکدام را جدا می‌فرستم؛ دکمه‌ها زیرِ خودشان‌اند.`;
 }
 
 // ══════════════════════════════════════════════
@@ -199,6 +205,10 @@ export async function runCommand({ name, args }, deps = {}) {
     case 'start':
     case 'help':
       return { text: helpText() };
+
+    case 'm':
+    case 'marketing':
+      return marketingMenu();
 
     case 'status': {
       const snapshot = deps.getStatus?.();
@@ -246,7 +256,10 @@ export async function runCommand({ name, args }, deps = {}) {
         take: LIST_MAX,
         include: { channel: true },
       });
-      return { text: formatPending(rows) };
+      // ⚠️ همان کارتی که `/marketing` می‌سازد، نه یک قالبِ دوم: دو نمایشِ
+      // متفاوت برای یک چیز یعنی دو مجموعه دکمه که با اولین تغییر از هم جدا
+      // می‌افتند. سرصفحه اول می‌رود تا ترتیبِ چت منطقی بماند.
+      return { text: formatPending(rows), cards: rows.map(contentCard) };
     }
 
     case 'announce':
