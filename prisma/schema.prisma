@@ -1141,6 +1141,12 @@ model MarketingContent {
   type              String
   topic             String?
   title             String?
+  /**
+   * یک جمله‌ی کوتاه و پرکشش — *همه‌ی* چیزی که در کپشنِ تلگرام دیده می‌شود.
+   * متنِ اصلی (body) روی خودِ تصویر می‌رود. کپشنِ بلند در تلگرام خوانده
+   * نمی‌شود و با تصویری که همان حرف را می‌زند، دوباره‌کاری است.
+   */
+  hook              String?
   body              String    @db.Text
   cta               String?
   mediaUrl          String?
@@ -1195,10 +1201,18 @@ model MarketingPlanItem {
  * با تأییدِ دومرحله‌ای در UI) از این کلید عبور نمی‌کند.
  */
 model MarketingSetting {
-  id                String   @id @default("global")
-  automationEnabled Boolean  @default(false)
-  updatedBy         String?
-  updatedAt         DateTime @updatedAt
+  id                String  @id @default("global")
+  automationEnabled Boolean @default(false)
+
+  /**
+   * امضای ثابتِ پایینِ هر پست — لینکِ سایت، کانال، یا هرچه ادمین بخواهد.
+   * خاموش بودنش پیش‌فرض است: امضای خالی بهتر از امضای اشتباه است.
+   */
+  footerEnabled Boolean @default(false)
+  footerText    String?
+
+  updatedBy String?
+  updatedAt DateTime @updatedAt
 }
 
 /**

@@ -18,10 +18,21 @@ export function escapeTelegramHtml(text) {
  * پیامِ نهاییِ تلگرام را از اجزای محتوا می‌سازد. همه‌ی بخش‌ها escape می‌شوند؛
  * فقط لینکِ CTA (اگر باشد) با تگِ `<a>` واقعی درج می‌شود.
  */
-export function buildTelegramMessage({ title, body, cta, ctaUrl }) {
+export function buildTelegramMessage({ title, body, hook, cta, ctaUrl }) {
   const parts = [];
-  if (title) parts.push(`<b>${escapeTelegramHtml(title)}</b>`);
-  if (body) parts.push(escapeTelegramHtml(body).trim());
+
+  // ⚠️ کپشن فقط `hook` است، نه تیتر و متن. متنِ اصلی روی خودِ تصویر رندر
+  // می‌شود (marketing/cardRenderer.js)، و تکرارش در کپشن پست را به همان
+  // دیوارِ متنی تبدیل می‌کند که این تفکیک برای رفعش آمد.
+  //
+  // ⚠️ فال‌بک به تیتر+متن عمدی است: محتوای قدیمی — و هر پستی که ادمین دستی
+  // نوشته — hook ندارد و نباید بی‌کپشن منتشر شود.
+  if (hook) {
+    parts.push(escapeTelegramHtml(hook).trim());
+  } else {
+    if (title) parts.push(`<b>${escapeTelegramHtml(title)}</b>`);
+    if (body) parts.push(escapeTelegramHtml(body).trim());
+  }
   if (cta && ctaUrl) {
     parts.push(`🔗 <a href="${escapeTelegramHtml(ctaUrl)}">${escapeTelegramHtml(cta)}</a>`);
   } else if (cta) {

@@ -228,3 +228,17 @@ test('تصویرِ هوگو کش می‌شود و حالتِ ناموجود کا
   assert.ok(first?.startsWith('data:image/png;base64,'));
   assert.equal(hugoImage('determined'), first, 'بار دوم باید از کش بیاید');
 });
+
+test('🐛 خطِ خالیِ بینِ بندها روی کارت حفظ می‌شود', async () => {
+  // 🐛 `wrapText` بندِ خالی را دور می‌ریخت، پس `\n\n`ِ متنِ مدل گم می‌شد و
+  // همه‌ی بندها روی کارت به هم می‌چسبیدند — یک دیوارِ متن.
+  const { wrapText: wrap } = await import('../server/services/marketing/cardRenderer.js');
+  const lines = wrap('بندِ اول.\n\nبندِ دوم.', 600, 30);
+  assert.ok(lines.includes(''), 'خطِ خالی باید بماند');
+  assert.ok(lines.indexOf('') > 0, 'خطِ خالی نباید اولین خط باشد');
+});
+
+test('خطِ خالیِ ابتدای متن نادیده گرفته می‌شود', async () => {
+  const { wrapText: wrap } = await import('../server/services/marketing/cardRenderer.js');
+  assert.equal(wrap('\n\nمتن', 600, 30)[0], 'متن');
+});

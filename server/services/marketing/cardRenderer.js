@@ -175,6 +175,14 @@ export function wrapText(text, maxWidthPx, fontSize) {
   const lines = [];
 
   for (const paragraph of String(text || '').split('\n')) {
+    // ⚠️ بندِ خالی یک خطِ خالی می‌سازد، نه هیچ. بدونِ این، `\n\n`ِ متنِ مدل
+    // بی‌صدا حذف می‌شد و همه‌ی بندها روی کارت به هم می‌چسبیدند — یک دیوارِ
+    // متن، دقیقاً همان چیزی که این کارت برای رفعش هست.
+    if (!paragraph.trim()) {
+      if (lines.length) lines.push('');
+      continue;
+    }
+
     let line = '';
     for (const word of paragraph.trim().split(/\s+/).filter(Boolean)) {
       const candidate = line ? `${line} ${word}` : word;
@@ -309,7 +317,7 @@ export function buildCardSvg({
   const titleSize = square ? 60 : 52;
   const bodySize = square ? 34 : 28;
 
-  const hugoSize = square ? 260 : 190;
+  const hugoSize = square ? 300 : 230;
   // ⚠️ وقتی هوگو هست، متن باید از او فاصله بگیرد وگرنه روی هم می‌افتند.
   const textWidth = w - pad * 2 - (hugoDataUri ? hugoSize + 32 : 0);
 

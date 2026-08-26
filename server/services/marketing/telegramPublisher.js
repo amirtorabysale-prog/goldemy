@@ -14,6 +14,7 @@
  */
 
 import { publishToChannel } from '../notify/telegramBot.js';
+import prisma from '../../config/db.js';
 import { buildTelegramMessage } from './telegramFormat.js';
 import { buildTrackedLink } from './utm.js';
 import { cardUrl } from '../../routes/marketingCard.js';
@@ -25,8 +26,28 @@ import { cardUrl } from '../../routes/marketingCard.js';
 export const CAPTION_MAX = 1024;
 export const MESSAGE_MAX = 4096;
 
+/**
+ * امضای ثابتِ پایینِ پست.
+ *
+ * ⚠️ **همیشه آخرین چیز است، حتی وقتی متن بریده می‌شود.** اگر پیش از برش اضافه
+ * شود، بلندترین پست‌ها بی‌امضا منتشر می‌شوند — دقیقاً همان‌هایی که بیشتر دیده
+ * می‌شوند.
+ *
+ * ⚠️ متنِ امضا را ادمین می‌نویسد و escape *نمی‌شود*: لینک با تگِ `<a>` نوشته
+ * می‌شود و اگر escape شود، به‌جای لینک یک مشت تگِ خام دیده می‌شود. این متن از
+ * چتِ ادمین می‌آید، نه از کاربر.
+ */
+export function withFooter(text, settings, limit) {
+  if (!settings?.footerEnabled || !settings.footerText) return text;
+
+  const footer = `\n\n${String(settings.footerText).trim()}`;
+  const room = limit - footer.length;
+  const head = text.length <= room ? text : safeTruncate(text, room);
+  return head + footer;
+}
+
 /** متنِ آماده‌ی ارسال برای یک محتوا — خالص، بدونِ I/O، پس قابلِ تست. */
-export function buildChannelMessage(content, channel) {
+export function buildChannelMessage(content, channel, settings = null) {
   const ctaUrl = channel.goldemyLinkPath
     ? buildTrackedLink(channel.goldemyLinkPath, {
         channelSlug: channel.slug,
@@ -36,14 +57,15 @@ export function buildChannelMessage(content, channel) {
     : null;
 
   const text = buildTelegramMessage({
-    title: content.title, body: content.body, cta: content.cta, ctaUrl,
+    title: content.title, body: content.body, hook: content.hook, cta: content.cta, ctaUrl,
   });
 
   const limit = content.mediaUrl ? CAPTION_MAX : MESSAGE_MAX;
   // ⚠️ بریدن در وسطِ یک تگِ HTML، ارسال را با خطای entity parsing رد می‌کند.
   // پس تا آخرین «>» پیش از سقف عقب می‌رویم — یک پستِ کمی کوتاه‌تر، بهتر از
   // پستی است که اصلاً منتشر نمی‌شود.
-  return text.length <= limit ? text : safeTruncate(text, limit);
+  const trimmed = text.length <= limit ? text : safeTruncate(text, limit);
+  return withFooter(trimmed, settings, limit);
 }
 
 function safeTruncate(text, limit) {
@@ -64,10 +86,11 @@ export async function publishContent(content, channel) {
   // می‌آید — ولی فقط وقتی PUBLIC_URL تنظیم است، چون تلگرام باید خودش آن آدرس
   // را باز کند و آدرسِ نسبی برایش بی‌معناست.
   const photoUrl = content.mediaUrl || cardUrl(content.id);
+  const settings = await prisma.marketingSetting.findUnique({ where: { id: 'global' } });
 
   const res = await publishToChannel({
     chatId: channel.telegramChatId,
-    text: buildChannelMessage({ ...content, mediaUrl: photoUrl }, channel),
+    text: buildChannelMessage({ ...content, mediaUrl: photoUrl }, channel, settings),
     photoUrl,
   });
 

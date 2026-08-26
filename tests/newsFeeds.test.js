@@ -165,3 +165,47 @@ test('قیمتِ بذر (seed) به مدل داده نمی‌شود', async () =
   assert.ok(text.includes('9,150,000'));
   assert.ok(!text.includes('اونسِ جهانی'));
 });
+
+// ── تفکیکِ کپشن و متنِ تصویر ──
+
+test('⚠️ کپشن فقط hook است، نه تیتر و متن', async () => {
+  const { buildTelegramMessage } = await import('../server/services/marketing/telegramFormat.js');
+  const text = buildTelegramMessage({
+    title: 'تیترِ داخلی',
+    hook: 'یک جمله‌ی کوتاه 🎯',
+    body: 'متنِ اصلی که باید روی تصویر برود.',
+  });
+  assert.ok(text.includes('یک جمله‌ی کوتاه'));
+  // ⚠️ تکرارِ متن در کپشن، پست را به همان دیوارِ متنی برمی‌گرداند که این
+  // تفکیک برای رفعش آمد.
+  assert.ok(!text.includes('متنِ اصلی'));
+  assert.ok(!text.includes('تیترِ داخلی'));
+});
+
+test('محتوای بدونِ hook بی‌کپشن منتشر نمی‌شود', async () => {
+  const { buildTelegramMessage } = await import('../server/services/marketing/telegramFormat.js');
+  // محتوای قدیمی و هر پستی که ادمین دستی نوشته hook ندارد.
+  const text = buildTelegramMessage({ title: 'تیتر', body: 'متن' });
+  assert.ok(text.includes('تیتر') && text.includes('متن'));
+});
+
+test('امضا همیشه آخرین چیز است، حتی وقتی متن بریده می‌شود', async () => {
+  const { withFooter } = await import('../server/services/marketing/telegramPublisher.js');
+  const settings = { footerEnabled: true, footerText: '🌐 goldemy.org' };
+
+  const short = withFooter('سلام', settings, 1024);
+  assert.ok(short.endsWith('🌐 goldemy.org'));
+
+  // ⚠️ اگر امضا پیش از برش اضافه شود، بلندترین پست‌ها — همان‌هایی که بیشتر
+  // دیده می‌شوند — بی‌امضا منتشر می‌شوند.
+  const long = withFooter('ب'.repeat(1000), settings, 200);
+  assert.ok(long.endsWith('🌐 goldemy.org'), 'امضا نباید قربانیِ برش شود');
+  assert.ok(long.length <= 200, `${long.length} نویسه`);
+});
+
+test('امضای خاموش یا خالی چیزی اضافه نمی‌کند', async () => {
+  const { withFooter } = await import('../server/services/marketing/telegramPublisher.js');
+  assert.equal(withFooter('متن', null, 1024), 'متن');
+  assert.equal(withFooter('متن', { footerEnabled: false, footerText: 'x' }, 1024), 'متن');
+  assert.equal(withFooter('متن', { footerEnabled: true, footerText: '' }, 1024), 'متن');
+});

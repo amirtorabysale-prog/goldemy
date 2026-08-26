@@ -55,6 +55,10 @@ export const MK = {
   reports: 'mk:rp',
   incidents: 'mk:in',
   users: 'mk:us',
+  // ── تنظیمات ──
+  settings: 'mk:settings',
+  footerToggle: 'mk:footer-toggle',
+  footerEdit: 'mk:footer-edit',
 };
 
 /** برچسبِ درخواستِ reply — شناسه از همین متن دوباره خوانده می‌شود. */
@@ -150,6 +154,7 @@ export async function homePanel() {
         { text: `🆘 گزارش‌ها${badge(openReports)}`, callbackData: MK.reports },
         { text: `🩺 حوادث${badge(openIncidents)}`, callbackData: MK.incidents },
       ],
+      [{ text: '⚙️ تنظیمات', callbackData: MK.settings }],
     ],
   };
 }
@@ -172,6 +177,7 @@ export const KEYBOARD = [
   ['📋 صف تأیید', '📅 زمان‌بندی‌شده'],
   ['💡 موضوع‌ها', '📊 وضعیت'],
   ['👥 کاربران', '🆘 گزارش‌ها'],
+  ['⚙️ تنظیمات'],
 ];
 
 /** متنِ دکمه‌ی کیبورد → همان اقدامی که دکمه‌ی شیشه‌ای‌اش انجام می‌دهد. */
@@ -184,11 +190,45 @@ const KEYBOARD_ACTION = {
   '📊 وضعیت': MK.status,
   '👥 کاربران': MK.users,
   '🆘 گزارش‌ها': MK.reports,
+  '⚙️ تنظیمات': MK.settings,
 };
 
 /** @returns {string|null} کلیدِ اقدام، یا null اگر این متن دکمه‌ی کیبورد نیست. */
 export function keyboardAction(text) {
   return KEYBOARD_ACTION[String(text || '').trim()] || null;
+}
+
+const FOOTER_MARK = 'امضای پست';
+
+/**
+ * تنظیماتِ سراسری — فعلاً فقط امضای پایینِ پست‌ها.
+ *
+ * ⚠️ پیش‌فرض خاموش است: امضای خالی بهتر از امضای اشتباه است، و کسی که هنوز
+ * تنظیمش نکرده نباید ناگهان یک خطِ ناشناخته ته پست‌هایش ببیند.
+ */
+export async function settingsView() {
+  const s = await prisma.marketingSetting.findUnique({ where: { id: 'global' } });
+  const on = Boolean(s?.footerEnabled && s?.footerText);
+
+  return {
+    text: [
+      '⚙️ <b>تنظیمات</b>',
+      '',
+      `امضای پایینِ پست‌ها: ${on ? '<b>روشن</b>' : 'خاموش'}`,
+      '',
+      s?.footerText ? escapeHtml(s.footerText) : '<i>هنوز امضایی تعریف نشده.</i>',
+      '',
+      'می‌توانی لینکِ سایت، کانال یا هر آدرسِ دیگری بگذاری. به همه‌ی پست‌ها اضافه می‌شود.',
+    ].join('\n'),
+    buttons: [
+      [{
+        text: on ? '⏸ خاموش کردن امضا' : '▶️ روشن کردن امضا',
+        callbackData: MK.footerToggle,
+      }],
+      [{ text: '✏️ نوشتنِ امضا', callbackData: MK.footerEdit }],
+      backHome,
+    ],
+  };
 }
 
 export async function topicsView() {
@@ -426,6 +466,28 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
     return { toast: 'برداشته شد.', replace: await topicsView() };
   }
 
+  if (data === MK.settings) return { toast: '', replace: await settingsView() };
+
+  if (data === MK.footerToggle) {
+    const s = await prisma.marketingSetting.findUnique({ where: { id: 'global' } });
+    if (!s?.footerText) return { toast: 'اول امضا را بنویس.', replace: await settingsView() };
+
+    await prisma.marketingSetting.update({
+      where: { id: 'global' }, data: { footerEnabled: !s.footerEnabled },
+    });
+    return { toast: s.footerEnabled ? 'خاموش شد.' : 'روشن شد.', replace: await settingsView() };
+  }
+
+  if (data === MK.footerEdit) {
+    return {
+      toast: '',
+      forceReply: 'امضای پایینِ پست‌ها را در پاسخِ همین پیام بنویس.\n\n'
+        + 'مثال:\n<code>🌐 goldemy.org | 📣 @goldemy</code>\n\n'
+        + 'برای پاک کردنش، یک خطِ تیره بفرست: <code>-</code>\n'
+        + `<code>${FOOTER_MARK}</code>`,
+    };
+  }
+
   // ── بخش‌های عملیاتی، همان داده‌ی دستورهای متنی ولی دکمه‌ای ──
   if (data === MK.status || data === MK.users || data === MK.reports || data === MK.incidents) {
     const name = { [MK.status]: 'status', [MK.users]: 'users', [MK.reports]: 'reports', [MK.incidents]: 'incidents' }[data];
@@ -572,6 +634,25 @@ async function reject(contentId) {
 
 /** @returns {Promise<{text: string, buttons?: Array} | null>} */
 export async function handleReply(promptText, replyText, actor) {
+  if (String(promptText || '').includes(FOOTER_MARK)) {
+    const raw = String(replyText || '').trim();
+    // یک خطِ تیره یعنی «پاکش کن» — و آن‌وقت روشن ماندنش هم بی‌معناست.
+    const clearing = raw === '-' || raw === '−';
+    await prisma.marketingSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        footerText: clearing ? null : raw.slice(0, 300),
+        footerEnabled: !clearing,
+      },
+      update: {
+        footerText: clearing ? null : raw.slice(0, 300),
+        ...(clearing ? { footerEnabled: false } : { footerEnabled: true }),
+      },
+    });
+    return settingsView();
+  }
+
   if (String(promptText || '').includes(TOPIC_MARK)) {
     const res = await addTopic({ title: replyText, createdBy: `telegram:${actor}` });
     if (!res.ok) return { text: res.error };

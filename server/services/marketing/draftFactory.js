@@ -64,6 +64,7 @@ export async function generateDrafts({ channel, type, topic, tone, length, creat
         type,
         topic: topic || variant.title,
         title: variant.title,
+        hook: variant.hook || null,
         body: variant.body,
         cta: variant.cta || null,
         status: 'DRAFT',

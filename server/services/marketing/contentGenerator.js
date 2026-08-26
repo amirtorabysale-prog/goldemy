@@ -38,11 +38,12 @@ const variantSchema = {
         type: SchemaType.OBJECT,
         properties: {
           title: { type: SchemaType.STRING },
+          hook: { type: SchemaType.STRING },
           body: { type: SchemaType.STRING },
           cta: { type: SchemaType.STRING },
           hashtags: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
         },
-        required: ['title', 'body'],
+        required: ['title', 'hook', 'body'],
       },
     },
   },
@@ -88,6 +89,40 @@ ${briefing}
  */
 export { marketPromptSection as buildMarketSection } from './marketSnapshot.js';
 
+/**
+ * ⚠️ مهم‌ترین بخشِ پرامپت.
+ *
+ * پستِ گلدمی **یک تصویر با یک کپشنِ کوتاه** است، نه یک دیوارِ متن. متنِ اصلی
+ * روی خودِ تصویر رندر می‌شود (marketing/cardRenderer.js) و کپشن فقط باید
+ * انگشت را روی تصویر نگه دارد.
+ *
+ * بدونِ این توضیح، مدل هر بار یک متنِ بلند در `body` می‌ریخت که هم کپشن را
+ * شلوغ می‌کرد هم روی تصویر بریده می‌شد — و هر دو یک حرف را می‌زدند.
+ */
+const SPLIT_RULES = `
+خروجی چهار تکه دارد و هر تکه **جای مشخصی** می‌رود. این را جدی بگیر:
+
+1. \`hook\` — تنها چیزی که در کپشنِ تلگرام دیده می‌شود.
+   • یک تا دو جمله. حداکثر ۱۸۰ نویسه.
+   • باید کنجکاو کند یا تکان بدهد، نه اینکه خلاصه بگوید. سؤال، عدد، یا تضاد.
+   • دو تا چهار ایموجی داشته باشد. ✅ ⚠️ 📉 📈 🔍 💡 🎯 — نه ردیفِ بی‌ربط.
+   • هرگز کلِ محتوا را لو نده؛ تصویر باید دیده شود.
+
+2. \`body\` — متنِ اصلی که **روی تصویر** نوشته می‌شود.
+   • ۲۵۰ تا ۴۵۰ نویسه. کوتاه‌تر، تصویر را خالی می‌گذارد؛ بلندتر، بریده می‌شود.
+   • این‌جا حرفِ اصلی را کامل بزن. جمله‌های کوتاه، بندهای یکی دو خطی.
+   • ⚠️ **ایموجی در این بخش کم باشد** — حداکثر یکی دو تا. تصویر طراحیِ خودش را دارد.
+
+3. \`title\` — تیترِ کوتاهی که **بالای تصویر** می‌نشیند. حداکثر ۶۰ نویسه، بدونِ ایموجی.
+
+4. \`cta\` — یک خطِ کوتاه، آخرِ کپشن.
+
+مثالِ درست:
+  hook: «۹۰٪ معامله‌گرها حد ضرر را بعد از ورود می‌گذارند 📉 و همان‌جاست که ضرر شروع می‌شود.»
+  title: «حد ضرر، قبل از ورود»
+  body: «وقتی وارد شدی، ذهنت دیگر بی‌طرف نیست… (متنِ کامل)»
+`.trim();
+
 function buildPrompt({ channel, type, topic, tone, length, recentTopics, briefing, market }) {
   const persona = isHugoContent(channel, type) ? HUGO_PERSONA_PROMPT : '';
   const typeLabel = CONTENT_TYPE_LABEL[type] || type;
@@ -126,7 +161,9 @@ ${needsNews(type) ? buildNewsSection(briefing) : ''}
 
 ${avoidList}
 
-دقیقاً ${DEFAULT_VARIANT_COUNT} نسخه‌ی متفاوت (نه فقط بازنویسیِ جزئی، بلکه زاویه‌ی متفاوت) تولید کن. هر نسخه شاملِ title (خلاصه‌ی داخلی، برای پنلِ ادمین — در پیامِ نهایی الزامی نیست دیده شود)، body (متنِ اصلی)، cta (اختیاری) و hashtags (اختیاری، فقط اگر هشتگ مجاز است) باشد.
+${SPLIT_RULES}
+
+دقیقاً ${DEFAULT_VARIANT_COUNT} نسخه‌ی متفاوت تولید کن — زاویه‌ی متفاوت، نه بازنویسیِ جزئی.
 `.trim();
 }
 
