@@ -1026,6 +1026,13 @@ const healthSnapshot = () => ({
     otpSms: Boolean(process.env.SMS_API_KEY),
     adminAlerts: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_ALERT_CHAT_ID),
     telegramWebhook: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET),
+    // ⚠️ باتی که در کانال پست می‌کند می‌تواند با باتِ اعلانِ داخلی فرق کند و
+    // آن‌وقت باید ادمینِ کانال باشد. بدونِ این دو خط، «پست نرفت» سه علتِ
+    // کاملاً متفاوت داشت — توکنِ کانال نبود، بات ادمینِ کانال نبود، یا خودِ
+    // ارسال شکست خورد — و از بیرون هیچ‌کدام قابلِ تفکیک نبودند.
+    channelBotToken: Boolean(process.env.TELEGRAM_CHANNEL_BOT_TOKEN),
+    // بدونِ PUBLIC_URL، تلگرام نمی‌تواند تصویرِ کارت را بگیرد و پست بی‌عکس می‌رود.
+    publicUrl: Boolean(process.env.PUBLIC_URL),
   },
 });
 app.get('/api/health', (req, res) => res.json(healthSnapshot()));
