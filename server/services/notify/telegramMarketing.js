@@ -101,6 +101,24 @@ export function isWhenPrompt(text) {
  * قبلی فقط یک فهرستِ متنیِ دستورها بود؛ کسی که با گوشی کار می‌کند نباید
  * مجبور باشد `/incident abc123 fixed` تایپ کند.
  */
+/**
+ * پاسخِ `/start` — کیبوردِ دائمی را می‌نشاند.
+ *
+ * ⚠️ عمداً دکمه‌ی شیشه‌ای ندارد: تلگرام فقط یک reply_markup می‌پذیرد و اگر
+ * دکمه‌های شیشه‌ای هم بدهیم، کیبورد اصلاً ننشیند. کیبورد *خودش* پنل است.
+ */
+export function startPanel() {
+  return {
+    text: [
+      '🦉 <b>گلدمی</b>',
+      '',
+      'دکمه‌های پایینِ صفحه همیشه در دسترس‌اند.',
+      'هر کدام را بزنی، همان بخش باز می‌شود.',
+    ].join('\n'),
+    keyboard: KEYBOARD,
+  };
+}
+
 export async function homePanel() {
   const [drafts, openReports, openIncidents] = await Promise.all([
     prisma.marketingContent.count({ where: { status: { in: ['DRAFT', 'REVIEW'] } } }),
@@ -137,6 +155,41 @@ export async function homePanel() {
 }
 
 const backHome = [{ text: '🏠 خانه', callbackData: MK.home }];
+
+/**
+ * کیبوردِ دائمیِ پایینِ چت.
+ *
+ * ⚠️ این با دکمه‌های شیشه‌ایِ زیرِ پیام فرق دارد و هر دو لازم‌اند: کیبورد
+ * *همیشه* در دسترس است و برای رفتن به یک بخش به کار می‌آید؛ دکمه‌های شیشه‌ای
+ * به یک پیامِ مشخص چسبیده‌اند و برای اقدام روی *همان* محتوا. اگر اقدام‌ها هم
+ * روی کیبورد بیایند، معلوم نیست «تأیید» مالِ کدام پست است.
+ *
+ * ⚠️ فشردنِ دکمه‌ی کیبورد یک *پیامِ متنیِ معمولی* می‌فرستد، نه callback. پس
+ * متنِ دکمه خودش کلید است و باید دقیقاً با آنچه اینجا نوشته شده یکی بماند.
+ */
+export const KEYBOARD = [
+  ['📣 مرکز بازاریابی', '🆕 تولید محتوا'],
+  ['📋 صف تأیید', '📅 زمان‌بندی‌شده'],
+  ['💡 موضوع‌ها', '📊 وضعیت'],
+  ['👥 کاربران', '🆘 گزارش‌ها'],
+];
+
+/** متنِ دکمه‌ی کیبورد → همان اقدامی که دکمه‌ی شیشه‌ای‌اش انجام می‌دهد. */
+const KEYBOARD_ACTION = {
+  '📣 مرکز بازاریابی': MK.menu,
+  '🆕 تولید محتوا': MK.genPick,
+  '📋 صف تأیید': MK.queue,
+  '📅 زمان‌بندی‌شده': MK.scheduled,
+  '💡 موضوع‌ها': MK.topics,
+  '📊 وضعیت': MK.status,
+  '👥 کاربران': MK.users,
+  '🆘 گزارش‌ها': MK.reports,
+};
+
+/** @returns {string|null} کلیدِ اقدام، یا null اگر این متن دکمه‌ی کیبورد نیست. */
+export function keyboardAction(text) {
+  return KEYBOARD_ACTION[String(text || '').trim()] || null;
+}
 
 export async function topicsView() {
   const rows = await listTopics({ limit: 12 });

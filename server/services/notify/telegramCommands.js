@@ -19,8 +19,7 @@
 import prisma from '../../config/db.js';
 import { listIncidents, updateIncidentStatus } from '../incidents.js';
 import { escapeHtml } from './adminNotify.js';
-import { marketingMenu } from './telegramMarketing.js';
-import { notifyContentAwaitingApproval } from '../marketing/approvalNotice.js';
+import { marketingMenu, contentCard, startPanel } from './telegramMarketing.js';
 
 /**
  * ⚠️ callback_data تلگرام حداکثر ۶۴ بایت است (همان محدودیتی که
@@ -203,7 +202,11 @@ const OPEN_INCIDENT = { in: ['NEW', 'INVESTIGATING'] };
  */
 export async function runCommand({ name, args }, deps = {}) {
   switch (name) {
+    // ⚠️ /start کیبوردِ دائمی می‌نشاند، /help فهرستِ متنی می‌دهد. یکی کردنشان
+    // یعنی کاربر یا کیبورد نمی‌گیرد یا فهرست.
     case 'start':
+      return startPanel();
+
     case 'help':
       return { text: helpText() };
 

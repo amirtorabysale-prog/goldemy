@@ -26,7 +26,9 @@ import {
 } from '../services/notify/telegramCommands.js';
 import { updateIncidentStatus } from '../services/incidents.js';
 import { cardUrl } from './marketingCard.js';
-import { handleMarketingCallback, handleReply } from '../services/notify/telegramMarketing.js';
+import {
+  handleMarketingCallback, handleReply, keyboardAction,
+} from '../services/notify/telegramMarketing.js';
 
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ALERT_CHAT_ID || '';
 
@@ -175,12 +177,21 @@ async function handleMessage(message, deps) {
     }
   }
 
+  // ⚠️ دکمه‌های کیبوردِ دائمی، *پیامِ متنی* می‌فرستند نه callback. پس متنشان
+  // این‌جا به همان اقدامی نگاشت می‌شود که دکمه‌ی شیشه‌ای‌اش انجام می‌دهد —
+  // بدونِ این، فشردنشان فقط یک پیامِ بی‌جواب در چت می‌گذاشت.
+  const action = keyboardAction(message.text);
+  if (action) {
+    await runKeyboardAction(action, fromChat, message.from?.id ?? '?', deps);
+    return;
+  }
+
   const parsed = parseCommand(message.text);
   if (!parsed) return;
 
   try {
-    const { text, buttons, cards } = await runCommand(parsed, deps);
-    await sendTelegramMessage({ chatId: fromChat, text, buttons });
+    const { text, buttons, cards, keyboard } = await runCommand(parsed, deps);
+    await sendTelegramMessage({ chatId: fromChat, text, buttons, keyboard });
     // بعضی دستورها (مثلِ /pending) علاوه بر سرصفحه، چند کارتِ عکس‌دار هم دارند.
     for (const card of cards || []) await sendCard(fromChat, card);
   } catch (err) {
@@ -218,6 +229,28 @@ async function sendCard(chatId, card) {
   return sendTelegramMessage({ chatId, text: card.text, buttons: card.buttons });
 }
 
+/**
+ * دکمه‌ی کیبوردِ دائمی — پیامِ *تازه* می‌فرستد، نه ویرایشِ پیامِ قبلی.
+ *
+ * ⚠️ اینجا هیچ پیامی برای ویرایش وجود ندارد: کاربر یک پیامِ متنیِ نو فرستاده.
+ * پس `replace` و `send` هر دو به یک چیز ختم می‌شوند — یک پیامِ تازه.
+ */
+async function runKeyboardAction(action, fromChat, actor, deps) {
+  try {
+    const out = await handleMarketingCallback(action, actor, deps);
+    const view = out.replace || out.send;
+    if (view) await sendCard(fromChat, view);
+    if (out.forceReply) await sendForceReply({ chatId: fromChat, text: out.forceReply });
+    for (const card of out.cards || []) await sendCard(fromChat, card);
+  } catch (err) {
+    console.error('[telegram-webhook] دکمه‌ی کیبورد ناموفق', action, err?.message);
+    await sendTelegramMessage({
+      chatId: fromChat,
+      text: `نشد: ${escapeForEdit(String(err?.message || 'خطای نامشخص').slice(0, 300))}`,
+    });
+  }
+}
+
 async function runMarketingCallback(query, data, fromChat, deps = {}) {
   const actor = String(query.from?.id ?? '?');
   const slow = data.startsWith('mk:ty:') || data.startsWith('mk:now:');
@@ -232,9 +265,18 @@ async function runMarketingCallback(query, data, fromChat, deps = {}) {
       // برای هرکدام متدِ متفاوتی می‌خواهد و متدِ اشتباه با خطا رد می‌شود.
       const isPhoto = Boolean(query.message?.photo?.length);
       const common = { chatId: fromChat, messageId: query.message.message_id, buttons: out.replace.buttons };
-      await (isPhoto
+      const edited = await (isPhoto
         ? editMessageCaption({ ...common, caption: out.replace.text })
         : editMessageText({ ...common, text: out.replace.text }));
+
+      // 🐛 `call()` در telegramBot.js خطا *پرت نمی‌کند*، برمی‌گرداند. پس ویرایشِ
+      // ناموفق در catch نمی‌افتاد و کاربر هیچ‌چیز نمی‌دید — نه پاسخ، نه خطا.
+      // ویرایش ده‌ها دلیل برای شکست دارد (پیامِ قدیمی‌تر از ۴۸ ساعت، پیامی که
+      // بات نفرستاده، محتوای بدونِ تغییر). هیچ‌کدام نباید به سکوت ختم شود.
+      if (!edited.ok) {
+        console.error('[telegram] ویرایشِ پیام نشد؛ پیامِ تازه می‌فرستم.', edited.error);
+        await sendTelegramMessage({ chatId: fromChat, ...out.replace });
+      }
     }
     if (out.forceReply) await sendForceReply({ chatId: fromChat, text: out.forceReply });
     if (out.send) await sendCard(fromChat, out.send);

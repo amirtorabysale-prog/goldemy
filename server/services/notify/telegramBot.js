@@ -40,16 +40,32 @@ async function call(method, payload, token = BOT_TOKEN) {
   }
 }
 
-export async function sendTelegramMessage({ text, buttons, chatId = CHAT_ID }) {
+/**
+ * @param {Array<Array<string>>} [keyboard] کیبوردِ دائمیِ پایینِ چت. فقط وقتی
+ *   داده می‌شود که بخواهیم *عوضش* کنیم — نبودنش یعنی «دست نزن»، نه «بردار».
+ */
+export async function sendTelegramMessage({ text, buttons, chatId = CHAT_ID, keyboard }) {
   if (!chatId) return { ok: false, error: 'not-configured' };
+
+  // ⚠️ تلگرام فقط *یک* reply_markup می‌پذیرد: یا کیبوردِ دائمیِ پایینِ چت، یا
+  // دکمه‌های شیشه‌ایِ زیرِ همین پیام. اگر هر دو داده شود، دومی اولی را بی‌صدا
+  // می‌بلعد — پس انتخاب این‌جا صریح است، نه نتیجه‌ی ترتیبِ spread.
+  const markup = keyboard
+    ? {
+        keyboard: keyboard.map((row) => row.map((t) => ({ text: t }))),
+        resize_keyboard: true,
+        is_persistent: true,
+      }
+    : (buttons?.length
+      ? { inline_keyboard: buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callbackData }))) }
+      : null);
+
   return call('sendMessage', {
     chat_id: chatId,
     text,
     parse_mode: 'HTML',
     disable_web_page_preview: true,
-    ...(buttons?.length
-      ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callbackData }))) } }
-      : {}),
+    ...(markup ? { reply_markup: markup } : {}),
   });
 }
 

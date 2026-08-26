@@ -9,6 +9,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   MK, BOT_TYPES, contentCard, typePicker, parseWhen,
   contentIdFromReply, isEditPrompt, isWhenPrompt,
@@ -173,8 +174,6 @@ test('کلیدهای MK با هم تداخل ندارند', async () => {
   const values = Object.values(keys);
   assert.equal(new Set(values).size, values.length, 'کلیدِ تکراری');
 
-  // ⚠️ 'mk:tp' و 'mk:tpa' هر دو با startsWith به هم می‌خورند. ترتیبِ بررسی در
-  // handleMarketingCallback باید دقیق باشد — این تست یادآورش است.
   // ⚠️ *هیچ* کلیدی نباید پیشوندِ کلیدِ دیگری باشد. `mk:tp` و `mk:tpa` تا وقتی
   // با === مقایسه می‌شدند سالم بودند، ولی اولین کسی که به startsWith عوضشان
   // کند، یکی را داخلِ دیگری می‌بلعد — بی‌هیچ خطایی. این تست آن حالت را از
@@ -196,4 +195,53 @@ test('فازِ شروع: معرفی محصول و اخبار اولِ فهرست
 test('انتخابگرِ نوع، راهِ برگشت دارد', () => {
   const back = typePicker(CUID).buttons.flat().map((b) => b.callbackData);
   assert.ok(back.includes(MK.menu), 'بدونِ «برگرد»، کاربر در انتخابگر گیر می‌کند');
+});
+
+// ── کیبوردِ دائمی ──
+
+test('⚠️ هر دکمه‌ی کیبورد به یک اقدامِ واقعی نگاشت می‌شود', async () => {
+  const { KEYBOARD, keyboardAction, MK: keys } = await import(
+    '../server/services/notify/telegramMarketing.js'
+  );
+  const known = Object.values(keys);
+
+  for (const label of KEYBOARD.flat()) {
+    const action = keyboardAction(label);
+    assert.ok(action, `دکمه‌ی «${label}» هیچ اقدامی ندارد`);
+    assert.ok(known.includes(action), `اقدامِ ناشناخته برای «${label}»: ${action}`);
+  }
+});
+
+test('متنِ معمولی، اقدامِ کیبورد حساب نمی‌شود', async () => {
+  const { keyboardAction } = await import('../server/services/notify/telegramMarketing.js');
+  assert.equal(keyboardAction('سلام'), null);
+  assert.equal(keyboardAction(''), null);
+  assert.equal(keyboardAction(null), null);
+});
+
+test('/start کیبورد می‌دهد، نه دکمه‌ی شیشه‌ای', async () => {
+  const { startPanel } = await import('../server/services/notify/telegramMarketing.js');
+  const out = startPanel();
+  // ⚠️ تلگرام فقط یک reply_markup می‌پذیرد؛ اگر هر دو داده شود کیبورد نمی‌نشیند.
+  assert.ok(Array.isArray(out.keyboard) && out.keyboard.length);
+  assert.ok(!out.buttons, 'دکمه‌ی شیشه‌ای، کیبورد را می‌بلعد');
+});
+
+test('🐛 هر چیزی که runCommand صدا می‌زند واقعاً import شده', async () => {
+  // 🐛 `contentCard` در `/pending` استفاده می‌شد ولی import نشده بود؛ دستور با
+  // ReferenceError می‌افتاد و کاربر *هیچ‌چیز* نمی‌دید. لودِ ماژول این را
+  // نمی‌گیرد چون خطا فقط در زمانِ اجرای همان شاخه رخ می‌دهد.
+  const src = readFileSync(
+    new URL('../server/services/notify/telegramCommands.js', import.meta.url), 'utf8',
+  );
+  const imported = new Set(
+    [...src.matchAll(/import\s*\{([^}]+)\}/g)]
+      .flatMap((m) => m[1].split(',').map((s) => s.trim().split(' as ').pop())),
+  );
+
+  for (const name of ['contentCard', 'marketingMenu', 'startPanel', 'formatPending', 'escapeHtml']) {
+    const used = src.includes(`${name}(`);
+    const declared = imported.has(name) || src.includes(`function ${name}(`);
+    if (used) assert.ok(declared, `${name} استفاده شده ولی import/تعریف نشده`);
+  }
 });
