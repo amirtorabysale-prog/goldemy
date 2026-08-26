@@ -26,6 +26,7 @@ import {
 } from '../services/notify/telegramCommands.js';
 import { updateIncidentStatus } from '../services/incidents.js';
 import { cardUrl } from './marketingCard.js';
+import { SITE_LABEL, TELEGRAM_CHANNEL } from '../services/marketing/brand.js';
 import {
   handleMarketingCallback, handleReply, keyboardAction,
 } from '../services/notify/telegramMarketing.js';
@@ -173,6 +174,10 @@ async function handleMessage(message, deps) {
     const handled = await handleReply(prompt, message.text, message.from?.id ?? '?');
     if (handled) {
       await sendCard(fromChat, handled);
+      // ⚠️ پاسخِ «موضوعش را خودم می‌گویم» یک سرصفحه دارد و چند پیش‌نویس. بدونِ
+      // این حلقه، فقط سرصفحه می‌رفت و ادمین می‌خواند «۳ نسخه ساخته شد» بدونِ
+      // اینکه هیچ‌کدامشان را ببیند.
+      for (const card of handled.cards || []) await sendCard(fromChat, card);
       return;
     }
   }
@@ -253,7 +258,10 @@ async function runKeyboardAction(action, fromChat, actor, deps) {
 
 async function runMarketingCallback(query, data, fromChat, deps = {}) {
   const actor = String(query.from?.id ?? '?');
-  const slow = data.startsWith('mk:ty:') || data.startsWith('mk:now:');
+  // ⚠️ فقط کارهایی که واقعاً چند ثانیه طول می‌کشند: تولیدِ محتوا با مدل، و
+  // انتشار. تلگرام اگر تا سه ثانیه پاسخِ callback نگیرد، ساعتِ روی دکمه را
+  // نگه می‌دارد و ادمین فکر می‌کند هیچ اتفاقی نیفتاده.
+  const slow = data.startsWith('mk:go:') || data.startsWith('mk:now:');
   if (slow) await answerCallbackQuery(query.id, 'در حالِ انجام…');
 
   try {
@@ -370,7 +378,7 @@ async function handleInstagramButton(query, contentId, fromChat) {
 
 /** متنِ ساده و قابلِ کپی — بدونِ HTML، چون مقصدش اینستاگرام است نه تلگرام. */
 export function instagramCaption({ title, body, cta }) {
-  return [title, '', body, cta ? `\n${cta}` : null, '\n📊 goldemy.org']
+  return [title, '', body, cta ? `\n${cta}` : null, `\n📊 ${SITE_LABEL}  ·  📣 ${TELEGRAM_CHANNEL}`]
     .filter((l) => l !== null)
     .join('\n')
     .slice(0, 2200); // سقفِ کپشنِ اینستاگرام

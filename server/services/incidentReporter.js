@@ -13,6 +13,7 @@
 
 import { captureServerError } from './sentry.js';
 import { recordIncident } from './incidents.js';
+import { plainIncident } from './incidentPlain.js';
 import { notifyAdmin } from './notify/adminNotify.js';
 import { INCIDENT_FIX_PREFIX } from './notify/telegramCommands.js';
 import { appRelease } from './release.js';
@@ -74,11 +75,17 @@ export async function reportSystemFailure(err, { severity, feature, route, userI
       // از notifyAdmin می‌رود نه sendTelegramAlert، چون فقط این مسیر دکمه‌ی
       // «حل شد» را می‌شناسد — و adminNotify همان «یک درِ خروجی» است که
       // خودش می‌گوید همه‌ی خبرهای ادمین باید از آن رد شوند.
+      // ⚠️ خبر با زبانِ آدمیزاد می‌رود، نه با متنِ خامِ خطا. متنِ فنی آخر و
+      // کوتاه می‌آید — کسی که نصفِ شب این پیام را می‌بیند باید در همان خطِ
+      // اول بفهمد چه چیزی از کار افتاده، نه اینکه اسمِ یک کدِ Prisma را بخواند.
+      const plain = plainIncident({ title, route: route || feature, severity, source: 'server' });
       await notifyAdmin({
         level: 'critical',
-        title: 'حادثه‌ی بحرانی تازه',
+        title: `حادثه‌ی بحرانی: ${plain.area}`,
         fields: [
-          ['بخش', feature || route || 'نامشخص'],
+          ['چه شد', plain.cause],
+          ['اثرش', plain.impact],
+          ['حالا چه کنم', plain.action],
           ['نسخه', appRelease()],
         ],
         body: title,

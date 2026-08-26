@@ -78,6 +78,54 @@ test('🐛 بدنه بی‌صدا حذف نمی‌شود', () => {
   assert.ok(svg.includes('دنیای اقتصاد'), 'متنِ بدنه باید در SVG باشد');
 });
 
+test('⚠️ کارت به‌جای بریدنِ متن، بلند می‌شود', async () => {
+  // 🐛 ارتفاع ثابت بود و متنِ ۷۰۰ نویسه‌ای — که سقفِ پیش‌فرضِ خودِ کانال است —
+  // در سه خط جا می‌شد و بقیه‌اش با «…» می‌رفت. یعنی اصلِ پست، همان چیزی که
+  // قرار بود روی تصویر خوانده شود، نصفه منتشر می‌شد.
+  const { CARD_MAX_H } = await import('../server/services/marketing/cardRenderer.js');
+  const body = `${'کلمه '.repeat(138).trim()} پایان`;
+  assert.ok(body.length > 650 && body.length <= 700, `طولِ نمونه ${body.length}`);
+
+  for (const size of ['telegram', 'instagram']) {
+    const svg = buildCardSvg({
+      size, kicker: 'اخبار بازار', type: 'MARKET_NEWS',
+      title: 'یک تیترِ نسبتاً بلند برای آزمون', body,
+      price: 9_150_000, changePercent: 1.2,
+      hugoDataUri: 'data:image/png;base64,AA==',
+    });
+
+    const h = Number(svg.match(/height="(\d+)" viewBox/)[1]);
+    assert.ok(h > CARD_SIZES[size].h, `${size}: کارت بلند نشد (${h})`);
+    assert.ok(h <= CARD_MAX_H[size], `${size}: از سقف رد شد (${h})`);
+    assert.ok(!svg.includes('…'), `${size}: متن بریده شد`);
+    assert.ok(svg.includes('پایان'), `${size}: آخرین کلمه نیامده`);
+  }
+});
+
+test('کارتِ کوتاه کوتاه می‌ماند', () => {
+  // ⚠️ بلند شدن باید *واکنش به متن* باشد، نه ارتفاعِ تازه‌ی همه‌ی کارت‌ها.
+  const svg = buildCardSvg({ size: 'telegram', title: 'یک تیترِ کوتاه', body: 'یک خط.' });
+  assert.equal(Number(svg.match(/height="(\d+)" viewBox/)[1]), CARD_SIZES.telegram.h);
+});
+
+test('کادرِ قیمت و فوتر با بلند شدنِ کارت پایین می‌روند', () => {
+  const svg = buildCardSvg({
+    size: 'telegram', type: 'MARKET_NEWS', title: 'ت',
+    body: 'کلمه '.repeat(120), price: 9_150_000,
+  });
+  const h = Number(svg.match(/height="(\d+)" viewBox/)[1]);
+  const boxTop = Number(svg.match(/<rect[^>]*\by="(\d+)"[^>]*rx="16"/)[1]);
+  assert.ok(boxTop > h - 250 && boxTop < h, `کادرِ قیمت در ${boxTop} از کارتِ ${h}`);
+  assert.ok(svg.includes(`y="${h - 32}"`), 'فوترها باید ته کارت باشند');
+});
+
+test('هر دو نشانیِ رسمی پای کارت‌اند', async () => {
+  const { TELEGRAM_CHANNEL } = await import('../server/services/marketing/brand.js');
+  const svg = buildCardSvg({ size: 'telegram', title: 'ت' });
+  assert.ok(svg.includes('goldemy.org'));
+  assert.ok(svg.includes(TELEGRAM_CHANNEL), 'آیدیِ کانال باید روی کارت باشد');
+});
+
 test('بدونِ قیمت هم کارت سالم است', () => {
   const svg = buildCardSvg({ size: 'instagram', title: 'یک نکته', body: 'متنِ کوتاه' });
   assert.ok(!svg.includes('تومان بر گرم'));

@@ -1,0 +1,112 @@
+/**
+ * برنامه‌ی هفتگی، نشانی‌های رسمی، و ترجمه‌ی حادثه به زبانِ آدمیزاد.
+ *
+ * ⚠️ هیچ‌کدام از این تست‌ها به دیتابیس دست نمی‌زنند — فقط توابعِ خالص.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseTimes, DAY_NAMES, WEEK_ORDER } from '../server/services/marketing/plan.js';
+import { plainIncident } from '../server/services/incidentPlain.js';
+import {
+  TELEGRAM_CHANNEL, TELEGRAM_CHANNEL_URL, SITE_LABEL, DEFAULT_FOOTER,
+} from '../server/services/marketing/brand.js';
+
+// ── ساعتِ انتشار ──
+
+test('ساعت را با هر جداکننده‌ای می‌خواند و لاتین می‌کند', () => {
+  assert.deepEqual(parseTimes('09:00'), ['09:00']);
+  assert.deepEqual(parseTimes('9:00 18:30'), ['09:00', '18:30']);
+  assert.deepEqual(parseTimes('۹:۰۰، ۲۱:۱۵'), ['09:00', '21:15']);
+  assert.deepEqual(parseTimes('09:00, 09:00'), ['09:00'], 'تکراری یک بار');
+});
+
+test('⚠️ ورودیِ نامعتبر null می‌دهد، نه فهرستِ خالی', () => {
+  // فهرستِ خالی یعنی «ساعتی نگذاشت» و بی‌صدا روی پیش‌فرض می‌نشست؛ null یعنی
+  // «چیزی نوشت که ساعت نبود» و باید به خودش گفته شود.
+  assert.equal(parseTimes(''), null);
+  assert.equal(parseTimes('صبح'), null);
+  assert.equal(parseTimes('25:00'), null);
+  assert.equal(parseTimes('09:70'), null);
+  assert.equal(parseTimes('09:00 فردا'), null);
+});
+
+test('هفته از شنبه شروع می‌شود و هر هفت روز نام دارد', () => {
+  assert.equal(WEEK_ORDER.length, 7);
+  assert.equal(DAY_NAMES[WEEK_ORDER[0]], 'شنبه');
+  // ⚠️ مقدارها همان Date#getDay است، نه شماره‌ی هفته‌ی ایرانی — ترتیبِ
+  // نمایشی نباید به دیتابیس نشت کند.
+  assert.deepEqual([...WEEK_ORDER].sort(), [0, 1, 2, 3, 4, 5, 6]);
+  for (const d of WEEK_ORDER) assert.ok(DAY_NAMES[d], `روزِ ${d} نام ندارد`);
+});
+
+// ── نشانی‌ها ──
+
+test('⚠️ آیدیِ کانال جای دیگری هاردکد نشده', () => {
+  // 🐛 `@goldemy` یک بار به‌عنوانِ *مثال* در متنِ راهنمای بات نوشته شد، ادمین
+  // همان را کپی کرد، و آیدیِ یک غریبه پای هر پستِ کانال امضا شد.
+  assert.equal(TELEGRAM_CHANNEL, '@goldemy_org');
+  assert.ok(TELEGRAM_CHANNEL_URL.endsWith('/goldemy_org'));
+  assert.ok(DEFAULT_FOOTER.includes(TELEGRAM_CHANNEL));
+  assert.ok(DEFAULT_FOOTER.includes(SITE_LABEL));
+
+  for (const file of [
+    '../server/services/notify/telegramMarketing.js',
+    '../server/services/marketing/cardRenderer.js',
+    '../server/routes/telegramWebhook.js',
+  ]) {
+    const src = readFileSync(new URL(file, import.meta.url), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    for (const h of src.match(/@goldemy[A-Za-z0-9_]*/g) || []) {
+      assert.equal(h, TELEGRAM_CHANNEL, `${file} آیدیِ ${h} را هاردکد کرده — باید از brand.js بیاید`);
+    }
+  }
+});
+
+test('امضای اشتباه تشخیص داده می‌شود', async () => {
+  const { wrongHandle } = await import('../server/services/notify/telegramMarketing.js');
+  assert.equal(wrongHandle('🌐 goldemy.org | 📣 @goldemy'), true);
+  assert.equal(wrongHandle(`🌐 goldemy.org | 📣 ${TELEGRAM_CHANNEL}`), false);
+  assert.equal(wrongHandle(null), false);
+  assert.equal(wrongHandle('بدونِ آیدی'), false);
+});
+
+// ── حادثه به زبانِ آدمیزاد ──
+
+test('حادثه‌ی شناخته‌شده می‌گوید کدام بخش و چه اثری', () => {
+  const p = plainIncident({
+    severity: 'CRITICAL',
+    source: 'server',
+    route: 'marketing-scheduler-tick',
+    title: "P1001: Can't reach database server",
+  });
+  assert.match(p.area, /انتشار/);
+  assert.match(p.cause, /پایگاه داده/);
+  assert.ok(p.action.length > 10);
+  assert.match(p.severity, /بحرانی/);
+});
+
+test('⚠️ حادثه‌ی ناشناخته حدس نمی‌زند', () => {
+  // یک تشخیصِ اشتباه بدتر از «نمی‌دانم» است: ادمین دنبالِ چیزی می‌گردد که
+  // اصلاً مشکل نبوده.
+  const p = plainIncident({ severity: 'HIGH', source: 'server', route: 'x', title: 'چیزِ عجیب' });
+  assert.match(p.cause, /معلوم نیست/);
+  assert.match(p.action, /بفرست/);
+});
+
+test('هیچ متنِ حادثه‌ای اسمِ فایل یا مدلِ دیتابیس نشان نمی‌دهد', () => {
+  // همان قاعده‌ی CLAUDE.md: جزئیاتِ فنی به کاربر نشان داده نمی‌شود. اینجا
+  // «کاربر» خودِ ادمین است، ولی ادمینی که کد نمی‌نویسد.
+  const samples = [
+    { route: 'auto-settlement-tp-sl', title: 'P2024: connection pool' },
+    { route: 'market-tick-loop', title: 'ETIMEDOUT' },
+    { route: '/api/auth/login', title: 'TypeError: Cannot read properties of undefined' },
+  ];
+  for (const s of samples) {
+    const p = plainIncident(s);
+    const all = `${p.area} ${p.impact} ${p.cause} ${p.action}`;
+    assert.ok(!/\.js|prisma|MarketingContent|node_modules/i.test(all), all);
+  }
+});

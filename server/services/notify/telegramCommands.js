@@ -18,6 +18,7 @@
 
 import prisma from '../../config/db.js';
 import { listIncidents, updateIncidentStatus } from '../incidents.js';
+import { plainIncident } from '../incidentPlain.js';
 import { escapeHtml } from './adminNotify.js';
 import { marketingMenu, contentCard, startPanel } from './telegramMarketing.js';
 
@@ -156,18 +157,44 @@ export function formatReports({ open, rows }) {
   return lines.join('\n');
 }
 
+/**
+ * ⚠️ عنوانِ حادثه متنِ خامِ خطای برنامه است و به‌تنهایی به کسی چیزی نمی‌گوید.
+ * پس اول ترجمه‌ی آدمیزادش می‌آید (چه بخشی، چه اثری، چه علتی، حالا چه کنم) و
+ * متنِ فنی *آخر* و کوتاه — برای وقتی که بخواهی همان را کپی کنی و بفرستی.
+ */
+const INCIDENT_DETAIL_MAX = 3;
+
 export function formatIncidents({ total, rows }) {
-  if (!total) return '✅ <b>حوادث سامانه</b>\n\nهیچ حادثه‌ی بازی نیست.';
+  if (!total) return '✅ <b>حوادثِ سامانه</b>\n\nهیچ حادثه‌ی بازی نیست. همه‌چیز سرِ جایش است.';
 
   const mark = { CRITICAL: '🚨', HIGH: '⚠️', MEDIUM: 'ℹ️', LOW: 'ℹ️' };
-  const lines = [`🩺 <b>${n(total)} حادثه‌ی باز</b>`, ''];
-  for (const i of rows.slice(0, LIST_MAX)) {
+  const lines = [
+    `🩺 <b>${n(total)} حادثه‌ی باز</b>`,
+    '',
+    '<i>«حادثه» یعنی برنامه جایی به خطا خورده و خودش ثبتش کرده. لزوماً یعنی سایت خراب است، نه — پایین نوشته هرکدام چه اثری داشته.</i>',
+    '',
+  ];
+
+  rows.slice(0, LIST_MAX).forEach((i, index) => {
+    const p = plainIncident(i);
+    lines.push(`${mark[i.severity] || 'ℹ️'} <b>${escapeHtml(p.area)}</b> — ${escapeHtml(p.severity)}`);
+
+    if (index < INCIDENT_DETAIL_MAX) {
+      lines.push(
+        `چه شد: ${escapeHtml(p.cause)}`,
+        `اثرش: ${escapeHtml(p.impact)}`,
+        `حالا چه کنم: ${escapeHtml(p.action)}`,
+      );
+    }
+
     lines.push(
-      `${mark[i.severity] || 'ℹ️'} ${escapeHtml(i.title)}`,
-      `<code>${escapeHtml(i.id)}</code> · ${n(i.occurrences)} بار · آخرین: ${escapeHtml(clock(i.lastSeenAt))}`,
+      `${n(i.occurrences)} بار · آخرین: ${escapeHtml(clock(i.lastSeenAt))}`,
+      `<code>${escapeHtml(i.id)}</code>`,
+      `<code>${escapeHtml(String(i.title || '').slice(0, 160))}</code>`,
       '',
     );
-  }
+  });
+
   if (total > LIST_MAX) lines.push(`و ${n(total - LIST_MAX)} تای دیگر — پنل ادمین.`);
   lines.push('بستن: <code>/incident &lt;شناسه&gt; fixed</code>');
   return lines.join('\n');

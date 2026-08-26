@@ -27,6 +27,10 @@ import {
 import { nextTehranClockTime, tehranDateKey } from '../marketing/tehranTime.js';
 import { INSTAGRAM_PREFIX } from '../marketing/approvalNotice.js';
 import { listTopics, addTopic, deactivateTopic } from '../marketing/topics.js';
+import { DEFAULT_FOOTER, TELEGRAM_CHANNEL } from '../marketing/brand.js';
+import {
+  DAY_NAMES, WEEK_ORDER, listPlan, setPlanDay, clearPlanDay, setPreferredTimes,
+} from '../marketing/plan.js';
 
 export const MK = {
   menu: 'mk:menu',
@@ -59,6 +63,20 @@ export const MK = {
   settings: 'mk:settings',
   footerToggle: 'mk:footer-toggle',
   footerEdit: 'mk:footer-edit',
+  footerDefault: 'mk:footer-default',
+  // ── برنامه‌ی هفتگی ──
+  // ⚠️ `mk:plan` با هیچ‌کدام از پیشوندهای زیر شروعِ مشترک ندارد (`mk:pla`
+  // در برابر `mk:pch:`، `mk:pd:`، …) — همان دامی که بالاتر برای موضوع‌ها
+  // توضیح داده شد.
+  plan: 'mk:plan',
+  planCh: 'mk:pch:',
+  planDay: 'mk:pd:',
+  planSet: 'mk:ps:',
+  planOff: 'mk:poff:',
+  planTimes: 'mk:ptm:',
+  // ── انتخابِ موضوع پیش از تولید ──
+  genAuto: 'mk:go:',
+  genCustom: 'mk:gc:',
 };
 
 /** برچسبِ درخواستِ reply — شناسه از همین متن دوباره خوانده می‌شود. */
@@ -67,6 +85,10 @@ const WHEN_TAG = '🕐 زمان را در پاسخِ همین پیام بفرس�
 const ID_MARK = 'شناسه: ';
 /** نشانه‌ی درخواستِ موضوعِ تازه — مثلِ ID_MARK، حالت را در خودِ پیام نگه می‌دارد. */
 const TOPIC_MARK = 'موضوعِ تازه';
+/** درخواستِ «موضوعش را خودم می‌گویم»؛ بعدش `<channelId>:<TYPE>` می‌آید. */
+const GEN_MARK = 'تولید: ';
+/** درخواستِ ساعتِ انتشار؛ بعدش `<channelId>` می‌آید. */
+const TIMES_MARK = 'ساعتِ انتشار: ';
 
 const QUEUE_MAX = 8;
 const PREVIEW = 350;
@@ -177,7 +199,7 @@ export const KEYBOARD = [
   ['📋 صف تأیید', '📅 زمان‌بندی‌شده'],
   ['💡 موضوع‌ها', '📊 وضعیت'],
   ['👥 کاربران', '🆘 گزارش‌ها'],
-  ['⚙️ تنظیمات'],
+  ['📅 برنامه‌ی هفتگی', '⚙️ تنظیمات'],
 ];
 
 /** متنِ دکمه‌ی کیبورد → همان اقدامی که دکمه‌ی شیشه‌ای‌اش انجام می‌دهد. */
@@ -190,6 +212,7 @@ const KEYBOARD_ACTION = {
   '📊 وضعیت': MK.status,
   '👥 کاربران': MK.users,
   '🆘 گزارش‌ها': MK.reports,
+  '📅 برنامه‌ی هفتگی': MK.plan,
   '⚙️ تنظیمات': MK.settings,
 };
 
@@ -210,25 +233,42 @@ export async function settingsView() {
   const s = await prisma.marketingSetting.findUnique({ where: { id: 'global' } });
   const on = Boolean(s?.footerEnabled && s?.footerText);
 
+  const lines = [
+    '⚙️ <b>تنظیمات</b>',
+    '',
+    `امضای پایینِ پست‌ها: ${on ? '<b>روشن</b>' : 'خاموش'}`,
+    '',
+    s?.footerText ? escapeHtml(s.footerText) : '<i>هنوز امضایی تعریف نشده.</i>',
+  ];
+
+  // ⚠️ هشدارِ آیدیِ غریبه. `@goldemy` یک بار به‌عنوانِ *مثال* در متنِ راهنما
+  // نوشته شد و پای پست‌ها نشست؛ آن آیدی مالِ ما نیست. تا وقتی امضا اشتباه
+  // است، این خط باید دیده شود — نه اینکه فقط مثالِ راهنما درست شود و امضای
+  // نشسته سرِ جایش بماند.
+  if (wrongHandle(s?.footerText)) {
+    lines.push('', `⚠️ در امضا آیدی‌ای هست که مالِ ما نیست. آیدیِ کانال <code>${TELEGRAM_CHANNEL}</code> است.`);
+  }
+
+  lines.push('', 'می‌توانی لینکِ سایت، کانال یا هر آدرسِ دیگری بگذاری. به همه‌ی پست‌ها اضافه می‌شود.');
+
   return {
-    text: [
-      '⚙️ <b>تنظیمات</b>',
-      '',
-      `امضای پایینِ پست‌ها: ${on ? '<b>روشن</b>' : 'خاموش'}`,
-      '',
-      s?.footerText ? escapeHtml(s.footerText) : '<i>هنوز امضایی تعریف نشده.</i>',
-      '',
-      'می‌توانی لینکِ سایت، کانال یا هر آدرسِ دیگری بگذاری. به همه‌ی پست‌ها اضافه می‌شود.',
-    ].join('\n'),
+    text: lines.join('\n'),
     buttons: [
       [{
         text: on ? '⏸ خاموش کردن امضا' : '▶️ روشن کردن امضا',
         callbackData: MK.footerToggle,
       }],
+      [{ text: '✨ امضای پیشنهادی', callbackData: MK.footerDefault }],
       [{ text: '✏️ نوشتنِ امضا', callbackData: MK.footerEdit }],
       backHome,
     ],
   };
+}
+
+/** آیدیِ تلگرامی در امضا که آیدیِ کانالِ ما نیست. */
+export function wrongHandle(footerText) {
+  const handles = String(footerText || '').match(/@[A-Za-z0-9_]{4,}/g) || [];
+  return handles.some((h) => h.toLowerCase() !== TELEGRAM_CHANNEL.toLowerCase());
 }
 
 export async function topicsView() {
@@ -240,8 +280,12 @@ export async function topicsView() {
     };
   }
 
-  const lines = ['💡 <b>موضوع‌های آماده</b>', '',
-    'مولد وقتی موضوع نگیرد، کم‌استفاده‌ترینِ همین فهرست را برمی‌دارد.', ''];
+  const total = await prisma.marketingTopic.count({ where: { isActive: true } });
+  const lines = [`💡 <b>موضوع‌های آماده</b> — ${total} تا`, '',
+    'وقتی «🎲 خودت انتخاب کن» را بزنی، کم‌استفاده‌ترینِ همین فهرست برداشته می‌شود.',
+    'برای موضوعِ دلخواه لازم نیست اینجا اضافه‌اش کنی — موقعِ تولید «✍️ موضوعش را خودم می‌گویم» را بزن.',
+    '',
+    `<i>${rows.length} تای کم‌استفاده‌تر:</i>`, ''];
   for (const t of rows) {
     lines.push(`• ${escapeHtml(t.title)}`
       + ` <i>${escapeHtml(t.type ? (CONTENT_TYPE_LABEL[t.type] || t.type) : 'همه')}</i>`
@@ -283,6 +327,7 @@ export async function marketingMenu() {
         { text: `📋 صف تأیید (${drafts})`, callbackData: MK.queue },
         { text: `📅 زمان‌بندی‌شده (${scheduled})`, callbackData: MK.scheduled },
       ],
+      [{ text: '📅 برنامه‌ی هفتگی', callbackData: MK.plan }],
       [{ text: on ? '⏸ خاموش کردن اتوماسیون' : '▶️ روشن کردن اتوماسیون', callbackData: MK.toggle }],
       [{ text: '💡 موضوع‌ها', callbackData: MK.topics }, { text: '🏠 خانه', callbackData: MK.home }],
     ],
@@ -314,6 +359,136 @@ export async function channelPicker() {
  * نه آسان‌تر. بقیه از پنل در دسترس‌اند.
  */
 export const BOT_TYPES = ['PRODUCT_FEATURE', 'MARKET_NEWS', 'EDUCATIONAL', 'HUGO_TIP', 'RISK_MANAGEMENT', 'PSYCHOLOGY'];
+
+// ══════════════════════════════════════════════
+// برنامه‌ی هفتگی
+// ══════════════════════════════════════════════
+
+const activeChannels = () => prisma.marketingChannel.findMany({
+  where: { isActive: true }, orderBy: { name: 'asc' }, take: 10,
+});
+
+/**
+ * ورودیِ بخشِ برنامه.
+ *
+ * ⚠️ با یک کانال، انتخابِ کانال یک صفحه‌ی اضافیِ بی‌معناست — مستقیم می‌رود
+ * داخل. با چندتا، اول باید معلوم شود کدام.
+ */
+export async function planEntry() {
+  const channels = await activeChannels();
+  if (!channels.length) {
+    return { text: 'هیچ کانالِ فعالی نیست. اول از پنل ادمین یک کانال بساز.', buttons: [backHome] };
+  }
+  if (channels.length === 1) return planView(channels[0]);
+
+  return {
+    text: '📅 <b>برنامه‌ی هفتگی</b>\n\nبرای کدام کانال؟',
+    buttons: [
+      ...channels.map((c) => [{ text: c.name || c.slug, callbackData: MK.planCh + c.id }]),
+      [{ text: '↩️ منو', callbackData: MK.menu }],
+    ],
+  };
+}
+
+/**
+ * ⚠️ متنِ «چطور کار می‌کند» عمداً اینجاست و نه در یک صفحه‌ی راهنمای جدا:
+ * جدولِ `MarketingPlanItem` از روزِ اول وجود داشت و هیچ‌وقت پر نشد، چون هیچ
+ * جای محصول نمی‌گفت که این کلید بدونِ برنامه هیچ کاری نمی‌کند.
+ */
+export async function planView(channel) {
+  const [plan, on] = await Promise.all([listPlan(channel.id), isAutomationEnabled()]);
+  const times = Array.isArray(channel.preferredTimes) && channel.preferredTimes.length
+    ? channel.preferredTimes
+    : ['09:00'];
+
+  const lines = [
+    `📅 <b>برنامه‌ی هفتگی</b> — ${escapeHtml(channel.name || channel.slug)}`,
+    '',
+    '<b>چطور کار می‌کند</b>',
+    '۱. برای هر روزِ هفته یک نوع محتوا انتخاب می‌کنی.',
+    '۲. همان روز، گلدمی خودش آن محتوا را می‌سازد و همین‌جا برایت می‌فرستد.',
+    '۳. تو «✅ زمان‌بندی» را می‌زنی و سرِ ساعتِ زیر، خودش در کانال منتشرش می‌کند.',
+    '',
+    `اتوماسیون: ${on ? '<b>روشن</b>' : '<b>خاموش</b> — تا روشن نشود هیچ‌کدامِ اینها اجرا نمی‌شود'}`,
+    `ساعتِ انتشار: <code>${times.join('</code> · <code>')}</code>`,
+    `سقفِ روزانه: <code>${channel.maxPostsPerDay ?? 3}</code> پست`,
+    '',
+    'روی هر روز بزن تا نوعش را عوض کنی:',
+  ];
+
+  return {
+    text: lines.join('\n'),
+    buttons: [
+      ...WEEK_ORDER.map((d) => {
+        const item = plan[d];
+        const label = item?.isActive
+          ? (CONTENT_TYPE_LABEL[item.contentType] || item.contentType)
+          : '—';
+        return [{ text: `${DAY_NAMES[d]} · ${label}`, callbackData: `${MK.planDay}${channel.id}:${d}` }];
+      }),
+      [
+        { text: '🕐 ساعتِ انتشار', callbackData: MK.planTimes + channel.id },
+        { text: on ? '⏸ خاموش کردن اتوماسیون' : '▶️ روشن کردن اتوماسیون', callbackData: MK.toggle },
+      ],
+      [{ text: '↩️ منو', callbackData: MK.menu }],
+    ],
+  };
+}
+
+export function planDayPicker(channelId, day) {
+  const rows = [];
+  for (let i = 0; i < BOT_TYPES.length; i += 2) {
+    rows.push(BOT_TYPES.slice(i, i + 2).map((t) => ({
+      text: CONTENT_TYPE_LABEL[t] || t,
+      callbackData: `${MK.planSet}${channelId}:${day}:${t}`,
+    })));
+  }
+  rows.push([{ text: '❌ این روز پست نگذار', callbackData: `${MK.planOff}${channelId}:${day}` }]);
+  rows.push([{ text: '↩️ برگرد', callbackData: MK.planCh + channelId }]);
+
+  return {
+    text: `📅 <b>${DAY_NAMES[day]}</b>\n\nاین روز چه نوع محتوایی ساخته شود؟`,
+    buttons: rows,
+  };
+}
+
+// ══════════════════════════════════════════════
+// انتخابِ موضوع پیش از تولید
+// ══════════════════════════════════════════════
+
+/**
+ * ⚠️ موضوع دیگر تحمیلی نیست. تا امروز تولید یک‌راست از فهرستِ آماده
+ * برمی‌داشت و هیچ راهی نبود که ادمین بگوید «امروز درباره‌ی *این* بنویس» —
+ * باید اول موضوع را به فهرست اضافه می‌کرد، بعد امیدوار می‌بود نوبتش برسد.
+ */
+export async function topicGate(channelId, type) {
+  const suggestions = await listTopics({ type, limit: 6 });
+
+  const lines = [
+    `🆕 <b>${escapeHtml(CONTENT_TYPE_LABEL[type] || type)}</b>`,
+    '',
+    'موضوعش را خودت می‌گویی، یا بگذارم خودم از فهرست بردارم؟',
+  ];
+  if (suggestions.length) {
+    lines.push('', '<i>چند پیشنهاد از فهرست:</i>');
+    for (const t of suggestions) lines.push(`• ${escapeHtml(t.title)}`);
+  }
+
+  return {
+    text: lines.join('\n'),
+    buttons: [
+      [{ text: '✍️ موضوعش را خودم می‌گویم', callbackData: `${MK.genCustom}${channelId}:${type}` }],
+      [{ text: '🎲 خودت انتخاب کن', callbackData: `${MK.genAuto}${channelId}:${type}` }],
+      [{ text: '↩️ برگرد', callbackData: MK.channel + channelId }],
+    ],
+  };
+}
+
+/** `<channelId>:<TYPE>` را از پیامی که ادمین به آن reply زده بیرون می‌کشد. */
+export function genTargetFromReply(text) {
+  const m = String(text || '').match(new RegExp(`${GEN_MARK}([A-Za-z0-9_-]{10,40}):([A-Z_]{3,30})`));
+  return m ? { channelId: m[1], type: m[2] } : null;
+}
 
 export function typePicker(channelId) {
   const rows = [];
@@ -478,11 +653,23 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
     return { toast: s.footerEnabled ? 'خاموش شد.' : 'روشن شد.', replace: await settingsView() };
   }
 
+  if (data === MK.footerDefault) {
+    await prisma.marketingSetting.upsert({
+      where: { id: 'global' },
+      create: { id: 'global', footerText: DEFAULT_FOOTER, footerEnabled: true },
+      update: { footerText: DEFAULT_FOOTER, footerEnabled: true },
+    });
+    return { toast: 'امضا روی نشانی‌های رسمی تنظیم شد.', replace: await settingsView() };
+  }
+
   if (data === MK.footerEdit) {
     return {
       toast: '',
       forceReply: 'امضای پایینِ پست‌ها را در پاسخِ همین پیام بنویس.\n\n'
-        + 'مثال:\n<code>🌐 goldemy.org | 📣 @goldemy</code>\n\n'
+        // ⚠️ مثال از `brand.js` می‌آید، نه رشته‌ی دستی. نسخه‌ی اول اینجا
+        // `@goldemy` نوشته بود، ادمین همان را کپی کرد، و آیدیِ یک غریبه پای
+        // هر پستِ کانال امضا شد.
+        + `مثال:\n<code>${escapeHtml(DEFAULT_FOOTER)}</code>\n\n`
         + 'برای پاک کردنش، یک خطِ تیره بفرست: <code>-</code>\n'
         + `<code>${FOOTER_MARK}</code>`,
     };
@@ -511,9 +698,64 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
     return { toast: '', replace: typePicker(data.slice(MK.channel.length)) };
   }
 
+  // ── برنامه‌ی هفتگی ──
+  if (data === MK.plan) return { toast: '', replace: await planEntry() };
+
+  if (data.startsWith(MK.planCh)) {
+    const channel = await prisma.marketingChannel.findUnique({ where: { id: data.slice(MK.planCh.length) } });
+    return channel ? { toast: '', replace: await planView(channel) } : { toast: 'کانال پیدا نشد.' };
+  }
+
+  if (data.startsWith(MK.planDay)) {
+    const [channelId, day] = data.slice(MK.planDay.length).split(':');
+    return { toast: '', replace: planDayPicker(channelId, Number(day)) };
+  }
+
+  if (data.startsWith(MK.planSet)) {
+    const [channelId, day, type] = data.slice(MK.planSet.length).split(':');
+    if (!CONTENT_TYPE_IDS.includes(type)) return { toast: 'نوعِ نامعتبر.' };
+    await setPlanDay(channelId, Number(day), type);
+    const channel = await prisma.marketingChannel.findUnique({ where: { id: channelId } });
+    return { toast: `${DAY_NAMES[Number(day)]} تنظیم شد.`, replace: await planView(channel) };
+  }
+
+  if (data.startsWith(MK.planOff)) {
+    const [channelId, day] = data.slice(MK.planOff.length).split(':');
+    await clearPlanDay(channelId, Number(day));
+    const channel = await prisma.marketingChannel.findUnique({ where: { id: channelId } });
+    return { toast: `${DAY_NAMES[Number(day)]} برداشته شد.`, replace: await planView(channel) };
+  }
+
+  if (data.startsWith(MK.planTimes)) {
+    const channelId = data.slice(MK.planTimes.length);
+    return {
+      toast: '',
+      forceReply: 'ساعتِ انتشار را در پاسخِ همین پیام بنویس.\n'
+        + 'مثل <code>09:00</code> — چندتا را با فاصله جدا کن: <code>09:00 18:30</code>\n'
+        + `<code>${TIMES_MARK}${channelId}</code>`,
+    };
+  }
+
+  // ── تولید ──
   if (data.startsWith(MK.type)) {
     const [channelId, type] = data.slice(MK.type.length).split(':');
+    if (!CONTENT_TYPE_IDS.includes(type)) return { toast: 'نوعِ نامعتبر.' };
+    return { toast: '', replace: await topicGate(channelId, type) };
+  }
+
+  if (data.startsWith(MK.genAuto)) {
+    const [channelId, type] = data.slice(MK.genAuto.length).split(':');
     return generateFlow(channelId, type, actor);
+  }
+
+  if (data.startsWith(MK.genCustom)) {
+    const [channelId, type] = data.slice(MK.genCustom.length).split(':');
+    return {
+      toast: '',
+      forceReply: 'موضوعش را در پاسخِ همین پیام بنویس — هرچه بخواهی، لازم نیست از فهرست باشد.\n\n'
+        + 'مثل: <code>چرا وقتی طلا می‌ریزد همه یادِ دلار می‌افتند</code>\n'
+        + `<code>${GEN_MARK}${channelId}:${type}</code>`,
+    };
   }
 
   if (data.startsWith(MK.show)) {
@@ -544,17 +786,18 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
   return { toast: '' };
 }
 
-async function generateFlow(channelId, type, actor) {
+async function generateFlow(channelId, type, actor, topic = null) {
   if (!CONTENT_TYPE_IDS.includes(type)) return { toast: 'نوعِ نامعتبر.' };
   const channel = await prisma.marketingChannel.findUnique({ where: { id: channelId } });
   if (!channel) return { toast: 'کانال پیدا نشد.' };
 
-  const drafts = await generateDrafts({ channel, type, createdBy: `telegram:${actor}` });
+  const drafts = await generateDrafts({ channel, type, topic, createdBy: `telegram:${actor}` });
   return {
     toast: `${drafts.length} نسخه ساخته شد.`,
     replace: {
       text: `✅ <b>${drafts.length} نسخه ساخته شد</b>\n\n`
         + `${escapeHtml(CONTENT_TYPE_LABEL[type] || type)} · ${escapeHtml(channel.name || channel.slug)}`
+        + (topic ? `\nموضوع: ${escapeHtml(topic)}` : '')
         + '\n\nهرکدام را جدا می‌فرستم.',
       buttons: [[{ text: '↩️ منو', callbackData: MK.menu }]],
     },
@@ -657,6 +900,25 @@ export async function handleReply(promptText, replyText, actor) {
     const res = await addTopic({ title: replyText, createdBy: `telegram:${actor}` });
     if (!res.ok) return { text: res.error };
     return topicsView();
+  }
+
+  // ⚠️ پیش از `contentIdFromReply` می‌آید: این پیام‌ها شناسه‌ی محتوا ندارند و
+  // اگر بعدش بنشینند، همان‌جا `null` برمی‌گردد و پاسخِ ادمین بی‌صدا گم می‌شود.
+  const target = genTargetFromReply(promptText);
+  if (target) {
+    const topic = String(replyText || '').trim();
+    if (topic.length < 5) return { text: 'موضوع خیلی کوتاه بود؛ چیزی ساخته نشد.' };
+    const { replace, cards } = await generateFlow(target.channelId, target.type, actor, topic);
+    return { ...replace, cards };
+  }
+
+  const timesMatch = String(promptText || '').match(new RegExp(`${TIMES_MARK}([A-Za-z0-9_-]{10,40})`));
+  if (timesMatch) {
+    const res = await setPreferredTimes(timesMatch[1], replyText);
+    if (!res.ok) return { text: res.error };
+    const channel = await prisma.marketingChannel.findUnique({ where: { id: timesMatch[1] } });
+    if (!channel) return { text: 'این کانال دیگر وجود ندارد.' };
+    return planView(channel);
   }
 
   const contentId = contentIdFromReply(promptText);

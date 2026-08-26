@@ -28,11 +28,18 @@ function nextScheduledAt(preferredTimes) {
   return nextTehranClockTime(times[0]);
 }
 
-/** آیا امروز قبلاً برای این کانال (از طریقِ برنامه‌ریز) Draft ساخته شده؟ */
+/**
+ * آیا امروز قبلاً برای این کانال (از طریقِ برنامه‌ریز) Draft ساخته شده؟
+ *
+ * 🐛 شرطِ `createdBy: null` لازم است و نبودش یک باگِ خاموش بود: محتوایی که
+ * ادمین دستی از بات می‌سازد `createdBy: 'telegram:…'` دارد و بدونِ این شرط
+ * هم به حساب می‌آمد. یعنی هر روز که ادمین *خودش* یک پست می‌ساخت، برنامه‌ی
+ * خودکارِ همان روز بی‌صدا رد می‌شد.
+ */
 async function alreadyPlannedToday(channelId) {
   const since = tehranDayStart();
   const existing = await prisma.marketingContent.findFirst({
-    where: { channelId, aiGenerated: true, createdAt: { gte: since } },
+    where: { channelId, aiGenerated: true, createdBy: null, createdAt: { gte: since } },
     select: { id: true },
   });
   return Boolean(existing);

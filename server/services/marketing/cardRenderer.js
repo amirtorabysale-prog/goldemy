@@ -18,6 +18,7 @@
 import { Resvg } from '@resvg/resvg-js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SITE_LABEL, TELEGRAM_CHANNEL } from './brand.js';
 
 /**
  * ⚠️ مسیرِ فونت از `import.meta.url` گرفته **نمی‌شود** و این یک تصمیمِ اجباری
@@ -123,10 +124,41 @@ export const DEFAULT_GENRE = { accent: CARD_COLORS.brand, motif: 'bar' };
 
 export const genreTheme = (type) => GENRES[type] || DEFAULT_GENRE;
 
-/** تلگرام ۱۶:۹ را کامل نشان می‌دهد؛ اینستاگرام مربع را. */
+/**
+ * ⚠️ این **کفِ** ارتفاع است، نه ارتفاعِ ثابت. کارت به‌اندازه‌ی متنش بلند
+ * می‌شود (تا `CARD_MAX_H`) و فقط وقتی از آن هم می‌گذرد، متن بریده می‌شود.
+ *
+ * 🐛 پیش از این ارتفاع ثابت بود و نتیجه‌اش این شد که متنِ ۷۰۰ نویسه‌ای — که
+ * سقفِ پیش‌فرضِ خودِ کانال است — روی کارتِ ۱۶:۹ در سه خط جا می‌شد و بقیه‌اش
+ * با «…» می‌رفت. یعنی *اصلِ* پست، همان چیزی که قرار بود روی تصویر دیده شود،
+ * نصفه منتشر می‌شد.
+ */
 export const CARD_SIZES = {
   telegram: { w: 1200, h: 675 },
   instagram: { w: 1080, h: 1080 },
+};
+
+/**
+ * سقفِ ارتفاع.
+ *
+ * ⚠️ تلگرام تصویرِ بلند را کامل نشان می‌دهد، ولی در فید کوچک می‌شود؛ ۵:۴
+ * مرزی است که هنوز بدونِ زوم خوانده می‌شود. اینستاگرام از ۴:۵ بلندتر را
+ * *برش می‌زند* — پس ۱۳۵۰ سقفِ سختِ آن پلتفرم است، نه سلیقه.
+ */
+export const CARD_MAX_H = {
+  telegram: 1500,
+  instagram: 1350,
+};
+
+/**
+ * اندازه‌های مجازِ قلمِ بدنه، از بزرگ به کوچک.
+ *
+ * ⚠️ اول ارتفاع بزرگ می‌شود، بعد قلم کوچک — نه برعکس. متنِ ریز روی کارتِ
+ * کوتاه بدتر از متنِ درشت روی کارتِ بلند است.
+ */
+const BODY_SIZES = {
+  telegram: [28, 26, 24, 22, 20, 18],
+  instagram: [34, 32, 30, 28, 26, 24],
 };
 
 const PRICE_BOX_H = 120;
@@ -310,7 +342,9 @@ export function buildCardSvg({
   price, changePercent, series = [], hugoDataUri = null,
 }) {
   const square = size === 'instagram';
-  const { w, h } = CARD_SIZES[size] || CARD_SIZES.telegram;
+  const key = CARD_SIZES[size] ? size : 'telegram';
+  const { w, h: minH } = CARD_SIZES[key];
+  const maxH = CARD_MAX_H[key];
   const pad = Math.round(w * 0.06);
   const right = w - pad;
   const theme = genreTheme(type);
@@ -318,7 +352,6 @@ export function buildCardSvg({
   // ⚠️ این اندازه‌ها یک بار بزرگ‌تر بودند و نتیجه‌اش این شد که در کارتِ ۱۶:۹
   // اصلاً جایی برای بدنه نمی‌ماند و متن بی‌صدا حذف می‌شد.
   const titleSize = square ? 60 : 52;
-  const bodySize = square ? 34 : 28;
 
   // ⚠️ کارتِ خبری هم کادرِ قیمت دارد هم هوگو. اگر هوگو همان اندازه‌ی کارتِ
   // بی‌قیمت بماند، یا پشتِ کادر می‌رود یا جا را چنان تنگ می‌کند که متن بریده
@@ -330,24 +363,46 @@ export function buildCardSvg({
   const textWidth = w - pad * 2 - (hugoDataUri ? hugoSize + 32 : 0);
 
   const titleLine = Math.round(titleSize * 1.45);
-  const bodyLine = Math.round(bodySize * 1.8);
-
   const titleLines = wrapText(title, textWidth, titleSize).slice(0, 3);
 
-  const priceBoxTop = price ? h - pad - PRICE_BOX_H : h - pad;
   const footerRoom = 20;
-
   const topLimit = pad + (kicker ? Math.round(titleSize * 1.9) : Math.round(titleSize * 0.9));
+  /** هرچه *زیرِ* بلوکِ متن جا می‌گیرد: فاصله، کادرِ قیمت، و حاشیه‌ی پایین. */
+  const belowText = footerRoom + (price ? PRICE_BOX_H + pad : pad);
+  const headText = topLimit + titleLines.length * titleLine;
+
+  /**
+   * ارتفاعِ لازم برای n خطِ بدنه با یک اندازه‌ی قلمِ مشخص.
+   *
+   * ⚠️ ارتفاعِ خطِ ۱.۸ برابر، همان قاعده‌ی فارسیِ CLAUDE.md است و اینجا هم
+   * قربانیِ جا شدنِ متن نمی‌شود؛ چیزی که کوتاه می‌آید ارتفاعِ کارت است.
+   */
+  const measure = (bodySize) => {
+    const bodyLine = Math.round(bodySize * 1.8);
+    const bodyGap = Math.round(bodySize * 0.8);
+    const lines = body ? wrapText(body, textWidth, bodySize) : [];
+    const blockH = titleLines.length * titleLine
+      + (lines.length ? bodyGap + lines.length * bodyLine : 0);
+    return { bodySize, bodyLine, bodyGap, lines, needed: topLimit + blockH + belowText };
+  };
+
+  const steps = BODY_SIZES[key];
+  // بزرگ‌ترین قلمی که با بلند کردنِ کارت (نه با بریدنِ متن) جا می‌شود.
+  const fit = steps.map(measure).find((m) => m.needed <= maxH) || measure(steps[steps.length - 1]);
+
+  const h = Math.min(maxH, Math.max(minH, fit.needed));
+  const priceBoxTop = price ? h - pad - PRICE_BOX_H : h - pad;
   const bottomLimit = priceBoxTop - footerRoom;
-  const bodyGap = Math.round(bodySize * 0.8);
 
-  const maxBodyLines = Math.max(0, Math.floor(
-    (bottomLimit - (topLimit + titleLines.length * titleLine + bodyGap)) / bodyLine,
-  ));
-  const bodyLines = body && maxBodyLines
-    ? clampLines(wrapText(body, textWidth, bodySize), maxBodyLines)
-    : [];
+  // ⚠️ آخرین سنگر: متنی که حتی با کوچک‌ترین قلم و بلندترین کارت جا نشد. اینجا
+  // بریدن با «…» بهتر از سرریزِ بی‌صداست — ولی با تنظیماتِ فعلی (سقفِ ۷۰۰
+  // نویسه‌ی کانال) هیچ‌وقت به اینجا نمی‌رسد.
+  const maxBodyLines = Math.max(0, Math.floor((bottomLimit - headText - fit.bodyGap) / fit.bodyLine));
+  const bodyLines = fit.lines.length > maxBodyLines
+    ? clampLines(fit.lines, maxBodyLines)
+    : fit.lines;
 
+  const { bodySize, bodyLine, bodyGap } = fit;
   const blockH = titleLines.length * titleLine
     + (bodyLines.length ? bodyGap + bodyLines.length * bodyLine : 0);
   const shift = Math.max(0, Math.round((bottomLimit - topLimit - blockH) / 2));
@@ -449,9 +504,14 @@ export function buildCardSvg({
     }
   }
 
+  // ⚠️ دو نشانی، دو سرِ کارت: سایت سمتِ چپ، کانال سمتِ راست. هر دو از
+  // `brand.js` می‌آیند — نه رشته‌ی هاردکد، چون یک بار آیدیِ اشتباه پای
+  // پست‌ها امضا شد.
   parts.push(
     `<text x="${pad}" y="${h - 32}" font-family="Vazirmatn" font-size="24"`
-    + ` fill="${CARD_COLORS.brandDeep}" text-anchor="start">goldemy.org</text>`,
+    + ` fill="${CARD_COLORS.brandDeep}" text-anchor="start">${SITE_LABEL}</text>`,
+    `<text x="${right}" y="${h - 32}" font-family="Vazirmatn" font-size="24"`
+    + ` fill="${CARD_COLORS.brandDeep}" text-anchor="end">${TELEGRAM_CHANNEL}</text>`,
   );
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"`

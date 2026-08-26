@@ -87,6 +87,62 @@ function cutout({ pixels, w, h }) {
     push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
   }
 
+  // ── پایینِ کادر: فاصله‌ی بینِ اندام‌ها و سایه‌ی روی زمین ──
+  //
+  // 🐛 flood fill از لبه‌ها فقط چیزی را می‌گیرد که به بیرون *وصل* باشد. فاصله‌ی
+  // بینِ دو پای هوگو از هر طرف با خودِ بدن بسته شده، پس دست‌نخورده می‌ماند —
+  // یک لکه‌ی سفیدِ روشن وسطِ کارتِ تیره. سایه‌ی زیرِ پا هم برای فیلترِ «سفید»
+  // زیادی خاکستری بود و همان‌جا می‌ماند.
+  //
+  // ⚠️ حل‌کننده *رنگ* است نه روشنایی: خودِ هوگو همه‌جا گرم است (اختلافِ
+  // کانال‌هایش ۶۰ تا ۹۰ است، حتی روی شکمِ کرمی‌اش)، ولی هم پس‌زمینه هم سایه
+  // کاملاً بی‌رنگ‌اند — اختلافِ کانالِ زیرِ ۵. پس «خاکستریِ روشن» چیزی از
+  // بدنش نمی‌خورد.
+  //
+  // ⚠️ ولی فقط در پایینِ کادر. سفیدیِ چشم و شیشه‌ی عینک هم بی‌رنگ‌اند و همین
+  // شرط بالای کادر، صورتش را سوراخ می‌کند — دقیقاً همان چیزی که این اسکریپت
+  // از اول با flood fill از آن پرهیز کرد.
+  const LOWER = h * 0.55;
+  const GRAY_LUMA = 150;
+  const GRAY_SPREAD = 20;
+  const isGroundGray = (p, i) => p[i + 3] > 0
+    && spread(p[i], p[i + 1], p[i + 2]) <= GRAY_SPREAD
+    && luma(p[i], p[i + 1], p[i + 2]) >= GRAY_LUMA;
+
+  const holeSeen = new Uint8Array(w * h);
+
+  for (let n = 0; n < w * h; n += 1) {
+    if (holeSeen[n] || !isGroundGray(pixels, n * 4)) continue;
+
+    const region = [];
+    const stack2 = [n];
+    holeSeen[n] = 1;
+    let top = h;
+
+    while (stack2.length) {
+      const c = stack2.pop();
+      region.push(c);
+      const x = c % w;
+      const y = (c - x) / w;
+      if (y < top) top = y;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const m = ny * w + nx;
+        if (holeSeen[m] || !isGroundGray(pixels, m * 4)) continue;
+        holeSeen[m] = 1;
+        stack2.push(m);
+      }
+    }
+
+    // ⚠️ لکه‌های ریز دست نمی‌خورند: بازتابِ نور روی نوکِ کفش هم بی‌رنگ است و
+    // برداشتنش یک سوراخِ بی‌معنی می‌گذارد.
+    if (top >= LOWER && region.length >= 100) {
+      for (const c of region) pixels[c * 4 + 3] = 0;
+    }
+  }
+
   // ── نرم کردنِ لبه ──
   // پیکسل‌های نیمه‌سفیدِ چسبیده به ناحیه‌ی شفاف، هاله‌ی سفید می‌سازند. آلفایشان
   // به‌نسبتِ روشنایی کم می‌شود تا مرز طبیعی بیفتد، نه اره‌ای.
