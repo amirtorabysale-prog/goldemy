@@ -1080,6 +1080,17 @@ function MainApp() {
   }, [journey, hugo]);
 
   /**
+   * سکوتِ طولانی چه معنایی دارد — به «کجای کار است» بستگی دارد.
+   *
+   * ⚠️ تا وقتی مسیرِ شروع تمام نشده، کاربری که دست نگه داشته احتمالاً *گیر
+   * کرده*، نه اینکه حوصله‌اش سر رفته باشد. جمله باید درباره‌ی همان قدمِ بعدی
+   * باشد، نه یک «هنوز این‌جایی؟» عمومی.
+   */
+  useEffect(() => {
+    hugo.setIdleEvent(journey && !journey.completed ? 'journey_idle' : 'idle_nudge');
+  }, [journey, hugo]);
+
+  /**
    * تبریکِ ارتقای سطح — همان الگوی journeyDoneRef: اولین بار فقط عدد را
    * ثبت کن، تبریک فقط برای *افزایش* بعدش.
    */
@@ -1161,7 +1172,10 @@ function MainApp() {
     lastClosedTradeRef.current = latest.id;
 
     const equity = (userState?.rialBalance ?? 0) + (userState?.blockedMargin ?? 0);
-    hugo.react(reactionForClosedTrade({ pnl: latest.pnl, equity }));
+    // ⚠️ `isRevenge` از خودِ سرور می‌آید و اولویتش بالاتر از سود و ضرر است:
+    // معامله‌ای که برای پس گرفتنِ ضررِ قبلی باز شده، حتی وقتی سود می‌دهد هم
+    // خبرِ خوبی نیست — و همان لحظه‌ی سودآور بهترین وقت برای گفتنش است.
+    hugo.react(reactionForClosedTrade({ pnl: latest.pnl, equity, isRevenge: latest.isRevenge }));
   }, [userState, hugo]);
 
   const saveProfile = async () => {

@@ -411,6 +411,10 @@ async function buildUserState(userId, currentPrice) {
       // یکی از قدم‌های مسیر پیشرفت، به رفتار درست پاداش می‌دهد نه به سود.
       takeProfit: t.takeProfit, stopLoss: t.stopLoss,
       leverage: t.leverage ?? 1,
+      // ⚠️ سرور خودش تشخیصِ «معامله‌ی انتقامی» را موقعِ تسویه ذخیره می‌کند
+      // (detectRevenge)، ولی این پرچم هیچ‌وقت به کلاینت نمی‌رسید — پس واکنشِ
+      // `revenge_trade` هوگو متن داشت و هیچ‌وقت صدا زده نمی‌شد.
+      isRevenge: Boolean(t.isRevenge),
       accuracy: { score, grade, tone, factors, biggestMistake },
     };
   });

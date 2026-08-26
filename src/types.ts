@@ -255,6 +255,8 @@ export interface CompletedTrade {
   takeProfit?: number | null;
   stopLoss?: number | null;
   leverage?: number;
+  /** سرور موقعِ تسویه تشخیصش می‌دهد — پایه‌ی واکنشِ «معامله‌ی انتقامی» هوگو. */
+  isRevenge?: boolean;
   /** سرور همیشه می‌فرستد؛ اختیاری است فقط برای سازگاری با پاسخ‌های قدیمی. */
   accuracy?: TradeAccuracy;
 }

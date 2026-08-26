@@ -18,6 +18,7 @@ import { CommitmentCard } from '../coach/Commitment';
 import { MentorMessage } from '../coach/MentorMessage';
 import { PatternsPanel } from '../coach/Patterns';
 import { HugoAvatar } from '../hugo/HugoAvatar';
+import { HugoPortrait } from '../hugo/HugoPortrait';
 import { AI_STARTERS } from '../lib/constants';
 import type { AiChatMessage, CommitmentState, PatternsState } from '../types';
 
@@ -81,9 +82,7 @@ export function Mentor({
               {/* همان هوگویی که در کل سایت کنار کاربر است — نه یک آیکن
                   عمومی. اگر چهره‌اش این‌جا فرق می‌کرد، کاربر با دو
                   «مربی» طرف می‌شد. */}
-              <div className="w-20 h-20 mx-auto flex items-center justify-center">
-                <HugoAvatar mood="happy" size={76} />
-              </div>
+              <HugoPortrait pose="chatty" size={112} className="mx-auto" />
               <h4 className="text-sm font-bold text-ink">سلام، من هوگوام</h4>
               <p className="text-[11px] text-muted max-w-sm mx-auto leading-relaxed">
                 رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.

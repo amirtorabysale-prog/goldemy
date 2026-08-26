@@ -30,12 +30,22 @@ import {
   hugoReaction, HUGO_EVENTS, type HugoEvent, type HugoReaction, type HugoReactionOverride,
 } from './reactions';
 import { useTypewriter } from './useTypewriter';
+import { useIdle } from './useIdle';
 import { playTypeTick } from './typeSound';
 import { BACKEND_URL } from '../lib/constants';
 
 const MUTE_KEY = 'goldemy_hugo_muted';
 /** جدا از MUTE_KEY عمداً: خاموش کردنِ کلِ هوگو با خاموش کردنِ فقط صدای تایپ فرق دارد. */
 const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
+
+/**
+ * چند دقیقه سکوت یعنی «کاربر گیر کرده یا حواسش جای دیگری است».
+ *
+ * ⚠️ سه دقیقه عمدی است و کوتاه‌تر نمی‌شود: کسی که دارد یک چارت را تحلیل
+ * می‌کند ممکن است یک دقیقه‌ی تمام تکان نخورد و آن سکوت *کارِ درست* است. یک
+ * مربی که وسطِ فکر کردن حرف بزند، مزاحم است نه همراه.
+ */
+const IDLE_AFTER_MS = 3 * 60_000;
 
 type ActionRoute = NonNullable<HugoReaction['action']>['route'];
 const ACTION_ROUTES = new Set<string>(['dashboard', 'terminal', 'academy', 'arena', 'ai-mentor', 'profile']);
@@ -59,6 +69,12 @@ interface HugoApi {
    * دست بخورد.
    */
   setActive: (v: boolean) => void;
+  /**
+   * کدام تلنگر برای سکوتِ طولانی. `null` یعنی هیچ.
+   *
+   * ⚠️ `App` تعیینش می‌کند، چون فقط او می‌داند مسیرِ شروع تمام شده یا نه.
+   */
+  setIdleEvent: (event: HugoEvent | null) => void;
 }
 
 const HugoContext = createContext<HugoApi | null>(null);
@@ -66,7 +82,7 @@ const HugoContext = createContext<HugoApi | null>(null);
 /** خارج از Provider هم نباید چیزی بشکند — مثلاً در تست یا در صفحه‌ی لندینگ. */
 const NOOP: HugoApi = {
   react: () => {}, say: () => {}, muted: false,
-  setMuted: () => {}, dismiss: () => {}, setActive: () => {},
+  setMuted: () => {}, dismiss: () => {}, setActive: () => {}, setIdleEvent: () => {},
 };
 
 export function useHugo(): HugoApi {
@@ -196,9 +212,34 @@ export function HugoProvider({
   // وابسته است دوباره اجرا می‌شد — یعنی یک واکنش می‌توانست خودش را دوباره
   // صدا بزند و در حلقه بیفتد. مصرف‌کننده‌ها فقط «بگو این اتفاق افتاد» را لازم
   // دارند؛ نمایشِ جمله کار خودِ ویجت است.
+
+  /**
+   * سکوتِ طولانی — همان دو واکنشی که از روزِ اول متن داشتند و هیچ‌وقت صدا
+   * زده نشدند.
+   *
+   * ⚠️ کدامشان، به «کجای کار است» بستگی دارد و آن را فقط `App` می‌داند: تا
+   * وقتی مسیرِ شروع تمام نشده، جمله باید درباره‌ی همان مسیر باشد
+   * (`journey_idle`)؛ بعدش یک تلنگرِ عمومی (`idle_nudge`). `null` یعنی
+   * اصلاً تلنگر نده.
+   *
+   * ⚠️ اولویتشان در `reactions.ts` پایین است، پس هشدارِ «حد ضرر نگذاشتی»
+   * هیچ‌وقت با «هنوز این‌جایی؟» از صفحه پاک نمی‌شود.
+   */
+  const idleEventRef = useRef<HugoEvent | null>('idle_nudge');
+  const setIdleEvent = useCallback((event: HugoEvent | null) => { idleEventRef.current = event; }, []);
+
+  const onIdle = useCallback(() => {
+    const event = idleEventRef.current;
+    // ⚠️ وقتی همین حالا حرفی روی صفحه است، تلنگر نامربوط است: کاربر ساکت
+    // نیست، دارد همان جمله را می‌خواند.
+    if (event && !live.current) react(event);
+  }, [react]);
+
+  useIdle(IDLE_AFTER_MS, onIdle, enabled && active && !muted);
+
   const api = useMemo<HugoApi>(() => ({
-    react, say, muted, setMuted, dismiss, setActive,
-  }), [react, say, muted, setMuted, dismiss]);
+    react, say, muted, setMuted, dismiss, setActive, setIdleEvent,
+  }), [react, say, muted, setMuted, dismiss, setIdleEvent]);
 
   return (
     <HugoContext.Provider value={api}>

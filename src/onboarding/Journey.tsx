@@ -20,6 +20,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, Lock, ChevronLeft, Sparkles, X, Compass } from 'lucide-react';
 
 import { HugoAvatar } from '../hugo/HugoAvatar';
+import { HugoPortrait } from '../hugo/HugoPortrait';
 import type { HugoMood } from '../hugo/moods';
 import type { JourneyState, JourneyStep } from '../types';
 import type { RouteId } from '../router';
@@ -197,7 +198,7 @@ export function WelcomeGate({
               transition={{ type: 'spring', damping: 12, stiffness: 180, delay: 0.1 }}
               className="inline-block"
             >
-              <HugoAvatar mood="playful" size={112} />
+              <HugoPortrait pose="greeting" size={128} />
             </motion.div>
 
             <h2 className="text-lg font-black text-ink mt-3">
@@ -253,7 +254,7 @@ export function JourneyFinale({ onClose }: { onClose: () => void }) {
         transition={{ type: 'spring', damping: 16, stiffness: 200 }}
         className="relative w-full max-w-sm bg-surface-raised border border-brand/30 rounded-3xl p-7 text-center z-10"
       >
-        <HugoAvatar mood="celebrate" size={120} />
+        <HugoPortrait mood="celebrate" size={128} className="mx-auto" />
         <h3 className="text-lg font-black text-ink mt-3">مسیر شروع تمام شد!</h3>
         <p className="text-xs text-ink-2 leading-relaxed mt-2">
           هر چهار بخش را لمس کردی: خودت را معرفی کردی، تصمیم گرفتی، معامله کردی و

@@ -21,6 +21,7 @@
 import { memo } from 'react';
 import { motion, useReducedMotion, type Transition } from 'motion/react';
 import { MOODS, type HugoMood } from './moods';
+import { useBlink, useGaze, type Gaze } from './presence';
 
 /** آنچه صورت را از حالتی به حالت دیگر می‌برد. */
 type Face = {
@@ -74,10 +75,16 @@ const BODY_MOTION: Record<BodyMotion, { animate: Record<string, number[]>; trans
 };
 
 /** یک چشم: کاسه‌ی سفید، مردمک، پلک، و قابِ عینک روی همه. */
-function Eye({ cx, face, closed }: { cx: number; face: Face; closed: boolean }) {
+function Eye({ cx, face, closed, gaze }: { cx: number; face: Face; closed: boolean; gaze: Gaze }) {
   const cy = 62;
   const r = 13;
   const shut = closed || (face.wink && cx > 60);
+  // ⚠️ نگاه به مردمکِ همان حالت *اضافه* می‌شود، جایش را نمی‌گیرد: «متفکر»
+  // عمداً به بالا-چپ نگاه می‌کند و اگر نگاه بازنویسی‌اش کند، آن حالت از بین
+  // می‌رود. دامنه هم کوچک است — مردمکی که تا لبه‌ی کاسه می‌رود، ترسناک است
+  // نه زنده.
+  const px = cx + face.pupil.x + gaze.x * 2.6;
+  const py = cy + face.pupil.y + gaze.y * 2;
 
   if (face.smiling && !shut) {
     // چشم خندان: کمانِ رو به بالا به‌جای کاسه — همان چیزی که لبخند را به صورت می‌آورد
@@ -109,8 +116,8 @@ function Eye({ cx, face, closed }: { cx: number; face: Face; closed: boolean }) 
   return (
     <g>
       <circle cx={cx} cy={cy} r={r} fill="#fffdf6" />
-      <circle cx={cx + face.pupil.x} cy={cy + face.pupil.y} r={face.pupil.r} fill="#2a1c05" />
-      <circle cx={cx + face.pupil.x - face.pupil.r * 0.34} cy={cy + face.pupil.y - face.pupil.r * 0.4} r={face.pupil.r * 0.28} fill="#fffdf6" />
+      <circle cx={px} cy={py} r={face.pupil.r} fill="#2a1c05" />
+      <circle cx={px - face.pupil.r * 0.34} cy={py - face.pupil.r * 0.4} r={face.pupil.r * 0.28} fill="#fffdf6" />
 
       {/* پلک: یک ورقِ هم‌رنگ بدن که از بالا پایین می‌آید و می‌تواند شیب‌دار باشد */}
       {face.lid > 0 && (
@@ -175,6 +182,12 @@ export const HugoAvatar = memo(function HugoAvatar({
   const spec = MOODS[mood] ?? MOODS.idle;
   const move = animated && !reduce;
   const body = BODY_MOTION[spec.motion];
+
+  // ⚠️ هر دو زیرِ همان شرطِ `move` اند. `animated={false}` جاهایی استفاده
+  // می‌شود که هوگو کنارِ یک خطِ متن نشسته و نباید توجه بدزدد؛ پلک زدن آن‌جا
+  // دقیقاً همان دزدیدنِ توجه است.
+  const blinking = useBlink(move);
+  const gaze = useGaze(move);
 
   return (
     <motion.svg
@@ -249,8 +262,8 @@ export const HugoAvatar = memo(function HugoAvatar({
 
       {/* ── صورت ── */}
       <g>
-        <Eye cx={44} face={face} closed={false} />
-        <Eye cx={76} face={face} closed={false} />
+        <Eye cx={44} face={face} closed={blinking} gaze={gaze} />
+        <Eye cx={76} face={face} closed={blinking} gaze={gaze} />
 
         {/* عینکِ نشانه‌ی هوگو — روی چشم‌ها، با پلِ وسط */}
         <g fill="none" stroke="#23252d" strokeWidth="5" strokeLinejoin="round">
