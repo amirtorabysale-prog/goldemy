@@ -77,6 +77,7 @@ export const MK = {
   // ── انتخابِ موضوع پیش از تولید ──
   genAuto: 'mk:go:',
   genCustom: 'mk:gc:',
+  freeform: 'mk:free:',
 };
 
 /** برچسبِ درخواستِ reply — شناسه از همین متن دوباره خوانده می‌شود. */
@@ -89,6 +90,8 @@ const TOPIC_MARK = 'موضوعِ تازه';
 const GEN_MARK = 'تولید: ';
 /** درخواستِ ساعتِ انتشار؛ بعدش `<channelId>` می‌آید. */
 const TIMES_MARK = 'ساعتِ انتشار: ';
+/** «خودم می‌گویم چه بنویسد» — بدونِ انتخابِ قالب؛ بعدش `<channelId>` می‌آید. */
+const FREE_MARK = 'آزاد: ';
 
 const QUEUE_MAX = 8;
 const PREVIEW = 350;
@@ -273,18 +276,30 @@ export function wrongHandle(footerText) {
 
 export async function topicsView() {
   const rows = await listTopics({ limit: 12 });
+
+  // ⚠️ این توضیح هر بار می‌آید و کوتاه نمی‌شود. «موضوع» و «قالب» دو چیزِ
+  // جدا هستند و بدونِ گفتنش، این بخش شبیه نسخه‌ی دومِ «نوعِ محتوا» به نظر
+  // می‌رسد و کسی نمی‌فهمد به چه دردی می‌خورد.
+  const WHAT_IS_IT = [
+    '<b>موضوع = پست درباره‌ی چه چیزی باشد.</b>',
+    '(قالبِ پست — خبر، کوییز، نکته — چیزِ دیگری است و موقعِ تولید انتخاب می‌شود.)',
+    '',
+    'این فهرست فقط یک بانکِ ایده است: هر وقت موقعِ تولید بزنی «🎲 خودت انتخاب کن»،',
+    'کم‌استفاده‌ترینِ همین فهرست برداشته می‌شود تا کانال دورِ دو سه ایده نچرخد.',
+    '',
+    '⚠️ برای موضوعِ دلخواه <b>لازم نیست اینجا اضافه‌اش کنی</b> — موقعِ تولید',
+    '«✍️ موضوعش را خودم می‌گویم» را بزن و همان‌جا بنویس.',
+  ];
+
   if (!rows.length) {
     return {
-      text: '💡 <b>موضوع‌ها</b>\n\nهنوز موضوعی نیست.',
+      text: ['💡 <b>موضوع‌ها</b>', '', ...WHAT_IS_IT, '', 'هنوز موضوعی در فهرست نیست.'].join('\n'),
       buttons: [[{ text: '➕ افزودن موضوع', callbackData: MK.topicAdd }], backHome],
     };
   }
 
   const total = await prisma.marketingTopic.count({ where: { isActive: true } });
-  const lines = [`💡 <b>موضوع‌های آماده</b> — ${total} تا`, '',
-    'وقتی «🎲 خودت انتخاب کن» را بزنی، کم‌استفاده‌ترینِ همین فهرست برداشته می‌شود.',
-    'برای موضوعِ دلخواه لازم نیست اینجا اضافه‌اش کنی — موقعِ تولید «✍️ موضوعش را خودم می‌گویم» را بزن.',
-    '',
+  const lines = [`💡 <b>بانکِ موضوع</b> — ${total} تا`, '', ...WHAT_IS_IT, '',
     `<i>${rows.length} تای کم‌استفاده‌تر:</i>`, ''];
   for (const t of rows) {
     lines.push(`• ${escapeHtml(t.title)}`
@@ -354,11 +369,24 @@ export async function channelPicker() {
 }
 
 /**
- * ⚠️ فقط نوع‌هایی که واقعاً از بات معنی می‌دهند. دوازده نوع در دو ستون یعنی
- * شش ردیف دکمه که در گوشی نصفِ صفحه را می‌گیرد و انتخاب را سخت‌تر می‌کند،
- * نه آسان‌تر. بقیه از پنل در دسترس‌اند.
+ * 🐛 نسخه‌ی اول فقط شش نوع از دوازده‌تا را نشان می‌داد، با این استدلال که
+ * دوازده دکمه در گوشی نصفِ صفحه را می‌گیرد. نتیجه‌اش این شد که کوییز،
+ * نظرسنجی، اطلاعیه، آپدیتِ سایت، آمار و تعامل — که کدشان کاملاً آماده بود —
+ * از بات اصلاً قابلِ ساخت نبودند. شش ردیفِ دکمه ارزشِ نصف شدنِ محصول را نداشت.
  */
-export const BOT_TYPES = ['PRODUCT_FEATURE', 'MARKET_NEWS', 'EDUCATIONAL', 'HUGO_TIP', 'RISK_MANAGEMENT', 'PSYCHOLOGY'];
+/**
+ * ⚠️ ترتیب عمدی است، نه ترتیبِ `CONTENT_TYPES`: گلدمی تازه شروع کرده و یک
+ * کانالِ نو اول باید بگوید چیست. معرفی محصول و اخبار بالای فهرست می‌مانند و
+ * `tests/telegramMarketing.test.js` نگهبانِ همین است.
+ *
+ * ⚠️ ولی *همه‌شان* هستند — این فهرست باید همیشه پوشش کاملِ `CONTENT_TYPE_IDS`
+ * باشد، وگرنه همان باگ برمی‌گردد.
+ */
+const TYPE_ORDER = ['PRODUCT_FEATURE', 'MARKET_NEWS', 'EDUCATIONAL', 'HUGO_TIP'];
+export const BOT_TYPES = [
+  ...TYPE_ORDER.filter((t) => CONTENT_TYPE_IDS.includes(t)),
+  ...CONTENT_TYPE_IDS.filter((t) => !TYPE_ORDER.includes(t)),
+];
 
 // ══════════════════════════════════════════════
 // برنامه‌ی هفتگی
@@ -490,6 +518,17 @@ export function genTargetFromReply(text) {
   return m ? { channelId: m[1], type: m[2] } : null;
 }
 
+/**
+ * دو انتخابِ متفاوت که مدام با هم اشتباه گرفته می‌شدند:
+ *
+ * - **قالب** (همین صفحه) = پست چه *شکلی* باشد — کوییز، خبر، نکته، اطلاعیه.
+ * - **موضوع** (صفحه‌ی بعد) = پست درباره‌ی *چه چیزی* باشد.
+ *
+ * ⚠️ متنِ صفحه این را صریح می‌گوید. نسخه‌ی قبلی فقط می‌پرسید «چه نوع
+ * محتوایی؟» و بعد بی‌آنکه چیزی بپرسد موضوع را خودش از فهرست برمی‌داشت — پس
+ * ادمین اصلاً نمی‌فهمید موضوعی هم در کار بوده، و «💡 موضوع‌ها» در منو برایش
+ * یک بخشِ بی‌ربط بود.
+ */
 export function typePicker(channelId) {
   const rows = [];
   for (let i = 0; i < BOT_TYPES.length; i += 2) {
@@ -498,8 +537,48 @@ export function typePicker(channelId) {
       callbackData: `${MK.type}${channelId}:${t}`,
     })));
   }
+  // ⚠️ راهِ فرار از فهرست، *بالای* فهرست نیست ولی هست: کسی که دقیقاً می‌داند
+  // چه می‌خواهد نباید مجبور باشد اول قالبش را از دوازده‌تا حدس بزند.
+  rows.push([{ text: '✍️ خودم می‌گویم چه بنویسد', callbackData: MK.freeform + channelId }]);
   rows.push([{ text: '↩️ برگرد', callbackData: MK.menu }]);
-  return { text: 'چه نوع محتوایی؟', buttons: rows };
+
+  return {
+    text: [
+      '🆕 <b>تولید محتوا</b>',
+      '',
+      '<b>قالبِ پست</b> را انتخاب کن — یعنی پست چه شکلی باشد.',
+      'موضوعش را صفحه‌ی بعد می‌پرسم.',
+      '',
+      'یا اگر دقیقاً می‌دانی چه می‌خواهی، «✍️ خودم می‌گویم» را بزن و آزاد بنویس.',
+    ].join('\n'),
+    buttons: rows,
+  };
+}
+
+/**
+ * قالب را از متنِ آزادِ ادمین حدس می‌زند.
+ *
+ * ⚠️ حدس است و همان‌طور هم اعلام می‌شود. هدف این نیست که همیشه درست حدس
+ * بزند؛ این است که ادمین پیش از نوشتنِ حرفش مجبور نباشد از یک فهرستِ
+ * دوازده‌تایی انتخاب کند. اگر اشتباه حدس زد، پیش‌نویس همان‌جا قابلِ ویرایش است.
+ */
+const TYPE_HINTS = [
+  [/کوییز|آزمون|چند گزینه/, 'QUIZ'],
+  [/نظرسنج|رأی‌گیری|رای‌گیری/, 'POLL'],
+  [/اطلاعیه|به اطلاع|اعلام می/, 'ANNOUNCEMENT'],
+  [/آپدیت|به‌روزرسانی|نسخه‌ی جدید|قابلیتِ تازه|قابلیت تازه/, 'RELEASE_NOTE'],
+  [/خبر|اونس|دلار|فدرال|بازار امروز|قیمت امروز/, 'MARKET_NEWS'],
+  [/ریسک|حد ضرر|حد سود|اندازه‌ی پوزیشن|اهرم|مارجین/, 'RISK_MANAGEMENT'],
+  [/روان|ترس|طمع|انتقام|احساس|استرس|صبر/, 'PSYCHOLOGY'],
+  [/آمار|چند کاربر|این هفته چند/, 'GOLDEMY_STATS'],
+  [/نظرت|تجربه‌ات|شما چه|بگو ببینم/, 'ENGAGEMENT'],
+  [/گلدمی|سایت|میدان تصمیم|ترمینال|مسیر آموزش|شبیه‌ساز|هوگو/, 'PRODUCT_FEATURE'],
+  [/نکته|یادت باشد|هیچ‌وقت|همیشه/, 'HUGO_TIP'],
+];
+
+export function guessType(text) {
+  const hit = TYPE_HINTS.find(([re]) => re.test(String(text || '')));
+  return hit ? hit[1] : 'EDUCATIONAL';
 }
 
 // ══════════════════════════════════════════════
@@ -748,6 +827,17 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
     return generateFlow(channelId, type, actor);
   }
 
+  if (data.startsWith(MK.freeform)) {
+    return {
+      toast: '',
+      forceReply: 'بگو چه بنویسد — هرچه بخواهی، آزاد.\n\n'
+        + 'مثل: <code>یک کوییز درباره‌ی تفاوت مظنه و گرم آبشده</code>\n'
+        + 'یا: <code>چرا وقتی طلا می‌ریزد همه یادِ دلار می‌افتند</code>\n\n'
+        + '<i>قالبش را خودم از روی همین جمله حدس می‌زنم.</i>\n'
+        + `<code>${FREE_MARK}${data.slice(MK.freeform.length)}</code>`,
+    };
+  }
+
   if (data.startsWith(MK.genCustom)) {
     const [channelId, type] = data.slice(MK.genCustom.length).split(':');
     return {
@@ -909,6 +999,15 @@ export async function handleReply(promptText, replyText, actor) {
     const topic = String(replyText || '').trim();
     if (topic.length < 5) return { text: 'موضوع خیلی کوتاه بود؛ چیزی ساخته نشد.' };
     const { replace, cards } = await generateFlow(target.channelId, target.type, actor, topic);
+    return { ...replace, cards };
+  }
+
+  const freeMatch = String(promptText || '').match(new RegExp(`${FREE_MARK}([A-Za-z0-9_-]{10,40})`));
+  if (freeMatch) {
+    const topic = String(replyText || '').trim();
+    if (topic.length < 5) return { text: 'خیلی کوتاه بود؛ چیزی ساخته نشد.' };
+    const type = guessType(topic);
+    const { replace, cards } = await generateFlow(freeMatch[1], type, actor, topic);
     return { ...replace, cards };
   }
 

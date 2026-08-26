@@ -37,21 +37,41 @@ const TITLE_MAX = 200;
 // خطِ مسیرِ فایلِ سرور همیشه به «:خط:ستون» ختم می‌شود؛ همان نشانه‌ی کافی برای انداختنش.
 const FILE_PATH_LINE = /:\d+:\d+\)?$/;
 const PRISMA_INVOCATION_LINE = /^Invalid `.*` invocation/;
+/**
+ * قابِ کدی که Prisma دورِ خطا می‌کشد: «۱۲ const rows = …» و «→ ۱۳ where:».
+ *
+ * 🐛 اینها فیلتر نمی‌شدند و در بیلدِ باندل‌شده کلِ ماژول یک خطِ غول است — پس
+ * «آخرین خطِ بامعنا» می‌توانست یک تکه کدِ مینی‌فای‌شده باشد، یا اگر پیام فقط
+ * همین دو خط را داشت، عنوان روی «Invalid …invocation in» قفل می‌شد. حادثه‌ای
+ * که ۱۹ هزار بار تکرار شده بود دقیقاً همین عنوانِ بی‌محتوا را داشت و هیچ‌کس
+ * نمی‌توانست بفهمد چه شده.
+ */
+const CODE_FRAME_LINE = /^(→\s*)?\d+\s/;
+
+/** نامِ کلاسِ خطا وقتی خودش خبر است — نه `Error` خالی که چیزی نمی‌گوید. */
+const USEFUL_NAME = /^(Prisma\w+|TypeError|RangeError|SyntaxError|ReferenceError|AbortError|FetchError)$/;
 
 export function cleanErrorTitle(err, fallback) {
   const raw = String(err?.message || fallback || 'خطای سیستم');
   const lines = raw.split('\n').map((line) => line.trim()).filter(Boolean);
 
-  const meaningful = lines.filter(
-    (line) => !FILE_PATH_LINE.test(line) && !PRISMA_INVOCATION_LINE.test(line),
-  );
+  const meaningful = lines.filter((line) => !FILE_PATH_LINE.test(line)
+    && !PRISMA_INVOCATION_LINE.test(line)
+    && !CODE_FRAME_LINE.test(line));
 
   // آخرین خطِ بامعنا علت است. اگر چیزی جز خطِ invocation نمانده، همان می‌ماند —
   // بهتر از عنوانِ خالی است.
   const chosen = meaningful[meaningful.length - 1] || lines[0] || raw;
-  const code = err?.code ? `${err.code}: ` : '';
 
-  return `${code}${chosen}`.trim().slice(0, TITLE_MAX);
+  // ⚠️ وقتی کدِ خطا نیست، نامِ کلاس تنها چیزی است که می‌گوید این «دیتابیس در
+  // دسترس نبود» است یا «کد اشتباه نوشته شده» — و دقیقاً همین تفاوت است که
+  // تعیین می‌کند باید Railway را نگاه کنی یا کد را.
+  const name = String(err?.name || '');
+  const prefix = err?.code
+    ? `${err.code}: `
+    : (USEFUL_NAME.test(name) ? `${name}: ` : '');
+
+  return `${prefix}${chosen}`.trim().slice(0, TITLE_MAX);
 }
 
 export async function reportSystemFailure(err, { severity, feature, route, userId, correlationId } = {}) {

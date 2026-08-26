@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { ensureUserDna } from './userDna.js';
 
 class MemoryEngine {
 
@@ -7,15 +8,7 @@ class MemoryEngine {
     // ساختن، وقتی دو درخواستِ همان کاربر هم‌زمان می‌آیند (سوکت و /api/user/dna
     // در لحظه‌ی باز شدن سایت)، هر دو «نبود» را می‌بینند و دومی با P2002 می‌شکند.
     // همان شکلِ درستی که در hydrate هم نشست: اگر کسِ دیگری زودتر ساخت، همان را بردار.
-    let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
-    if (!dna) {
-      try {
-        dna = await prisma.userTradingDNA.create({ data: { userId } });
-      } catch (err) {
-        if (err?.code !== 'P2002') throw err;
-        dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
-      }
-    }
+    const dna = await ensureUserDna(prisma, userId);
     return {
       level: dna.level, daysActive: dna.daysActive, totalTrades: dna.totalTrades,
       winRate: dna.winRate, totalPnl: dna.totalPnl, avgRiskReward: dna.avgRiskReward,

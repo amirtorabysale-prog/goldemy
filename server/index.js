@@ -31,6 +31,7 @@ import { ensureMarketHistory } from './services/marketHistory.js';
 import { migrateToGramUnits } from './services/unitMigration.js';
 import { scoreTrade } from './services/accuracy.js';
 import { OpenPositionIndex } from './services/openPositionIndex.js';
+import { ensureUserDna } from './services/userDna.js';
 import { startRuntimeHealth, runtimeSnapshot } from './services/runtimeHealth.js';
 import { applySeo, pageFor } from './services/seo.js';
 import { GOLD_PRICE_PATH, renderGoldPricePage } from './services/seo/goldPricePage.js';
@@ -387,15 +388,7 @@ async function buildUserState(userId, currentPrice) {
   //
   // شکلِ درست: خواندن، و فقط اگر واقعاً نبود ساختن — و اگر همان لحظه کسِ دیگری
   // زودتر ساخت، همان را برداشتن. مسیرِ معمولی هیچ نوشتنی ندارد.
-  let dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
-  if (!dna) {
-    try {
-      dna = await prisma.userTradingDNA.create({ data: { userId } });
-    } catch (err) {
-      if (err?.code !== 'P2002') throw err;
-      dna = await prisma.userTradingDNA.findUnique({ where: { userId } });
-    }
-  }
+  const dna = await ensureUserDna(prisma, userId);
 
   const [portfolio, recentClosedRaw] = await Promise.all([
     computePortfolio(prisma, userId, currentPrice),
@@ -497,6 +490,9 @@ async function checkTakeProfitStopLoss(currentPrice) {
     const isRevenge = detectRevenge({ previousClosedTrade: lastTrade, openedAt: position.createdAt });
 
     try {
+      // ⚠️ پیش از تراکنش، نه داخلش: ساختنِ ردیفِ DNA داخلِ تراکنش اگر با
+      // P2002 بخورد، کلِ تراکنش abort می‌شود و دیگر قابلِ جبران نیست.
+      await ensureUserDna(prisma, position.userId);
       await prisma.$transaction(async (tx) => {
         await lockUserRow(tx, position.userId);
         await settleOpenTrade(tx, { id: position.id, userId: position.userId, exitPrice, pnl, isFomo, isRevenge });
@@ -555,6 +551,9 @@ async function checkLiquidations(currentPrice) {
     const isRevenge = detectRevenge({ previousClosedTrade: lastTrade, openedAt: position.createdAt });
 
     try {
+      // ⚠️ پیش از تراکنش، نه داخلش: ساختنِ ردیفِ DNA داخلِ تراکنش اگر با
+      // P2002 بخورد، کلِ تراکنش abort می‌شود و دیگر قابلِ جبران نیست.
+      await ensureUserDna(prisma, position.userId);
       await prisma.$transaction(async (tx) => {
         await lockUserRow(tx, position.userId);
         await settleOpenTrade(tx, { id: position.id, userId: position.userId, exitPrice: currentPrice, pnl, isFomo, isRevenge });
@@ -967,6 +966,7 @@ wss.on('connection', (ws) => {
         try {
           // ✅ شرط status:'open' و بازسازی DNA در settleOpenTrade متمرکز شده‌اند —
           // همان مسیری که checkTakeProfitStopLoss برای تسویه‌ی خودکار استفاده می‌کند.
+          await ensureUserDna(prisma, userId);
           await prisma.$transaction(async (tx) => {
             await lockUserRow(tx, userId);
             await settleOpenTrade(tx, { id, userId, exitPrice: currentPrice, pnl, isFomo, isRevenge });
@@ -989,6 +989,7 @@ wss.on('connection', (ws) => {
 
       // ── ریست حساب ──
       if (parsed.type === 'RESET_ACCOUNT') {
+        await ensureUserDna(prisma, userId);
         await prisma.$transaction(async (tx) => {
           await lockUserRow(tx, userId);
           await tx.trade.deleteMany({ where: { userId } });

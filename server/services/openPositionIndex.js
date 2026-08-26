@@ -31,9 +31,16 @@ const project = (trade) => ({
 });
 
 export class OpenPositionIndex {
-  constructor({ resyncMs = 60_000 } = {}) {
+  constructor({ resyncMs = 60_000, minBackoffMs = 5_000, maxBackoffMs = 10 * 60_000 } = {}) {
     this.positions = new Map();
     this.resyncMs = resyncMs;
+    // ⚠️ پایه‌ی عقب‌نشینی مستقل از `resyncMs` است. اگر از آن مشتق می‌شد،
+    // نمایه‌ای با فاصله‌ی صفر (تست، یا بازسازیِ همیشگی) عقب‌نشینیِ صفر می‌گرفت
+    // و دقیقاً همان حلقه‌ی هر-ثانیه‌ای برمی‌گشت.
+    this.minBackoffMs = minBackoffMs;
+    this.maxBackoffMs = maxBackoffMs;
+    /** فاصله‌ی اضافیِ پس از شکست — با هر شکست دو برابر، با اولین موفقیت صفر. */
+    this.backoffMs = 0;
     this.lastSyncAt = 0;
     this.ready = false;
   }
@@ -54,11 +61,35 @@ export class OpenPositionIndex {
     return this.positions.size;
   }
 
-  /** اگر از آخرین بازسازی به‌اندازه‌ی کافی گذشته، دوباره بساز. */
+  /**
+   * اگر از آخرین بازسازی به‌اندازه‌ی کافی گذشته، دوباره بساز.
+   *
+   * 🐛 در شکست، `lastSyncAt` جابه‌جا نمی‌شد — یعنی تا وقتی دیتابیس برنگردد،
+   * *هر ثانیه* یک `trade.findMany` دیگر روی همان دیتابیسِ زمین‌خورده می‌رفت.
+   * یک قطعیِ چندساعته به ۱۹ هزار تلاشِ ناموفق تبدیل شد؛ دقیقاً در لحظه‌ای که
+   * دیتابیس کمترین فشار را می‌خواست.
+   *
+   * حالا بعد از هر شکست، فاصله دو برابر می‌شود تا سقفِ `maxBackoffMs`. اولین
+   * موفقیت آن را صفر می‌کند.
+   */
   async resyncIfDue(prisma) {
-    if (Date.now() - this.lastSyncAt < this.resyncMs) return false;
-    await this.resync(prisma);
-    return true;
+    const now = Date.now();
+    if (now - this.lastSyncAt < this.resyncMs + this.backoffMs) return false;
+
+    try {
+      await this.resync(prisma);
+      this.backoffMs = 0;
+      return true;
+    } catch (err) {
+      // ⚠️ `lastSyncAt` *هم* جلو می‌رود، وگرنه شرطِ بالا بی‌اثر است و عقب‌نشینی
+      // هیچ‌وقت اعمال نمی‌شود.
+      this.lastSyncAt = now;
+      this.backoffMs = Math.min(
+        this.maxBackoffMs,
+        this.backoffMs ? this.backoffMs * 2 : this.minBackoffMs,
+      );
+      throw err;
+    }
   }
 
   track(trade) {

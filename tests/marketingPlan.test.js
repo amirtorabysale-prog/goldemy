@@ -73,6 +73,34 @@ test('امضای اشتباه تشخیص داده می‌شود', async () => {
   assert.equal(wrongHandle('بدونِ آیدی'), false);
 });
 
+// ── انتخابِ قالب ──
+
+test('🐛 هر دوازده قالب از بات در دسترس است', async () => {
+  // نسخه‌ی اول شش‌تا نشان می‌داد و کوییز، نظرسنجی، اطلاعیه، آپدیت، آمار و
+  // تعامل از بات اصلاً قابلِ ساخت نبودند.
+  const { BOT_TYPES, typePicker } = await import('../server/services/notify/telegramMarketing.js');
+  const { CONTENT_TYPE_IDS } = await import('../server/services/marketing/contentTypes.js');
+  assert.deepEqual([...BOT_TYPES].sort(), [...CONTENT_TYPE_IDS].sort());
+
+  // ⚠️ سقفِ ۶۴ بایتیِ callback_data تلگرام — با هر قالبِ تازه دوباره شمرده شود.
+  for (const row of typePicker('cmt78by8n000sou1mzraabtn0').buttons) {
+    for (const b of row) {
+      assert.ok(Buffer.byteLength(b.callbackData) <= 64, `${b.text}: ${b.callbackData}`);
+    }
+  }
+});
+
+test('قالب از متنِ آزاد حدس زده می‌شود، با پیش‌فرضِ امن', async () => {
+  const { guessType } = await import('../server/services/notify/telegramMarketing.js');
+  assert.equal(guessType('یک کوییز درباره‌ی مظنه'), 'QUIZ');
+  assert.equal(guessType('خبر امروزِ اونس و دلار'), 'MARKET_NEWS');
+  assert.equal(guessType('حد ضرر را کجا بگذاریم'), 'RISK_MANAGEMENT');
+  assert.equal(guessType('یک نظرسنجی ساده'), 'POLL');
+  // ⚠️ چیزی که در هیچ الگویی نیفتد باید یک قالبِ بی‌خطر بگیرد، نه خطا.
+  assert.equal(guessType('یک چیزِ عمومی'), 'EDUCATIONAL');
+  assert.equal(guessType(''), 'EDUCATIONAL');
+});
+
 // ── حادثه به زبانِ آدمیزاد ──
 
 test('حادثه‌ی شناخته‌شده می‌گوید کدام بخش و چه اثری', () => {
@@ -109,4 +137,53 @@ test('هیچ متنِ حادثه‌ای اسمِ فایل یا مدلِ دیتا
     const all = `${p.area} ${p.impact} ${p.cause} ${p.action}`;
     assert.ok(!/\.js|prisma|MarketingContent|node_modules/i.test(all), all);
   }
+});
+
+// ── عنوانِ حادثه ──
+
+test('🐛 عنوانِ خطای Prisma روی خطِ بی‌محتوا قفل نمی‌شود', async () => {
+  // 🐛 حادثه‌ای با ۱۹ هزار تکرار عنوانش فقط «Invalid `db.trade.findMany()`
+  // invocation in» بود: خطِ مسیرِ فایل فیلتر می‌شد، خطِ invocation هم، و چون
+  // چیزی نمی‌ماند دوباره به همان خطِ اول برمی‌گشت. قابِ کدِ Prisma هم فیلتر
+  // نمی‌شد و می‌توانست به‌جای علت انتخاب شود.
+  const { cleanErrorTitle } = await import('../server/services/incidentReporter.js');
+
+  const withCause = Object.assign(new Error(
+    'Invalid `db.trade.findMany()` invocation in\n'
+    + '/app/dist/server.cjs:12:34\n\n'
+    + '  10 const rows = await prisma.trade.findMany({\n'
+    + '→ 11   where:\n'
+    + "Can't reach database server at `db`",
+  ), { name: 'PrismaClientInitializationError', code: 'P1001' });
+  assert.match(cleanErrorTitle(withCause), /^P1001: Can't reach/);
+
+  // بدونِ کد، دستِ‌کم نامِ کلاس باید بماند — همان چیزی که می‌گوید دیتابیس
+  // پایین بوده یا کد اشتباه نوشته شده.
+  const bare = Object.assign(new Error(
+    'Invalid `db.trade.findMany()` invocation in\n/app/dist/server.cjs:12:34',
+  ), { name: 'PrismaClientValidationError' });
+  assert.match(cleanErrorTitle(bare), /^PrismaClientValidationError: /);
+
+  // خطای معمولی دست‌نخورده می‌ماند.
+  assert.equal(cleanErrorTitle(new Error('چیزی نشد')), 'چیزی نشد');
+});
+
+test('🐛 بازسازیِ نمایه در شکست عقب می‌نشیند', async () => {
+  // 🐛 در قطعیِ دیتابیس، `lastSyncAt` جابه‌جا نمی‌شد و هر ثانیه یک findMany
+  // دیگر روی همان دیتابیسِ زمین‌خورده می‌رفت — ۱۹ هزار تلاش در یک قطعی.
+  const { OpenPositionIndex } = await import('../server/services/openPositionIndex.js');
+  const index = new OpenPositionIndex({ resyncMs: 0 });
+  const failing = { trade: { findMany: async () => { throw new Error('down'); } } };
+
+  await assert.rejects(() => index.resyncIfDue(failing));
+  const afterFirst = index.backoffMs;
+  assert.ok(afterFirst > 0, 'بعد از شکست باید عقب‌نشینی بگذارد');
+  // بلافاصله بعدش دیگر تلاش نمی‌کند.
+  assert.equal(await index.resyncIfDue(failing), false);
+
+  // اولین موفقیت عقب‌نشینی را صفر می‌کند.
+  index.lastSyncAt = 0;
+  index.backoffMs = 0;
+  assert.equal(await index.resyncIfDue({ trade: { findMany: async () => [] } }), true);
+  assert.equal(index.backoffMs, 0);
 });
