@@ -16,7 +16,7 @@
  */
 
 import { Resvg } from '@resvg/resvg-js';
-import { readFileSync, writeFileSync, readdirSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, extname, basename } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
@@ -168,15 +168,35 @@ function encodePng({ pixels, w, h }) {
   ]);
 }
 
-/** «Neutral  Friendly.jpeg» → «neutral-friendly» */
+/**
+ * «Neutral  Friendly.jpeg» → «neutral-friendly»
+ *
+ * ⚠️ نامِ غیرلاتین به رشته‌ی خالی تبدیل می‌شود و فایل را «.png» می‌کند — یک بار
+ * همین شد و «نگاه به بالا.jpeg» بی‌نام از آب درآمد. اسمِ فارسی باید نگاشت
+ * داشته باشد، نه اینکه بی‌صدا حذف شود.
+ */
+const FA_NAMES = {
+  'نگاه به بالا': 'looking-up',
+};
+
 function slugify(name) {
-  return basename(name, extname(name))
-    .trim().toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+  const base = basename(name, extname(name)).trim();
+  if (FA_NAMES[base]) return FA_NAMES[base];
+
+  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!slug) throw new Error(`نامِ «${base}» به هیچ اسمِ لاتینی تبدیل نشد؛ به FA_NAMES اضافه‌اش کن.`);
+  return slug;
 }
 
-const files = readdirSync(DIR).filter((f) => /\.(jpe?g|png)$/i.test(f));
+/**
+ * ⚠️ فقط JPEG. خروجیِ خودِ اسکریپت PNG است، پس اگر PNG هم خوانده شود، اجرای
+ * دوم روی نتیجه‌ی اجرای اول کار می‌کند و پوشه دو برابر می‌شود. دو بار همین شد
+ * — یک بار ۵۷ فایل، بار بعد ۵۶.
+ *
+ * یعنی: منبع همیشه JPEG است و خروجی همیشه PNG. اسکریپت هر چند بار اجرا شود،
+ * همان نتیجه را می‌دهد.
+ */
+const files = readdirSync(DIR).filter((f) => /\.jpe?g$/i.test(f));
 let done = 0;
 
 for (const file of files) {
@@ -197,8 +217,11 @@ for (const file of files) {
     continue;
   }
 
+  // ⚠️ منبع تغییرِ نام *نمی‌دهد*. نسخه‌ی اول به `<slug>.original.jpeg` عوضش
+  // می‌کرد و اجرای دوم روی همان نامِ عوض‌شده دوباره کار می‌کرد — پوشه از ۲۹
+  // فایل به ۵۷ رسید و نام‌ها «angry-furious-original-original» شدند.
+  // اسکریپتی که چندبار اجرا شود باید هربار همان نتیجه را بدهد.
   writeFileSync(target, png);
-  if (join(DIR, file) !== target) renameSync(join(DIR, file), join(DIR, `${slug}.original${extname(file)}`));
   console.log(`✅ ${slug}.png — ${(png.length / 1024).toFixed(0)}KB`);
   done += 1;
 }

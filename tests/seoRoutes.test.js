@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ARTICLES, LEARN_PATH, articlePath } from '../server/services/seo/articles.js';
 import { PAGES, applySeo, normalizePath, pageFor } from '../server/services/seo.js';
 
 function routerPaths() {
@@ -29,7 +30,11 @@ test('هر مسیرِ مسیریاب در جدولِ سئو هست', () => {
  * ⚠️ این‌ها عمداً در `router.ts` نیستند — کلاینت هرگز رندرشان نمی‌کند. ولی
  * باید در `PAGES` باشند، وگرنه catch-all برایشان ۴۰۴ می‌دهد.
  */
-const SERVER_RENDERED = new Set(['/gold-price']);
+const SERVER_RENDERED = new Set([
+  '/gold-price',
+  LEARN_PATH,
+  ...ARTICLES.map((a) => articlePath(a.slug)),
+]);
 
 test('جدولِ سئو مسیرِ اضافه‌ی ناموجود ندارد', () => {
   const known = new Set(routerPaths());
@@ -51,7 +56,10 @@ test('فقط مسیرهایی ایندکس‌شدنی‌اند که برای ک�
   // یکتا نشان بدهد. بقیه‌ی مسیرها برای خزنده عیناً صفحه‌ی فرود رندر می‌شوند و
   // ایندکس شدنشان یعنی چند نسخه‌ی تکراری از صفحه‌ی اصلی.
   const indexable = Object.entries(PAGES).filter(([, p]) => p.indexable).map(([path]) => path);
-  assert.deepEqual(indexable.sort(), ['/', '/gold-price']);
+  assert.deepEqual(
+    indexable.sort(),
+    ['/', '/gold-price', LEARN_PATH, ...ARTICLES.map((a) => articlePath(a.slug))].sort(),
+  );
 });
 
 test('اسلشِ آخر و کوئری، مسیر را عوض نمی‌کنند', () => {

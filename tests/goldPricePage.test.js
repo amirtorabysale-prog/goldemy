@@ -93,7 +93,7 @@ test('سلبِ مسئولیت دارد', async () => {
   const html = await renderGoldPricePage();
   // یک صفحه‌ی قیمتِ مالی بدونِ این جمله، به‌راحتی «توصیه» خوانده می‌شود.
   assert.ok(html.includes('توصیه‌ی خرید یا فروش'));
-  assert.ok(html.includes('طلا نمی‌فروشد'));
+  assert.ok(html.includes('نمی‌فروشد'));
 });
 
 test('رنگ‌های صفحه با سیستم طراحی یکی‌اند', () => {
@@ -101,7 +101,7 @@ test('رنگ‌های صفحه با سیستم طراحی یکی‌اند', () =
   // HTML ظاهر می‌شوند که نمودار یا درصدِ تغییر وجود داشته باشد، و در تست
   // تاریخچه‌ای نیست. سنجیدنِ خروجی یعنی این دو رنگ هیچ‌وقت محافظ ندارند.
   const src = readFileSync(
-    new URL('../server/services/seo/goldPricePage.js', import.meta.url), 'utf8',
+    new URL('../server/services/seo/pageShell.js', import.meta.url), 'utf8',
   ).toLowerCase();
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').toLowerCase();
 

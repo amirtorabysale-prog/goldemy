@@ -31,17 +31,38 @@ const PRICE_TYPES = new Set(['MARKET_NEWS', 'GOLDEMY_STATS']);
  * می‌زند — نکته، ریسک، روانشناسی، آموزش.
  */
 /**
- * ⚠️ فعلاً همه به یک حالت می‌روند چون فقط یک تصویر داریم. وقتی بقیه‌ی
- * حالت‌ها آمدند، فقط همین جدول عوض می‌شود — `hugoImage` هر نامی را که فایلش
- * موجود باشد برمی‌دارد و نبودِ فایل کارت را نمی‌شکند.
+ * حالتِ هوگو برای هر ژانر.
+ *
+ * ⚠️ `hugoImage` نبودِ فایل را تحمل می‌کند و null برمی‌گرداند، پس اسمِ اشتباه
+ * کارت را نمی‌شکند — فقط هوگو نمی‌آید. برای همین `tests/hugoMoods.test.js`
+ * وجودِ هر فایل را جدا می‌سنجد.
  */
 const HUGO_MOOD = {
-  HUGO_TIP: 'neutral-friendly',
-  RISK_MANAGEMENT: 'neutral-friendly',
-  PSYCHOLOGY: 'neutral-friendly',
-  EDUCATIONAL: 'neutral-friendly',
-  PRODUCT_FEATURE: 'neutral-friendly',
+  HUGO_TIP: 'thinking-pondering',
+  RISK_MANAGEMENT: 'serious-stern',
+  PSYCHOLOGY: 'suspicious-skeptical',
+  EDUCATIONAL: 'focused-attentive',
+  PRODUCT_FEATURE: 'excited-welcoming',
+  ANNOUNCEMENT: 'waving-greeting',
+  RELEASE_NOTE: 'victorious-celebrating',
+  QUIZ: 'confused-puzzled',
+  POLL: 'chatty',
+  ENGAGEMENT: 'playful-wink',
 };
+
+/**
+ * خبر، حالتش را از *جهتِ بازار* می‌گیرد.
+ *
+ * ⚠️ این تنها جایی است که تصویر معنیِ داده را می‌گوید، نه فقط تزئین است. و
+ * دقیقاً برای همین باید محافظه‌کارانه باشد: حرکتِ کمتر از نیم درصد «خبر» نیست
+ * و هوگو نباید برایش ذوق کند یا بترسد.
+ */
+const NEWS_MOOD = { up: 'joyful-laughing', down: 'melancholy-pitying', flat: 'focused-attentive' };
+
+export function newsMood(changePercent) {
+  if (changePercent == null || Math.abs(changePercent) < 0.5) return NEWS_MOOD.flat;
+  return changePercent > 0 ? NEWS_MOOD.up : NEWS_MOOD.down;
+}
 
 export default function createMarketingCardRoutes() {
   const router = express.Router();
@@ -74,7 +95,8 @@ export default function createMarketingCardRoutes() {
         price: withPrice ? marketSnapshot().gram : null,
         series: points,
         changePercent,
-        hugoDataUri: hugoImage(HUGO_MOOD[content.type]),
+        // خبر حالتش را از جهتِ بازار می‌گیرد؛ بقیه از ژانرشان.
+        hugoDataUri: hugoImage(withPrice ? newsMood(changePercent) : HUGO_MOOD[content.type]),
       });
 
       res.set('Content-Type', 'image/png');

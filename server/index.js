@@ -34,6 +34,7 @@ import { OpenPositionIndex } from './services/openPositionIndex.js';
 import { startRuntimeHealth, runtimeSnapshot } from './services/runtimeHealth.js';
 import { applySeo, pageFor } from './services/seo.js';
 import { GOLD_PRICE_PATH, renderGoldPricePage } from './services/seo/goldPricePage.js';
+import { LEARN_PATH, renderLearnIndex, renderArticle } from './services/seo/learnPages.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -1156,6 +1157,27 @@ app.get(GOLD_PRICE_PATH, async (req, res) => {
     Logger.error('gold price page failed', err);
     res.status(500).send('خطای سرور.');
   }
+});
+
+/**
+ * صفحه‌های آموزشیِ عمومی — سرور-رندر، مثلِ صفحه‌ی قیمت.
+ *
+ * ⚠️ کشِ بلندتر از قیمت: این متن‌ها با کد نسخه می‌خورند و بینِ دو دیپلوی عوض
+ * نمی‌شوند.
+ */
+app.get(LEARN_PATH, (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.type('html').send(renderLearnIndex());
+});
+
+app.get(`${LEARN_PATH}/:slug`, (req, res) => {
+  const html = renderArticle(req.params.slug);
+  // ⚠️ مقاله‌ی ناموجود باید ۴۰۴ بگیرد، نه اینکه به SPA بیفتد و صفحه‌ی فرود را
+  // نشان بدهد — همان soft-404 که کلِ این کار برای رفعش شروع شد.
+  if (!html) return res.status(404).type('html').send(renderLearnIndex());
+
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.type('html').send(html);
 });
 
 app.get('*', (req, res) => {

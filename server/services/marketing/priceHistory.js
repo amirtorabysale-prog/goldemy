@@ -57,10 +57,17 @@ export async function prunePriceHistory(now = Date.now()) {
  */
 export async function priceSeries({ hours = 72, minPoints = 6 } = {}) {
   const since = Math.floor(Date.now() / 1000) - hours * 3600;
+
+  // ⚠️ نمودار یک تزئین است، نه محتوا. اگر دیتابیس در دسترس نباشد، صفحه‌ی قیمت
+  // باید بدونِ نمودار بالا بیاید — نه اینکه کلِ صفحه‌ی عمومی به‌خاطر نبودِ یک
+  // نمودار ۵۰۰ بدهد.
   const rows = await prisma.priceHistoryPoint.findMany({
     where: { time: { gte: since } },
     orderBy: { time: 'asc' },
     select: { gram: true },
+  }).catch((err) => {
+    console.error('[price-history] خواندنِ سری ناموفق', err?.message);
+    return [];
   });
 
   if (rows.length < minPoints) return { points: [], changePercent: null, hours };

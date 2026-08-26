@@ -223,10 +223,11 @@ test('تصویرِ هوگو کش می‌شود و حالتِ ناموجود کا
   const { hugoImage } = await import('../server/services/marketing/cardRenderer.js');
   assert.equal(hugoImage(null), null);
   assert.equal(hugoImage('there-is-no-such-mood'), null);
-  // `neutral-friendly` خروجیِ scripts/marketing/hugo-cutout.mjs است.
-  const first = hugoImage('neutral-friendly');
+  // خروجیِ scripts/marketing/hugo-cutout.mjs. اگر این حالت روزی حذف شود،
+  // tests/hugoMoods.test.js زودتر می‌گیردش.
+  const first = hugoImage('pleasant-friendly');
   assert.ok(first?.startsWith('data:image/png;base64,'));
-  assert.equal(hugoImage('neutral-friendly'), first, 'بار دوم باید از کش بیاید');
+  assert.equal(hugoImage('pleasant-friendly'), first, 'بار دوم باید از کش بیاید');
 });
 
 test('🐛 خطِ خالیِ بینِ بندها روی کارت حفظ می‌شود', async () => {

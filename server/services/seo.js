@@ -19,8 +19,8 @@
  * می‌شکند — همان الگوی tests/chartTokens.test.js.
  */
 
-const SITE_URL = 'https://goldemy.org';
-const SITE = 'گلدِمی';
+import { learnSeoPages } from './seo/learnPages.js';
+import { SITE_URL, SITE_NAME as SITE } from './seo/site.js';
 
 const DEFAULT_DESCRIPTION =
   'گلدِمی (Goldemy) | اولین پلتفرم هوشمند آموزش ترید طلای آبشده در ایران. یادگیری تحلیل تکنیکال طلا، مدیریت سرمایه و تمرین در شبیه‌ساز معاملات با دیتای زنده بازار (مظنه و انس).';
@@ -33,7 +33,7 @@ const DEFAULT_DESCRIPTION =
  * نسخه‌ی تکراری از صفحه‌ی اصلی به گوگل می‌دهیم و اعتبار صفحه‌ی اصلی را بین
  * آن‌ها تقسیم می‌کنیم. با عمومی شدنِ محتوای آکادمی، این مقدار عوض می‌شود.
  */
-export const PAGES = {
+const BASE_PAGES = {
   '/': {
     indexable: true,
     title: `${SITE} | آکادمی هوشمند معامله‌گران طلای آبشده ایران`,
@@ -46,8 +46,7 @@ export const PAGES = {
   '/arena': { indexable: false, title: `میدان تصمیم | ${SITE}`, description: 'تمرین تصمیم‌گیری روی سناریوهای واقعی بازار طلا.' },
   '/pricing': { indexable: false, title: `اشتراک | ${SITE}`, description: 'پلن‌های اشتراک گلدِمی — دسترسی به شبیه‌ساز معامله، مربی هوشمند و مسیر آموزش مهارت.' },
   '/account': { indexable: false, title: `حساب کاربری | ${SITE}`, description: 'تنظیمات حساب کاربری گلدِمی — نام نمایشی، آواتار و وضعیت اشتراک.' },
-  // ⚠️ تنها صفحه‌ی *دومی* که برای بازدیدکننده‌ی واردنشده محتوای یکتا دارد.
-  // خودش سرور-رندر می‌شود (services/seo/goldPricePage.js) و اصلاً از SPA رد
+  // ⚠️ خودش سرور-رندر می‌شود (services/seo/goldPricePage.js) و اصلاً از SPA رد
   // نمی‌شود؛ این ردیف فقط برای این‌جاست که catch-all برایش ۴۰۴ ندهد.
   '/gold-price': {
     indexable: true,
@@ -56,6 +55,14 @@ export const PAGES = {
   },
   '/admin': { indexable: false, title: `پنل مدیریت | ${SITE}`, description: 'پنل مدیریت گلدِمی — فقط برای مدیران سایت.' },
 };
+
+/**
+ * ⚠️ مسیرهای آموزشی از فهرستِ مقاله‌ها ساخته می‌شوند، نه دستی نوشته. افزودنِ
+ * یک مقاله در `seo/articles.js` باید *به‌تنهایی* کافی باشد؛ اگر ثبتش این‌جا
+ * یک قدمِ جدا بود، روزی یکی یادش می‌رفت و آن مقاله ۴۰۴ می‌گرفت — دقیقاً همان
+ * جدا افتادنی که این فایل برای رفعش نوشته شد.
+ */
+export const PAGES = { ...BASE_PAGES, ...learnSeoPages() };
 
 /** آدرسِ ورودی را به کلیدِ جدولِ بالا تبدیل می‌کند؛ اسلشِ آخر نادیده گرفته می‌شود. */
 export function normalizePath(pathname) {
