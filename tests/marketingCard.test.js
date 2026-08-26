@@ -135,10 +135,12 @@ test('⚠️ کارت به import.meta وابسته نیست', async () => {
   const src = readFileSync(
     new URL('../server/services/marketing/cardRenderer.js', import.meta.url), 'utf8',
   );
-  // ⚠️ خودِ *استفاده* چک می‌شود، نه متن — کامنتِ بالای فایل عمداً درباره‌ی
-  // همین باگ حرف می‌زند و جست‌وجوی سرراست، به توضیحِ خودش گیر می‌کرد.
-  assert.ok(!src.includes('fileURLToPath'), 'مسیرِ فونت نباید از import.meta بیاید');
-  assert.ok(src.includes('process.cwd()'));
+  // ⚠️ کامنت‌ها اول حذف می‌شوند: توضیحِ بالای همان فایل عمداً درباره‌ی این باگ
+  // حرف می‌زند و هر دو جست‌وجوی سرراست، به توضیحِ خودش گیر کردند.
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.ok(!code.includes('import.meta'), 'مسیرِ فونت نباید از import.meta بیاید');
+  assert.ok(!code.includes('fileURLToPath'));
+  assert.ok(code.includes('process.cwd()'));
 });
 
 test('فونت‌ها واقعاً سرِ جایشان هستند', async () => {
