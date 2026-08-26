@@ -25,21 +25,28 @@ import { gramPriceFromMazne } from '../portfolio.js';
  *   تا مدل به یک قیمتِ ساختگی استناد نکند.
  */
 export function marketSnapshot() {
-  const tick = PriceService.getLiveTick();
   const diag = PriceService.getDiagnostics();
 
   const real = (block) => (block?.source === 'upstream' || block?.source === 'reporter'
     ? Number(block.value) || null
     : null);
 
-  const mazne = Number(tick?.maznePrice) || null;
-  const gram = mazne ? gramPriceFromMazne(mazne) : null;
+  // 🐛 `_mazne` مقدارِ اولیه‌اش از `SEED_GOLD × SEED_USD` ساخته می‌شود، پس
+  // *همیشه* عددی دارد — حتی وقتی هیچ قیمتِ واقعی‌ای نیامده. نسخه‌ی اول همان
+  // را برمی‌داشت و یعنی صفحه‌ی عمومیِ قیمت می‌توانست قیمتِ بذر را به‌عنوان
+  // قیمتِ بازار منتشر کند.
+  //
+  // `PriceService.isReal()` دقیقاً برای همین در پروژه وجود دارد و توضیحش
+  // می‌گوید چرا: مظنه حاصل‌ضربِ اونس و دلار است، پس تا هر دو واقعی نشوند
+  // قابلِ استناد نیست.
+  const trustworthy = PriceService.isReal();
+  const mazne = trustworthy ? Number(PriceService.getLiveTick()?.maznePrice) || null : null;
 
   return {
     spotUsd: real(diag?.gold),
     usdIrt: real(diag?.usd),
     mazne,
-    gram: gram || null,
+    gram: mazne ? gramPriceFromMazne(mazne) || null : null,
   };
 }
 

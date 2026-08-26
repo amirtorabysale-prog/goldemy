@@ -33,6 +33,7 @@ import { scoreTrade } from './services/accuracy.js';
 import { OpenPositionIndex } from './services/openPositionIndex.js';
 import { startRuntimeHealth, runtimeSnapshot } from './services/runtimeHealth.js';
 import { applySeo, pageFor } from './services/seo.js';
+import { GOLD_PRICE_PATH, renderGoldPricePage } from './services/seo/goldPricePage.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -1137,6 +1138,25 @@ function readIndexHtml() {
   }
   return indexHtmlCache;
 }
+
+/**
+ * صفحه‌ی عمومیِ قیمت طلا — سرور-رندرِ کامل، *پیش* از catch-all.
+ *
+ * ⚠️ عمداً از SPA رد نمی‌شود: خزنده باید عدد را در همان HTMLِ اول ببیند، و
+ * صفحه‌ی فرودِ SPA کلِ باندل را می‌کشد که برای صفحه‌ای که قرار است از گوگل
+ * ترافیک بگیرد فاجعه‌ی Core Web Vitals است.
+ */
+app.get(GOLD_PRICE_PATH, async (req, res) => {
+  try {
+    // کشِ کوتاه: قیمت مدام عوض می‌شود، ولی چند ثانیه کش جلوی رندرِ تکراری در
+    // هجومِ همزمان را می‌گیرد.
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.type('html').send(await renderGoldPricePage());
+  } catch (err) {
+    Logger.error('gold price page failed', err);
+    res.status(500).send('خطای سرور.');
+  }
+});
 
 app.get('*', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');

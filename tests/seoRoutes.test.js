@@ -23,9 +23,17 @@ test('هر مسیرِ مسیریاب در جدولِ سئو هست', () => {
   assert.deepEqual(missing, [], `این مسیرها در seo.js نیستند و ۴۰۴ می‌گیرند: ${missing.join(', ')}`);
 });
 
+/**
+ * مسیرهایی که سرور خودش رندر می‌کند و اصلاً از SPA رد نمی‌شوند.
+ *
+ * ⚠️ این‌ها عمداً در `router.ts` نیستند — کلاینت هرگز رندرشان نمی‌کند. ولی
+ * باید در `PAGES` باشند، وگرنه catch-all برایشان ۴۰۴ می‌دهد.
+ */
+const SERVER_RENDERED = new Set(['/gold-price']);
+
 test('جدولِ سئو مسیرِ اضافه‌ی ناموجود ندارد', () => {
   const known = new Set(routerPaths());
-  const extra = Object.keys(PAGES).filter((p) => !known.has(p));
+  const extra = Object.keys(PAGES).filter((p) => !known.has(p) && !SERVER_RENDERED.has(p));
   assert.deepEqual(extra, [], `این مسیرها در router.ts نیستند: ${extra.join(', ')}`);
 });
 
@@ -38,9 +46,12 @@ test('هر صفحه عنوان و توضیحِ یکتا دارد', () => {
   }
 });
 
-test('فقط صفحه‌ی اصلی ایندکس‌شدنی است تا محتوای عمومی اضافه شود', () => {
+test('فقط مسیرهایی ایندکس‌شدنی‌اند که برای کاربرِ واردنشده محتوای یکتا دارند', () => {
+  // ⚠️ هر مسیرِ تازه‌ای که این‌جا اضافه شود، باید *واقعاً* بدونِ ورود محتوای
+  // یکتا نشان بدهد. بقیه‌ی مسیرها برای خزنده عیناً صفحه‌ی فرود رندر می‌شوند و
+  // ایندکس شدنشان یعنی چند نسخه‌ی تکراری از صفحه‌ی اصلی.
   const indexable = Object.entries(PAGES).filter(([, p]) => p.indexable).map(([path]) => path);
-  assert.deepEqual(indexable, ['/']);
+  assert.deepEqual(indexable.sort(), ['/', '/gold-price']);
 });
 
 test('اسلشِ آخر و کوئری، مسیر را عوض نمی‌کنند', () => {
