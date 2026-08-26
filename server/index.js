@@ -60,6 +60,7 @@ import createMarketingCardRoutes from './routes/marketingCard.js';
 import createTelegramWebhookRoutes from './routes/telegramWebhook.js';
 import { runSchedulerTick } from './services/marketing/scheduler.js';
 import { runPlannerTick } from './services/marketing/planner.js';
+import { recordPricePoint, prunePriceHistory } from './services/marketing/priceHistory.js';
 
 // ══════════════════════════════════════════════
 // 🛡️ Logging
@@ -739,6 +740,24 @@ const marketingPlannerInterval = setInterval(() => {
 }, MARKETING_PLANNER_INTERVAL_MS);
 
 /**
+ * ثبتِ تاریخچه‌ی قیمتِ واقعی — برای نمودارِ کارت‌های مارکتینگ.
+ *
+ * ⚠️ روی همان تیکِ برنامه‌ریز سوار می‌شود چون هر دو پانزده‌دقیقه‌ای‌اند و
+ * `recordPricePoint` خودش idempotent است (upsert روی کلیدِ زمان). یک تایمرِ
+ * سوم برای کاری که در بازه‌ی یکسان انجام می‌شود، فقط یک چیزِ دیگر است که
+ * می‌تواند خراب شود.
+ *
+ * هرس جدا و کم‌تکرار است تا هر تیک یک DELETE نزند.
+ */
+const pricePointInterval = setInterval(() => {
+  recordPricePoint().catch((err) => Logger.warn('ثبتِ نقطه‌ی قیمت ناموفق بود', err?.message));
+}, MARKETING_PLANNER_INTERVAL_MS);
+
+const pricePruneInterval = setInterval(() => {
+  prunePriceHistory().catch((err) => Logger.warn('هرسِ تاریخچه‌ی قیمت ناموفق بود', err?.message));
+}, 24 * 3600_000);
+
+/**
  * اتصال‌های نیمه‌باز را پاک می‌کند تا حافظه و لیست گزارش‌دهنده‌ها نشت نکند.
  *
  * 🐛 پیش‌تر یک دورِ بی‌پاسخ (۳۰ ثانیه) کافی بود تا اتصال کشته شود. زیر بار، وقتی
@@ -1203,6 +1222,8 @@ const gracefulShutdown = async (signal) => {
   clearInterval(heartbeatInterval);
   clearInterval(marketingSchedulerInterval);
   clearInterval(marketingPlannerInterval);
+  clearInterval(pricePointInterval);
+  clearInterval(pricePruneInterval);
 
   const forceExit = setTimeout(() => {
     Logger.error('⚠️ هشدار: فرآیند توقف طولانی شد. توقف اجباری سیستم!');

@@ -150,3 +150,81 @@ test('فونت‌ها واقعاً سرِ جایشان هستند', async () => 
     assert.ok(existsSync(join(process.cwd(), 'server', 'assets', 'fonts', name)), name);
   }
 });
+
+// ── ژانر، نمودار، هوگو ──
+
+test('هر ژانر رنگ و موتیفِ خودش را دارد', async () => {
+  const { GENRES, genreTheme } = await import('../server/services/marketing/cardRenderer.js');
+  const accents = new Set(Object.values(GENRES).map((g) => g.accent));
+  const motifs = new Set(Object.values(GENRES).map((g) => g.motif));
+  // ⚠️ اگر همه یک رنگ باشند، کانال یکنواخت می‌شود — همان چیزی که این کار برای
+  // رفعش انجام شد.
+  assert.ok(accents.size >= 5, `فقط ${accents.size} رنگ`);
+  assert.ok(motifs.size >= 5, `فقط ${motifs.size} موتیف`);
+  // نوعِ ناشناخته نباید کارت را بشکند.
+  assert.ok(genreTheme('SOMETHING_NEW').accent);
+});
+
+test('رنگِ ژانرها از توکن‌های موجودِ سیستم طراحی می‌آید', async () => {
+  const { GENRES } = await import('../server/services/marketing/cardRenderer.js');
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').toLowerCase();
+  for (const [type, g] of Object.entries(GENRES)) {
+    assert.ok(css.includes(g.accent.toLowerCase()), `${type} → ${g.accent} در index.css نیست`);
+  }
+});
+
+test('⚠️ نمودار روی عددِ قیمت نمی‌افتد', async () => {
+  // 🐛 نسخه‌ی اول عرضِ نمودار را با یک عددِ حدسی حساب می‌کرد و خطِ قرمز از
+  // وسطِ «9,150,000» رد می‌شد.
+  const { buildCardSvg: build } = await import('../server/services/marketing/cardRenderer.js');
+  const svg = build({
+    size: 'telegram', type: 'MARKET_NEWS', title: 'ت',
+    price: 9_150_000, changePercent: -1.2,
+    series: Array.from({ length: 30 }, (_, i) => 9_000_000 + i * 5000),
+  });
+
+  const chartRight = Math.max(...[...svg.matchAll(/L(\d+\.\d)\s/g)].map((m) => Number(m[1])));
+  // عددِ قیمت راست‌چین است و ناحیه‌ی رزروشده‌اش باید دست‌نخورده بماند.
+  const priceX = Number(svg.match(/<text x="(\d+)"[^>]*font-size="40"/)[1]);
+  assert.ok(chartRight < priceX - 200, `نمودار تا ${chartRight} می‌رود، قیمت در ${priceX}`);
+});
+
+test('سریِ کوتاه نمودار نمی‌سازد', async () => {
+  const { buildCardSvg: build } = await import('../server/services/marketing/cardRenderer.js');
+  // ⚠️ دو نقطه یک خطِ صاف است که وانمود می‌کند روند را نشان می‌دهد.
+  const svg = build({ type: 'MARKET_NEWS', title: 'ت', price: 9_000_000, series: [1] });
+  assert.ok(!svg.includes('url(#spark)'));
+});
+
+test('نمودار جهتِ بازار را با سبز و قرمز می‌گوید', async () => {
+  const { buildCardSvg: build, CARD_COLORS: C } = await import('../server/services/marketing/cardRenderer.js');
+  const series = Array.from({ length: 20 }, (_, i) => 9_000_000 + i * 1000);
+  const up = build({ type: 'MARKET_NEWS', title: 'ت', price: 9e6, changePercent: 1.2, series });
+  const down = build({ type: 'MARKET_NEWS', title: 'ت', price: 9e6, changePercent: -1.2, series });
+  assert.ok(up.includes(C.up) && !up.includes(C.down));
+  assert.ok(down.includes(C.down) && !down.includes(C.up));
+});
+
+test('هوگو فقط وقتی می‌آید که داده شود، و متن از او فاصله می‌گیرد', async () => {
+  const { buildCardSvg: build } = await import('../server/services/marketing/cardRenderer.js');
+  const long = 'کلمه '.repeat(40);
+  const without = build({ type: 'HUGO_TIP', title: long });
+  const withHugo = build({ type: 'HUGO_TIP', title: long, hugoDataUri: 'data:image/png;base64,AA==' });
+
+  assert.ok(!without.includes('<image'));
+  assert.ok(withHugo.includes('<image'));
+  assert.ok(withHugo.includes('clip-path'), 'هوگو باید داخلِ دایره بریده شود');
+
+  // ⚠️ عرضِ متن باید کم شود، وگرنه تیتر روی تصویر می‌افتد.
+  const lines = (s) => (s.match(/font-weight="700" fill="#ffffff"/g) || []).length;
+  assert.ok(lines(withHugo) >= lines(without), 'با هوگو، تیتر باید در خطوطِ بیشتری بشکند');
+});
+
+test('تصویرِ هوگو کش می‌شود و حالتِ ناموجود کارت را نمی‌شکند', async () => {
+  const { hugoImage } = await import('../server/services/marketing/cardRenderer.js');
+  assert.equal(hugoImage(null), null);
+  assert.equal(hugoImage('there-is-no-such-mood'), null);
+  const first = hugoImage('determined');
+  assert.ok(first?.startsWith('data:image/png;base64,'));
+  assert.equal(hugoImage('determined'), first, 'بار دوم باید از کش بیاید');
+});

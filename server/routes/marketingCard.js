@@ -15,12 +15,27 @@
 
 import express from 'express';
 import prisma from '../config/db.js';
-import { renderCard, CARD_SIZES } from '../services/marketing/cardRenderer.js';
+import { renderCard, CARD_SIZES, hugoImage } from '../services/marketing/cardRenderer.js';
 import { CONTENT_TYPE_LABEL } from '../services/marketing/contentTypes.js';
 import { marketSnapshot } from '../services/marketing/marketSnapshot.js';
+import { priceSeries } from '../services/marketing/priceHistory.js';
 
 /** فقط این نوع‌ها کادرِ قیمت می‌گیرند — «نکته‌ی هوگو» با یک عدد ربطی ندارد. */
 const PRICE_TYPES = new Set(['MARKET_NEWS', 'GOLDEMY_STATS']);
+
+/**
+ * کدام ژانر با کدام حالتِ هوگو.
+ *
+ * ⚠️ هوگو همه‌جا نمی‌آید. روی کارتِ خبری که نمودار و قیمت دارد، تصویرِ یک جغد
+ * فقط جا را تنگ می‌کند و از عدد می‌دزدد. هوگو جایی می‌آید که *خودش* حرف
+ * می‌زند — نکته، ریسک، روانشناسی، آموزش.
+ */
+const HUGO_MOOD = {
+  HUGO_TIP: 'determined',
+  RISK_MANAGEMENT: 'alert',
+  PSYCHOLOGY: 'skeptical',
+  EDUCATIONAL: 'focused',
+};
 
 export default function createMarketingCardRoutes() {
   const router = express.Router();
@@ -37,12 +52,23 @@ export default function createMarketingCardRoutes() {
       // ⚠️ `gram`، نه `oracle.gold.value`. آن یکی دلار بر اونس است و کارت
       // زیرش نوشته بود «تومان بر گرم» — چهار مرتبه‌ی بزرگی خطا، روی تصویری
       // که قرار بود در کانالِ عمومی منتشر شود.
+      const withPrice = PRICE_TYPES.has(content.type);
+      // نمودار فقط وقتی می‌آید که تاریخچه‌ی *واقعی* به اندازه‌ی کافی جمع شده
+      // باشد. سریِ دو‌نقطه‌ای، نمودار نیست — یک خطِ گمراه‌کننده است.
+      const { points, changePercent } = withPrice
+        ? await priceSeries({ hours: 72 })
+        : { points: [], changePercent: null };
+
       const png = renderCard({
         size,
+        type: content.type,
         kicker: CONTENT_TYPE_LABEL[content.type] || null,
         title: content.title || '',
         body: content.body || '',
-        price: PRICE_TYPES.has(content.type) ? marketSnapshot().gram : null,
+        price: withPrice ? marketSnapshot().gram : null,
+        series: points,
+        changePercent,
+        hugoDataUri: hugoImage(HUGO_MOOD[content.type]),
       });
 
       res.set('Content-Type', 'image/png');

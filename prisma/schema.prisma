@@ -8,47 +8,47 @@ datasource db {
 }
 
 model User {
-  id                 String    @id @default(cuid())
-  phone              String    @unique
-  email              String?
-  displayName        String?
+  id                  String    @id @default(cuid())
+  phone               String    @unique
+  email               String?
+  displayName         String?
   // تصویر اختصاصیِ آپلودشده — هنوز استفاده نمی‌شود، برای وقتی که آپلود اضافه شود.
-  avatarUrl          String?
+  avatarUrl           String?
   // یکی از آواتارهای آماده (server/services/avatars.js). بعضی‌شان با سطح باز می‌شوند.
-  avatarId           String?
-  role               String    @default("user")
+  avatarId            String?
+  role                String    @default("user")
   // آخرین هفته‌ای که کاربر گزارشش را دیده (کلید تاریخِ شنبه). خودِ گزارش ذخیره
   // نمی‌شود — هر بار از روی معاملات واقعی ساخته می‌شود تا هیچ‌وقت بیات نشود.
   // این فقط برای نشانِ «گزارش تازه» است.
-  lastReportSeen     String?
-  isVerified         Boolean   @default(false)
+  lastReportSeen      String?
+  isVerified          Boolean   @default(false)
   // ── مسیر شروع ──
   // خودِ قدم‌ها ذخیره نمی‌شوند؛ از داده‌ی واقعی خوانده می‌شوند
   // (server/services/onboardingJourney.js توضیح می‌دهد چرا). این دو فقط
   // تصمیم‌های خودِ کاربرند: «فعلاً پنهانش کن» و «کِی تمام شد».
-  journeySkippedAt   DateTime?
-  journeyCompletedAt DateTime?
+  journeySkippedAt    DateTime?
+  journeyCompletedAt  DateTime?
   // ── تورهای راهنمای هوگو ──
   // دو تورِ مستقل (src/hugo/tour/steps.ts: quickstart و advanced)، هرکدام
   // وضعیت + قدمِ جاری‌اش را این‌جا نگه می‌دارد — دقیقاً مثل journeySkippedAt
   // بالا: به حساب بسته است، نه به مرورگر، پس با تعویضِ دستگاه یا حساب گم
   // نمی‌شود و قاطی نمی‌شود. status خالی/null یعنی «هنوز شروع نشده».
-  hugoQuickTourStatus  String?
-  hugoQuickTourStepId  String?
-  hugoAdvTourStatus    String?
-  hugoAdvTourStepId    String?
+  hugoQuickTourStatus String?
+  hugoQuickTourStepId String?
+  hugoAdvTourStatus   String?
+  hugoAdvTourStepId   String?
   // ── اشتراک ──
   // هیچ درگاه پرداختی وصل نیست: کاربر از صفحه‌ی قیمت‌گذاری درخواست می‌دهد (یک
   // IssueReport با category=subscription)، و ادمین بعد از احراز پرداخت همین‌جا
   // پلن را دستی فعال می‌کند (server/services/plans.js توضیح می‌دهد چرا).
   // نقشِ admin همیشه سقفِ همه‌ی محدودیت‌ها را دارد، صرف‌نظر از این دو فیلد —
   // این پنل خودِ ادمین باید بدون هیچ قفلی قابل تست باشد.
-  plan               String    @default("free")
+  plan                String    @default("free")
   // null یعنی همیشگی. ادمین می‌تواند هنگام فعال‌سازی یک تاریخ انقضا هم بگذارد.
-  planExpiresAt      DateTime?
-  planActivatedAt    DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  planExpiresAt       DateTime?
+  planActivatedAt     DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   // ارتباط کاربر با شناسنامه ژنتیکی‌اش
   tradingDNA UserTradingDNA?
@@ -221,22 +221,22 @@ model AiMessage {
 }
 
 model Trade {
-  id         String    @id @default(cuid())
-  userId     String
-  type       String
-  goldAmount Float
-  entryPrice Int
-  exitPrice  Int?
-  pnl        Int?
-  status     String    @default("open")
-  notes      String?
+  id           String    @id @default(cuid())
+  userId       String
+  type         String
+  goldAmount   Float
+  entryPrice   Int
+  exitPrice    Int?
+  pnl          Int?
+  status       String    @default("open")
+  notes        String?
   // چک‌این احساسیِ اختیاری، لحظه‌ی ثبت سفارش: ۱ (آروم) تا ۵ (مضطرب/هیجانی).
   // Trade DNA بعد از چند ده معامله همبستگیِ این عدد را با نتیجه نشان می‌دهد
   // (server/services/emotionInsight.js). فیلدِ قبلاً بلااستفاده‌ی «emotion»
   // (String) همین‌جا به‌جایش استفاده می‌شود.
   emotionScore Int?
-  createdAt  DateTime  @default(now())
-  closedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  closedAt     DateTime?
 
   // 🧬 در لحظه‌ی تسویه محاسبه و روی خود معامله ذخیره می‌شوند (نه فقط یک شمارنده‌ی
   // جداگانه) تا Trading DNA همیشه قابل بازمحاسبه از تاریخچه‌ی واقعی باشد.
@@ -1199,4 +1199,34 @@ model MarketingSetting {
   automationEnabled Boolean  @default(false)
   updatedBy         String?
   updatedAt         DateTime @updatedAt
+}
+
+/**
+ * تاریخچه‌ی قیمتِ *واقعی* — برای نمودارِ کارت‌های مارکتینگ.
+ * ⚠️ عمداً از MarketCandle جداست و هیچ‌وقت نباید با آن قاطی شود. MarketCandle
+ * خروجیِ شبیه‌سازِ ترمینال است (server/services/marketEngine.js با ثابت‌های
+ * نوسانِ خودش کندل می‌سازد و فقط لنگرش قیمتِ واقعی است). گذاشتنِ آن روی یک
+ * پستِ عمومی یعنی انتشارِ نموداری که شبیه‌سازی است ولی مثل بازارِ واقعی به نظر
+ * می‌رسد — خطی که در یک محصولِ مالی نباید رد شود.
+ * فقط وقتی ردیف نوشته می‌شود که منبعِ قیمت واقعاً upstream باشد، نه seed.
+ */
+model PriceHistoryPoint {
+  /**
+   * ثانیه‌ی یونیکس، گرد‌شده به بازه‌ی نمونه‌برداری.
+   */
+  time  Int  @id
+  /**
+   * گرمِ آبشده، تومان — عددی که کاربرِ ایرانی «قیمت طلا» می‌داندش.
+   */
+  gram  Int
+  /**
+   * مظنه‌ی مثقالِ ۱۷ عیار، تومان.
+   */
+  mazne Int
+  /**
+   * دلار، تومان.
+   */
+  usd   Int?
+
+  @@index([time])
 }
