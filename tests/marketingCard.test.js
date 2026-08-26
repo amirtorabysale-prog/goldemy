@@ -126,3 +126,25 @@ test('کپشنِ اینستاگرام بدونِ HTML و زیرِ سقف است'
   const long = instagramCaption({ title: 'ت', body: 'ب'.repeat(5000) });
   assert.ok(long.length <= 2200);
 });
+
+test('⚠️ کارت به import.meta وابسته نیست', async () => {
+  // 🐛 نسخه‌ی اول مسیرِ فونت را از `import.meta.url` می‌گرفت. esbuild در بیلدِ
+  // CJS آن را به `{}` تبدیل می‌کند، پس url برابرِ undefined می‌شد و
+  // `fileURLToPath(undefined)` همان لحظه‌ی لودِ ماژول throw می‌کرد — سرور روی
+  // Railway اصلاً بالا نمی‌آمد، در حالی که dev کاملاً سالم بود.
+  const src = readFileSync(
+    new URL('../server/services/marketing/cardRenderer.js', import.meta.url), 'utf8',
+  );
+  // ⚠️ خودِ *استفاده* چک می‌شود، نه متن — کامنتِ بالای فایل عمداً درباره‌ی
+  // همین باگ حرف می‌زند و جست‌وجوی سرراست، به توضیحِ خودش گیر می‌کرد.
+  assert.ok(!src.includes('fileURLToPath'), 'مسیرِ فونت نباید از import.meta بیاید');
+  assert.ok(src.includes('process.cwd()'));
+});
+
+test('فونت‌ها واقعاً سرِ جایشان هستند', async () => {
+  const { existsSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  for (const name of ['Vazirmatn-Regular.ttf', 'Vazirmatn-Bold.ttf']) {
+    assert.ok(existsSync(join(process.cwd(), 'server', 'assets', 'fonts', name)), name);
+  }
+});

@@ -16,15 +16,39 @@
  */
 
 import { Resvg } from '@resvg/resvg-js';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const FONT_DIR = join(HERE, '..', '..', 'assets', 'fonts');
-const FONT_FILES = [
-  join(FONT_DIR, 'Vazirmatn-Regular.ttf'),
-  join(FONT_DIR, 'Vazirmatn-Bold.ttf'),
+/**
+ * ⚠️ مسیرِ فونت از `import.meta.url` گرفته **نمی‌شود** و این یک تصمیمِ اجباری
+ * است، نه سلیقه: بیلدِ محصول با esbuild به CJS تبدیل می‌شود
+ * (`--format=cjs`)، و آن‌جا `import.meta` به `{}` تبدیل می‌شود. یعنی
+ * `import.meta.url` برابرِ undefined است و `fileURLToPath(undefined)` همان
+ * لحظه‌ی لودِ ماژول throw می‌کند — کلِ سرور بالا نمی‌آید. در dev هیچ نشانی از
+ * این مشکل نیست، چون آن‌جا ماژول واقعاً ESM است.
+ *
+ * پس از cwd می‌رویم، با چند کاندید تا هم dev کار کند هم dist.
+ */
+const FONT_CANDIDATES = [
+  join(process.cwd(), 'server', 'assets', 'fonts'),
+  join(process.cwd(), 'assets', 'fonts'),
+  join(process.cwd(), '..', 'server', 'assets', 'fonts'),
 ];
+
+const FONT_NAMES = ['Vazirmatn-Regular.ttf', 'Vazirmatn-Bold.ttf'];
+
+function resolveFontFiles() {
+  for (const dir of FONT_CANDIDATES) {
+    if (FONT_NAMES.every((n) => existsSync(join(dir, n)))) {
+      return FONT_NAMES.map((n) => join(dir, n));
+    }
+  }
+  // ⚠️ بدونِ فونت، resvg خطا نمی‌دهد — کارتِ خالی می‌سازد. سکوت بدتر از خطاست.
+  console.error('[card] فونت وزیرمتن پیدا نشد؛ کارت‌ها بدونِ متن رندر می‌شوند.', FONT_CANDIDATES);
+  return [];
+}
+
+let fontFiles = null;
 
 /** باید با بلوکِ `@theme` در src/index.css یکی بماند. */
 export const CARD_COLORS = {
@@ -227,9 +251,13 @@ export function buildCardSvg({ size = 'telegram', title, body, kicker, price, ch
 
 /** @returns {Buffer} PNG */
 export function renderCard(options) {
+  // تنبل، نه در بالای ماژول: مسیرِ فونت به cwd وابسته است و نباید در زمانِ
+  // import — که ممکن است هنوز جای درستی نباشیم — قفل شود.
+  if (!fontFiles) fontFiles = resolveFontFiles();
+
   const resvg = new Resvg(buildCardSvg(options), {
     font: {
-      fontFiles: FONT_FILES,
+      fontFiles,
       loadSystemFonts: false,
       defaultFontFamily: 'Vazirmatn',
     },
