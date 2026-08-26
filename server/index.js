@@ -61,6 +61,7 @@ import createTelegramWebhookRoutes from './routes/telegramWebhook.js';
 import { runSchedulerTick } from './services/marketing/scheduler.js';
 import { runPlannerTick } from './services/marketing/planner.js';
 import { recordPricePoint, prunePriceHistory } from './services/marketing/priceHistory.js';
+import { seedTopicsIfEmpty } from './services/marketing/topics.js';
 
 // ══════════════════════════════════════════════
 // 🛡️ Logging
@@ -1203,6 +1204,11 @@ server.listen(PORT, '0.0.0.0', () => {
       // پیام Prisma با خط خالی شروع می‌شود؛ بدون trim، لاگ فقط یک سطر خالی است.
       Logger.warn(`⚠️ کاشت درس‌های پایه انجام نشد: ${String(err?.message || err).trim().split('\n')[0]}`);
     });
+
+  // موضوع‌های آماده‌ی مارکتینگ — فقط اگر جدول خالی باشد. اگر ادمین همه را
+  // برداشته باشد، دوباره کاشته نمی‌شوند.
+  seedTopicsIfEmpty()
+    .catch((err) => Logger.warn('کاشتِ موضوع‌های مارکتینگ انجام نشد', err?.message));
 });
 
 // ══════════════════════════════════════════════

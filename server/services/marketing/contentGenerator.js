@@ -8,7 +8,9 @@
 
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { resolveModelName } from '../aiModel.js';
-import { BRAND_VOICE_RULES, HUGO_PERSONA_PROMPT, MESSAGE_STRUCTURE_HINT, PROMPT_VERSION } from './personas.js';
+import {
+  BRAND_VOICE_RULES, HUGO_PERSONA_PROMPT, MESSAGE_STRUCTURE_HINT, LAUNCH_PHASE_RULES, PROMPT_VERSION,
+} from './personas.js';
 import { CONTENT_TYPE_LABEL } from './contentTypes.js';
 import { fetchNews, newsBriefing } from './newsFeeds.js';
 import { marketPromptSection } from './marketSnapshot.js';
@@ -97,6 +99,8 @@ function buildPrompt({ channel, type, topic, tone, length, recentTopics, briefin
 تو داری برای یکی از کانال‌های تلگرامِ گلدمی (Goldemy — پلتفرمِ آموزشِ معامله‌گریِ طلا) محتوا می‌نویسی.
 
 ${BRAND_VOICE_RULES}
+
+${LAUNCH_PHASE_RULES}
 
 ${persona}
 

@@ -32,6 +32,7 @@ export const REPORT_DONE_PREFIX = 'rep:d:';
 
 /** منبعِ یکتای فهرستِ دستورها — هم `/help` از این ساخته می‌شود هم منوی BotFather. */
 export const COMMANDS = [
+  { name: 'start', usage: '/start', about: 'پنلِ اصلی — همه‌چیز با دکمه' },
   { name: 'marketing', usage: '/marketing', about: 'تولید، بررسی، ویرایش و انتشارِ محتوا' },
   { name: 'status', usage: '/status', about: 'قیمت‌ها، منابع دلار، بار سرور، کاربران آنلاین' },
   { name: 'users', usage: '/users', about: 'کل کاربران، تازه‌های امروز، فعالِ 24 ساعت' },

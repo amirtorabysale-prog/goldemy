@@ -11,6 +11,7 @@ import prisma from '../../config/db.js';
 import { generateContentVariants } from './contentGenerator.js';
 import { checkContentQuality } from './qualityCheck.js';
 import { marketSnapshot } from './marketSnapshot.js';
+import { nextTopic, markTopicUsed } from './topics.js';
 
 const RECENT_SAMPLE = 30;
 
@@ -27,6 +28,15 @@ const RECENT_SAMPLE = 30;
  * @returns {Promise<Array<object>>} ردیف‌های ساخته‌شده
  */
 export async function generateDrafts({ channel, type, topic, tone, length, createdBy }) {
+  // ⚠️ موضوعِ صریحِ فراخوان همیشه برنده است. فهرستِ موضوع‌ها فقط وقتی به کار
+  // می‌آید که کسی موضوع نداده باشد — وگرنه انتخابِ ادمین بی‌صدا نادیده گرفته
+  // می‌شد.
+  let picked = null;
+  if (!topic) {
+    picked = await nextTopic(type);
+    topic = picked?.title;
+  }
+
   const recent = await prisma.marketingContent.findMany({
     where: { channelId: channel.id },
     orderBy: { createdAt: 'desc' },
@@ -65,6 +75,9 @@ export async function generateDrafts({ channel, type, topic, tone, length, creat
       },
     }));
   }
+  // مصرف *بعد* از ساخته شدن ثبت می‌شود: اگر تولید شکست بخورد، موضوع نباید
+  // بسوزد و به ته صف برود.
+  await markTopicUsed(picked?.id);
   return created;
 }
 

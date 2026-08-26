@@ -146,3 +146,54 @@ test('⚠️ کپشن زیرِ سقفِ ۱۰۲۴ می‌ماند و شناسه �
   assert.ok(card.text.length <= 1024, `${card.text.length} نویسه`);
   assert.equal(contentIdFromReply(card.text.replace(/<[^>]+>/g, '')), CUID);
 });
+
+// ── بازبینیِ پنل: هیچ دکمه‌ای نباید بی‌جواب بماند ──
+
+/** همه‌ی callbackData هایی که هر نمای بدونِ I/O می‌سازد. */
+function staticButtons() {
+  return [
+    ...contentCard(draft).buttons.flat(),
+    ...typePicker(CUID).buttons.flat(),
+  ].map((b) => b.callbackData);
+}
+
+test('⚠️ هر دکمه‌ی mk: پیشوندِ شناخته‌شده دارد', async () => {
+  const { MK: keys } = await import('../server/services/notify/telegramMarketing.js');
+  const known = Object.values(keys);
+
+  for (const data of staticButtons()) {
+    if (!data.startsWith('mk:')) continue; // اینستاگرام پیشوندِ خودش را دارد
+    const matched = known.some((k) => (k.endsWith(':') ? data.startsWith(k) : data === k));
+    assert.ok(matched, `دکمه‌ی بی‌صاحب: ${data}`);
+  }
+});
+
+test('کلیدهای MK با هم تداخل ندارند', async () => {
+  const { MK: keys } = await import('../server/services/notify/telegramMarketing.js');
+  const values = Object.values(keys);
+  assert.equal(new Set(values).size, values.length, 'کلیدِ تکراری');
+
+  // ⚠️ 'mk:tp' و 'mk:tpa' هر دو با startsWith به هم می‌خورند. ترتیبِ بررسی در
+  // handleMarketingCallback باید دقیق باشد — این تست یادآورش است.
+  // ⚠️ *هیچ* کلیدی نباید پیشوندِ کلیدِ دیگری باشد. `mk:tp` و `mk:tpa` تا وقتی
+  // با === مقایسه می‌شدند سالم بودند، ولی اولین کسی که به startsWith عوضشان
+  // کند، یکی را داخلِ دیگری می‌بلعد — بی‌هیچ خطایی. این تست آن حالت را از
+  // ریشه ممنوع می‌کند.
+  for (const a of values) {
+    for (const b of values) {
+      if (a === b) continue;
+      assert.ok(!b.startsWith(a), `${b} زیرِ ${a} گم می‌شود`);
+    }
+  }
+});
+
+test('فازِ شروع: معرفی محصول و اخبار اولِ فهرستِ تولیدند', () => {
+  // ⚠️ گلدمی تازه شروع کرده. یک کانالِ نو اول باید بگوید چیست.
+  assert.equal(BOT_TYPES[0], 'PRODUCT_FEATURE');
+  assert.equal(BOT_TYPES[1], 'MARKET_NEWS');
+});
+
+test('انتخابگرِ نوع، راهِ برگشت دارد', () => {
+  const back = typePicker(CUID).buttons.flat().map((b) => b.callbackData);
+  assert.ok(back.includes(MK.menu), 'بدونِ «برگرد»، کاربر در انتخابگر گیر می‌کند');
+});

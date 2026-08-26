@@ -26,6 +26,7 @@ import {
 } from '../marketing/scheduler.js';
 import { nextTehranClockTime, tehranDateKey } from '../marketing/tehranTime.js';
 import { INSTAGRAM_PREFIX } from '../marketing/approvalNotice.js';
+import { listTopics, addTopic, deactivateTopic } from '../marketing/topics.js';
 
 export const MK = {
   menu: 'mk:menu',
@@ -41,12 +42,27 @@ export const MK = {
   when: 'mk:wh:',
   reject: 'mk:no:',
   show: 'mk:sh:',
+  // ── موضوع‌ها ──
+  // ⚠️ عمداً پیشوندِ هم نیستند. 'mk:tp' و 'mk:tpa' با === سالم بودند، ولی
+  // اولین کسی که به startsWith تغییرشان بدهد، «افزودن» را داخلِ «فهرست»
+  // می‌بلعد — بی‌هیچ خطایی.
+  topics: 'mk:topics',
+  topicAdd: 'mk:topic-add',
+  topicOff: 'mk:topic-off:',
+  // ── پنلِ اصلی ──
+  home: 'mk:home',
+  status: 'mk:st',
+  reports: 'mk:rp',
+  incidents: 'mk:in',
+  users: 'mk:us',
 };
 
 /** برچسبِ درخواستِ reply — شناسه از همین متن دوباره خوانده می‌شود. */
 const EDIT_TAG = '✏️ متنِ تازه را در پاسخِ همین پیام بفرست.';
 const WHEN_TAG = '🕐 زمان را در پاسخِ همین پیام بفرست.';
 const ID_MARK = 'شناسه: ';
+/** نشانه‌ی درخواستِ موضوعِ تازه — مثلِ ID_MARK، حالت را در خودِ پیام نگه می‌دارد. */
+const TOPIC_MARK = 'موضوعِ تازه';
 
 const QUEUE_MAX = 8;
 const PREVIEW = 350;
@@ -78,6 +94,81 @@ export function isWhenPrompt(text) {
 // منو
 // ══════════════════════════════════════════════
 
+/**
+ * پنلِ اصلی — اولین چیزی که بعد از `/start` دیده می‌شود.
+ *
+ * ⚠️ هر دکمه به یک بخشِ *مشخص* می‌رود و از همان‌جا راهِ برگشت دارد. نسخه‌ی
+ * قبلی فقط یک فهرستِ متنیِ دستورها بود؛ کسی که با گوشی کار می‌کند نباید
+ * مجبور باشد `/incident abc123 fixed` تایپ کند.
+ */
+export async function homePanel() {
+  const [drafts, openReports, openIncidents] = await Promise.all([
+    prisma.marketingContent.count({ where: { status: { in: ['DRAFT', 'REVIEW'] } } }),
+    prisma.issueReport.count({ where: { status: 'open' } }),
+    prisma.incident.count({ where: { status: { in: ['NEW', 'INVESTIGATING'] } } }),
+  ]);
+
+  // ⚠️ عددِ روی دکمه فقط وقتی می‌آید که صفر نباشد. «(۰)» کنارِ هر دکمه، پنل را
+  // شلوغ می‌کند و چشم را از آن یکی که واقعاً عدد دارد پرت می‌کند.
+  const badge = (n) => (n ? ` (${n})` : '');
+
+  return {
+    text: [
+      '🦉 <b>گلدمی</b>',
+      '',
+      'هر کاری را از همین‌جا می‌شود انجام داد.',
+    ].join('\n'),
+    buttons: [
+      [{ text: '📣 مرکز بازاریابی', callbackData: MK.menu }],
+      [
+        { text: `📋 صف تأیید${badge(drafts)}`, callbackData: MK.queue },
+        { text: '💡 موضوع‌ها', callbackData: MK.topics },
+      ],
+      [
+        { text: '📊 وضعیت سامانه', callbackData: MK.status },
+        { text: '👥 کاربران', callbackData: MK.users },
+      ],
+      [
+        { text: `🆘 گزارش‌ها${badge(openReports)}`, callbackData: MK.reports },
+        { text: `🩺 حوادث${badge(openIncidents)}`, callbackData: MK.incidents },
+      ],
+    ],
+  };
+}
+
+const backHome = [{ text: '🏠 خانه', callbackData: MK.home }];
+
+export async function topicsView() {
+  const rows = await listTopics({ limit: 12 });
+  if (!rows.length) {
+    return {
+      text: '💡 <b>موضوع‌ها</b>\n\nهنوز موضوعی نیست.',
+      buttons: [[{ text: '➕ افزودن موضوع', callbackData: MK.topicAdd }], backHome],
+    };
+  }
+
+  const lines = ['💡 <b>موضوع‌های آماده</b>', '',
+    'مولد وقتی موضوع نگیرد، کم‌استفاده‌ترینِ همین فهرست را برمی‌دارد.', ''];
+  for (const t of rows) {
+    lines.push(`• ${escapeHtml(t.title)}`
+      + ` <i>${escapeHtml(t.type ? (CONTENT_TYPE_LABEL[t.type] || t.type) : 'همه')}</i>`
+      + (t.useCount ? ` · ${t.useCount}×` : ''));
+  }
+
+  return {
+    text: lines.join('\n'),
+    buttons: [
+      [{ text: '➕ افزودن موضوع', callbackData: MK.topicAdd }],
+      // حذف با دکمه‌ی هر موضوع، پنل را به بیست ردیف دکمه تبدیل می‌کند. سه‌تای
+      // پرمصرف‌ترین کافی است؛ بقیه از پنل ادمین.
+      ...rows.slice(0, 3).map((t) => [{
+        text: `🗑 ${t.title.slice(0, 34)}`, callbackData: MK.topicOff + t.id,
+      }]),
+      backHome,
+    ],
+  };
+}
+
 export async function marketingMenu() {
   const [drafts, scheduled, on] = await Promise.all([
     prisma.marketingContent.count({ where: { status: { in: ['DRAFT', 'REVIEW'] } } }),
@@ -100,6 +191,7 @@ export async function marketingMenu() {
         { text: `📅 زمان‌بندی‌شده (${scheduled})`, callbackData: MK.scheduled },
       ],
       [{ text: on ? '⏸ خاموش کردن اتوماسیون' : '▶️ روشن کردن اتوماسیون', callbackData: MK.toggle }],
+      [{ text: '💡 موضوع‌ها', callbackData: MK.topics }, { text: '🏠 خانه', callbackData: MK.home }],
     ],
   };
 }
@@ -109,13 +201,17 @@ export async function channelPicker() {
     where: { isActive: true }, orderBy: { name: 'asc' }, take: 10,
   });
   if (!channels.length) {
-    return { text: 'هیچ کانالِ فعالی نیست. اول از پنل ادمین یک کانال بساز.' };
+    return {
+      text: 'هیچ کانالِ فعالی نیست. اول از پنل ادمین یک کانال بساز.',
+      buttons: [backHome],
+    };
   }
   return {
     text: '🆕 <b>تولید محتوا</b>\n\nبرای کدام کانال؟',
-    buttons: channels.map((c) => [{
-      text: c.name || c.slug, callbackData: MK.channel + c.id,
-    }]),
+    buttons: [
+      ...channels.map((c) => [{ text: c.name || c.slug, callbackData: MK.channel + c.id }]),
+      [{ text: '↩️ برگرد', callbackData: MK.menu }],
+    ],
   };
 }
 
@@ -124,7 +220,7 @@ export async function channelPicker() {
  * شش ردیف دکمه که در گوشی نصفِ صفحه را می‌گیرد و انتخاب را سخت‌تر می‌کند،
  * نه آسان‌تر. بقیه از پنل در دسترس‌اند.
  */
-export const BOT_TYPES = ['MARKET_NEWS', 'HUGO_TIP', 'EDUCATIONAL', 'RISK_MANAGEMENT', 'PSYCHOLOGY', 'PRODUCT_FEATURE'];
+export const BOT_TYPES = ['PRODUCT_FEATURE', 'MARKET_NEWS', 'EDUCATIONAL', 'HUGO_TIP', 'RISK_MANAGEMENT', 'PSYCHOLOGY'];
 
 export function typePicker(channelId) {
   const rows = [];
@@ -258,8 +354,34 @@ const load = (id) => prisma.marketingContent.findUnique({ where: { id }, include
  * @returns {Promise<{toast: string, replace?: {text, buttons}, send?: {text, buttons}, forceReply?: string}>}
  *   `replace` همان پیام را عوض می‌کند، `send` پیامِ تازه می‌فرستد.
  */
-export async function handleMarketingCallback(data, actor) {
+export async function handleMarketingCallback(data, actor, deps = {}) {
+  if (data === MK.home) return { toast: '', replace: await homePanel() };
   if (data === MK.menu) return { toast: '', replace: await marketingMenu() };
+  if (data === MK.topics) return { toast: '', replace: await topicsView() };
+
+  if (data === MK.topicAdd) {
+    return {
+      toast: '',
+      forceReply: 'موضوعِ تازه را در پاسخِ همین پیام بنویس.\n'
+        + 'مثل: <code>معرفی میدان تصمیم برای تازه‌کارها</code>\n'
+        + `<code>${TOPIC_MARK}</code>`,
+    };
+  }
+
+  if (data.startsWith(MK.topicOff)) {
+    await deactivateTopic(data.slice(MK.topicOff.length));
+    return { toast: 'برداشته شد.', replace: await topicsView() };
+  }
+
+  // ── بخش‌های عملیاتی، همان داده‌ی دستورهای متنی ولی دکمه‌ای ──
+  if (data === MK.status || data === MK.users || data === MK.reports || data === MK.incidents) {
+    const name = { [MK.status]: 'status', [MK.users]: 'users', [MK.reports]: 'reports', [MK.incidents]: 'incidents' }[data];
+    // ⚠️ از همان runCommand رد می‌شود، نه یک نسخه‌ی دوم: دکمه و دستور باید
+    // دقیقاً یک چیز را نشان بدهند، وگرنه روزی از هم جدا می‌افتند.
+    const { runCommand } = await import('./telegramCommands.js');
+    const out = await runCommand({ name, args: '' }, deps);
+    return { toast: '', replace: { text: out.text, buttons: [backHome] }, cards: out.cards };
+  }
   if (data === MK.genPick) return { toast: '', replace: await channelPicker() };
   if (data === MK.queue) return { toast: '', replace: await queueView(['DRAFT', 'REVIEW']) };
   if (data === MK.scheduled) return { toast: '', replace: await queueView(['SCHEDULED']) };
@@ -397,6 +519,12 @@ async function reject(contentId) {
 
 /** @returns {Promise<{text: string, buttons?: Array} | null>} */
 export async function handleReply(promptText, replyText, actor) {
+  if (String(promptText || '').includes(TOPIC_MARK)) {
+    const res = await addTopic({ title: replyText, createdBy: `telegram:${actor}` });
+    if (!res.ok) return { text: res.error };
+    return topicsView();
+  }
+
   const contentId = contentIdFromReply(promptText);
   if (!contentId) return null;
 

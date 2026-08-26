@@ -1230,3 +1230,28 @@ model PriceHistoryPoint {
 
   @@index([time])
 }
+
+/**
+ * موضوعِ آماده برای تولیدِ محتوا — ادمین از بات یا پنل اضافه‌شان می‌کند.
+ * ⚠️ چرا جدول و نه فهرستِ ثابت در کد: موضوع چیزی است که با فازِ کسب‌وکار عوض
+ * می‌شود («معرفی میدان تصمیم» فقط تا وقتی تازه است معنی دارد). فهرستِ ثابت
+ * یعنی هر تغییرِ محتوایی یک دیپلوی لازم دارد.
+ */
+model MarketingTopic {
+  id         String    @id @default(cuid())
+  /**
+   * نوعِ محتوایی که این موضوع برایش معنی می‌دهد؛ null یعنی همه.
+   */
+  type       String?
+  title      String
+  /**
+   * بار آخر چه زمانی از این موضوع استفاده شد — برای نچرخیدن روی یک موضوع.
+   */
+  lastUsedAt DateTime?
+  useCount   Int       @default(0)
+  isActive   Boolean   @default(true)
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([isActive, type])
+}

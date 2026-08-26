@@ -83,7 +83,7 @@ export default function createTelegramWebhookRoutes(deps = {}) {
 
     // ── گردشِ کارِ مارکتینگ ──
     if (data.startsWith('mk:')) {
-      await runMarketingCallback(query, data, fromChat);
+      await runMarketingCallback(query, data, fromChat, deps);
       return res.json({ ok: true });
     }
 
@@ -218,13 +218,13 @@ async function sendCard(chatId, card) {
   return sendTelegramMessage({ chatId, text: card.text, buttons: card.buttons });
 }
 
-async function runMarketingCallback(query, data, fromChat) {
+async function runMarketingCallback(query, data, fromChat, deps = {}) {
   const actor = String(query.from?.id ?? '?');
   const slow = data.startsWith('mk:ty:') || data.startsWith('mk:now:');
   if (slow) await answerCallbackQuery(query.id, 'در حالِ انجام…');
 
   try {
-    const out = await handleMarketingCallback(data, actor);
+    const out = await handleMarketingCallback(data, actor, deps);
     if (!slow) await answerCallbackQuery(query.id, out.toast || undefined);
 
     if (out.replace) {
