@@ -10,13 +10,16 @@
 import prisma from '../../config/db.js';
 import { ALWAYS_REQUIRE_APPROVAL, FULL_AUTO_ELIGIBLE } from './contentTypes.js';
 import { QUALITY_THRESHOLD } from './qualityCheck.js';
-import { buildTelegramMessage } from './telegramFormat.js';
-import { buildTrackedLink } from './utm.js';
-import { sendToN8n } from './n8nClient.js';
+import { publishContent, publishTestMessage } from './telegramPublisher.js';
 import { tehranDayStart } from './tehranTime.js';
 import { audit } from '../../middleware/requireAdmin.js';
 
-/** ردیفی که بیش از این مدت در PUBLISHING مانده یعنی callback گم شده — FAILED می‌شود. */
+/**
+ * ردیفی که بیش از این مدت در PUBLISHING مانده، FAILED می‌شود.
+ *
+ * ⚠️ با انتشارِ مستقیم، وضعیتِ نهایی در همان تیک نوشته می‌شود و این sweep دیگر
+ * مسیرِ عادی نیست — فقط تورِ ایمنی برای وقتی که پروسه دقیقاً وسطِ ارسال بمیرد.
+ */
 export const STALE_PUBLISHING_MS = 5 * 60 * 1000;
 
 /**
@@ -55,18 +58,36 @@ export async function setAutomationEnabled(enabled, actor) {
   return row;
 }
 
-function buildPublishPayload(content, channel) {
-  const ctaUrl = channel.goldemyLinkPath
-    ? buildTrackedLink(channel.goldemyLinkPath, { channelSlug: channel.slug, contentId: content.id, campaign: content.utmCampaign })
-    : null;
-  const message = buildTelegramMessage({ title: content.title, body: content.body, cta: content.cta, ctaUrl });
-  return {
-    contentId: content.id,
-    channel: { chatId: channel.telegramChatId },
-    message,
-    parseMode: 'HTML',
-    media: content.mediaUrl || null,
-  };
+/**
+ * نتیجه‌ی یک ارسال را در همان ردیف می‌نشاند.
+ *
+ * ⚠️ پیش از این، این کار در `POST /api/internal/marketing/publish-result` انجام
+ * می‌شد — یعنی یک تماسِ برگشتی از n8n. با انتشارِ مستقیم، نتیجه همین‌جا معلوم
+ * است و آن مسیر حذف شد.
+ */
+async function recordResult(contentId, result) {
+  if (result.ok) {
+    await prisma.marketingContent.update({
+      where: { id: contentId },
+      data: {
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+        telegramMessageId: result.messageId || null,
+        failureCode: null,
+        failureMessage: null,
+      },
+    });
+    return;
+  }
+  await prisma.marketingContent.update({
+    where: { id: contentId },
+    data: {
+      status: 'FAILED',
+      failureCode: 'TELEGRAM_ERROR',
+      failureMessage: String(result.error).slice(0, 500),
+      retryCount: { increment: 1 },
+    },
+  });
 }
 
 /** یک محتوا را بلافاصله (بدون چک‌کردنِ kill switch — فراخوان مسئولِ آن است) منتشر می‌کند. */
@@ -85,31 +106,31 @@ export async function publishContentNow(contentId, actor) {
 
   await audit(actor, 'marketing.content.publish', { targetId: contentId, detail: { manual: true } });
 
-  try {
-    await sendToN8n(buildPublishPayload(content, content.channel));
-    return { ok: true, status: 'PUBLISHING' };
-  } catch (err) {
-    await prisma.marketingContent.update({
-      where: { id: contentId },
-      data: { status: 'FAILED', failureCode: 'WEBHOOK_ERROR', failureMessage: String(err?.message || err) },
-    });
-    await audit(actor, 'marketing.content.publish_failed', { targetId: contentId, detail: { error: String(err?.message || err) } });
-    throw Object.assign(new Error('ارسال به n8n ناموفق بود: ' + (err?.message || 'خطای نامشخص')), { status: 502 });
+  const result = await publishContent(content, content.channel);
+  await recordResult(contentId, result);
+
+  if (!result.ok) {
+    await audit(actor, 'marketing.content.publish_failed', { targetId: contentId, detail: { error: result.error } });
+    throw Object.assign(new Error('انتشار در تلگرام ناموفق بود: ' + result.error), { status: 502 });
   }
+  return { ok: true, status: 'PUBLISHED' };
 }
 
 /** پیامِ تستِ اتصال — بدون ساختنِ ردیفِ MarketingContent. */
 export async function sendTestMessage(channel) {
-  const testContentId = `test-${channel.id}-${Date.now()}`;
-  const message = 'اتصال Goldemy به این کانال با موفقیت برقرار شد ✅';
-  await sendToN8n({
-    contentId: testContentId,
-    channel: { chatId: channel.telegramChatId },
-    message,
-    parseMode: 'HTML',
-    media: null,
+  const result = await publishTestMessage(channel);
+  // ⚠️ این‌جا نوشته می‌شود، نه در یک callback: نتیجه‌ی تست حالا فوری معلوم است
+  // و ادمین لازم نیست صفحه را رفرش کند تا ببیند اتصال برقرار شد یا نه.
+  await prisma.marketingChannel.update({
+    where: { id: channel.id },
+    data: {
+      lastTestAt: new Date(),
+      lastTestOk: result.ok,
+      lastTestError: result.ok ? null : String(result.error).slice(0, 500),
+    },
   });
-  return testContentId;
+  if (!result.ok) throw Object.assign(new Error('ارسالِ پیامِ تست ناموفق بود: ' + result.error), { status: 502 });
+  return { ok: true };
 }
 
 /** پستِ منتشرشده‌ی امروز + هر چیزی که همین حالا در حالِ ارسال است (تا نتیجه‌اش معلوم شود). */
@@ -126,17 +147,17 @@ async function countPublishedOrPublishingToday(channelId) {
   });
 }
 
-/** یک تیکِ اسکجولر: محتوای due را claim و به n8n می‌فرستد + sweep نیمه‌کاره‌های قدیمی. */
+/** یک تیکِ اسکجولر: محتوای due را claim و منتشر می‌کند + sweep نیمه‌کاره‌های قدیمی. */
 export async function runSchedulerTick() {
   if (!(await isAutomationEnabled())) return { skipped: 'automation-disabled' };
 
   const now = new Date();
 
-  // ── sweep: PUBLISHING که خیلی طولانی مانده یعنی callback نرسیده ──
+  // ── sweep: PUBLISHING که خیلی طولانی مانده یعنی ارسال نیمه‌کاره ماند ──
   const staleSince = new Date(now.getTime() - STALE_PUBLISHING_MS);
   await prisma.marketingContent.updateMany({
     where: { status: 'PUBLISHING', updatedAt: { lt: staleSince } },
-    data: { status: 'FAILED', failureCode: 'TIMEOUT', failureMessage: 'پاسخِ تحویل از n8n در بازه‌ی انتظار نرسید.' },
+    data: { status: 'FAILED', failureCode: 'TIMEOUT', failureMessage: 'ارسال نیمه‌کاره ماند — احتمالاً سرور وسطِ انتشار ری‌استارت شد.' },
   });
 
   const due = await prisma.marketingContent.findMany({
@@ -159,16 +180,11 @@ export async function runSchedulerTick() {
     });
     if (claim.count !== 1) continue; // یک تیکِ دیگر یا اقدامِ دستی زودتر claim کرد
 
-    try {
-      await sendToN8n(buildPublishPayload(content, content.channel));
-      results.push({ id: content.id, ok: true });
-    } catch (err) {
-      await prisma.marketingContent.update({
-        where: { id: content.id },
-        data: { status: 'FAILED', failureCode: 'WEBHOOK_ERROR', failureMessage: String(err?.message || err) },
-      });
-      results.push({ id: content.id, ok: false, error: String(err?.message || err) });
-    }
+    const result = await publishContent(content, content.channel);
+    await recordResult(content.id, result);
+    results.push(result.ok
+      ? { id: content.id, ok: true }
+      : { id: content.id, ok: false, error: result.error });
   }
 
   return { checked: due.length, results };

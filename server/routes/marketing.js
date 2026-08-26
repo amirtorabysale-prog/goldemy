@@ -14,6 +14,7 @@ import { validateChannelInput } from '../services/marketing/channels.js';
 import { CONTENT_TYPES, CONTENT_TYPE_IDS, CONTENT_STATUSES, ALWAYS_REQUIRE_APPROVAL, FULL_AUTO_ELIGIBLE } from '../services/marketing/contentTypes.js';
 import { checkContentQuality, QUALITY_THRESHOLD } from '../services/marketing/qualityCheck.js';
 import { generateContentVariants } from '../services/marketing/contentGenerator.js';
+import { PriceService } from '../services/priceService.js';
 import {
   isAutomationEnabled, setAutomationEnabled, publishContentNow, sendTestMessage, retryContent,
 } from '../services/marketing/scheduler.js';
@@ -243,6 +244,8 @@ export function createMarketingRoutes() {
 
       const { variants, promptVersion } = await generateContentVariants({
         channel, type: req.body.type, topic, tone, length, recentTopics,
+        // قیمتِ زنده‌ی خودمان — تنها عددی که مدل حق دارد به آن استناد کند.
+        market: PriceService.getDiagnostics(),
       });
 
       const created = [];

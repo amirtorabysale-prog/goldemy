@@ -15,6 +15,8 @@ import { CONTENT_TYPE_LABEL } from './contentTypes.js';
 
 export const APPROVE_PREFIX = 'mkt:a:';
 export const REJECT_PREFIX = 'mkt:r:';
+/** نسخه‌ی مربعِ همین محتوا را برای ادمین می‌فرستد تا خودش در اینستاگرام بگذارد. */
+export const INSTAGRAM_PREFIX = 'mkt:i:';
 
 /** بدنه‌ی طولانی در نوتیفیکیشن بی‌فایده است؛ ادمین برای متنِ کامل پنل را باز می‌کند. */
 const PREVIEW_MAX = 600;
@@ -34,10 +36,15 @@ export async function notifyContentAwaitingApproval(content, channel) {
       ['عنوان', content.title],
     ],
     body: preview,
-    buttons: [[
-      { text: '✅ تأیید و زمان‌بندی', callbackData: APPROVE_PREFIX + content.id },
-      { text: '❌ رد', callbackData: REJECT_PREFIX + content.id },
-    ]],
+    buttons: [
+      [
+        { text: '✅ تأیید و زمان‌بندی', callbackData: APPROVE_PREFIX + content.id },
+        { text: '❌ رد', callbackData: REJECT_PREFIX + content.id },
+      ],
+      // ⚠️ ردیفِ جدا، و عمداً مصرف‌شدنی نیست: تأیید/رد پیام را عوض می‌کنند و
+      // دکمه‌ها می‌روند، ولی نسخه‌ی اینستاگرام را ممکن است چند بار بخواهی.
+      [{ text: '📸 نسخه‌ی اینستاگرام', callbackData: INSTAGRAM_PREFIX + content.id }],
+    ],
   });
 }
 
