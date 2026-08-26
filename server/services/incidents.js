@@ -37,7 +37,7 @@ export async function recordIncident({ severity, source, route, title, release, 
   const existing = await prisma.incident.findUnique({ where: { fingerprint } });
 
   if (!existing) {
-    await prisma.incident.create({
+    const created = await prisma.incident.create({
       data: {
         fingerprint, title: String(title).slice(0, 300), severity, source, route: route || null,
         release: release || null, sentryEventId: sentryEventId || null,
@@ -45,7 +45,9 @@ export async function recordIncident({ severity, source, route, title, release, 
         firstSeenAt: now, lastSeenAt: now, occurrences: 1,
       },
     });
-    return { isNew: true };
+    // ⚠️ id برمی‌گردد چون اعلانِ تلگرام روی همان پیام دکمه‌ی «حل شد» می‌گذارد و
+    // بدونِ شناسه، آن دکمه نمی‌داند کدام حادثه را ببندد.
+    return { isNew: true, id: created.id };
   }
 
   const ids = Array.isArray(existing.affectedUserIds) ? existing.affectedUserIds : [];
