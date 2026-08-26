@@ -4,9 +4,10 @@
  * تنها جایی که TELEGRAM_BOT_TOKEN استفاده می‌شود. لایه‌های بالاتر
  * (adminNotify.js) قالبِ پیام را می‌سازند و این‌جا فقط فرستاده می‌شود.
  *
- * ⚠️ این باتِ *اعلانِ داخلی* است — همان که تا امروز حادثه‌های بحرانی را
- * می‌فرستاد. باتِ انتشارِ کانال‌های عمومی جداست و توکنش فقط در n8n زندگی
- * می‌کند (docs/MARKETING_AUTOMATION.md).
+ * ⚠️ این هم باتِ *اعلانِ داخلی* است و هم — از راهِ `publishToChannel` — مسیرِ
+ * انتشار در کانال‌های عمومی. اگر باتِ کانال با باتِ اعلان فرق دارد،
+ * `TELEGRAM_CHANNEL_BOT_TOKEN` را بگذار؛ وگرنه همین یکی هر دو کار را می‌کند و
+ * باید ادمینِ کانال باشد.
  */
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -18,10 +19,10 @@ export function telegramBotEnabled() {
 }
 
 /** خطای شبکه‌ی تلگرام هیچ‌وقت به بالا پرت نمی‌شود — اعلان نباید مسیرِ اصلی را بشکند. */
-async function call(method, payload) {
-  if (!BOT_TOKEN) return { ok: false, error: 'not-configured' };
+async function call(method, payload, token = BOT_TOKEN) {
+  if (!token) return { ok: false, error: 'not-configured' };
   try {
-    const res = await fetch(`${API}/bot${BOT_TOKEN}/${method}`, {
+    const res = await fetch(`${API}/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -82,6 +83,34 @@ export async function setTelegramWebhook(url, secret) {
     allowed_updates: ['callback_query', 'message'],
     drop_pending_updates: true,
   });
+}
+
+/**
+ * انتشار در یک کانالِ عمومی.
+ *
+ * ⚠️ توکنِ کانال می‌تواند با توکنِ باتِ اعلانِ داخلی فرق کند
+ * (`TELEGRAM_CHANNEL_BOT_TOKEN`)، چون باتی که تا امروز ادمینِ کانال‌ها بوده
+ * ممکن است همان نباشد. اگر تنظیم نشده باشد، همان باتِ داخلی استفاده می‌شود —
+ * که آن‌وقت باید ادمینِ کانال شود.
+ *
+ * ⚠️ سقفِ کپشنِ عکس در تلگرام ۱۰۲۴ نویسه است، ولی سقفِ پیامِ متنی ۴۰۹۶.
+ * فراخوان مسئولِ رعایتِ آن است (marketing/telegramPublisher.js).
+ *
+ * @returns {Promise<{ok: boolean, result?: object, error?: string}>}
+ */
+export async function publishToChannel({ chatId, text, photoUrl }) {
+  const token = process.env.TELEGRAM_CHANNEL_BOT_TOKEN || BOT_TOKEN;
+  if (!token) return { ok: false, error: 'توکنِ باتِ تلگرام تنظیم نشده است.' };
+  if (!chatId) return { ok: false, error: 'chat id کانال تنظیم نشده است.' };
+
+  if (photoUrl) {
+    return call('sendPhoto', {
+      chat_id: chatId, photo: photoUrl, caption: text, parse_mode: 'HTML',
+    }, token);
+  }
+  return call('sendMessage', {
+    chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: false,
+  }, token);
 }
 
 /** منوی دستورها در خودِ تلگرام (دکمه‌ی «/» کنارِ کادرِ نوشتن). */

@@ -56,7 +56,6 @@ import { backfillEducationProgress } from './services/backfillEducationProgress.
 import { createMarketRoutes } from './routes/market.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMarketingRoutes } from './routes/marketing.js';
-import createMarketingCallbackRoutes from './routes/marketingCallback.js';
 import createTelegramWebhookRoutes from './routes/telegramWebhook.js';
 import { runSchedulerTick } from './services/marketing/scheduler.js';
 import { runPlannerTick } from './services/marketing/planner.js';
@@ -1036,10 +1035,9 @@ app.use('/api/admin', createAdminRoutes({
   getTick: () => marketEngine.currentTick,
   getWsClientCount: () => [...wss.clients].filter((c) => c.readyState === 1).length,
 }));
-// 📣 مرکز بازاریابی هوشمند — ادمین (احراز هویت داخلِ خودِ روتر) و Callback داخلیِ
-// n8n (بدون احراز هویتِ کاربر؛ با Secretِ مشترک تأیید می‌شود — marketingCallback.js).
+// 📣 مرکز بازاریابی هوشمند — احراز هویت داخلِ خودِ روتر. انتشار مستقیم با باتِ
+// خودِ گلدمی انجام می‌شود؛ مسیرِ callbackِ n8n دیگر وجود ندارد.
 app.use('/api/admin/marketing', createMarketingRoutes());
-app.use('/api/internal/marketing', createMarketingCallbackRoutes());
 // وب‌هوکِ تلگرام — هویتش با secret_token خودِ تلگرام تأیید می‌شود (telegramWebhook.js).
 app.use('/api/internal/telegram', createTelegramWebhookRoutes({ getStatus: healthSnapshot }));
 // اعلان فعال — عمداً بدون احراز هویت و فقط-خواندنی: نوار اطلاع‌رسانی باید حتی

@@ -19,6 +19,7 @@ import { tehranDayOfWeek, tehranDayStart, nextTehranClockTime } from './tehranTi
 import { PROMPT_VERSION } from './personas.js';
 import { notifyContentAwaitingApproval } from './approvalNotice.js';
 import { notifyAdmin } from '../notify/adminNotify.js';
+import { PriceService } from '../priceService.js';
 
 const RECENT_CONTENT_SAMPLE = 30;
 
@@ -64,6 +65,7 @@ export async function runPlannerTick() {
 
       const { variants } = await generateContentVariants({
         channel: item.channel, type: item.contentType, topic: item.topic, recentTopics,
+        market: PriceService.getDiagnostics(),
       });
       const chosen = variants[0];
       const quality = checkContentQuality(
