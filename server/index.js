@@ -36,6 +36,10 @@ import { startRuntimeHealth, runtimeSnapshot } from './services/runtimeHealth.js
 import { applySeo, pageFor } from './services/seo.js';
 import { GOLD_PRICE_PATH, renderGoldPricePage } from './services/seo/goldPricePage.js';
 import { LEARN_PATH, renderLearnIndex, renderArticle } from './services/seo/learnPages.js';
+import {
+  COURSE_PATH, renderCourseIndex, renderCourse, renderLesson,
+} from './services/seo/coursePages.js';
+import { renderSitemap } from './services/seo/sitemap.js';
 
 import { TICK_INTERVAL_MS } from './types.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -1124,6 +1128,24 @@ const distPath = path.join(process.cwd(), 'dist');
  * ⚠️ index.html استثناست و هرگز کش نمی‌شود: اگر کش شود، کاربر بعد از هر انتشار
  * روی نسخه‌ی قدیمی گیر می‌کند و فایل‌های هش‌دارِ جدید را هیچ‌وقت نمی‌بیند.
  */
+/**
+ * sitemap زنده — ⚠️ **باید پیش از express.static بیاید.**
+ *
+ * تا امروز `public/sitemap.xml` یک فایلِ ساخته‌شده در build بود و static آن را
+ * سرو می‌کرد. حالا که آدرسِ درس‌ها از دیتابیس می‌آید، فایل بیات می‌شود؛ و اگر
+ * این مسیر بعد از static ثبت شود، همان فایلِ بیات همیشه برنده است و این کد
+ * هیچ‌وقت اجرا نمی‌شود — یک خرابیِ کاملاً بی‌صدا.
+ */
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('application/xml').send(await renderSitemap());
+  } catch (err) {
+    Logger.error('sitemap failed', err);
+    res.status(500).send('خطای سرور.');
+  }
+});
+
 app.use(express.static(distPath, {
   maxAge: '1y',
   immutable: true,
@@ -1183,6 +1205,50 @@ app.get(`${LEARN_PATH}/:slug`, (req, res) => {
 
   res.setHeader('Cache-Control', 'public, max-age=3600');
   return res.type('html').send(html);
+});
+
+/**
+ * صفحه‌های عمومیِ دوره و درس — گام ۵ سئو.
+ *
+ * ⚠️ فقط پیش‌نمایش است: عنوان، خلاصه و اهدافِ یادگیری. متنِ درس، آزمون و
+ * تمرین پشتِ ورود می‌مانند. استدلالش در services/seo/coursePages.js.
+ */
+app.get(COURSE_PATH, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    res.type('html').send(await renderCourseIndex());
+  } catch (err) {
+    Logger.error('course index failed', err);
+    res.status(500).send('خطای سرور.');
+  }
+});
+
+app.get(`${COURSE_PATH}/:course`, async (req, res) => {
+  try {
+    const html = await renderCourse(req.params.course);
+    // دوره‌ی ناموجود ۴۰۴ می‌گیرد، نه اینکه به SPA بیفتد و صفحه‌ی فرود را نشان
+    // بدهد — همان soft-404 که کلِ این کار برای رفعش شروع شد.
+    if (!html) return res.status(404).type('html').send(await renderCourseIndex());
+
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.type('html').send(html);
+  } catch (err) {
+    Logger.error('course page failed', err);
+    return res.status(500).send('خطای سرور.');
+  }
+});
+
+app.get(`${COURSE_PATH}/:course/:skill`, async (req, res) => {
+  try {
+    const html = await renderLesson(req.params.course, req.params.skill);
+    if (!html) return res.status(404).type('html').send(await renderCourseIndex());
+
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.type('html').send(html);
+  } catch (err) {
+    Logger.error('lesson page failed', err);
+    return res.status(500).send('خطای سرور.');
+  }
 });
 
 app.get('*', (req, res) => {

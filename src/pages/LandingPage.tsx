@@ -160,6 +160,26 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
         </div>
       </section>
 
+      {/* ⚠️ تنها راهِ *داخلیِ* رسیدن به صفحه‌های عمومی. تا امروز `/gold-price`،
+          `/learn` و صفحه‌های دوره فقط از راهِ sitemap شناخته می‌شدند — یعنی
+          صفحه‌ی یتیم: گوگل پیدایشان می‌کند ولی چون هیچ صفحه‌ای به آن‌ها لینک
+          نداده، اهمیتشان را صفر حساب می‌کند. صفحه‌ی فرود پرقدرت‌ترین صفحه‌ی
+          سایت است و اعتبارش فقط از همین لینک‌ها به بقیه می‌رسد.
+
+          ⚠️ و <a> واقعی است نه دکمه‌ی مسیریابِ کلاینت: خزنده جاوااسکریپت را
+          اجرا نمی‌کند، href می‌خواند. */}
+      <nav aria-label="صفحه‌های عمومی" className="border-t border-line">
+        <div className="max-w-6xl mx-auto px-5 py-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-caption text-muted">
+          <span className="text-ink-2 font-semibold">بیشتر بخوان:</span>
+          <a href="/gold-price" className="hover:text-brand transition-colors">قیمت لحظه‌ای طلای آبشده</a>
+          <a href="/learn" className="hover:text-brand transition-colors">واژه‌نامه‌ی بازار طلا</a>
+          <a href="/course" className="hover:text-brand transition-colors">دوره‌های آموزشی</a>
+          <a href="/learn/mazaneh" className="hover:text-brand transition-colors">مظنه چیست؟</a>
+          <a href="/learn/abshodeh" className="hover:text-brand transition-colors">طلای آبشده چیست؟</a>
+          <a href="/learn/hade-zarar" className="hover:text-brand transition-colors">حد ضرر</a>
+        </div>
+      </nav>
+
       <footer className="border-t border-line">
         <div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">

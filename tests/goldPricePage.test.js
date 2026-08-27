@@ -13,6 +13,7 @@ import {
   GOLD_PRICE_PATH, GOLD_PRICE_META, renderGoldPricePage,
 } from '../server/services/seo/goldPricePage.js';
 import { PAGES } from '../server/services/seo.js';
+import { sitemapPaths } from '../server/services/seo/sitemap.js';
 
 test('مسیر در جدولِ سئو ثبت شده و ایندکس‌پذیر است', () => {
   // ⚠️ بدونِ این ردیف، catch-all برای این آدرس ۴۰۴ می‌دهد.
@@ -21,9 +22,11 @@ test('مسیر در جدولِ سئو ثبت شده و ایندکس‌پذیر �
   assert.equal(page.indexable, true);
 });
 
-test('در sitemap هست و robots نبسته‌اش', () => {
-  const sitemap = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
-  assert.ok(sitemap.includes(GOLD_PRICE_PATH), 'در sitemap نیست');
+test('در sitemap هست و robots نبسته‌اش', async () => {
+  // ⚠️ sitemap دیگر فایل نیست، از سرور ساخته می‌شود — چون آدرسِ درس‌ها از
+  // دیتابیس می‌آید. بخشِ ایستایش (همین مسیر) بدونِ دیتابیس هم باید بیاید.
+  const paths = await sitemapPaths();
+  assert.ok(paths.includes(GOLD_PRICE_PATH), 'در sitemap نیست');
 
   const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
   assert.ok(!robots.includes(`Disallow: ${GOLD_PRICE_PATH}`), 'robots بسته‌اش');

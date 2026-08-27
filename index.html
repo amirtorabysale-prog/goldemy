@@ -1,27 +1,20 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
   <head>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-FCQGQX5PVG"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-FCQGQX5PVG');
-    </script>
-
-    <!-- Microsoft Clarity -->
-    <script type="text/javascript">
-      (function(c,l,a,r,i,t,y){
-          c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-          t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-          y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-      })(window, document, "clarity", "script", "xg495ui6p7");
-    </script>
-
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- ⚠️ قلم‌ها این‌جا لینک می‌شوند، نه با @import داخل index.css.
+         @import یعنی مرورگر تا CSS را نگیرد و parse نکند نمی‌داند قلمی لازم است:
+         دو رفت‌وبرگشتِ پشتِ‌سرِهم پیش از اولین متنِ خوانا. این‌جا از همان اسکنِ
+         اولِ HTML شروع می‌شود، و preconnect دست‌دادنِ TLS را هم جلو می‌اندازد.
+         display=swap هست، پس متن با قلمِ جایگزین بلافاصله دیده می‌شود. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap"
+    />
     <title>گلدِمی | آکادمی هوشمند معامله‌گران طلای آبشده ایران</title>
 
     <!-- Meta Tags حرفه‌ای برای سئو گوگل -->
@@ -102,5 +95,29 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+
+    <!-- ⚠️ تحلیل‌ها عمداً پایینِ body اند، نه بالای head.
+         پیش از این اولین چیزِ کلِ سند بودند — حتی جلوتر از <meta charset> (که
+         طبقِ استاندارد باید در ۱۰۲۴ بایتِ اول بیاید) — و پهنای باندِ همان
+         لحظه‌ای را می‌گرفتند که مرورگر باید قلم و باندلِ برنامه را می‌کشید.
+         هیچ‌کدام برای رندر لازم نیستند و هر دو خودشان async اند. -->
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-FCQGQX5PVG"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-FCQGQX5PVG');
+    </script>
+
+    <!-- Microsoft Clarity -->
+    <script type="text/javascript">
+      (function(c,l,a,r,i,t,y){
+          c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+          t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+          y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "xg495ui6p7");
+    </script>
   </body>
 </html>

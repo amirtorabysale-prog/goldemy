@@ -105,6 +105,13 @@ export function shell({ path, title, description, jsonLd, body, crumbs = [] }) {
 <meta property="og:image" content="${SITE_URL}/og-image.png" />
 <meta property="og:locale" content="fa_IR" />
 <link rel="icon" href="/favicon.ico" />
+<!-- ⚠️ قالبِ صفحه از قبل Vazirmatn را در font-family اسم می‌برد ولی هیچ‌جا
+     بارگذاری‌اش نمی‌کرد — یعنی این صفحه‌ها با قلمِ جایگزینِ سیستم دیده می‌شدند.
+     display=swap هست، پس متن بلافاصله خوانا می‌ماند و این <link> اولین رنگ را
+     عقب نمی‌اندازد. فقط سه وزنی که واقعاً استفاده می‌شود. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" />
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : ''}
 <style>${STYLES}</style>
 </head>
@@ -115,6 +122,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script
     <nav>
       <a href="/gold-price">قیمت طلا</a>
       <a href="/learn">آموزش</a>
+      <a href="/course">دوره‌ها</a>
       <a href="/">شبیه‌ساز</a>
     </nav>
   </header>

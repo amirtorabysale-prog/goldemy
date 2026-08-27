@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# خروجی ابزارِ تحلیلِ گراف — چند مگابایت JSONِ تولیدشده، نه کدِ پروژه.
+graphify-out/
