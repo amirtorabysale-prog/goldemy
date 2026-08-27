@@ -42,6 +42,8 @@ export const tehranTime = (d) => new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
 
 const STYLES = `
   *{box-sizing:border-box}
+  /* رنگ‌ها از قبل تیره‌اند؛ بدون این خط کروم اندروید خودش دوباره تیره‌شان می‌کند. */
+  :root{color-scheme:dark}
   body{margin:0;background:${C.surface};color:${C.ink2};
     font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif;line-height:1.8}
   .wrap{max-width:820px;margin:0 auto;padding:24px 16px 64px}
@@ -91,6 +93,8 @@ export function shell({ path, title, description, jsonLd, body, crumbs = [] }) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#131722" />
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}" />
 <link rel="canonical" href="${canonical}" />

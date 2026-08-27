@@ -18,7 +18,7 @@
  * فقط صورت (که خودش حالت را می‌رساند) باقی می‌ماند.
  */
 
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { motion, useReducedMotion, type Transition } from 'motion/react';
 import { MOODS, type HugoMood } from './moods';
 import { useBlink, useGaze, type Gaze } from './presence';
@@ -193,10 +193,14 @@ export const HugoAvatar = memo(function HugoAvatar({
   // می‌شود که هوگو کنارِ یک خطِ متن نشسته و نباید توجه بدزدد؛ پلک زدن آن‌جا
   // دقیقاً همان دزدیدنِ توجه است.
   const blinking = useBlink(move);
-  const gaze = useGaze(move);
+  // ⚠️ ref لازم است: بدونِ آن جهتِ نگاه نسبت به مرکزِ پنجره حساب می‌شود، نه
+  // نسبت به جایی که خودِ هوگو نشسته — و هوگوی شناور گوشه‌ی صفحه است، نه وسط.
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const gaze = useGaze(move, svgRef);
 
   return (
     <motion.svg
+      ref={svgRef}
       viewBox="0 0 120 120"
       width={size}
       height={size}

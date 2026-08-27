@@ -59,7 +59,12 @@
          آن باشد نادیده گرفته می‌شود و کنار نتیجه‌ی جست‌وجو کره‌ی خاکستری پیش‌فرض
          می‌نشیند — دقیقاً همان چیزی که چند روز دیده می‌شد. حالا هم فایل‌های ۴۸ و ۹۶
          و ۱۴۴ هست و هم خودِ favicon.ico پنج اندازه (تا ۱۲۸) دارد. -->
-    <meta name="theme-color" content="#0A0A0A" />
+    <!-- ⚠️ theme-color باید همان --color-surface باشد. تا امروز #0A0A0A بود و
+         روی موبایل نوارِ بالای مرورگر یک مشکیِ *دیگر* از خودِ صفحه نشان می‌داد —
+         دو رنگ که نزدیک‌اند ولی یکی نیستند، بدترین حالتِ ممکن.
+         و color-scheme جلوی تیره‌سازیِ خودسرانه‌ی کروم اندروید را می‌گیرد. -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#131722" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png" />
