@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import { HugoAvatar } from '../hugo/HugoAvatar';
+import { HugoPortrait } from '../hugo/HugoPortrait';
 
 /** یک نوار درخشانِ خاکستری، پایه‌ی همه‌ی اسکلت‌ها. */
 export function Shimmer({ className = '' }: { className?: string }) {
@@ -113,7 +114,7 @@ export function MentorThinking() {
       <div className="relative w-14 h-14 flex items-center justify-center">
         <span className="absolute inset-0 rounded-full border-2 border-ai/30 pulse-ring" />
         <span className="absolute inset-0 rounded-full border-2 border-ai/20 pulse-ring" style={{ animationDelay: '900ms' }} />
-        <HugoAvatar mood="thinking" size={44} />
+        <HugoPortrait mood="thinking" size={72} glow={false} />
       </div>
 
       <p key={stage} className="text-[11px] text-ai-text/90 text-center leading-relaxed fade-swap min-h-[16px]">

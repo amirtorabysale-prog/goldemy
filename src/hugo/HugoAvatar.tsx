@@ -81,10 +81,16 @@ function Eye({ cx, face, closed, gaze }: { cx: number; face: Face; closed: boole
   const shut = closed || (face.wink && cx > 60);
   // ⚠️ نگاه به مردمکِ همان حالت *اضافه* می‌شود، جایش را نمی‌گیرد: «متفکر»
   // عمداً به بالا-چپ نگاه می‌کند و اگر نگاه بازنویسی‌اش کند، آن حالت از بین
-  // می‌رود. دامنه هم کوچک است — مردمکی که تا لبه‌ی کاسه می‌رود، ترسناک است
-  // نه زنده.
-  const px = cx + face.pupil.x + gaze.x * 2.6;
-  const py = cy + face.pupil.y + gaze.y * 2;
+  // می‌رود.
+  //
+  // 🐛 دامنه اولش ۲.۶ واحد بود و «محتاطانه» به نظر می‌رسید — تا وقتی معلوم شد
+  // هوگوی شناور ۵۶ پیکسل است: ۲.۶ واحد در بومِ ۱۲۰ واحدی یعنی **۱.۲ پیکسل
+  // روی صفحه**، که هیچ‌کس نمی‌بیندش. حالا تا لبه‌ی جایی که مردمک در کاسه جا
+  // دارد می‌رود و همان‌جا بریده می‌شود.
+  const room = r - face.pupil.r - 1.2;
+  const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v));
+  const px = cx + clamp(face.pupil.x + gaze.x * room, room);
+  const py = cy + clamp(face.pupil.y + gaze.y * room * 0.7, room * 0.7);
 
   if (face.smiling && !shut) {
     // چشم خندان: کمانِ رو به بالا به‌جای کاسه — همان چیزی که لبخند را به صورت می‌آورد
@@ -260,8 +266,12 @@ export const HugoAvatar = memo(function HugoAvatar({
         <path d="M 42 106 l 6 6 l 6 -6 M 54 106 l 6 6 l 6 -6 M 66 106 l 6 6 l 6 -6" />
       </g>
 
-      {/* ── صورت ── */}
-      <g>
+      {/* ── صورت ──
+          ⚠️ کلِ صورت (چشم، عینک، ابرو، منقار) با نگاه کمی جابه‌جا می‌شود، نه
+          فقط مردمک. در ۵۶ پیکسل حرکتِ مردمکِ تنها تقریباً دیده نمی‌شود؛ همین
+          پارالاکسِ خفیف است که «سر را چرخاند» را می‌رساند. عمداً کسری از
+          حرکتِ مردمک است — بیشتر از این، عینک از روی چشم‌ها سُر می‌خورد. */}
+      <g transform={`translate(${gaze.x * 2.2} ${gaze.y * 1.4})`}>
         <Eye cx={44} face={face} closed={blinking} gaze={gaze} />
         <Eye cx={76} face={face} closed={blinking} gaze={gaze} />
 

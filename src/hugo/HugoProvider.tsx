@@ -31,6 +31,7 @@ import {
 } from './reactions';
 import { useTypewriter } from './useTypewriter';
 import { useIdle } from './useIdle';
+import { useRestingMood } from './presence';
 import { playTypeTick } from './typeSound';
 import { BACKEND_URL } from '../lib/constants';
 
@@ -269,7 +270,12 @@ function HugoCompanion({
   const [hovered, setHovered] = useState(false);
   const [soundMuted, setSoundMuted] = useState(() => localStorage.getItem(SOUND_MUTE_KEY) === 'true');
   const reduceMotion = useReducedMotion();
-  const mood = speech?.mood ?? 'idle';
+
+  // 🐛 پیش از این این خط `speech?.mood ?? 'idle'` بود — یعنی در تمامِ مدتی که
+  // هوگو حرفی ندارد (که تقریباً همیشه است) دقیقاً یک چهره داشت. پلک و نگاه
+  // روی یک ماسکِ ثابت، هنوز یک ماسکِ ثابت است.
+  const resting = useRestingMood(!speech && !reduceMotion);
+  const mood = speech?.mood ?? resting;
   const tone = TONE_STYLE[moodTone(mood)];
   const voice = MOOD_VOICE[mood];
   const VoiceIcon = voice.icon;
