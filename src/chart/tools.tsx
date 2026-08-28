@@ -67,7 +67,7 @@ export function ChartToolRail({ tool, onPick, magnet, onToggleMagnet, hasDrawing
     }`;
 
   return (
-    <div className="flex lg:flex-col gap-1 bg-surface-raised border border-line rounded-xl p-1 overflow-x-auto lg:overflow-visible">
+    <div className="flex lg:flex-col gap-1 bg-surface-raised border border-line rounded-xl p-1 min-w-0 overflow-x-auto lg:overflow-visible">
       {CHART_TOOLS.map(({ id, label, hint, Icon }) => (
         <button key={id} data-tour={`chart-tool-${id}`} onClick={() => onPick(id)} title={`${label} — ${hint}`} aria-label={label} className={btn(tool === id)}>
           <Icon className="h-4 w-4" />
