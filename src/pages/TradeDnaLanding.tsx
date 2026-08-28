@@ -113,7 +113,6 @@ const SEO_DATA = [
     name: 'تست رایگان Trade DNA گلدِمی',
     description: 'تست اولیه و رایگان برای شناخت انضباط، کنترل ریسک، هیجان، صبر و ثبات رفتاری معامله‌گر طلا.',
     url: 'https://goldemy.org/trade-dna-test',
-    image: 'https://goldemy.org/assets/hugo/suspicious-skeptical.png',
     inLanguage: 'fa-IR',
     isAccessibleForFree: true,
     about: ['روانشناسی معامله‌گری', 'مدیریت ریسک', 'رفتار معامله‌گر'],
