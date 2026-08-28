@@ -1,5 +1,8 @@
 name: Temporary public arena data fetch
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - feature/public-pages-hugo-real-chart
