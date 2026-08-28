@@ -20,7 +20,8 @@ test('دموی عمومی از همان چارت میدان تصمیم و تصا
 
 test('سناریوی ثابت ۱۵ دقیقه‌ای، OHLC معتبر و نتیجه تکرارپذیر دارد', () => {
   const source = read('src/marketing/publicArenaScenario.ts');
-  const match = source.match(/PUBLIC_ARENA_CANDLES: ArenaCandle\[\] = (\[[\s\S]*?\]);\n\nexport const PUBLIC_ARENA_SCENARIO/);
+  // \r? چون روی ویندوز فایل با CRLF چک‌اوت می‌شود و \n\n هیچ‌وقت مچ نمی‌شود.
+  const match = source.match(/PUBLIC_ARENA_CANDLES: ArenaCandle\[\] = (\[[\s\S]*?\]);\r?\n\r?\nexport const PUBLIC_ARENA_SCENARIO/);
   assert.ok(match, 'آرایه کندل‌های عمومی پیدا نشد');
   const candles = JSON.parse(match[1]);
 
