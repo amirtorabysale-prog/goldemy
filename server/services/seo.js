@@ -39,6 +39,42 @@ const BASE_PAGES = {
     title: `${SITE} | آکادمی هوشمند معامله‌گران طلای آبشده ایران`,
     description: DEFAULT_DESCRIPTION,
   },
+  '/gold-trading-decision-arena': {
+    indexable: true,
+    title: 'تمرین ترید طلا رایگان | میدان تصمیم گلدِمی',
+    description: 'در یک سناریوی رایگان، چارت طلا را تحلیل کن، ابزار رسم استفاده کن، تصمیم خرید یا فروش بگیر و نتیجه را بدون ثبت‌نام و پول واقعی ببین.',
+    structuredData: {
+      '@context': 'https://schema.org',
+      '@type': 'LearningResource',
+      name: 'تمرین رایگان ترید طلا در میدان تصمیم گلدِمی',
+      description: 'سناریوی تعاملی رایگان برای تمرین تحلیل چارت طلا و تصمیم‌گیری معاملاتی بدون پول واقعی.',
+      url: `${SITE_URL}/gold-trading-decision-arena`,
+      inLanguage: 'fa-IR',
+      isAccessibleForFree: true,
+      interactivityType: 'active',
+      learningResourceType: 'Interactive simulation',
+      provider: { '@type': 'Organization', name: 'Goldemy', url: SITE_URL },
+    },
+    fallbackHtml: `<main dir="rtl"><h1>تمرین ترید طلا در میدان تصمیم</h1><p>دانستن حمایت، مقاومت و روند زمانی ارزش پیدا می‌کند که بتوانی بدون دیدن آینده تصمیم بگیری. در این تمرین رایگان یک سناریوی ثابت از چارت طلا را تحلیل می‌کنی، سطح یا خط روند می‌کشی و خرید، فروش یا صبر را انتخاب می‌کنی.</p><p>بعد از ثبت تصمیم، کندل‌ها جلو می‌روند و هوگو براساس انتخابت بازخورد آموزشی از پیش طراحی‌شده می‌دهد. استفاده از نمونه رایگان به ثبت‌نام، پول واقعی، هوش مصنوعی یا API پولی نیاز ندارد.</p><a href="/trade-dna-test">بعد از تمرین، تست رایگان Trade DNA را انجام بده</a></main>`,
+  },
+  '/trade-dna-test': {
+    indexable: true,
+    title: 'تست رایگان Trade DNA | شناخت رفتار معاملاتی | گلدِمی',
+    description: 'با پاسخ به ۸ سؤال، نمای اولیه انضباط، مدیریت ریسک، کنترل هیجان، صبر و ثبات معاملاتی خود را فوری و بدون ثبت‌نام ببین.',
+    structuredData: {
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'تست رایگان Trade DNA گلدِمی',
+      description: 'خودارزیابی آموزشی رفتار معامله‌گر در پنج محور انضباط، ریسک، هیجان، صبر و ثبات.',
+      url: `${SITE_URL}/trade-dna-test`,
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Web',
+      inLanguage: 'fa-IR',
+      isAccessibleForFree: true,
+      provider: { '@type': 'Organization', name: 'Goldemy', url: SITE_URL },
+    },
+    fallbackHtml: `<main dir="rtl"><h1>تست رایگان Trade DNA معامله‌گر</h1><p>چرا بعضی معامله‌گران با وجود تحلیل درست، از برنامه خود خارج می‌شوند؟ این تست کوتاه با هشت سؤال، یک نمای اولیه از انضباط، مدیریت ریسک، کنترل هیجان، صبر و ثبات رفتاری تو می‌سازد.</p><p>پاسخ‌ها و نمودار نتیجه داخل مرورگر محاسبه می‌شوند؛ برای دیدن نتیجه اولیه ثبت‌نام لازم نیست و هیچ API هوش مصنوعی فراخوانی نمی‌شود. تحلیل کامل گلدِمی پس از ثبت‌نام، رفتار واقعی تو را در تمرین‌ها بررسی می‌کند.</p><a href="/gold-trading-decision-arena">رفتارت را در تمرین رایگان میدان تصمیم محک بزن</a></main>`,
+  },
   '/terminal': { indexable: false, title: `ترمینال معاملاتی | ${SITE}`, description: 'شبیه‌ساز معامله‌ی طلای آبشده با دیتای زنده‌ی بازار.' },
   '/mentor': { indexable: false, title: `مربی هوشمند | ${SITE}`, description: 'مربی هوش مصنوعی که رفتار معاملاتی‌ات را تحلیل می‌کند.' },
   '/dna': { indexable: false, title: `ترید دی‌ان‌ای | ${SITE}`, description: 'پروفایل رفتاری معامله‌گری تو، از روی معاملات واقعی‌ات.' },
@@ -104,6 +140,18 @@ export function applySeo(html, pathname) {
   if (!indexable) {
     // follow نگه داشته می‌شود: صفحه ایندکس نشود، ولی لینک‌هایش دنبال شوند.
     out = out.replace('</head>', '  <meta name="robots" content="noindex,follow" />\n  </head>');
+  }
+
+  // تجربه‌های تعاملی با React اجرا می‌شوند، اما متن اصلی‌شان باید پیش از اجرای
+  // جاوااسکریپت هم برای خزنده و کاربر قابل خواندن باشد. createRoot هنگام بالا
+  // آمدن برنامه همین fallback را با رابط کامل جایگزین می‌کند.
+  if (page?.fallbackHtml) {
+    out = out.replace('<div id="root"></div>', `<div id="root">${page.fallbackHtml}</div>`);
+  }
+
+  if (page?.structuredData) {
+    const jsonLd = JSON.stringify(page.structuredData).replace(/</g, '\\u003c');
+    out = out.replace('</head>', `  <script id="goldemy-page-jsonld" type="application/ld+json">${jsonLd}</script>\n  </head>`);
   }
 
   return out;
