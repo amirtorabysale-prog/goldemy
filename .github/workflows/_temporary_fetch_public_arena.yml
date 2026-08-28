@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           node <<'NODE'
-          const candidates = ['2025-04-10', '2025-04-11', '2025-04-21', '2025-06-13'];
+          const candidates = ['2025-07-10', '2025-08-08', '2025-09-30', '2025-10-08'];
           const oneDay = 24 * 60 * 60 * 1000;
           for (const date of candidates) {
             const start = new Date(date + 'T00:00:00.000Z');
