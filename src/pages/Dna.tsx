@@ -13,7 +13,7 @@ import { Brain, MessageCircle } from 'lucide-react';
 
 import { DnaProfilePanel } from '../dna/DnaProfile';
 import { DnaRadar, TONE_COLORS } from '../dna/DnaRadar';
-import { HugoAvatar } from '../hugo/HugoAvatar';
+import { HugoPortrait } from '../hugo/HugoPortrait';
 import { formatPercent, num } from '../lib/format';
 import type { RouteId } from '../router';
 import type { DnaInsights, DnaProfileState, TradingDNA } from '../types';
@@ -77,7 +77,7 @@ export function Dna({
           {dnaProfile && <DnaProfilePanel state={dnaProfile} />}
 
           <div className="bg-gradient-to-l from-ai/10 to-surface-raised border border-ai/30 rounded-2xl p-5 flex gap-4">
-            <div className="bg-ai/10 p-1.5 rounded-full h-fit shrink-0 overflow-hidden"><HugoAvatar mood="idle" size={36} animated={false} /></div>
+            <div className="bg-ai/10 p-1.5 rounded-full h-fit shrink-0 overflow-hidden"><HugoPortrait mood="idle" size={36} animated={false} glow={false} /></div>
             <div className="space-y-3 flex-1">
               <div>
                 <h3 className="text-base font-bold text-ink">مهم‌ترین بینش این هفته</h3>

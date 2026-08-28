@@ -15,33 +15,74 @@
 
 import prisma from '../config/db.js';
 
-export const TOUR_IDS = ['quickstart', 'advanced'];
+/**
+ * یک تور به‌ازای هر بخشِ سایت. باید با TOUR_ROUTE در src/hugo/tour/types.ts
+ * بخواند — tests/hugoTourState.test.js نگهبانِ همین است.
+ *
+ * ⚠️ 'quickstart' و 'advanced' تورهای *قدیمی*‌اند و دیگر ساخته نمی‌شوند، ولی
+ * در فهرست مانده‌اند: جدولِ HugoTourEvent هنوز ردیف‌های آن‌ها را دارد و
+ * summarizeTourAnalytics باید بتواند نشانشان بدهد.
+ */
+export const TOUR_IDS = [
+  'dashboard', 'terminal', 'terminal-advanced', 'academy', 'arena', 'profile',
+];
+export const LEGACY_TOUR_IDS = ['quickstart', 'advanced'];
+export const ALL_TOUR_IDS = [...TOUR_IDS, ...LEGACY_TOUR_IDS];
 export const TOUR_STATUSES = ['not_started', 'in_progress', 'completed', 'skipped'];
 /** started: شروعِ خودکار یا replay · step_viewed: هر قدم که دیده شد · completed/skipped: پایانِ تور. */
 export const EVENT_TYPES = ['started', 'step_viewed', 'completed', 'skipped'];
 
 const MAX_STEP_ID_LEN = 80;
 
-/** چهار ستونِ خامِ User را به شکلِ دو-تورِ frontend تبدیل می‌کند؛ null یعنی «هنوز شروع نشده». */
+/**
+ * وضعیتِ تورها برای فرانت.
+ *
+ * ⚠️ ترجمه‌ی تورهای قدیمی. کاربری که quickstart را تمام کرده بود، معرفیِ
+ * سایدبار و پایه‌های ترمینال را *دیده است* — اگر آن را نادیده بگیریم، با
+ * اولین ورودش بعد از این تغییر هر دو تور دوباره روی صورتش باز می‌شوند. پس
+ * وضعیتِ تمام‌شده‌ی تورِ قدیمی به بخش‌هایی که پوشش می‌داد منتقل می‌شود.
+ *
+ * فقط وقتی که هنوز hugoTourState ننوشته‌ایم؛ از اولین نوشتن به بعد، همان
+ * JSON مرجع است و ستون‌های قدیمی دیگر خوانده نمی‌شوند.
+ */
+const LEGACY_COVERAGE = {
+  quickstart: ['dashboard', 'terminal'],
+  advanced: ['academy', 'arena', 'profile', 'terminal-advanced'],
+};
+
 export function readTourState(user) {
-  return {
-    quickstart: {
-      status: user?.hugoQuickTourStatus || 'not_started',
-      stepId: user?.hugoQuickTourStepId ?? null,
-    },
-    advanced: {
-      status: user?.hugoAdvTourStatus || 'not_started',
-      stepId: user?.hugoAdvTourStepId ?? null,
-    },
-  };
+  const stored = user?.hugoTourState && typeof user.hugoTourState === 'object' ? user.hugoTourState : null;
+  const out = Object.fromEntries(TOUR_IDS.map((id) => [id, { status: 'not_started', stepId: null }]));
+
+  if (stored) {
+    for (const id of TOUR_IDS) {
+      const row = stored[id];
+      if (!row || !TOUR_STATUSES.includes(row.status)) continue;
+      out[id] = { status: row.status, stepId: row.stepId ?? null };
+    }
+    return out;
+  }
+
+  // ⚠️ فقط 'completed' و 'skipped' منتقل می‌شوند، نه 'in_progress': قدم‌های
+  // تورِ قدیمی id هایی دارند که در تورهای تازه لزوماً وجود ندارند، و یک
+  // stepId ناموجود کاربر را در حالتی گیر می‌اندازد که هیچ‌وقت باز نمی‌شود.
+  for (const [legacyId, covered] of Object.entries(LEGACY_COVERAGE)) {
+    const status = legacyId === 'quickstart' ? user?.hugoQuickTourStatus : user?.hugoAdvTourStatus;
+    if (status !== 'completed' && status !== 'skipped') continue;
+    for (const id of covered) out[id] = { status, stepId: null };
+  }
+  return out;
 }
 
-/** فیلدهایی که برای prisma.user.update لازم است — بسته به اینکه کدام تور عوض شده. */
-export function stateUpdateData(tourId, status, stepId) {
-  const stepIdValue = stepId == null ? null : String(stepId).slice(0, MAX_STEP_ID_LEN);
-  return tourId === 'quickstart'
-    ? { hugoQuickTourStatus: status, hugoQuickTourStepId: stepIdValue }
-    : { hugoAdvTourStatus: status, hugoAdvTourStepId: stepIdValue };
+/** JSONِ تازه، با یک تور به‌روزشده روی وضعیتِ فعلی. */
+export function stateUpdateData(user, tourId, status, stepId) {
+  const current = readTourState(user);
+  return {
+    hugoTourState: {
+      ...current,
+      [tourId]: { status, stepId: stepId == null ? null : String(stepId).slice(0, MAX_STEP_ID_LEN) },
+    },
+  };
 }
 
 const asStepId = (v) => (v == null ? null : String(v).slice(0, MAX_STEP_ID_LEN));
@@ -82,7 +123,7 @@ export async function summarizeTourAnalytics() {
     }),
   ]);
 
-  const byTour = Object.fromEntries(TOUR_IDS.map((id) => [id, {
+  const byTour = Object.fromEntries(ALL_TOUR_IDS.map((id) => [id, {
     started: 0, completed: 0, skipped: 0,
     steps: {},
   }]));
@@ -101,7 +142,7 @@ export async function summarizeTourAnalytics() {
     bucket.steps[row.stepId] = stepBucket;
   }
 
-  return TOUR_IDS.map((tourId) => {
+  return ALL_TOUR_IDS.map((tourId) => {
     const b = byTour[tourId];
     return {
       tourId,

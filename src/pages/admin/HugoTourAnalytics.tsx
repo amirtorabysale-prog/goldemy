@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Compass, RefreshCw, AlertTriangle } from 'lucide-react';
-import { QUICKSTART_STEPS, ADVANCED_STEPS } from '../../hugo/tour/steps';
+import { STEPS_BY_TOUR } from '../../hugo/tour/steps';
 import { formatPercent, num } from '../../lib/format';
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
@@ -19,10 +19,20 @@ type Api = (path: string, init?: RequestInit) => Promise<any>;
 interface StepRow { stepId: string; viewed: number; closedHere: number }
 interface TourSummary { tourId: string; started: number; completed: number; skipped: number; completionRate: number | null; steps: StepRow[] }
 
-const TOUR_LABEL: Record<string, string> = { quickstart: 'شروعِ سریع', advanced: 'پیشرفته' };
+/** ⚠️ تورِ قدیمی هم می‌ماند: ردیف‌های ثبت‌شده‌ی کاربرانِ قبلی هنوز در جدولِ رویدادها هستند. */
+const TOUR_LABEL: Record<string, string> = {
+  dashboard: 'داشبورد',
+  terminal: 'ترمینال',
+  'terminal-advanced': 'ترمینالِ پیشرفته',
+  academy: 'مسیر آموزش',
+  arena: 'میدان تصمیم',
+  profile: 'ترید DNA',
+  quickstart: 'شروعِ سریع (قدیمی)',
+  advanced: 'پیشرفته (قدیمی)',
+};
 
 const STEP_TITLE: Record<string, string> = Object.fromEntries(
-  [...QUICKSTART_STEPS, ...ADVANCED_STEPS].map((s) => [s.id, s.title ?? s.id]),
+  Object.values(STEPS_BY_TOUR).flat().map((s) => [s.id, s.title ?? s.id]),
 );
 
 const pct = (n: number | null) => (n == null ? '—' : formatPercent(n * 100, 0));

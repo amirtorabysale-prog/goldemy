@@ -19,7 +19,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Lock, ChevronLeft, Sparkles, X, Compass } from 'lucide-react';
 
-import { HugoAvatar } from '../hugo/HugoAvatar';
 import { HugoPortrait } from '../hugo/HugoPortrait';
 import type { HugoMood } from '../hugo/moods';
 import type { JourneyState, JourneyStep } from '../types';
@@ -129,7 +128,7 @@ export function JourneyCard({
       <div className="relative">
         <div className="flex items-start gap-3 mb-4">
           <div className="shrink-0 -mt-1">
-            <HugoAvatar mood={(state.headline.mood as HugoMood) ?? 'idle'} size={52} />
+            <HugoPortrait mood={(state.headline.mood as HugoMood) ?? 'idle'} size={52} />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-3">

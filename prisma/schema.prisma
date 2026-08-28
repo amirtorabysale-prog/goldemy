@@ -29,10 +29,18 @@ model User {
   journeySkippedAt    DateTime?
   journeyCompletedAt  DateTime?
   // ── تورهای راهنمای هوگو ──
-  // دو تورِ مستقل (src/hugo/tour/steps.ts: quickstart و advanced)، هرکدام
+  // یک تور به‌ازای هر بخشِ سایت (src/hugo/tour/types.ts: TOUR_ROUTE)، هرکدام
   // وضعیت + قدمِ جاری‌اش را این‌جا نگه می‌دارد — دقیقاً مثل journeySkippedAt
   // بالا: به حساب بسته است، نه به مرورگر، پس با تعویضِ دستگاه یا حساب گم
-  // نمی‌شود و قاطی نمی‌شود. status خالی/null یعنی «هنوز شروع نشده».
+  // نمی‌شود و قاطی نمی‌شود. غایب بودنِ یک کلید یعنی «هنوز شروع نشده».
+  //
+  // ⚠️ چرا JSON و نه ستون: تعدادِ تورها با تعدادِ بخش‌های سایت عوض می‌شود.
+  // با ستون، افزودنِ یک بخش یعنی دو ستونِ تازه و یک migration — و شکلِ
+  // { [tourId]: { status, stepId } } همان چیزی است که کلاینت هم دارد.
+  hugoTourState       Json?
+  // ⚠️ چهار ستونِ قدیمی عمداً مانده‌اند و فقط *خوانده* می‌شوند: کاربرانی که
+  // تورِ قدیمی را تمام کرده‌اند نباید دوباره از اول ببینندش.
+  // server/services/hugoTour.js آن‌ها را یک‌بار به شکلِ تازه ترجمه می‌کند.
   hugoQuickTourStatus String?
   hugoQuickTourStepId String?
   hugoAdvTourStatus   String?
