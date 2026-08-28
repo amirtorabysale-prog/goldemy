@@ -21,6 +21,8 @@ import { COURSE_PATH, courseSeoUrls } from './coursePages.js';
 const FREQ = {
   '/': ['daily', '1.0'],
   '/gold-price': ['hourly', '0.9'],
+  '/gold-trading-decision-arena': ['weekly', '0.9'],
+  '/trade-dna-test': ['weekly', '0.9'],
   '/learn': ['weekly', '0.8'],
   [COURSE_PATH]: ['weekly', '0.8'],
 };
