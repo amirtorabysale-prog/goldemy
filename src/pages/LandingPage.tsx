@@ -174,6 +174,8 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
           <a href="/gold-price" className="hover:text-brand transition-colors">قیمت لحظه‌ای طلای آبشده</a>
           <a href="/learn" className="hover:text-brand transition-colors">واژه‌نامه‌ی بازار طلا</a>
           <a href="/course" className="hover:text-brand transition-colors">دوره‌های آموزشی</a>
+          <a href="/gold-trading-decision-arena" className="hover:text-brand transition-colors">تمرین رایگان ترید طلا</a>
+          <a href="/trade-dna-test" className="hover:text-brand transition-colors">تست رایگان Trade DNA</a>
           <a href="/learn/mazaneh" className="hover:text-brand transition-colors">مظنه چیست؟</a>
           <a href="/learn/abshodeh" className="hover:text-brand transition-colors">طلای آبشده چیست؟</a>
           <a href="/learn/hade-zarar" className="hover:text-brand transition-colors">حد ضرر</a>
