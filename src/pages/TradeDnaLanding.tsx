@@ -3,7 +3,6 @@ import { motion } from 'motion/react';
 import {
   ArrowLeft,
   BarChart3,
-  Bird,
   Brain,
   Check,
   CheckCircle2,
@@ -24,6 +23,7 @@ import {
 
 import { usePublicSeo } from '../lib/seo';
 import { trackPublicEvent } from '../lib/analytics';
+import { HugoMarketingImage, type HugoMood } from '../marketing/HugoMarketingImage';
 import { PublicFooter, PublicHeader } from '../marketing/PublicShell';
 
 type MetricKey = 'discipline' | 'risk' | 'emotion' | 'patience' | 'consistency';
@@ -186,7 +186,8 @@ export function TradeDnaLanding() {
                 <div className="relative flex h-full flex-col items-center justify-center">
                   <div className="absolute left-4 top-3 rounded-full border border-white/8 bg-black/20 px-3 py-1.5 text-[10px] text-gray-400">نمونه خروجی</div>
                   <Fingerprint className="h-20 w-20 text-violet-300/25" strokeWidth={1} />
-                  <div className="absolute inset-[18%]"><DnaRadar scores={{ discipline: 84, risk: 68, emotion: 46, patience: 58, consistency: 76 }} compact /></div>
+                  <div className="absolute inset-y-[18%] left-[2%] right-[28%]"><DnaRadar scores={{ discipline: 84, risk: 68, emotion: 46, patience: 58, consistency: 76 }} compact /></div>
+                  <HugoMarketingImage mood="suspicious-skeptical" priority className="pointer-events-none absolute bottom-9 right-0 w-40 sm:w-48" />
                   <div className="absolute bottom-5 right-5 left-5 grid grid-cols-3 gap-2">
                     {[['قوی‌ترین', 'انضباط'], ['ریسک اصلی', 'هیجان'], ['وضعیت', 'در حال رشد']].map(([label, value]) => <div key={label} className="rounded-xl border border-white/8 bg-black/20 p-2.5 text-center backdrop-blur"><p className="text-[9px] text-gray-500">{label}</p><p className="mt-1 text-[10px] font-bold text-white">{value}</p></div>)}
                   </div>
@@ -209,8 +210,9 @@ export function TradeDnaLanding() {
           <div className="mx-auto max-w-5xl px-4 sm:px-6">
             {!started ? (
               <div className="overflow-hidden rounded-3xl border border-violet-300/20 bg-[radial-gradient(circle_at_85%_0%,rgba(139,92,246,0.18),transparent_36%),#111722] p-7 sm:p-10">
-                <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
+                <div className="grid items-center gap-6 md:grid-cols-[1fr_120px_auto]">
                   <div><p className="text-xs font-black text-violet-300">آماده‌ای صادقانه جواب بدهی؟</p><h2 className="mt-2 text-2xl font-black text-white">اولین پاسخ واقعی‌تر از پاسخ «درست» است</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-gray-400">جواب‌ها در مرورگر خودت محاسبه می‌شوند و برای دیدن نتیجه نیازی به شماره موبایل یا حساب کاربری نداری.</p></div>
+                  <HugoMarketingImage mood="focused-attentive" className="mx-auto hidden w-28 md:block" />
                   <button type="button" onClick={() => { setStarted(true); trackPublicEvent('trade_dna_started', { placement: 'quiz' }); }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-black text-white hover:bg-violet-400">شروع سؤال اول <ArrowLeft className="h-4 w-4" /></button>
                 </div>
               </div>
@@ -280,12 +282,13 @@ export function TradeDnaLanding() {
 function ResultPanel({ scores, result, onReset }: { scores: Scores; result: ReturnType<typeof buildResult>; onReset: () => void }) {
   const strongest = (Object.keys(scores) as MetricKey[]).sort((a, b) => scores[b] - scores[a])[0];
   const weakest = (Object.keys(scores) as MetricKey[]).sort((a, b) => scores[a] - scores[b])[0];
+  const hugoMood = dnaMood(scores, weakest);
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="space-y-5" aria-live="polite">
       <div className="overflow-hidden rounded-3xl border border-violet-300/20 bg-[radial-gradient(circle_at_15%_15%,rgba(139,92,246,0.17),transparent_34%),#111722] p-5 sm:p-8">
         <div className="grid gap-8 lg:grid-cols-[1fr_.9fr] lg:items-center">
           <div>
-            <div className="mb-5 flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-300/10"><Bird className="h-5 w-5 text-amber-300" /></span><div><p className="text-[10px] font-bold text-amber-300">هوگو نتیجه را آماده کرد</p><p className="text-xs text-gray-400">تصویر اولیه براساس پاسخ‌های تو</p></div></div>
+            <div className="mb-5 flex items-center gap-3"><HugoMarketingImage mood={hugoMood} className="h-20 w-20 shrink-0" /><div><p className="text-[10px] font-bold text-amber-300">هوگو نتیجه را آماده کرد</p><p className="text-xs text-gray-400">حالت هوگو با مهم‌ترین الگوی پاسخ‌هایت هماهنگ است</p></div></div>
             <p className="text-xs font-black text-violet-300">تیپ فعلی تو</p>
             <h2 className="mt-2 text-3xl font-black leading-tight text-white sm:text-4xl">{result.title}</h2>
             <p className="mt-4 text-sm leading-8 text-gray-300">{result.summary}</p>
@@ -305,9 +308,10 @@ function ResultPanel({ scores, result, onReset }: { scores: Scores; result: Retu
       </div>
 
       <div className="rounded-3xl border border-white/10 bg-[#111722] p-5 sm:p-7">
-        <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
-          <div><div className="flex items-center gap-2 text-violet-300"><Lock className="h-4 w-4" /><p className="text-xs font-black">تحلیل کامل با رفتار واقعی ساخته می‌شود</p></div><h3 className="mt-2 text-xl font-black text-white">ببین چیزی که گفتی با کاری که روی چارت می‌کنی چقدر هماهنگ است</h3><p className="mt-3 max-w-2xl text-xs leading-7 text-gray-400">پس از ثبت‌نام، سناریوهای میدان تصمیم و معاملات تمرینی به DNA متصل می‌شوند تا محرک‌های هیجانی، نشت سرمایه و روند پیشرفت تو مشخص شود.</p></div>
-          <a href="/#login" className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-black text-white hover:bg-violet-400">ساخت DNA کامل <ArrowLeft className="h-4 w-4" /></a>
+        <div className="grid gap-6 lg:grid-cols-[1fr_120px_auto] lg:items-center">
+          <div><div className="flex items-center gap-2 text-violet-300"><Lock className="h-4 w-4" /><p className="text-xs font-black">تحلیل کامل با رفتار واقعی ساخته می‌شود</p></div><h3 className="mt-2 text-xl font-black text-white">ببین چیزی که گفتی با کاری که روی چارت می‌کنی چقدر هماهنگ است</h3><p className="mt-3 max-w-2xl text-xs leading-7 text-gray-400">پس از ثبت‌نام و فعال‌کردن اشتراک، سناریوهای میدان تصمیم و معاملات تمرینی به DNA متصل می‌شوند تا محرک‌های هیجانی، نشت سرمایه و روند پیشرفت تو مشخص شود.</p></div>
+          <HugoMarketingImage mood="waving-greeting" className="mx-auto hidden w-28 lg:block" />
+          <a href="/#login" className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-black text-white hover:bg-violet-400">ثبت‌نام و دیدن اشتراک‌ها <ArrowLeft className="h-4 w-4" /></a>
         </div>
         <div className="mt-5 grid gap-2 sm:grid-cols-3">{['تحلیل محرک‌های FOMO', 'روند ماهانه رفتار', 'سناریوی تمرینی شخصی'].map((item) => <div key={item} className="flex items-center gap-2 rounded-xl border border-white/8 bg-black/15 px-3 py-3 text-[11px] text-gray-400"><Lock className="h-3.5 w-3.5 text-gray-600" />{item}</div>)}</div>
       </div>
@@ -348,6 +352,18 @@ function calculateScores(answers: Record<string, number>): Scores {
     }
   }
   return Object.fromEntries((Object.keys(totals) as MetricKey[]).map((key) => [key, counts[key] ? Math.round(totals[key] / counts[key]) : 50])) as Scores;
+}
+
+function dnaMood(scores: Scores, weakest: MetricKey): HugoMood {
+  const average = Object.values(scores).reduce((sum, value) => sum + value, 0) / 5;
+  if (average >= 82) return 'victorious-celebrating';
+  return ({
+    discipline: 'confused-puzzled',
+    risk: 'serious-stern',
+    emotion: 'frantic-stressed',
+    patience: 'thinking-pondering',
+    consistency: 'annoyed-distracted',
+  } as Record<MetricKey, HugoMood>)[weakest];
 }
 
 function buildResult(scores: Scores) {
