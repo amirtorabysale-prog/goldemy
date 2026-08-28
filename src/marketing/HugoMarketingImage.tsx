@@ -1,3 +1,17 @@
+import annoyedDistracted from '../../server/assets/hugo/annoyed-distracted.png';
+import confusedPuzzled from '../../server/assets/hugo/confused-puzzled.png';
+import dejectedSulking from '../../server/assets/hugo/dejected-sulking.png';
+import excitedWelcoming from '../../server/assets/hugo/excited-welcoming.png';
+import focusedAttentive from '../../server/assets/hugo/focused-attentive.png';
+import franticStressed from '../../server/assets/hugo/frantic-stressed.png';
+import peacefulRelaxed from '../../server/assets/hugo/peaceful-relaxed.png';
+import seriousStern from '../../server/assets/hugo/serious-stern.png';
+import smugConfident from '../../server/assets/hugo/smug-confident.png';
+import suspiciousSkeptical from '../../server/assets/hugo/suspicious-skeptical.png';
+import thinkingPondering from '../../server/assets/hugo/thinking-pondering.png';
+import victoriousCelebrating from '../../server/assets/hugo/victorious-celebrating.png';
+import wavingGreeting from '../../server/assets/hugo/waving-greeting.png';
+
 export type HugoMood =
   | 'focused-attentive'
   | 'thinking-pondering'
@@ -65,16 +79,3 @@ export function HugoMarketingImage({ mood, className = '', priority = false, alt
     />
   );
 }
-import annoyedDistracted from '../../server/assets/hugo/annoyed-distracted.png';
-import confusedPuzzled from '../../server/assets/hugo/confused-puzzled.png';
-import dejectedSulking from '../../server/assets/hugo/dejected-sulking.png';
-import excitedWelcoming from '../../server/assets/hugo/excited-welcoming.png';
-import focusedAttentive from '../../server/assets/hugo/focused-attentive.png';
-import franticStressed from '../../server/assets/hugo/frantic-stressed.png';
-import peacefulRelaxed from '../../server/assets/hugo/peaceful-relaxed.png';
-import seriousStern from '../../server/assets/hugo/serious-stern.png';
-import smugConfident from '../../server/assets/hugo/smug-confident.png';
-import suspiciousSkeptical from '../../server/assets/hugo/suspicious-skeptical.png';
-import thinkingPondering from '../../server/assets/hugo/thinking-pondering.png';
-import victoriousCelebrating from '../../server/assets/hugo/victorious-celebrating.png';
-import wavingGreeting from '../../server/assets/hugo/waving-greeting.png';
