@@ -9,7 +9,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SRC = join(process.cwd(), 'src', 'hugo', 'portraits.ts');
@@ -62,4 +62,32 @@ test('⚠️ نسخه‌ی وب واقعاً سبک‌تر از رندرِ کا�
     // منبع باید هنوز سرِ جایش باشد، وگرنه دفعه‌ی بعد قابلِ ساختن نیست.
     assert.ok(existsSync(join(RENDERS, `${name}.png`)), `منبعِ ${name} در server/assets/hugo نیست`);
   }
+});
+
+/**
+ * مرزِ اندازه بینِ دو نمای هوگو.
+ *
+ * ⚠️ این مرز یک‌بار جابه‌جا شد (۶۰ → ۳۶) و آن جابه‌جایی *آگاهانه* بود. چیزی که
+ * نباید بی‌صدا اتفاق بیفتد، برگشتنش است: یک نفر `HugoPortrait` را در یک قابِ
+ * ۲۸ پیکسلی بگذارد (لکه‌ی قهوه‌ای) یا `HugoAvatar` را در یک قابِ ۱۲۸ پیکسلی
+ * (تختیِ SVG لو می‌رود). هر دو با بیلد و tsc کاملاً سبز رد می‌شوند.
+ */
+test('هر نمای هوگو در محدوده‌ی اندازه‌ی خودش استفاده می‌شود', () => {
+  const BOUNDARY = 36;
+  const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => join(process.cwd(), 'src', f));
+
+  const wrong = [];
+  for (const file of files) {
+    const src = readFileSync(file, 'utf8');
+    // فقط اندازه‌ی عددیِ ثابت بررسی می‌شود؛ اندازه‌ی محاسبه‌شده را نمی‌شود
+    // استاتیک خواند و ادعای غلط بدتر از نبودِ ادعاست.
+    for (const [, comp, size] of src.matchAll(/<(HugoAvatar|HugoPortrait)\b[^>]*?\bsize=\{(\d+)\}/g)) {
+      const n = Number(size);
+      if (comp === 'HugoPortrait' && n < BOUNDARY) wrong.push(`${file}: HugoPortrait در ${n}px`);
+      if (comp === 'HugoAvatar' && n >= BOUNDARY) wrong.push(`${file}: HugoAvatar در ${n}px`);
+    }
+  }
+  assert.deepEqual(wrong, [], `مرزِ ${BOUNDARY}px شکسته شده:\n${wrong.join('\n')}`);
 });

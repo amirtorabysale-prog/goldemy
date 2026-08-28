@@ -24,7 +24,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X, Volume2, VolumeX, Volume1 } from 'lucide-react';
 
-import { HugoAvatar } from './HugoAvatar';
+import { HugoPortrait } from './HugoPortrait';
 import { TONE_STYLE, MOOD_VOICE, moodTone, MOODS, type HugoMood } from './moods';
 import {
   hugoReaction, HUGO_EVENTS, type HugoEvent, type HugoReaction, type HugoReactionOverride,
@@ -334,7 +334,7 @@ function HugoCompanion({
           transition={{ type: 'spring', damping: 14, stiffness: 220 }}
           className={`rounded-full bg-surface-raised/90 backdrop-blur border border-brand/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1 cursor-pointer`}
         >
-          <HugoAvatar mood={mood} size={56} />
+          <HugoPortrait mood={mood} size={56} follow />
         </motion.button>
 
         {/* دکمه‌ی ساکت کردن — فقط وقتی موس روی هوگوست، تا در حالت عادی شلوغ نکند */}

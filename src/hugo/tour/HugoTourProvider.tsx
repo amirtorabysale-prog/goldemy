@@ -27,7 +27,7 @@ import {
 } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
-import { HugoAvatar } from '../HugoAvatar';
+import { HugoPortrait } from '../HugoPortrait';
 import { useHugo } from '../HugoProvider';
 import { QUICKSTART_STEPS, ADVANCED_STEPS, FINALE_STEP_ID } from './steps';
 import type { TourContext, TourStatus, TourState, TourId, HugoTourStep } from './types';
@@ -422,7 +422,7 @@ function TourOverlay({
         >
           <div className="relative shrink-0">
             <div className="rounded-full bg-surface-raised/90 backdrop-blur border border-brand/25 ring-4 ring-brand/20 shadow-xl shadow-black/40 p-1">
-              <HugoAvatar mood={step.mood} size={GROUP_W < 340 ? 44 : 56} />
+              <HugoPortrait mood={step.mood} size={GROUP_W < 340 ? 44 : 56} />
             </div>
             {!showCentered && targetRect && <HugoPointer angleDeg={angle} reduceMotion={reduceMotion} />}
           </div>
