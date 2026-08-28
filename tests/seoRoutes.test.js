@@ -74,8 +74,12 @@ test('دو لندینگ تعاملی پیش از اجرای جاوااسکریپ
   const dna = applySeo(HTML, '/trade-dna-test');
 
   assert.match(arena, /<h1>تمرین ترید طلا در میدان تصمیم<\/h1>/);
+  assert.match(arena, /PAXG-USD در Coinbase/);
+  assert.match(arena, /۸ مهر ۱۴۰۴/);
+  assert.match(arena, /\/assets\/hugo\/focused-attentive\.png/);
   assert.match(arena, /"@type":"LearningResource"/);
   assert.match(dna, /<h1>تست رایگان Trade DNA معامله‌گر<\/h1>/);
+  assert.match(dna, /\/assets\/hugo\/suspicious-skeptical\.png/);
   assert.match(dna, /"@type":"WebApplication"/);
   assert.doesNotMatch(arena, /noindex/);
   assert.doesNotMatch(dna, /noindex/);
