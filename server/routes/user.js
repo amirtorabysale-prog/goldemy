@@ -234,7 +234,7 @@ router.get('/hugo-tour-state', async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: { hugoQuickTourStatus: true, hugoQuickTourStepId: true, hugoAdvTourStatus: true, hugoAdvTourStepId: true },
+      select: { hugoTourState: true, hugoQuickTourStatus: true, hugoAdvTourStatus: true },
     });
     res.json({ state: readTourState(user) });
   } catch (err) { next(err); }
@@ -247,9 +247,15 @@ router.put('/hugo-tour-state', async (req, res, next) => {
     if (!TOUR_STATUSES.includes(status)) return res.status(400).json({ error: 'وضعیتِ تور نامعتبر است.' });
     if (stepId != null && typeof stepId !== 'string') return res.status(400).json({ error: 'شناسه‌ی قدم نامعتبر است.' });
 
+    // ⚠️ خواندن پیش از نوشتن لازم است چون همه‌ی تورها در یک ستونِ JSON اند:
+    // بدونِ آن، نوشتنِ وضعیتِ یک بخش وضعیتِ بقیه را پاک می‌کند.
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { hugoTourState: true, hugoQuickTourStatus: true, hugoAdvTourStatus: true },
+    });
     await prisma.user.update({
       where: { id: req.user.userId },
-      data: stateUpdateData(tourId, status, stepId),
+      data: stateUpdateData(user, tourId, status, stepId),
     });
     res.json({ ok: true });
   } catch (err) { next(err); }

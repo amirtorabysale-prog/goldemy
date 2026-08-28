@@ -5,17 +5,25 @@
  * شیء تازه این‌جا، نه دست‌بردن در HugoTourProvider یا App.tsx (به‌جز افزودنِ
  * data-tour روی هدف).
  *
- * 🐛 پیش‌تر یک تورِ واحد و ۲۰+ مرحله‌ای بود: همه‌چیز از سایدبار تا نُه ابزارِ
- * چارت پشت‌سرِ هم معرفی می‌شد — کاربرِ تازه قبل از رسیدن به «خرید» خسته
- * می‌شد. حالا دو تور مستقل:
+ * 🐛 دو بار بازچینی شد و دلیلِ هر دو یکی بود: تور نباید کاربر را بکشد.
  *
- *   QUICKSTART_STEPS — همان چیزی که واقعاً برای اولین معامله لازم است: کجا
- *   برو، بخر/بفروش، چقدر، حد ضررت کجاست. هشت قدم، نه بیشتر.
+ *   نسخه‌ی اول یک تورِ واحد و ۲۰+ مرحله‌ای بود — کاربرِ تازه قبل از رسیدن به
+ *   «خرید» خسته می‌شد.
  *
- *   ADVANCED_STEPS — بخش‌های عمیق‌تر (مربی هوشمند، ترید DNA، تایم‌فریم،
- *   دفتر سفارشات، تاریخچه) که فقط بعد از اولین معامله یا اولین درسِ کامل‌شده
- *   خودش را نشان می‌دهد — دقیقاً وقتی این مفاهیم برای کاربر معنا دارند، نه
- *   قبل از آن.
+ *   نسخه‌ی دوم دو تورِ سراسری داشت (`quickstart` و `advanced`) که هرکدام روی
+ *   چند مسیر قدم داشتند، و موتور وسطِ تور کاربر را از داشبورد به ترمینال
+ *   *می‌برد*. و اگر کاربر همان‌جا می‌بست، کلِ تور `skipped` می‌شد — یعنی
+ *   راهنمای ترمینال هم دفن می‌شد و دیگر هیچ‌وقت اجرا نمی‌شد، حتی وقتی کاربر
+ *   بعداً خودش به ترمینال می‌رفت.
+ *
+ * حالا **یک تور به‌ازای هر بخش**، و هر کدام اولین باری که کاربر واقعاً به آن
+ * بخش رفت اجرا می‌شود. هیچ توری navigate نمی‌کند. `route` هم از خودِ قدم
+ * برداشته شد و روی تور نشست (`TOUR_ROUTE` در types.ts) — قدمِ بین‌مسیری حالا
+ * از نظرِ تایپ هم غیرممکن است.
+ *
+ * ⚠️ قدم‌هایی که هدفِ DOM ندارند `standalone` اند. برای معرفیِ *یک بخش* این
+ * عمدی است: پیام درباره‌ی کلِ صفحه است، نه یک دکمه‌ی مشخص — و ضمناً به markup
+ * ی وابسته نمی‌شود که فردا عوض می‌شود و تور را بی‌صدا می‌شکند.
  *
  * ابزارهای رسمِ چارت اصلاً یک «تور» نیستند — CHART_TOOL_HINTS در پایینِ همین
  * فایل، پیامِ هر ابزار را نگه می‌دارد و اولین بار که کاربر همان ابزار را زد،
@@ -25,7 +33,7 @@
 
 import { CHART_TOOLS } from '../../chart/tools';
 import type { HugoMood } from '../moods';
-import type { HugoTourStep, TourContext } from './types';
+import type { HugoTourStep, TourContext, TourId } from './types';
 
 const tradeDnaMessage = (ctx: TourContext) =>
   ctx.totalTrades >= 10
@@ -33,160 +41,172 @@ const tradeDnaMessage = (ctx: TourContext) =>
     : 'اینجا کم‌کم شخصیت معاملاتی تو شکل می‌گیره. هنوز داده‌ی کافی نداری — بعد از چند معامله، این بخش کامل‌تر می‌شود.';
 
 // ══════════════════════════════════════════════
-// تورِ شروعِ سریع — ۸ قدم، فقط همان چیزی که برای اولین معامله لازم است
+// داشبورد — اولین چیزی که کاربرِ تازه می‌بیند
+//
+// ⚠️ این تور فقط *نشان می‌دهد* کجاها هست؛ کاربر را جایی نمی‌برد. قدمِ آخر
+// عمداً همین قرارداد را با صدای بلند به کاربر می‌گوید، چون رفتارِ محصول از
+// این به بعد همان است: هر بخش، سرِ وقتِ خودش.
 // ══════════════════════════════════════════════
 
-const QUICKSTART_SIDEBAR: HugoTourStep[] = [
+const DASHBOARD_STEPS: HugoTourStep[] = [
   {
-    id: 'sidebar-dashboard', route: 'dashboard', target: '[data-tour="nav-dashboard"]',
-    mood: 'happy', title: 'داشبورد', pointDirection: 'auto', group: 'sidebar', sideEffectId: 'reveal-nav',
+    id: 'dashboard-home', target: '[data-tour="nav-dashboard"]',
+    mood: 'happy', title: 'داشبورد', pointDirection: 'auto', sideEffectId: 'reveal-nav',
     message: 'اینجا خونه‌ی اصلی توئه! پیشرفت، مأموریت‌ها و قدم بعدیت رو همیشه از اینجا می‌بینی.',
   },
   {
-    id: 'sidebar-terminal', route: 'dashboard', target: '[data-tour="nav-terminal"]',
-    mood: 'celebrate', title: 'ترمینال معاملاتی', pointDirection: 'auto', group: 'sidebar', sideEffectId: 'reveal-nav',
+    id: 'dashboard-terminal', target: '[data-tour="nav-terminal"]',
+    mood: 'celebrate', title: 'ترمینال معاملاتی', pointDirection: 'auto', sideEffectId: 'reveal-nav',
     message: 'اینجا بازار تمرینی توئه. بدون ریسک واقعی معامله می‌کنی و من رفتارت رو بررسی می‌کنم.',
   },
-];
-
-const QUICKSTART_INTERSTITIAL: HugoTourStep = {
-  id: 'interstitial-terminal', route: 'dashboard', target: null, standalone: true,
-  mood: 'playful', pointDirection: 'none', group: 'interstitial', sideEffectId: 'hide-nav',
-  message: 'حالا بریم مهم‌ترین بخش رو با هم ببینیم؛ ترمینال معاملاتی!',
-  cta: 'بریم سراغ ترمینال',
-};
-
-const QUICKSTART_TERMINAL: HugoTourStep[] = [
   {
-    id: 'terminal-buy-sell', route: 'terminal', target: '[data-tour="terminal-buy-sell"]',
-    mood: 'thinking', title: 'خرید و فروش', pointDirection: 'auto', group: 'terminal', sideEffectId: 'show-order-tab',
-    message: 'اینجا تصمیم اصلی رو می‌گیری: خرید یا فروش. ولی عجله نکن؛ اول نمودار رو بررسی کن.',
-  },
-  {
-    id: 'terminal-amount', route: 'terminal', target: '[data-tour="terminal-amount"]',
-    mood: 'thinking', title: 'مقدار معامله', pointDirection: 'auto', group: 'terminal', sideEffectId: 'show-order-tab',
-    message: 'حجم معامله خیلی مهمه. معامله بزرگ‌تر همیشه یعنی سود بیشتر نیست؛ ریسک هم بیشتر می‌شه.',
-  },
-  {
-    id: 'terminal-chart', route: 'terminal', target: '[data-tour="terminal-chart"]',
-    mood: 'celebrate', title: 'نمودار', pointDirection: 'auto', group: 'terminal', sideEffectId: 'show-chart-tab',
-    message: 'این قلب ترمیناله. اینجا رفتار قیمت رو می‌بینی و تصمیم‌هات رو روی نمودار می‌سازی.',
-  },
-  {
-    id: 'terminal-stop-loss', route: 'terminal', target: '[data-tour="terminal-stop-loss"]',
-    mood: 'worried', title: 'حد ضرر', pointDirection: 'auto', group: 'terminal', sideEffectId: 'show-stop-loss',
-    message: 'قبل از هر معامله، حد ضررت رو مشخص کن. اینجا خودت تعیین می‌کنی کجا خارج می‌شی — نه احساسِ لحظه‌ای که بازار برخلاف تحلیلت رفت.',
-  },
-];
-
-const QUICKSTART_FINALE: HugoTourStep = {
-  id: 'finale', route: 'terminal', target: null, standalone: true,
-  mood: 'celebrate', pointDirection: 'none', group: 'finale',
-  message: 'همین چهارتا رو بلد باشی، آماده‌ی اولین تمرینتی. بقیه‌ی ابزارها رو همون لحظه‌ای که لازمت شدن نشونت می‌دم.',
-};
-
-export const QUICKSTART_STEPS: HugoTourStep[] = [
-  ...QUICKSTART_SIDEBAR,
-  QUICKSTART_INTERSTITIAL,
-  ...QUICKSTART_TERMINAL,
-  QUICKSTART_FINALE,
-];
-
-export const FINALE_STEP_ID = QUICKSTART_FINALE.id;
-
-// ══════════════════════════════════════════════
-// تورِ پیشرفته — بعد از اولین معامله یا اولین درسِ کامل‌شده
-// ══════════════════════════════════════════════
-
-const ADVANCED_INTRO: HugoTourStep = {
-  id: 'advanced-intro', route: 'dashboard', target: null, standalone: true,
-  mood: 'playful', pointDirection: 'none', group: 'advanced',
-  message: 'حالا که یک قدم جلو رفتی، بیا چندتا بخشِ عمیق‌تر رو هم با هم ببینیم — همون‌هایی که اول از همه معنا پیدا نمی‌کردن.',
-  cta: 'بریم ببینیم',
-};
-
-const ADVANCED_SIDEBAR: HugoTourStep[] = [
-  {
-    // ⚠️ مربی هوشمند دیگر ردیفِ سایدبار ندارد — از خودِ هوگو (پایین-چپِ صفحه،
+    // ⚠️ مربی هوشمند ردیفِ سایدبار ندارد — از خودِ هوگو (پایین-چپِ صفحه،
     // همیشه روی صفحه) باز می‌شود، برای همین هدفِ این قدم هم همان‌جاست.
-    id: 'sidebar-ai-mentor', route: 'dashboard', target: '[data-tour="hugo-companion"]',
-    mood: 'playful', title: 'مربی هوشمند', pointDirection: 'auto', group: 'advanced',
+    id: 'dashboard-hugo', target: '[data-tour="hugo-companion"]',
+    mood: 'playful', title: 'مربی هوشمند', pointDirection: 'auto', sideEffectId: 'hide-nav',
     message: 'هر وقت چیزی برات مبهم بود، فقط رو خودم کلیک کن! معامله‌هات رو بررسی می‌کنم و کمکت می‌کنم بهتر تصمیم بگیری.',
   },
   {
-    id: 'sidebar-trade-dna', route: 'dashboard', target: '[data-tour="nav-profile"]',
-    mood: 'thinking', title: 'ترید DNA', pointDirection: 'auto', group: 'advanced', sideEffectId: 'reveal-nav',
-    message: tradeDnaMessage,
-  },
-  {
-    id: 'sidebar-academy', route: 'dashboard', target: '[data-tour="nav-academy"]',
-    mood: 'idle', title: 'مسیر آموزش مهارت', pointDirection: 'auto', group: 'advanced', sideEffectId: 'reveal-nav',
-    message: 'قرار نیست مطالب رو حفظ کنی. درس می‌گیری، آزمون می‌دی، تمرین می‌کنی و بعد وارد موقعیت واقعی می‌شی.',
-  },
-  {
-    id: 'sidebar-arena', route: 'dashboard', target: '[data-tour="nav-arena"]',
-    mood: 'thinking', title: 'میدان تصمیم', pointDirection: 'auto', group: 'advanced', sideEffectId: 'reveal-nav',
-    message: 'اینجا فقط دانش مهم نیست؛ تصمیم تو مهمه. بازار واقعی گذشته رو می‌بینی و باید در لحظه تصمیم بگیری.',
+    id: 'dashboard-finale', target: null, standalone: true,
+    mood: 'idle', pointDirection: 'none', sideEffectId: 'hide-nav',
+    message: 'بقیه‌ی بخش‌ها رو الان معرفی نمی‌کنم که خسته بشی. هر کدوم رو همون اولین باری که خودت رفتی سراغش، همون‌جا نشونت می‌دم.',
+    cta: 'باشه',
   },
 ];
 
-const ADVANCED_INTERSTITIAL: HugoTourStep = {
-  id: 'advanced-interstitial', route: 'dashboard', target: null, standalone: true,
-  mood: 'thinking', pointDirection: 'none', group: 'advanced', sideEffectId: 'hide-nav',
-  message: 'چندتا ابزارِ دیگه‌ی ترمینال هم هست که ارزششون رو بعد از چند معامله می‌فهمی. بیا نشونت بدم.',
-  cta: 'بریم ترمینال',
-};
+// ══════════════════════════════════════════════
+// ترمینال — همان چیزی که واقعاً برای اولین معامله لازم است
+// ══════════════════════════════════════════════
 
-const ADVANCED_TERMINAL: HugoTourStep[] = [
+const TERMINAL_STEPS: HugoTourStep[] = [
   {
-    id: 'terminal-timeframe', route: 'terminal', target: '[data-tour="terminal-timeframe"]',
-    mood: 'idle', title: 'انتخاب تایم‌فریم', pointDirection: 'auto', group: 'advanced', sideEffectId: 'show-chart-tab',
+    id: 'terminal-buy-sell', target: '[data-tour="terminal-buy-sell"]',
+    mood: 'thinking', title: 'خرید و فروش', pointDirection: 'auto', sideEffectId: 'show-order-tab',
+    message: 'اینجا تصمیم اصلی رو می‌گیری: خرید یا فروش. ولی عجله نکن؛ اول نمودار رو بررسی کن.',
+  },
+  {
+    id: 'terminal-amount', target: '[data-tour="terminal-amount"]',
+    mood: 'thinking', title: 'مقدار معامله', pointDirection: 'auto', sideEffectId: 'show-order-tab',
+    message: 'حجم معامله خیلی مهمه. معامله بزرگ‌تر همیشه یعنی سود بیشتر نیست؛ ریسک هم بیشتر می‌شه.',
+  },
+  {
+    id: 'terminal-chart', target: '[data-tour="terminal-chart"]',
+    mood: 'celebrate', title: 'نمودار', pointDirection: 'auto', sideEffectId: 'show-chart-tab',
+    message: 'این قلب ترمیناله. اینجا رفتار قیمت رو می‌بینی و تصمیم‌هات رو روی نمودار می‌سازی.',
+  },
+  {
+    id: 'terminal-stop-loss', target: '[data-tour="terminal-stop-loss"]',
+    mood: 'worried', title: 'حد ضرر', pointDirection: 'auto', sideEffectId: 'show-stop-loss',
+    message: 'قبل از هر معامله، حد ضررت رو مشخص کن. اینجا خودت تعیین می‌کنی کجا خارج می‌شی — نه احساسِ لحظه‌ای که بازار برخلاف تحلیلت رفت.',
+  },
+  {
+    id: 'terminal-finale', target: null, standalone: true,
+    mood: 'celebrate', pointDirection: 'none',
+    message: 'همین چهارتا رو بلد باشی، آماده‌ی اولین تمرینتی. بقیه‌ی ابزارها رو همون لحظه‌ای که لازمت شدن نشونت می‌دم.',
+  },
+];
+
+// ══════════════════════════════════════════════
+// ترمینالِ پیشرفته — با شرطِ `advancedTrigger`، نه با اولین بازدید
+//
+// ⚠️ تنها توری که مسیرش با تورِ دیگری یکی است. عمدی است: این‌ها همان صفحه‌اند،
+// فقط ارزششان را بعد از چند معامله می‌فهمی.
+// ══════════════════════════════════════════════
+
+const TERMINAL_ADVANCED_STEPS: HugoTourStep[] = [
+  {
+    id: 'advanced-intro', target: null, standalone: true,
+    mood: 'playful', pointDirection: 'none',
+    message: 'حالا که یک قدم جلو رفتی، بیا چندتا ابزارِ عمیق‌ترِ همین صفحه رو هم با هم ببینیم.',
+    cta: 'بریم ببینیم',
+  },
+  {
+    id: 'terminal-timeframe', target: '[data-tour="terminal-timeframe"]',
+    mood: 'idle', title: 'انتخاب تایم‌فریم', pointDirection: 'auto', sideEffectId: 'show-chart-tab',
     message: 'تایم‌فریم رو عوض کن. هر تایم‌فریم یعنی داری بازار رو با یک ذره‌بین متفاوت نگاه می‌کنی.',
   },
   {
-    id: 'terminal-order-type', route: 'terminal', target: '[data-tour="terminal-order-type"]',
-    mood: 'thinking', title: 'نوع سفارش', pointDirection: 'auto', group: 'advanced', sideEffectId: 'show-order-tab',
+    id: 'terminal-order-type', target: '[data-tour="terminal-order-type"]',
+    mood: 'thinking', title: 'نوع سفارش', pointDirection: 'auto', sideEffectId: 'show-order-tab',
     message: 'اینجا مشخص می‌کنی سفارش همین الان با قیمت بازار انجام بشه یا فقط در قیمت دلخواهت.',
   },
   {
-    id: 'terminal-orderbook', route: 'terminal', target: '[data-tour="terminal-orderbook"]',
-    mood: 'thinking', title: 'دفتر سفارشات', pointDirection: 'auto', group: 'advanced', sideEffectId: 'show-orderbook',
+    id: 'terminal-orderbook', target: '[data-tour="terminal-orderbook"]',
+    mood: 'thinking', title: 'دفتر سفارشات', pointDirection: 'auto', sideEffectId: 'show-orderbook',
     message: 'اینجا می‌تونی ببینی سفارش‌های خرید و فروش بازار اطراف چه قیمت‌هایی قرار دارن.',
   },
-];
-
-const ADVANCED_POSITIONS: HugoTourStep[] = [
   {
-    id: 'positions-open', route: 'terminal', target: '[data-tour="terminal-positions"]',
-    mood: 'idle', title: 'موقعیت‌های باز', pointDirection: 'auto', group: 'advanced',
-    sideEffectId: 'show-positions-tab',
+    id: 'positions-open', target: '[data-tour="terminal-positions"]',
+    mood: 'idle', title: 'موقعیت‌های باز', pointDirection: 'auto', sideEffectId: 'show-positions-tab',
     message: 'وقتی وارد معامله بشی، موقعیت‌های فعالت رو اینجا می‌بینی.',
   },
   {
-    id: 'positions-history', route: 'terminal', target: '[data-tour="terminal-positions"]',
-    mood: 'thinking', title: 'تاریخچه معاملات', pointDirection: 'auto', group: 'advanced',
-    sideEffectId: 'show-history-tab',
+    id: 'positions-history', target: '[data-tour="terminal-positions"]',
+    mood: 'thinking', title: 'تاریخچه معاملات', pointDirection: 'auto', sideEffectId: 'show-history-tab',
     message: 'معامله‌های قبلیت اینجا ذخیره می‌شن. من از همین تاریخچه برای شناخت رفتار معاملاتی تو استفاده می‌کنم.',
+  },
+  {
+    id: 'advanced-finale', target: null, standalone: true,
+    mood: 'celebrate', pointDirection: 'none',
+    message: 'همین بود! حالا واقعاً همه‌چیز رو بلدی. هر جا موندی، از منوی کاربر «راهنمای محیط گلدمی» رو دوباره باز کن.',
+    cta: 'باشه',
   },
 ];
 
-const ADVANCED_FINALE: HugoTourStep = {
-  id: 'advanced-finale', route: 'terminal', target: null, standalone: true,
-  mood: 'celebrate', pointDirection: 'none', group: 'advanced',
-  message: 'همین بود! حالا واقعاً همه‌چیز رو بلدی. هر جا موندی، از منوی کاربر «راهنمای محیط گلدمی» رو دوباره باز کن.',
-  cta: 'باشه',
-};
+// ══════════════════════════════════════════════
+// بخش‌های دیگر — هرکدام یک معرفیِ کوتاه، سرِ وقتِ خودش
+//
+// ⚠️ اینها عمداً تک‌قدمی و standalone اند. پیش‌تر همین جمله‌ها به‌صورت اشاره به
+// ردیفِ سایدبار در تورِ داشبورد گفته می‌شدند — یعنی کاربر معرفیِ «میدان تصمیم»
+// را می‌شنید در حالی که هرگز داخلش نرفته بود. حالا دقیقاً وقتی گفته می‌شوند که
+// کاربر همان صفحه را جلوی چشمش دارد.
+// ══════════════════════════════════════════════
 
-export const ADVANCED_STEPS: HugoTourStep[] = [
-  ADVANCED_INTRO,
-  ...ADVANCED_SIDEBAR,
-  ADVANCED_INTERSTITIAL,
-  ...ADVANCED_TERMINAL,
-  ...ADVANCED_POSITIONS,
-  ADVANCED_FINALE,
+const ACADEMY_STEPS: HugoTourStep[] = [
+  {
+    id: 'academy-intro', target: null, standalone: true,
+    mood: 'idle', title: 'مسیر آموزش مهارت', pointDirection: 'none',
+    message: 'قرار نیست مطالب رو حفظ کنی. درس می‌گیری، آزمون می‌دی، تمرین می‌کنی و بعد وارد موقعیت واقعی می‌شی.',
+    cta: 'باشه',
+  },
 ];
 
-export const ADVANCED_FINALE_STEP_ID = ADVANCED_FINALE.id;
+const ARENA_STEPS: HugoTourStep[] = [
+  {
+    id: 'arena-intro', target: null, standalone: true,
+    mood: 'thinking', title: 'میدان تصمیم', pointDirection: 'none',
+    message: 'اینجا فقط دانش مهم نیست؛ تصمیم تو مهمه. بازار واقعی گذشته رو می‌بینی و باید در لحظه تصمیم بگیری.',
+    cta: 'باشه',
+  },
+];
+
+const PROFILE_STEPS: HugoTourStep[] = [
+  {
+    id: 'profile-intro', target: null, standalone: true,
+    mood: 'thinking', title: 'ترید DNA', pointDirection: 'none',
+    message: tradeDnaMessage,
+    cta: 'باشه',
+  },
+];
+
+// ══════════════════════════════════════════════
+
+export const STEPS_BY_TOUR: Record<TourId, HugoTourStep[]> = {
+  dashboard: DASHBOARD_STEPS,
+  terminal: TERMINAL_STEPS,
+  'terminal-advanced': TERMINAL_ADVANCED_STEPS,
+  academy: ACADEMY_STEPS,
+  arena: ARENA_STEPS,
+  profile: PROFILE_STEPS,
+};
+
+/**
+ * قدم‌های پایانی — فقط برای انتخابِ صدا و دکمه‌های «برو به میدان/داشبورد» در
+ * حباب. با `Set` نه یک id، چون حالا هر تور پایانِ خودش را دارد.
+ */
+export const FINALE_STEP_IDS = new Set(
+  Object.values(STEPS_BY_TOUR).map((steps) => steps[steps.length - 1].id),
+);
 
 // ══════════════════════════════════════════════
 // ابزارهای چارت — نه یک تور، یک راهنمای لحظه‌ای. اولین بار که کاربر ابزاری

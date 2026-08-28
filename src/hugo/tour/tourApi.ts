@@ -11,7 +11,7 @@
  */
 
 import { BACKEND_URL } from '../../lib/constants';
-import type { TourId, TourState } from './types';
+import { TOUR_IDS, type TourId, type TourState } from './types';
 
 export type TourEventType = 'started' | 'step_viewed' | 'completed' | 'skipped';
 
@@ -22,14 +22,26 @@ function authedFetch(path: string, token: string, init?: RequestInit) {
   });
 }
 
-/** null یعنی شکست (شبکه/سرور) — نه «کاربر هیچ‌کدام را شروع نکرده»، که خودش status='not_started' معتبر است. */
+/**
+ * null یعنی شکست (شبکه/سرور) — نه «کاربر هیچ‌کدام را شروع نکرده»، که خودش
+ * status='not_started' معتبر است.
+ *
+ * ⚠️ تورِ ناشناخته در پاسخ نادیده گرفته می‌شود و تورِ غایب 'not_started'
+ * می‌گیرد. بدونِ این، افزودنِ یک بخشِ تازه به `TOUR_IDS` تا وقتی سرور دیپلوی
+ * نشده کلِ خواندن را null می‌کرد و همه‌ی تورها از اول اجرا می‌شدند —
+ * بدترین حالتِ ممکن برای کاربری که همه را قبلاً دیده.
+ */
 export async function fetchServerTourState(token: string): Promise<Record<TourId, TourState> | null> {
   try {
     const res = await authedFetch('/api/user/hugo-tour-state', token);
     if (!res.ok) return null;
     const data = await res.json();
-    if (!data?.state?.quickstart || !data?.state?.advanced) return null;
-    return data.state as Record<TourId, TourState>;
+    if (!data?.state || typeof data.state !== 'object') return null;
+    return Object.fromEntries(TOUR_IDS.map((id) => {
+      const raw = data.state[id];
+      const status = typeof raw?.status === 'string' ? raw.status : 'not_started';
+      return [id, { status, stepId: raw?.stepId ?? null }];
+    })) as Record<TourId, TourState>;
   } catch {
     return null;
   }

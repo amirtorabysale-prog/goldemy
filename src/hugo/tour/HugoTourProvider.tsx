@@ -5,9 +5,19 @@
  * بزند) که خودش هم لایه‌ی overlay را رندر می‌کند — چون فقط یک مصرف‌کننده
  * (MainApp) وجود دارد، نیازی به تفکیکِ بیشتر نبود.
  *
- * دو تورِ مستقل را مدیریت می‌کند، نه یکی: quickstart (برای کاربرِ تازه) و
- * advanced (بعد از اولین معامله یا اولین درسِ کامل‌شده). activeTour مشخص
- * می‌کند کدام‌یک همین الان روی صفحه است — هیچ‌وقت هر دو هم‌زمان.
+ * **یک تور به‌ازای هر بخشِ سایت** را مدیریت می‌کند و تورِ مربوط به مسیرِ
+ * جاری را اولین باری که کاربر واقعاً آن‌جا می‌رود باز می‌کند. activeTour
+ * مشخص می‌کند کدام‌یک همین الان روی صفحه است — هیچ‌وقت بیش از یکی.
+ *
+ * 🐛 پیش‌تر دو تورِ *سراسری* بود و موتور با `navigate(step.route)` کاربر را
+ * وسطِ تور از داشبورد به ترمینال می‌برد. اگر کاربر همان‌جا می‌بست، کلِ تور
+ * `skipped` می‌شد و راهنمای ترمینال برای همیشه دفن — حتی وقتی بعداً خودش به
+ * ترمینال می‌رفت. حالا هیچ توری navigate نمی‌کند و بستنِ تورِ یک بخش فقط
+ * همان بخش را می‌بندد.
+ *
+ * ⚠️ خروج از مسیر وسطِ تور «رد کردن» نیست: تور همان‌جا **مکث** می‌کند و
+ * وضعیتش `in_progress` می‌ماند، پس دفعه‌ی بعد که کاربر به آن بخش برگردد از
+ * همان قدم ادامه می‌دهد.
  *
  * ⚠️ وضعیتِ resume به حساب کاربر بسته است، نه فقط مرورگر (tourApi.ts →
  * /api/user/hugo-tour-state): با ورود، اول از سرور خوانده می‌شود؛ تا آن لحظه
@@ -29,7 +39,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { HugoPortrait } from '../HugoPortrait';
 import { useHugo } from '../HugoProvider';
-import { QUICKSTART_STEPS, ADVANCED_STEPS, FINALE_STEP_ID } from './steps';
+import { STEPS_BY_TOUR, FINALE_STEP_IDS } from './steps';
+import { TOUR_IDS, TOUR_ROUTE, FIRST_VISIT_TOURS } from './types';
 import type { TourContext, TourStatus, TourState, TourId, HugoTourStep } from './types';
 import { loadTourState, saveTourState } from './tourStorage';
 import { fetchServerTourState, pushServerTourState, logTourEvent } from './tourApi';
@@ -39,11 +50,6 @@ import { HugoPointer, angleToTarget } from './HugoPointer';
 import { HugoSpeechBubble } from './HugoSpeechBubble';
 import { playTourEnter, playTourWarning, playTourCelebrate } from '../typeSound';
 import type { RouteId } from '../../router';
-
-const STEPS_BY_TOUR: Record<TourId, typeof QUICKSTART_STEPS> = {
-  quickstart: QUICKSTART_STEPS,
-  advanced: ADVANCED_STEPS,
-};
 
 /** همان کلیدی که HugoProvider برای سکوتِ صدای تایپ استفاده می‌کند — یک تنظیمِ صوتیِ واحد برای کل هوگو. */
 const SOUND_MUTE_KEY = 'goldemy_hugo_sound_muted';
@@ -58,6 +64,10 @@ const AUTO_START_DELAY_MS = 900;
  */
 const GROUP_W_MAX = 380;
 const groupWidth = () => Math.min(GROUP_W_MAX, window.innerWidth - 24);
+
+const ALL_NOT_STARTED = Object.fromEntries(
+  TOUR_IDS.map((id) => [id, 'not_started' as TourStatus]),
+) as Record<TourId, TourStatus>;
 
 export interface HugoTourApi {
   status: TourStatus;
@@ -77,9 +87,14 @@ export function HugoTourProvider({
   children: ReactNode;
   route: RouteId;
   navigate: (next: RouteId) => void;
-  /** آیا شرایطِ شروعِ خودکارِ تورِ شروعِ سریع برقرار است — journey.doneCount === 0 و مانند آن. */
+  /**
+   * آیا کاربر «کاملاً تازه» است — مسیرِ شروع را باز نکرده و مودالِ خوش‌آمد
+   * بسته شده. ⚠️ فقط تورِ **داشبورد** را گیت می‌کند، چون فقط همان با
+   * خوش‌آمد و مسیرِ شروع سرِ صفحه دعوا دارد. تورِ بقیه‌ی بخش‌ها با اولین
+   * بازدید باز می‌شود، حتی برای کاربرِ قدیمی.
+   */
   eligible: boolean;
-  /** آیا شرایطِ شروعِ خودکارِ تورِ پیشرفته برقرار است — اولین معامله یا اولین درسِ کامل‌شده. */
+  /** آیا شرایطِ تورِ ترمینالِ پیشرفته برقرار است — اولین معامله یا اولین درسِ کامل‌شده. */
   advancedTrigger: boolean;
   /** برای خواندن/نوشتنِ وضعیت روی حساب کاربر و ثبتِ رویدادهای تحلیلی (tourApi.ts). */
   authToken: string;
@@ -96,58 +111,68 @@ export function HugoTourProvider({
 }) {
   const hugo = useHugo();
   const reduceMotion = !!useReducedMotion();
-  const [quickStatus, setQuickStatus] = useState<TourStatus>('not_started');
-  const [advancedStatus, setAdvancedStatus] = useState<TourStatus>('not_started');
+  /** وضعیتِ همه‌ی تورها با هم — یک نگاشت، نه یک state به‌ازای هر بخش. */
+  const [statuses, setStatuses] = useState<Record<TourId, TourStatus>>(ALL_NOT_STARTED);
   const [activeTour, setActiveTour] = useState<TourId | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   /** تا این نشود true، نه auto-start می‌زند نه چیزی رندر می‌کند — قبلش هنوز معلوم نیست وضعیتِ واقعیِ حساب چیست. */
   const [stateLoaded, setStateLoaded] = useState(false);
-  const quickAutoStartTried = useRef(false);
-  const advancedAutoStartTried = useRef(false);
+  /**
+   * کدام تورها در همین نشست تلاشِ شروعِ خودکار داشته‌اند.
+   *
+   * ⚠️ به‌ازای هر تور، نه یک پرچمِ سراسری: کاربر در یک نشست از داشبورد به
+   * ترمینال و بعد به آکادمی می‌رود و هر سه باید شانسِ شروع داشته باشند.
+   */
+  const autoStartTried = useRef<Set<TourId>>(new Set());
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const lastSideEffectStepId = useRef<string | null>(null);
 
   const running = activeTour !== null && index !== null;
-  const steps = activeTour ? STEPS_BY_TOUR[activeTour] : QUICKSTART_STEPS;
+  const steps = activeTour ? STEPS_BY_TOUR[activeTour] : STEPS_BY_TOUR.dashboard;
   const step = running ? steps[index!] : null;
 
+  /** وضعیتِ یک تور را هم در state، هم در کشِ محلی، هم روی حساب می‌نشاند. */
+  const commit = useCallback((tourId: TourId, state: TourState) => {
+    setStatuses((prev) => ({ ...prev, [tourId]: state.status }));
+    saveTourState(tourId, state);
+    pushServerTourState(authToken, tourId, state);
+  }, [authToken]);
+
   // ── ازسرگیری: اول از حسابِ کاربر می‌خواند (مرجع)، فقط اگر شبکه/سرور در
-  // دسترس نبود به کشِ محلیِ همین مرورگر برمی‌گردد. اولویتِ ازسرگیری با
-  // quickstart است — اگر آن هنوز نیمه‌کاره باشد، advanced (که خودش فقط بعد از
-  // تمام‌شدنِ quickstart شروع می‌شود) اصلاً نباید هم‌زمان برگردد.
+  // دسترس نبود به کشِ محلیِ همین مرورگر برمی‌گردد.
+  //
+  // ⚠️ این‌جا هیچ توری *شروع* نمی‌شود، فقط وضعیت‌ها خوانده می‌شوند. تورِ
+  // نیمه‌کاره وقتی برمی‌گردد که کاربر به مسیرِ خودش برسد — همان افکتِ بعدی.
+  // پیش‌تر ازسرگیری همان لحظه‌ی لود تور را باز می‌کرد، که با «هر بخش سرِ وقتِ
+  // خودش» می‌جنگید: کاربری که وسطِ تورِ ترمینال بیرون رفته بود، دفعه‌ی بعد
+  // روی داشبورد یک تورِ ترمینال روی صورتش باز می‌شد.
   useEffect(() => {
     let cancelled = false;
-
-    /** یک تور را از یک TourState ازسر می‌گیرد؛ قدمِ ناموجود (مثلاً بعد از کوتاه‌سازیِ تور) را ساکت ریست می‌کند. */
-    const resumeFrom = (tourId: TourId, tourSteps: HugoTourStep[], state: TourState, setStatus: (s: TourStatus) => void) => {
-      setStatus(state.status);
-      if (state.status !== 'in_progress' || !state.stepId) return null;
-      const i = tourSteps.findIndex((s) => s.id === state.stepId);
-      if (i >= 0) return { tourId, index: i };
-      setStatus('not_started');
-      saveTourState(tourId, { status: 'not_started', stepId: null });
-      pushServerTourState(authToken, tourId, { status: 'not_started', stepId: null });
-      return null;
-    };
 
     (async () => {
       const server = await fetchServerTourState(authToken);
       if (cancelled) return;
 
-      let resumed: { tourId: TourId; index: number } | null;
-      if (server) {
+      const next = { ...ALL_NOT_STARTED };
+      for (const id of TOUR_IDS) {
+        const state = server ? server[id] : loadTourState(id);
         // سرور مرجع است — کشِ محلی را هم با آن هماهنگ کن تا اگر بعداً شبکه قطع شد، جا نماند.
-        saveTourState('quickstart', server.quickstart);
-        saveTourState('advanced', server.advanced);
-        const q = resumeFrom('quickstart', QUICKSTART_STEPS, server.quickstart, setQuickStatus);
-        const a = resumeFrom('advanced', ADVANCED_STEPS, server.advanced, setAdvancedStatus);
-        resumed = q ?? a;
-      } else {
-        const q = resumeFrom('quickstart', QUICKSTART_STEPS, loadTourState('quickstart'), setQuickStatus);
-        const a = resumeFrom('advanced', ADVANCED_STEPS, loadTourState('advanced'), setAdvancedStatus);
-        resumed = q ?? a;
+        if (server) saveTourState(id, state);
+
+        // قدمِ ناموجود (مثلاً بعد از کوتاه‌سازیِ یک تور) ساکت ریست می‌شود،
+        // وگرنه آن تور برای همیشه در حالتِ in_progressِ غیرقابلِ ازسرگیری
+        // گیر می‌کند و دیگر هیچ‌وقت auto-start هم نمی‌شود.
+        if (state.status === 'in_progress' && state.stepId
+          && !STEPS_BY_TOUR[id].some((st) => st.id === state.stepId)) {
+          next[id] = 'not_started';
+          saveTourState(id, { status: 'not_started', stepId: null });
+          pushServerTourState(authToken, id, { status: 'not_started', stepId: null });
+          continue;
+        }
+        next[id] = state.status;
       }
-      if (resumed) { setActiveTour(resumed.tourId); setIndex(resumed.index); }
+
+      setStatuses(next);
       setStateLoaded(true);
     })();
 
@@ -155,10 +180,41 @@ export function HugoTourProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken]);
 
-  // ── شروعِ خودکارِ تورِ شروعِ سریع برای کاربرِ تازه — فقط یک‌بار در این نشست ──
+  // ── تورِ همین بخش: اولین بازدید شروعش می‌کند، بازدیدِ بعدی ادامه‌اش ──
+  //
+  // ⚠️ این تنها جایی است که تور باز می‌شود. شرط‌ها به ترتیب: وضعیت خوانده شده
+  // باشد، توری روی صفحه نباشد، و تورِ این مسیر یا نیمه‌کاره باشد یا اصلاً
+  // شروع نشده و شرطش برقرار باشد.
   useEffect(() => {
-    if (quickAutoStartTried.current) return;
-    if (!stateLoaded || !eligible || quickStatus !== 'not_started' || activeTour !== null) return;
+    if (!stateLoaded || activeTour !== null) return;
+
+    const candidate = TOUR_IDS.find((id) => {
+      if (TOUR_ROUTE[id] !== route) return false;
+      const status = statuses[id];
+      // نیمه‌کاره: همیشه ادامه پیدا می‌کند، بی‌قید و شرط — کاربر خودش شروعش
+      // کرده بود و فقط از صفحه بیرون رفته.
+      if (status === 'in_progress') return true;
+      if (status !== 'not_started') return false;
+      if (autoStartTried.current.has(id)) return false;
+
+      // ⚠️ `eligible` فقط تورِ داشبورد را گیت می‌کند، نه همه را.
+      //
+      // معنایش «کاربرِ کاملاً تازه» است (مسیرِ شروع را باز نکرده، مودالِ
+      // خوش‌آمد بسته شده) و برای ترتیبِ خوش‌آمد ← تور ← سؤال‌ها لازم است. اگر
+      // *همه‌ی* تورها را گیت می‌کرد، کسی که مسیرِ شروع را تمام کرده هیچ‌وقت
+      // معرفیِ آکادمی یا میدان را نمی‌دید — یعنی دقیقاً همان چیزی که این
+      // بازچینی برای رفعش انجام شد.
+      if (id === 'dashboard') return eligible;
+      if (id === 'terminal-advanced') return advancedTrigger;
+      return FIRST_VISIT_TOURS.includes(id);
+    });
+    if (!candidate) return;
+
+    const tourSteps = STEPS_BY_TOUR[candidate];
+    const resumeAt = statuses[candidate] === 'in_progress'
+      ? Math.max(0, tourSteps.findIndex((st) => st.id === loadTourState(candidate).stepId))
+      : 0;
+
     const t = setTimeout(() => {
       // ⚠️ پرچم *داخلِ* تایمر ست می‌شود، نه بیرونش.
       //
@@ -167,42 +223,31 @@ export function HugoTourProvider({
       // ست‌شده در همان خط اول برمی‌گشت — یعنی تور برای همیشه در سکوت می‌مرد.
       // حالا اگر شرط لحظه‌ای قطع شود، تایمر لغو و با برگشتنِ شرط دوباره
       // تنظیم می‌شود.
-      quickAutoStartTried.current = true;
-      setQuickStatus('in_progress');
-      setActiveTour('quickstart');
-      setIndex(0);
-      logTourEvent(authToken, {
-        tourId: 'quickstart', eventType: 'started',
-        stepId: QUICKSTART_STEPS[0].id, stepIndex: 1, totalSteps: QUICKSTART_STEPS.length,
-      });
+      autoStartTried.current.add(candidate);
+      setStatuses((prev) => ({ ...prev, [candidate]: 'in_progress' }));
+      setActiveTour(candidate);
+      setIndex(resumeAt);
+      if (resumeAt === 0) {
+        logTourEvent(authToken, {
+          tourId: candidate, eventType: 'started',
+          stepId: tourSteps[0].id, stepIndex: 1, totalSteps: tourSteps.length,
+        });
+      }
     }, AUTO_START_DELAY_MS);
     return () => clearTimeout(t);
-  }, [stateLoaded, eligible, quickStatus, activeTour, authToken]);
+  }, [stateLoaded, route, statuses, activeTour, eligible, advancedTrigger, authToken]);
 
-  // ── شروعِ خودکارِ تورِ پیشرفته — فقط بعد از اینکه quickstart تمام یا رد شده باشد ──
+  // ── خروج از مسیر وسطِ تور: مکث، نه رد کردن ──
+  //
+  // ⚠️ عمداً وضعیت را دست نمی‌زند. `in_progress` با قدمِ فعلی روی حساب مانده،
+  // پس برگشت به همان بخش از همان‌جا ادامه می‌دهد. ریست‌کردنِ
+  // `autoStartTried` هم لازم نیست: آن پرچم فقط جلوی شروعِ *دوباره‌ی* توری را
+  // می‌گیرد که کاربر تمامش کرده، و تورِ نیمه‌کاره شرطِ اول را رد می‌کند.
   useEffect(() => {
-    if (advancedAutoStartTried.current) return;
-    if (!stateLoaded || !advancedTrigger || advancedStatus !== 'not_started' || activeTour !== null) return;
-    if (quickStatus === 'in_progress' || (quickStatus === 'not_started' && eligible)) return;
-    const t = setTimeout(() => {
-      advancedAutoStartTried.current = true;
-      setAdvancedStatus('in_progress');
-      setActiveTour('advanced');
-      setIndex(0);
-      logTourEvent(authToken, {
-        tourId: 'advanced', eventType: 'started',
-        stepId: ADVANCED_STEPS[0].id, stepIndex: 1, totalSteps: ADVANCED_STEPS.length,
-      });
-    }, AUTO_START_DELAY_MS);
-    return () => clearTimeout(t);
-  }, [stateLoaded, advancedTrigger, advancedStatus, activeTour, quickStatus, eligible, authToken]);
-
-  // ── هر قدم روی مسیرِ خودش ──
-  useEffect(() => {
-    if (!step) return;
-    if (step.route !== route) navigate(step.route);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step?.id]);
+    if (!activeTour || TOUR_ROUTE[activeTour] === route) return;
+    setActiveTour(null);
+    setIndex(null);
+  }, [route, activeTour]);
 
   // ── اثرِ جانبیِ قدم (مثلاً باز کردنِ تبِ درست پیش از اسپاتلایت) ──
   useEffect(() => {
@@ -225,7 +270,7 @@ export function HugoTourProvider({
     const soundMuted = localStorage.getItem(SOUND_MUTE_KEY) === 'true';
     if (!soundMuted) {
       if (step.mood === 'worried') playTourWarning();
-      else if (step.cta === 'باشه' || step.id === FINALE_STEP_ID) playTourCelebrate();
+      else if (step.cta === 'باشه' || FINALE_STEP_IDS.has(step.id)) playTourCelebrate();
       else playTourEnter();
     }
     // فوکوس روی دکمه‌ی اصلیِ حباب — برای کاربرِ صفحه‌کلید
@@ -238,10 +283,7 @@ export function HugoTourProvider({
 
   const finish = useCallback((finalStatus: 'completed' | 'skipped') => {
     if (activeTour) {
-      if (activeTour === 'advanced') setAdvancedStatus(finalStatus);
-      else setQuickStatus(finalStatus);
-      saveTourState(activeTour, { status: finalStatus, stepId: null });
-      pushServerTourState(authToken, activeTour, { status: finalStatus, stepId: null });
+      commit(activeTour, { status: finalStatus, stepId: null });
       logTourEvent(authToken, {
         tourId: activeTour, eventType: finalStatus, stepId: step?.id ?? null,
         stepIndex: index != null ? index + 1 : undefined, totalSteps: steps.length,
@@ -249,7 +291,7 @@ export function HugoTourProvider({
     }
     setActiveTour(null);
     setIndex(null);
-  }, [activeTour, step, index, steps, authToken]);
+  }, [activeTour, step, index, steps, authToken, commit]);
 
   const next = useCallback(() => {
     setIndex((i) => {
@@ -273,16 +315,29 @@ export function HugoTourProvider({
     finish('skipped');
   }, [hugo, finish]);
 
-  /** همیشه تورِ شروعِ سریع را از اول اجرا می‌کند — همان معنایِ «راهنمای محیط» در منو. */
+  /**
+   * «راهنمای محیط گلدمی» در منوی کاربر — تورِ **همین بخشی** که کاربر رویش
+   * ایستاده را از اول اجرا می‌کند.
+   *
+   * ⚠️ عمداً همیشه تورِ داشبورد نیست: کسی که در ترمینال گیر کرده و راهنما
+   * می‌خواهد، راهنمای ترمینال لازم دارد نه معرفیِ سایدبار. اگر این بخش توری
+   * ندارد، هوگو همان را می‌گوید — به‌جای اینکه دکمه بی‌صدا هیچ کاری نکند.
+   */
   const replay = useCallback(() => {
-    setQuickStatus('in_progress');
-    setActiveTour('quickstart');
+    const tourId = TOUR_IDS.find((id) => TOUR_ROUTE[id] === route);
+    if (!tourId) {
+      hugo.say({ mood: 'idle', line: 'این بخش راهنمای جداگانه‌ای نداره. از داشبورد یا ترمینال دوباره امتحان کن.', ttl: 6500, priority: 4 });
+      return;
+    }
+    autoStartTried.current.add(tourId);
+    setStatuses((prev) => ({ ...prev, [tourId]: 'in_progress' }));
+    setActiveTour(tourId);
     setIndex(0);
     logTourEvent(authToken, {
-      tourId: 'quickstart', eventType: 'started',
-      stepId: QUICKSTART_STEPS[0].id, stepIndex: 1, totalSteps: QUICKSTART_STEPS.length,
+      tourId, eventType: 'started',
+      stepId: STEPS_BY_TOUR[tourId][0].id, stepIndex: 1, totalSteps: STEPS_BY_TOUR[tourId].length,
     });
-  }, [authToken]);
+  }, [authToken, route, hugo]);
 
   // ── Escape برای خروج ──
   useEffect(() => {
@@ -294,16 +349,16 @@ export function HugoTourProvider({
 
   const geometry = useTourTarget(step?.target ?? null, running && !step?.standalone, reduceMotion);
 
-  // ⚠️ status بیرونی همیشه معنایِ quickstart را می‌دهد (همان چیزی که App.tsx
-  // برای ترتیبِ خوش‌آمد←تور←سؤال‌ها استفاده می‌کند)، مگر وقتی *هرکدام* از دو
-  // تور در حالِ اجراست که 'in_progress' می‌شود — وگرنه تورِ پیشرفته می‌توانست
-  // زیرِ یک مودالِ دیگر گم شود چون بیرون آن را «تمام‌شده» می‌دید.
-  const status: TourStatus = running ? 'in_progress' : quickStatus;
+  // ⚠️ status بیرونی معنایِ «تورِ معرفیِ اولیه» را می‌دهد — همان چیزی که
+  // App.tsx برای ترتیبِ خوش‌آمد←تور←سؤال‌ها لازم دارد؛ یعنی تورِ داشبورد.
+  // ولی وقتی *هر* توری روی صفحه است 'in_progress' می‌شود، وگرنه تورِ ترمینال
+  // می‌توانست زیرِ یک مودالِ دیگر گم شود چون بیرون آن را «تمام‌شده» می‌دید.
+  const status: TourStatus = running ? 'in_progress' : statuses.dashboard;
   const api = useMemo<HugoTourApi>(() => ({ status, replay }), [status, replay]);
 
   useEffect(() => { onReady?.(api); }, [api, onReady]);
 
-  const isFinale = step?.id === FINALE_STEP_ID;
+  const isFinale = !!step && FINALE_STEP_IDS.has(step.id);
   const message = step ? (typeof step.message === 'function' ? step.message(context) : step.message) : '';
 
   return (
