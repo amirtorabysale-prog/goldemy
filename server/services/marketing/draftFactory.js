@@ -7,6 +7,8 @@
  * جدا می‌افتادند — و فقط یکی‌شان تست داشت.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import prisma from '../../config/db.js';
 import { generateContentVariants } from './contentGenerator.js';
 import { checkContentQuality } from './qualityCheck.js';
@@ -25,9 +27,10 @@ const RECENT_SAMPLE = 30;
  * @param {string} [p.tone]
  * @param {number} [p.length]
  * @param {string} [p.createdBy] شناسه‌ی ادمین، یا 'telegram'
- * @returns {Promise<Array<object>>} ردیف‌های ساخته‌شده
+ * @param {string} [p.planItemId] اگر از برنامه‌ی روزانه آمده، کدام اسلات
+ * @returns {Promise<Array<object>>} ردیف‌های ساخته‌شده — اولی نسخه‌ی پیشنهادی است
  */
-export async function generateDrafts({ channel, type, topic, tone, length, createdBy }) {
+export async function generateDrafts({ channel, type, topic, tone, length, createdBy, planItemId }) {
   // ⚠️ موضوعِ صریحِ فراخوان همیشه برنده است. فهرستِ موضوع‌ها فقط وقتی به کار
   // می‌آید که کسی موضوع نداده باشد — وگرنه انتخابِ ادمین بی‌صدا نادیده گرفته
   // می‌شد.
@@ -51,6 +54,16 @@ export async function generateDrafts({ channel, type, topic, tone, length, creat
     market: marketSnapshot(),
   });
 
+  /**
+   * ⚠️ همه‌ی نسخه‌های یک فراخوان یک `batchId` مشترک می‌گیرند.
+   *
+   * 🐛 بدونِ این، رد کردنِ یک پیش‌نویس بن‌بست بود: نسخه‌های دیگر یا اصلاً
+   * ذخیره نمی‌شدند (مسیرِ برنامه‌ریز) یا ذخیره می‌شدند ولی هیچ‌چیز آن‌ها را
+   * به هم وصل نمی‌کرد. حالا `reject` خواهرِ بعدی را از همین شناسه پیدا
+   * می‌کند.
+   */
+  const batchId = randomUUID();
+
   const created = [];
   for (const variant of variants) {
     const quality = checkContentQuality(
@@ -73,6 +86,8 @@ export async function generateDrafts({ channel, type, topic, tone, length, creat
         qualityScore: quality.score,
         qualityIssues: quality.issues,
         createdBy: createdBy || null,
+        batchId,
+        planItemId: planItemId || null,
       },
     }));
   }
@@ -80,6 +95,32 @@ export async function generateDrafts({ channel, type, topic, tone, length, creat
   // بسوزد و به ته صف برود.
   await markTopicUsed(picked?.id);
   return created;
+}
+
+/**
+ * نسخه‌ی بعدیِ همان دسته — چیزی که بعد از «رد» نشان داده می‌شود.
+ *
+ * 🐛 پیش از این، رد کردن بن‌بست بود: `status: 'CANCELLED'` و تمام. ادمین
+ * می‌ماند با هیچ، و آن روز عملاً بی‌محتوا می‌شد. در حالی که مدل چند نسخه
+ * ساخته بود و هزینه‌اش هم پرداخت شده بود.
+ *
+ * ⚠️ فقط ردیف‌های `DRAFT` برمی‌گردند: نسخه‌ای که قبلاً رد یا منتشر شده نباید
+ * دوباره پیشنهاد شود. ترتیب بر اساسِ کیفیت است، پس هر بار *بهترینِ باقی‌مانده*
+ * می‌آید نه فقط بعدی.
+ *
+ * @returns {Promise<object|null>} ردیفِ بعدی با کانالش، یا null اگر تمام شد
+ */
+export async function nextFromBatch(content) {
+  if (!content?.batchId) return null;
+  return prisma.marketingContent.findFirst({
+    where: {
+      batchId: content.batchId,
+      id: { not: content.id },
+      status: 'DRAFT',
+    },
+    orderBy: [{ qualityScore: 'desc' }, { createdAt: 'asc' }],
+    include: { channel: true },
+  });
 }
 
 /**

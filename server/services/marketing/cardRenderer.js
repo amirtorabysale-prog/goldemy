@@ -105,24 +105,80 @@ export const CARD_COLORS = {
  * `motif` جای دومِ تمایز است. اگر تنها تفاوتِ دو ژانر رنگ باشد، در فیدِ تلگرام
  * که تصویرها کوچک‌اند تقریباً یکسان دیده می‌شوند.
  */
+/**
+ * ⚠️ `motifs` جمع است، نه مفرد.
+ *
+ * 🐛 نسخه‌ی اول به هر ژانر **یک** موتیف می‌داد. در عمل سه یا چهار ژانر
+ * استفاده می‌شود، پس مخاطب همان سه‌چهار ظاهر را بی‌وقفه می‌دید و کانال
+ * تکراری به نظر می‌رسید. حالا هر ژانر چند موتیف دارد و انتخاب از روی
+ * شناسه‌ی محتوا انجام می‌شود.
+ *
+ * ⚠️ رنگ عمداً یکی می‌ماند: رنگ همان چیزی است که ژانر را *می‌شناساند*. اگر
+ * آن هم بچرخد، تنوع به بی‌هویتی تبدیل می‌شود.
+ */
 export const GENRES = {
-  MARKET_NEWS:      { accent: '#D4A62A', motif: 'glow-tr', chart: true },
-  GOLDEMY_STATS:    { accent: '#D4A62A', motif: 'grid',    chart: true },
-  HUGO_TIP:         { accent: '#a855f7', motif: 'glow-bl' },
-  RISK_MANAGEMENT:  { accent: '#f97316', motif: 'stripes' },
-  EDUCATIONAL:      { accent: '#38bdf8', motif: 'rule' },
-  PSYCHOLOGY:       { accent: '#f472b6', motif: 'glow-tl' },
-  PRODUCT_FEATURE:  { accent: '#2dd4bf', motif: 'corner' },
-  RELEASE_NOTE:     { accent: '#2dd4bf', motif: 'rule' },
-  ANNOUNCEMENT:     { accent: '#38bdf8', motif: 'stripes' },
-  QUIZ:             { accent: '#60a5fa', motif: 'grid' },
-  POLL:             { accent: '#60a5fa', motif: 'corner' },
-  ENGAGEMENT:       { accent: '#f472b6', motif: 'glow-br' },
+  MARKET_NEWS:      { accent: '#D4A62A', motifs: ['glow-tr', 'grid', 'rule'], chart: true },
+  GOLDEMY_STATS:    { accent: '#D4A62A', motifs: ['grid', 'corner', 'bar'], chart: true },
+  HUGO_TIP:         { accent: '#a855f7', motifs: ['glow-bl', 'glow-tl', 'rule'] },
+  RISK_MANAGEMENT:  { accent: '#f97316', motifs: ['stripes', 'corner', 'glow-tr'] },
+  EDUCATIONAL:      { accent: '#38bdf8', motifs: ['rule', 'grid', 'glow-bl'] },
+  PSYCHOLOGY:       { accent: '#f472b6', motifs: ['glow-tl', 'stripes', 'bar'] },
+  PRODUCT_FEATURE:  { accent: '#2dd4bf', motifs: ['corner', 'rule', 'glow-br'] },
+  RELEASE_NOTE:     { accent: '#2dd4bf', motifs: ['rule', 'bar', 'grid'] },
+  ANNOUNCEMENT:     { accent: '#38bdf8', motifs: ['stripes', 'glow-tr', 'corner'] },
+  QUIZ:             { accent: '#60a5fa', motifs: ['grid', 'glow-bl', 'stripes'] },
+  POLL:             { accent: '#60a5fa', motifs: ['corner', 'bar', 'glow-tl'] },
+  ENGAGEMENT:       { accent: '#f472b6', motifs: ['glow-br', 'rule', 'grid'] },
 };
 
-export const DEFAULT_GENRE = { accent: CARD_COLORS.brand, motif: 'bar' };
+export const DEFAULT_GENRE = { accent: CARD_COLORS.brand, motifs: ['bar'] };
 
-export const genreTheme = (type) => GENRES[type] || DEFAULT_GENRE;
+/**
+ * جایِ نوارِ رنگیِ ژانر — محورِ دومِ تنوع.
+ *
+ * ⚠️ همه‌شان یک قاعده را نگه می‌دارند: رنگِ ژانر باید در نگاهِ اول دیده شود.
+ * چیزی که عوض می‌شود *کجا* بودنش است، نه بودنش.
+ */
+const ACCENT_BARS = ['top', 'side', 'corner-block', 'underline'];
+
+/**
+ * عددِ قطعی از یک رشته — همان کاری که hash می‌کند، در چهار خط.
+ *
+ * ⚠️ **تصادفی نه، قطعی.** کارت از `GET /api/card/:id.png` سرو می‌شود و
+ * تلگرام و ادمین هر کدام جداگانه صدایش می‌زنند. با `Math.random()` تصویری
+ * که ادمین تأیید کرده با تصویری که منتشر می‌شود فرق می‌کرد — و هیچ‌کس
+ * نمی‌فهمید چرا.
+ */
+export function seedOf(key) {
+  let h = 2166136261;
+  for (const ch of String(key || '')) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/** انتخابِ قطعی از یک فهرست. فهرستِ خالی → undefined، نه خطا. */
+export const pickBySeed = (list, seed) => (list?.length ? list[seed % list.length] : undefined);
+
+/**
+ * تمِ کارت: رنگِ ژانر + موتیف و جایِ نوار که با seed عوض می‌شوند.
+ *
+ * @param {string} type نوعِ محتوا
+ * @param {string} [seedKey] معمولاً `content.id` — نبودش یعنی همیشه اولی
+ */
+export function genreTheme(type, seedKey = '') {
+  const base = GENRES[type] || DEFAULT_GENRE;
+  const seed = seedOf(`${type}:${seedKey}`);
+  return {
+    accent: base.accent,
+    chart: base.chart,
+    motif: pickBySeed(base.motifs, seed) || 'bar',
+    // ⚠️ عددِ متفاوت (`seed >> 3`) وگرنه موتیف و نوار همیشه با هم عوض
+    // می‌شوند و عملاً یک محور می‌شوند نه دو تا.
+    bar: pickBySeed(ACCENT_BARS, seed >> 3),
+  };
+}
 
 /**
  * ⚠️ این **کفِ** ارتفاع است، نه ارتفاعِ ثابت. کارت به‌اندازه‌ی متنش بلند
@@ -281,6 +337,30 @@ function sparkline(points, { x, y, w, h, rising }) {
  * ⚠️ همه‌شان زیرِ ۱۲٪ شفافیت‌اند. این لایه باید در نگاهِ اول *حس* شود نه دیده —
  * هر چیزی پررنگ‌تر، با متن رقابت می‌کند و کارت را شلوغ نشان می‌دهد.
  */
+/**
+ * نوارِ رنگیِ ژانر، در یکی از چهار جا.
+ *
+ * ⚠️ هیچ‌کدام روی متن نمی‌افتند: `top` و `underline` بالای ناحیه‌ی متن‌اند،
+ * `side` لبه‌ی چپ است (کارت راست‌به‌چپ است، پس متن از راست شروع می‌شود)، و
+ * `corner-block` گوشه‌ی بالا-چپ. جای متن در محاسبه‌ی چیدمان دست‌نخورده
+ * می‌ماند — این‌ها فقط رویش کشیده می‌شوند.
+ */
+function accentBar(kind, accent, w, h, pad) {
+  switch (kind) {
+    case 'side':
+      return `<rect x="0" y="0" width="10" height="${h}" fill="${accent}"/>`;
+    case 'corner-block':
+      return `<rect x="0" y="0" width="${Math.round(w * 0.34)}" height="10" fill="${accent}"/>`
+        + `<rect x="0" y="0" width="10" height="${Math.round(h * 0.16)}" fill="${accent}"/>`;
+    case 'underline':
+      return `<rect x="0" y="0" width="${w}" height="4" fill="${accent}" opacity="0.45"/>`
+        + `<rect x="${w - pad - Math.round(w * 0.22)}" y="${pad - 14}" width="${Math.round(w * 0.22)}" height="6" rx="3" fill="${accent}"/>`;
+    case 'top':
+    default:
+      return `<rect x="0" y="0" width="${w}" height="8" fill="${accent}"/>`;
+  }
+}
+
 function motif(kind, accent, w, h) {
   const glow = (cx, cy) => '<defs><radialGradient id="mg">'
     + `<stop offset="0" stop-color="${accent}" stop-opacity="0.20"/>`
@@ -340,6 +420,8 @@ function motif(kind, accent, w, h) {
 export function buildCardSvg({
   size = 'telegram', title, body, kicker, type,
   price, changePercent, series = [], hugoDataUri = null,
+  /** شناسه‌ی محتوا — چیدمان از روی همین انتخاب می‌شود، قطعی و تکرارپذیر. */
+  seedKey = '',
 }) {
   const square = size === 'instagram';
   const key = CARD_SIZES[size] ? size : 'telegram';
@@ -347,7 +429,7 @@ export function buildCardSvg({
   const maxH = CARD_MAX_H[key];
   const pad = Math.round(w * 0.06);
   const right = w - pad;
-  const theme = genreTheme(type);
+  const theme = genreTheme(type, seedKey);
 
   // ⚠️ این اندازه‌ها یک بار بزرگ‌تر بودند و نتیجه‌اش این شد که در کارتِ ۱۶:۹
   // اصلاً جایی برای بدنه نمی‌ماند و متن بی‌صدا حذف می‌شد.
@@ -413,8 +495,9 @@ export function buildCardSvg({
   const parts = [
     `<rect width="${w}" height="${h}" fill="${CARD_COLORS.surface}"/>`,
     motif(theme.motif, theme.accent, w, h),
-    // نوارِ بالا رنگِ ژانر را می‌گیرد — اولین چیزی که در فیدِ تلگرام دیده می‌شود.
-    `<rect x="0" y="0" width="${w}" height="8" fill="${theme.accent}"/>`,
+    // رنگِ ژانر اولین چیزی است که در فیدِ تلگرام دیده می‌شود. *کجا* بودنش با
+    // seed عوض می‌شود، ولی بودنش هیچ‌وقت — وگرنه ژانر ناشناس می‌ماند.
+    accentBar(theme.bar, theme.accent, w, h, pad),
   ];
 
   if (hugoDataUri) {

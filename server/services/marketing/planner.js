@@ -1,31 +1,33 @@
 /**
  * Goldemy — مرکز بازاریابی هوشمند: برنامه‌ریزِ روزانه
  *
- * هر روز (Asia/Tehran)، برای هر کانالِ فعال، اگر برای dayOfWeekِ امروز یک
- * MarketingPlanItem فعال تعریف شده باشد، یک Draft تولید می‌کند. Draftِ
+ * هر روز (Asia/Tehran)، برای هر کانالِ فعال، به‌ازای **هر اسلاتِ فعالِ امروز**
+ * یک Draft تولید می‌کند — نه یکی برای کلِ روز. Draftِ
  * تولیدشده همیشه اول DRAFT/REVIEW است؛ فقط اگر کانال FULL_AUTO و نوع واجدِ
  * شرایط و کیفیت کافی بود، خودکار تا SCHEDULED پیش می‌رود (canAutoPublish).
  *
- * ⚠️ Idempotency: قبل از ساختِ Draft چک می‌شود که امروز قبلاً برای همین
- * کانال+پلن‌آیتم چیزی ساخته نشده — اگر تیکِ روزانه دوباره اجرا شود، محتوای
- * تکراری نمی‌سازد.
+ * ⚠️ Idempotency به‌ازای **اسلات** است، نه کانال.
+ *
+ * 🐛 شرطِ قبلی فقط کانال را می‌دید (`alreadyPlannedToday(channelId)`). با یک
+ * اسلات در روز درست کار می‌کرد، ولی به‌محضِ چنداسلاتی شدن، اسلاتِ دوم به بعد
+ * بی‌صدا رد می‌شدند — یعنی همان قابلیتی که تازه اضافه شده بود، خودش را
+ * خاموش می‌کرد.
+ *
+ * ⚠️ و ساعت از خودِ اسلات می‌آید. پیش‌تر `channel.preferredTimes[0]` بود:
+ * هرچند ساعت که ادمین می‌نوشت، همه‌ی پست‌ها سرِ ساعتِ اول می‌رفتند.
  */
 
 import prisma from '../../config/db.js';
-import { generateContentVariants } from './contentGenerator.js';
-import { checkContentQuality } from './qualityCheck.js';
+import { generateDrafts } from './draftFactory.js';
 import { canAutoPublish, isAutomationEnabled } from './scheduler.js';
 import { tehranDayOfWeek, tehranDayStart, nextTehranClockTime } from './tehranTime.js';
-import { PROMPT_VERSION } from './personas.js';
 import { notifyContentAwaitingApproval } from './approvalNotice.js';
 import { notifyAdmin } from '../notify/adminNotify.js';
-import { PriceService } from '../priceService.js';
 
-const RECENT_CONTENT_SAMPLE = 30;
 
-function nextScheduledAt(preferredTimes) {
-  const times = Array.isArray(preferredTimes) && preferredTimes.length ? preferredTimes : ['09:00'];
-  return nextTehranClockTime(times[0]);
+/** ساعتِ خودِ اسلات؛ اگر نبود، نُهِ صبح. */
+function nextScheduledAt(item) {
+  return nextTehranClockTime(item?.timeOfDay || '09:00');
 }
 
 /**
@@ -36,10 +38,10 @@ function nextScheduledAt(preferredTimes) {
  * هم به حساب می‌آمد. یعنی هر روز که ادمین *خودش* یک پست می‌ساخت، برنامه‌ی
  * خودکارِ همان روز بی‌صدا رد می‌شد.
  */
-async function alreadyPlannedToday(channelId) {
+async function alreadyPlannedToday(planItemId) {
   const since = tehranDayStart();
   const existing = await prisma.marketingContent.findFirst({
-    where: { channelId, aiGenerated: true, createdBy: null, createdAt: { gte: since } },
+    where: { planItemId, createdBy: null, createdAt: { gte: since } },
     select: { id: true },
   });
   return Boolean(existing);
@@ -57,61 +59,49 @@ export async function runPlannerTick() {
   const results = [];
   for (const item of planItems) {
     try {
-      if (await alreadyPlannedToday(item.channelId)) {
-        results.push({ channelId: item.channelId, skipped: 'already-planned-today' });
+      if (await alreadyPlannedToday(item.id)) {
+        results.push({ slotId: item.id, skipped: 'already-planned-today' });
         continue;
       }
 
-      const recent = await prisma.marketingContent.findMany({
-        where: { channelId: item.channelId },
-        orderBy: { createdAt: 'desc' },
-        take: RECENT_CONTENT_SAMPLE,
-        select: { topic: true, title: true },
+      /**
+       * ⚠️ از `generateDrafts` استفاده می‌شود، نه مستقیم از
+       * `generateContentVariants`.
+       *
+       * 🐛 مسیرِ قبلی مدل را صدا می‌زد، `variants[0]` را نگه می‌داشت و بقیه را
+       * دور می‌ریخت. یعنی وقتی ادمین پیش‌نویس را رد می‌کرد، هیچ گزینه‌ی
+       * جایگزینی وجود نداشت — با اینکه مدل ساخته بودشان و هزینه‌اش هم
+       * پرداخت شده بود. `generateDrafts` همه را با یک `batchId` مشترک ذخیره
+       * می‌کند و `reject` خواهرِ بعدی را از همان‌جا برمی‌دارد.
+       *
+       * ضمناً همین یکی‌کردن، دو مسیرِ تولید را که از هم جدا افتاده بودند
+       * (بات و برنامه‌ریز) دوباره روی یک منطق نشاند.
+       */
+      const drafts = await generateDrafts({
+        channel: item.channel,
+        type: item.contentType,
+        topic: item.topic || undefined,
+        planItemId: item.id,
       });
-      const recentTopics = recent.map((r) => r.topic || r.title).filter(Boolean);
+      if (!drafts.length) throw new Error('هیچ نسخه‌ای تولید نشد.');
 
-      const { variants } = await generateContentVariants({
-        channel: item.channel, type: item.contentType, topic: item.topic, recentTopics,
-        market: PriceService.getDiagnostics(),
-      });
-      const chosen = variants[0];
-      const quality = checkContentQuality(
-        { title: chosen.title, body: chosen.body, cta: chosen.cta, topic: item.topic },
-        item.channel,
-        recent,
-      );
+      const [primary] = drafts;
 
-      const created = await prisma.marketingContent.create({
-        data: {
-          channelId: item.channelId,
-          type: item.contentType,
-          topic: item.topic || chosen.title,
-          title: chosen.title,
-          body: chosen.body,
-          cta: chosen.cta || null,
-          status: 'DRAFT',
-          aiGenerated: true,
-          aiPromptVersion: PROMPT_VERSION,
-          qualityScore: quality.score,
-          qualityIssues: quality.issues,
-        },
-      });
-
-      if (canAutoPublish(item.channel, created, quality.score)) {
+      if (canAutoPublish(item.channel, primary, primary.qualityScore)) {
         await prisma.marketingContent.update({
-          where: { id: created.id },
+          where: { id: primary.id },
           data: {
             status: 'SCHEDULED',
             approvedBy: null,
-            scheduledAt: nextScheduledAt(item.channel.preferredTimes),
+            scheduledAt: nextScheduledAt(item),
           },
         });
-        results.push({ channelId: item.channelId, contentId: created.id, autoScheduled: true });
+        results.push({ slotId: item.id, contentId: primary.id, alternatives: drafts.length - 1, autoScheduled: true });
       } else {
         // در حالتِ APPROVAL محتوا این‌جا متوقف می‌ماند تا ادمین تصمیم بگیرد —
         // پس همین‌جا باید خبرش برود، وگرنه بی‌صدا در پنل می‌ماند.
-        await notifyContentAwaitingApproval(created, item.channel);
-        results.push({ channelId: item.channelId, contentId: created.id, autoScheduled: false });
+        await notifyContentAwaitingApproval(primary, item.channel);
+        results.push({ slotId: item.id, contentId: primary.id, alternatives: drafts.length - 1, autoScheduled: false });
       }
     } catch (err) {
       // 🐛 این خطا قبلاً فقط در آرایه‌ی برگشتی می‌نشست و هیچ‌کس نمی‌خواندش. دو
@@ -120,10 +110,10 @@ export async function runPlannerTick() {
       await notifyAdmin({
         level: 'warning',
         title: 'برنامه‌ریزِ بازاریابی نتوانست محتوا بسازد',
-        fields: [['کانال', item.channel?.slug], ['نوع', item.contentType]],
+        fields: [['کانال', item.channel?.slug], ['نوع', item.contentType], ['ساعت', item.timeOfDay]],
         body: String(err?.message || err).slice(0, 300),
       });
-      results.push({ channelId: item.channelId, error: String(err?.message || err) });
+      results.push({ slotId: item.id, error: String(err?.message || err) });
     }
   }
 

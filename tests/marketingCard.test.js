@@ -201,16 +201,20 @@ test('فونت‌ها واقعاً سرِ جایشان هستند', async () => 
 
 // ── ژانر، نمودار، هوگو ──
 
-test('هر ژانر رنگ و موتیفِ خودش را دارد', async () => {
+test('هر ژانر رنگ و موتیف‌های خودش را دارد', async () => {
   const { GENRES, genreTheme } = await import('../server/services/marketing/cardRenderer.js');
   const accents = new Set(Object.values(GENRES).map((g) => g.accent));
-  const motifs = new Set(Object.values(GENRES).map((g) => g.motif));
-  // ⚠️ اگر همه یک رنگ باشند، کانال یکنواخت می‌شود — همان چیزی که این کار برای
-  // رفعش انجام شد.
+  // ⚠️ `motifs` جمع شد، نه مفرد: هر ژانر یک موتیفِ ثابت داشت و نتیجه‌اش این
+  // بود که مخاطب همان سه‌چهار ظاهر را بی‌وقفه می‌دید. حالا انتخاب از روی
+  // شناسه‌ی محتوا انجام می‌شود — tests/marketingSlots.js نگهبانِ آن است.
+  const motifs = new Set(Object.values(GENRES).flatMap((g) => g.motifs));
+
+  // اگر همه یک رنگ باشند، کانال یکنواخت می‌شود.
   assert.ok(accents.size >= 5, `فقط ${accents.size} رنگ`);
   assert.ok(motifs.size >= 5, `فقط ${motifs.size} موتیف`);
   // نوعِ ناشناخته نباید کارت را بشکند.
   assert.ok(genreTheme('SOMETHING_NEW').accent);
+  assert.ok(genreTheme('SOMETHING_NEW').motif, 'ژانرِ ناشناخته موتیف نگرفت');
 });
 
 test('رنگِ ژانرها از توکن‌های موجودِ سیستم طراحی می‌آید', async () => {

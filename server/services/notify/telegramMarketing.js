@@ -29,8 +29,9 @@ import { INSTAGRAM_PREFIX } from '../marketing/approvalNotice.js';
 import { listTopics, addTopic, deactivateTopic } from '../marketing/topics.js';
 import { DEFAULT_FOOTER, TELEGRAM_CHANNEL } from '../marketing/brand.js';
 import {
-  DAY_NAMES, WEEK_ORDER, listPlan, setPlanDay, clearPlanDay, setPreferredTimes,
+  DAY_NAMES, WEEK_ORDER, listPlan, upsertPlanSlot, removePlanSlot, clearPlanDay, planWarnings,
 } from '../marketing/plan.js';
+import { nextFromBatch } from '../marketing/draftFactory.js';
 
 export const MK = {
   menu: 'mk:menu',
@@ -73,7 +74,8 @@ export const MK = {
   planDay: 'mk:pd:',
   planSet: 'mk:ps:',
   planOff: 'mk:poff:',
-  planTimes: 'mk:ptm:',
+  planAdd: 'mk:pa:',
+  planDel: 'mk:pdel:',
   // ── انتخابِ موضوع پیش از تولید ──
   genAuto: 'mk:go:',
   genCustom: 'mk:gc:',
@@ -89,7 +91,8 @@ const TOPIC_MARK = 'موضوعِ تازه';
 /** درخواستِ «موضوعش را خودم می‌گویم»؛ بعدش `<channelId>:<TYPE>` می‌آید. */
 const GEN_MARK = 'تولید: ';
 /** درخواستِ ساعتِ انتشار؛ بعدش `<channelId>` می‌آید. */
-const TIMES_MARK = 'ساعتِ انتشار: ';
+/** نشانگرِ پرسشِ ساعتِ یک اسلات — قالبِ داخلش: <channelId>:<day>:<TYPE> */
+const SLOT_MARK = 'اسلاتِ تازه: ';
 /** «خودم می‌گویم چه بنویسد» — بدونِ انتخابِ قالب؛ بعدش `<channelId>` می‌آید. */
 const FREE_MARK = 'آزاد: ';
 
@@ -425,45 +428,68 @@ export async function planEntry() {
  */
 export async function planView(channel) {
   const [plan, on] = await Promise.all([listPlan(channel.id), isAutomationEnabled()]);
-  const times = Array.isArray(channel.preferredTimes) && channel.preferredTimes.length
-    ? channel.preferredTimes
-    : ['09:00'];
+  const warnings = planWarnings(plan, channel);
 
   const lines = [
     `📅 <b>برنامه‌ی هفتگی</b> — ${escapeHtml(channel.name || channel.slug)}`,
     '',
     '<b>چطور کار می‌کند</b>',
-    '۱. برای هر روزِ هفته یک نوع محتوا انتخاب می‌کنی.',
-    '۲. همان روز، گلدمی خودش آن محتوا را می‌سازد و همین‌جا برایت می‌فرستد.',
-    '۳. تو «✅ زمان‌بندی» را می‌زنی و سرِ ساعتِ زیر، خودش در کانال منتشرش می‌کند.',
+    '۱. هر روز هرچند اسلات که خواستی می‌گذاری — هرکدام با نوع و ساعتِ خودش.',
+    '۲. گلدمی سرِ وقتِ هر اسلات محتوا را می‌سازد و همین‌جا می‌فرستد.',
+    '۳. تو «✅ زمان‌بندی» را می‌زنی و سرِ ساعتِ همان اسلات منتشر می‌شود.',
     '',
     `اتوماسیون: ${on ? '<b>روشن</b>' : '<b>خاموش</b> — تا روشن نشود هیچ‌کدامِ اینها اجرا نمی‌شود'}`,
-    `ساعتِ انتشار: <code>${times.join('</code> · <code>')}</code>`,
     `سقفِ روزانه: <code>${channel.maxPostsPerDay ?? 3}</code> پست`,
-    '',
-    'روی هر روز بزن تا نوعش را عوض کنی:',
   ];
+
+  // ⚠️ تناقضِ «اسلات بیشتر از سقفِ انتشار» باید دیده شود. بدونِ این، ادمین شش
+  // اسلات می‌گذارد، شش پیش‌نویس می‌بیند و بعد سه‌تا منتشر می‌شوند — بی‌توضیح.
+  if (warnings.length) {
+    lines.push('', '⚠️ <b>هشدار</b>', ...warnings.map((w) => `• ${escapeHtml(w)}`));
+  }
+  lines.push('', 'روی هر روز بزن تا اسلات‌هایش را ببینی:');
 
   return {
     text: lines.join('\n'),
     buttons: [
       ...WEEK_ORDER.map((d) => {
-        const item = plan[d];
-        const label = item?.isActive
-          ? (CONTENT_TYPE_LABEL[item.contentType] || item.contentType)
-          : '—';
+        const slots = (plan[d] || []).filter((x) => x.isActive);
+        const label = slots.length ? slots.map((x) => x.timeOfDay).join(' · ') : '—';
         return [{ text: `${DAY_NAMES[d]} · ${label}`, callbackData: `${MK.planDay}${channel.id}:${d}` }];
       }),
-      [
-        { text: '🕐 ساعتِ انتشار', callbackData: MK.planTimes + channel.id },
-        { text: on ? '⏸ خاموش کردن اتوماسیون' : '▶️ روشن کردن اتوماسیون', callbackData: MK.toggle },
-      ],
+      [{ text: on ? '⏸ خاموش کردن اتوماسیون' : '▶️ روشن کردن اتوماسیون', callbackData: MK.toggle }],
       [{ text: '↩️ منو', callbackData: MK.menu }],
     ],
   };
 }
 
-export function planDayPicker(channelId, day) {
+/** اسلات‌های یک روز — هرکدام قابلِ برداشتن، به‌علاوه‌ی افزودنِ اسلاتِ تازه. */
+export async function planDayView(channelId, day) {
+  const plan = await listPlan(channelId);
+  const slots = (plan[day] || []).filter((x) => x.isActive);
+
+  const rows = slots.map((x) => [{
+    text: `❌ ${x.timeOfDay} · ${CONTENT_TYPE_LABEL[x.contentType] || x.contentType}`,
+    callbackData: MK.planDel + x.id,
+  }]);
+  rows.push([{ text: '➕ افزودن اسلات', callbackData: `${MK.planAdd}${channelId}:${day}` }]);
+  if (slots.length) {
+    rows.push([{ text: '🗑 پاک کردنِ کلِ این روز', callbackData: `${MK.planOff}${channelId}:${day}` }]);
+  }
+  rows.push([{ text: '↩️ برگرد', callbackData: MK.planCh + channelId }]);
+
+  const body = slots.length
+    ? slots.map((x) => `• <code>${x.timeOfDay}</code> — ${escapeHtml(CONTENT_TYPE_LABEL[x.contentType] || x.contentType)}`).join('\n')
+    : 'هیچ اسلاتی ندارد — این روز چیزی ساخته نمی‌شود.';
+
+  return {
+    text: `📅 <b>${DAY_NAMES[day]}</b>\n\n${body}\n\nروی هر اسلات بزنی، برداشته می‌شود.`,
+    buttons: rows,
+  };
+}
+
+/** نوعِ اسلاتِ تازه — قدمِ بعدش پرسیدنِ ساعت است. */
+export function planTypePicker(channelId, day) {
   const rows = [];
   for (let i = 0; i < BOT_TYPES.length; i += 2) {
     rows.push(BOT_TYPES.slice(i, i + 2).map((t) => ({
@@ -471,11 +497,10 @@ export function planDayPicker(channelId, day) {
       callbackData: `${MK.planSet}${channelId}:${day}:${t}`,
     })));
   }
-  rows.push([{ text: '❌ این روز پست نگذار', callbackData: `${MK.planOff}${channelId}:${day}` }]);
-  rows.push([{ text: '↩️ برگرد', callbackData: MK.planCh + channelId }]);
+  rows.push([{ text: '↩️ برگرد', callbackData: `${MK.planDay}${channelId}:${day}` }]);
 
   return {
-    text: `📅 <b>${DAY_NAMES[day]}</b>\n\nاین روز چه نوع محتوایی ساخته شود؟`,
+    text: `📅 <b>${DAY_NAMES[day]}</b>\n\nاسلاتِ تازه چه نوع محتوایی باشد؟`,
     buttons: rows,
   };
 }
@@ -787,15 +812,33 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
 
   if (data.startsWith(MK.planDay)) {
     const [channelId, day] = data.slice(MK.planDay.length).split(':');
-    return { toast: '', replace: planDayPicker(channelId, Number(day)) };
+    return { toast: '', replace: await planDayView(channelId, Number(day)) };
   }
 
+  if (data.startsWith(MK.planAdd)) {
+    const [channelId, day] = data.slice(MK.planAdd.length).split(':');
+    return { toast: '', replace: planTypePicker(channelId, Number(day)) };
+  }
+
+  // نوع که انتخاب شد، ساعت را می‌پرسد — اسلات تا رسیدنِ ساعت ساخته نمی‌شود.
   if (data.startsWith(MK.planSet)) {
     const [channelId, day, type] = data.slice(MK.planSet.length).split(':');
     if (!CONTENT_TYPE_IDS.includes(type)) return { toast: 'نوعِ نامعتبر.' };
-    await setPlanDay(channelId, Number(day), type);
-    const channel = await prisma.marketingChannel.findUnique({ where: { id: channelId } });
-    return { toast: `${DAY_NAMES[Number(day)]} تنظیم شد.`, replace: await planView(channel) };
+    return {
+      toast: '',
+      forceReply: `ساعتِ این اسلات را در پاسخِ همین پیام بنویس — مثل <code>09:00</code>\n`
+        + `<code>${SLOT_MARK}${channelId}:${day}:${type}</code>`,
+    };
+  }
+
+  if (data.startsWith(MK.planDel)) {
+    const item = await prisma.marketingPlanItem.findUnique({ where: { id: data.slice(MK.planDel.length) } });
+    if (!item) return { toast: 'این اسلات دیگر نیست.' };
+    await removePlanSlot(item.id);
+    return {
+      toast: `${item.timeOfDay} برداشته شد.`,
+      replace: await planDayView(item.channelId, item.dayOfWeek),
+    };
   }
 
   if (data.startsWith(MK.planOff)) {
@@ -805,15 +848,6 @@ export async function handleMarketingCallback(data, actor, deps = {}) {
     return { toast: `${DAY_NAMES[Number(day)]} برداشته شد.`, replace: await planView(channel) };
   }
 
-  if (data.startsWith(MK.planTimes)) {
-    const channelId = data.slice(MK.planTimes.length);
-    return {
-      toast: '',
-      forceReply: 'ساعتِ انتشار را در پاسخِ همین پیام بنویس.\n'
-        + 'مثل <code>09:00</code> — چندتا را با فاصله جدا کن: <code>09:00 18:30</code>\n'
-        + `<code>${TIMES_MARK}${channelId}</code>`,
-    };
-  }
 
   // ── تولید ──
   if (data.startsWith(MK.type)) {
@@ -952,13 +986,49 @@ async function publishNow(contentId, actor) {
   return { toast: 'منتشر شد.', replace: contentCard(content) };
 }
 
+/**
+ * رد کردن — و بلافاصله نشان دادنِ گزینه‌ی بعدی.
+ *
+ * 🐛 پیش از این فقط `status: 'CANCELLED'` بود و تمام. یعنی رد کردن مساوی
+ * بود با «امروز محتوایی ندارم» — در حالی که مدل چند نسخه ساخته بود و فقط
+ * اولی نگه داشته می‌شد.
+ *
+ * ⚠️ اگر دسته تمام شد، به‌جای سکوت همین را می‌گوید و راهِ تولیدِ دوباره را
+ * نشان می‌دهد. بن‌بستِ بی‌توضیح بدترین حالتِ ممکن است.
+ */
 async function reject(contentId) {
   const content = await load(contentId);
   if (!content) return { toast: 'این محتوا دیگر وجود ندارد.' };
-  const updated = await prisma.marketingContent.update({
-    where: { id: contentId }, data: { status: 'CANCELLED' }, include: { channel: true },
+
+  await prisma.marketingContent.update({
+    where: { id: contentId }, data: { status: 'CANCELLED' },
   });
-  return { toast: 'رد شد.', replace: contentCard(updated) };
+
+  const next = await nextFromBatch(content);
+  if (next) {
+    const remaining = await prisma.marketingContent.count({
+      where: { batchId: next.batchId, status: 'DRAFT', id: { not: next.id } },
+    });
+    const card = contentCard(next);
+    return {
+      toast: 'رد شد. نسخه‌ی بعدی:',
+      replace: {
+        ...card,
+        text: `🔁 <b>نسخه‌ی جایگزین</b>${remaining ? ` — ${remaining} نسخه‌ی دیگر هم مانده` : ' — آخرین نسخه'}
+
+${card.text}`,
+      },
+    };
+  }
+
+  const updated = await load(contentId);
+  return {
+    toast: 'رد شد. نسخه‌ی دیگری نمانده.',
+    replace: {
+      ...contentCard(updated),
+      buttons: [[{ text: '✨ یک محتوای تازه بساز', callbackData: MK.genPick }]],
+    },
+  };
 }
 
 // ══════════════════════════════════════════════
@@ -1011,13 +1081,12 @@ export async function handleReply(promptText, replyText, actor) {
     return { ...replace, cards };
   }
 
-  const timesMatch = String(promptText || '').match(new RegExp(`${TIMES_MARK}([A-Za-z0-9_-]{10,40})`));
-  if (timesMatch) {
-    const res = await setPreferredTimes(timesMatch[1], replyText);
+  const slotMatch = String(promptText || '').match(new RegExp(`${SLOT_MARK}([A-Za-z0-9_-]{10,40}):(\\d):([A-Z_]+)`));
+  if (slotMatch) {
+    const [, channelId, day, type] = slotMatch;
+    const res = await upsertPlanSlot(channelId, Number(day), replyText, type);
     if (!res.ok) return { text: res.error };
-    const channel = await prisma.marketingChannel.findUnique({ where: { id: timesMatch[1] } });
-    if (!channel) return { text: 'این کانال دیگر وجود ندارد.' };
-    return planView(channel);
+    return planDayView(channelId, Number(day));
   }
 
   const contentId = contentIdFromReply(promptText);
