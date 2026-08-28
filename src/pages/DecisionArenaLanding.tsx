@@ -25,6 +25,7 @@ import { trackPublicEvent } from '../lib/analytics';
 import { HugoMarketingImage, type HugoMood } from '../marketing/HugoMarketingImage';
 import { PUBLIC_ARENA_CANDLES, PUBLIC_ARENA_SCENARIO } from '../marketing/publicArenaScenario';
 import { PublicFooter, PublicHeader } from '../marketing/PublicShell';
+import { num } from '../lib/format';
 
 type Decision = 'buy' | 'sell' | 'wait';
 type Outcome = 'target' | 'stop' | 'observed' | null;
@@ -65,7 +66,7 @@ export function DecisionArenaLanding() {
   });
 
   const [decision, setDecision] = useState<Decision | null>(null);
-  const [visibleCount, setVisibleCount] = useState(initialVisibleCandles);
+  const [visibleCount, setVisibleCount] = useState<number>(initialVisibleCandles);
   const [playing, setPlaying] = useState(false);
   const [finished, setFinished] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
@@ -221,7 +222,7 @@ export function DecisionArenaLanding() {
                     ['ورود', entry],
                     ['حد ضرر', decision === 'buy' ? stopLoss : takeProfit],
                     ['حد سود', decision === 'buy' ? takeProfit : stopLoss],
-                  ].map(([label, value]) => <div key={label} className="rounded-xl bg-black/20 px-2 py-2.5"><p className="text-[9px] text-gray-500">{label}</p><p className="mt-1 font-mono text-[11px] font-bold text-white" dir="ltr">{Number(value).toFixed(2)}</p></div>)}</div>}
+                  ].map(([label, value]) => <div key={label} className="rounded-xl bg-black/20 px-2 py-2.5"><p className="text-[9px] text-gray-500">{label}</p><p className="mt-1 font-mono text-[11px] font-bold text-white" dir="ltr">{num(Number(value), 2)}</p></div>)}</div>}
                   {notice && <p role="alert" className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/6 px-3 py-2.5 text-[11px] leading-5 text-amber-200">{notice}</p>}
                   <button type="button" onClick={playing ? () => setPlaying(false) : startPlayback} disabled={finished} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3.5 text-sm font-black text-[#11151f] transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">{playing ? <><Pause className="h-4 w-4" />توقف پخش</> : <><Play className="h-4 w-4" />{visibleCount > initialVisibleCandles ? 'ادامه پخش' : 'پخش آینده چارت'}</>}</button>
                   {(visibleCount > initialVisibleCandles || finished) && <button type="button" onClick={reset} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-white/8 py-2.5 text-xs font-bold text-gray-400 hover:bg-white/5 hover:text-white"><RotateCcw className="h-3.5 w-3.5" />شروع دوباره</button>}
@@ -246,7 +247,7 @@ export function DecisionArenaLanding() {
               <div><span className="text-xs font-black text-amber-400">بعد از ثبت‌نام و خرید اشتراک</span><h2 className="mt-3 text-2xl font-black leading-10 text-white">این صفحه یک سناریوی ثابت است؛ نسخه کامل یک زمین تمرین واقعی</h2><p className="mt-4 text-sm leading-7 text-gray-400">در دموی رایگان، تاریخ و تایم‌فریم برای همه یکسان است. با حساب کاربری و اشتراک فعال می‌توانی بازه‌های تاریخی، تایم‌فریم‌ها و سناریوهای مختلف را انتخاب کنی و نتیجه تلاش‌هایت را در طول زمان ببینی.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">{[
                 { icon: BarChart3, title: 'تاریخ‌ها و سناریوهای متنوع', text: 'شکست، پولبک، بازار رنج و موقعیت‌هایی که بهترین تصمیم، معامله نکردن است.' },
-                { icon: LineChart, title: 'تایم‌فریم‌های مختلف', text: 'تمرین روی بازه‌های ۱، ۵، ۱۵ و ۶۰ دقیقه و ۴ ساعت، متناسب با سبک معامله‌گری.' },
+                { icon: LineChart, title: 'تایم‌فریم‌های مختلف', text: 'تمرین روی بازه‌های 1، 5، 15 و 60 دقیقه و 4 ساعت، متناسب با سبک معامله‌گری.' },
                 { icon: ShieldCheck, title: 'ذخیره و نمره فرایند', text: 'پایبندی به برنامه، کنترل ریسک و کیفیت تصمیم‌ها بین تلاش‌های مختلف مقایسه می‌شود.' },
                 { icon: Sparkles, title: 'اتصال به Trade DNA', text: 'تکرار تصمیم‌ها به شناخت دقیق‌تر عادت‌های معاملاتی تو کمک می‌کند.' },
               ].map((item) => <div key={item.title} className="rounded-2xl border border-white/8 bg-[#111722] p-5"><item.icon className="h-5 w-5 text-amber-300" /><h3 className="mt-4 text-sm font-black text-white">{item.title}</h3><p className="mt-2 text-xs leading-6 text-gray-400">{item.text}</p></div>)}</div>

@@ -75,7 +75,7 @@ test('دو لندینگ تعاملی پیش از اجرای جاوااسکریپ
 
   assert.match(arena, /<h1>تمرین ترید طلا در میدان تصمیم<\/h1>/);
   assert.match(arena, /PAXG-USD در Coinbase/);
-  assert.match(arena, /۸ مهر ۱۴۰۴/);
+  assert.match(arena, /8 مهر 1404/);
   assert.match(arena, /"@type":"LearningResource"/);
   assert.match(dna, /<h1>تست رایگان Trade DNA معامله‌گر<\/h1>/);
   assert.match(dna, /"@type":"WebApplication"/);

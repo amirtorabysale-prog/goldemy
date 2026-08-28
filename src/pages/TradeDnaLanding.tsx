@@ -131,7 +131,7 @@ const SEO_DATA = [
 export function TradeDnaLanding() {
   usePublicSeo({
     title: 'تست رایگان Trade DNA | تیپ معامله‌گری خودت را بشناس',
-    description: 'با پاسخ به ۸ سؤال، تصویر اولیه‌ای از انضباط، کنترل ریسک، هیجان، صبر و ثبات معاملاتی خودت ببین؛ رایگان و بدون ثبت‌نام.',
+    description: 'با پاسخ به 8 سؤال، تصویر اولیه‌ای از انضباط، کنترل ریسک، هیجان، صبر و ثبات معاملاتی خودت ببین؛ رایگان و بدون ثبت‌نام.',
     canonicalPath: '/trade-dna-test',
     keywords: 'تست روانشناسی معامله گری, روانشناسی ترید, Trade DNA, تست تیپ معامله گری, کنترل هیجان در ترید, مدیریت ریسک طلا',
     jsonLd: SEO_DATA,
@@ -172,11 +172,11 @@ export function TradeDnaLanding() {
               <h1 className="max-w-3xl text-4xl font-black leading-[1.35] text-white sm:text-5xl lg:text-[3.55rem]">مشکل همیشه تحلیل نیست؛ گاهی <span className="text-violet-400">خودِ معامله‌گر</span> نتیجه را تغییر می‌دهد</h1>
               <p className="mt-6 max-w-2xl text-sm leading-8 text-gray-300 sm:text-base">دو نفر یک چارت یکسان می‌بینند؛ یکی طبق برنامه عمل می‌کند و دیگری حد ضرر را جابه‌جا می‌کند. Trade DNA کمک می‌کند بفهمی الگوی تکراری تصمیم‌های تو چیست.</p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <button type="button" onClick={() => { setStarted(true); trackPublicEvent('trade_dna_started', { placement: 'hero' }); document.getElementById('dna-quiz')?.scrollIntoView({ behavior: 'smooth' }); }} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-3 text-sm font-black text-white hover:bg-violet-400">شروع تست ۳ دقیقه‌ای <ArrowLeft className="h-4 w-4" /></button>
+                <button type="button" onClick={() => { setStarted(true); trackPublicEvent('trade_dna_started', { placement: 'hero' }); document.getElementById('dna-quiz')?.scrollIntoView({ behavior: 'smooth' }); }} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-3 text-sm font-black text-white hover:bg-violet-400">شروع تست 3 دقیقه‌ای <ArrowLeft className="h-4 w-4" /></button>
                 <a href="/gold-trading-decision-arena" className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-bold text-white hover:bg-white/8">تجربه میدان تصمیم</a>
               </div>
               <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-400">
-                {['۸ سؤال رفتاری', 'محاسبه داخل مرورگر', 'نتیجه تصویری فوری'].map((item) => <span key={item} className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-violet-300" />{item}</span>)}
+                {['8 سؤال رفتاری', 'محاسبه داخل مرورگر', 'نتیجه تصویری فوری'].map((item) => <span key={item} className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-violet-300" />{item}</span>)}
               </div>
             </div>
 

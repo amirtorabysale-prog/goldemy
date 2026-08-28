@@ -481,8 +481,8 @@ export const PUBLIC_ARENA_CANDLES: ArenaCandle[] = [
 
 export const PUBLIC_ARENA_SCENARIO = {
   id: 'paxg-2025-09-30-breakout',
-  dateFa: '۸ مهر ۱۴۰۴',
-  dateGregorianFa: '۳۰ سپتامبر ۲۰۲۵',
+  dateFa: '8 مهر 1404',
+  dateGregorianFa: '30 سپتامبر 2025',
   dateIso: '2025-09-30',
   symbol: 'PAXG-USD',
   source: 'Coinbase Exchange',
