@@ -230,6 +230,22 @@ export function renderLessonPage(course, skill) {
     description,
     crumbs,
     body,
+    /**
+     * ⚠️ صفحه‌ی درس عمداً از نتایج جست‌وجو بیرون است.
+     *
+     * این‌ها فقط پیش‌نمایش‌اند — عنوان، خلاصه، اهداف، مدت. `lesson.body` حتی
+     * از دیتابیس select نمی‌شود و یک تست نگهبانش است. اندازه‌گیری روی سایت
+     * زنده: حدود ۱۰۰ کلمه به‌ازای هر صفحه، ضربدر ۱۹ آدرس.
+     *
+     * وقتی بخشِ عمده‌ی یک سایت صفحه‌های کوتاهِ قالبی باشد، گوگل کیفیت را در
+     * سطحِ دامنه قضاوت می‌کند — یعنی `/gold-price` که ۵۳۷ کلمه‌ی واقعی دارد
+     * هم زیرِ سایه‌شان می‌رود. سایت با این تغییر از ۳۰ آدرس به ۱۱ آدرسِ واقعی
+     * می‌رسد.
+     *
+     * ⚠️ صفحه برای کاربر و برای لینکِ داخلی دست‌نخورده می‌ماند؛ فقط ایندکس
+     * نمی‌شود. اگر روزی بخشی از متنِ درس عمومی شد، همین یک پرچم برمی‌گردد.
+     */
+    noindex: true,
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
@@ -301,15 +317,16 @@ export async function renderCourseIndex() {
   });
 }
 
-/** همه‌ی آدرس‌های عمومیِ دوره — برای sitemap. */
+/**
+ * آدرس‌های دوره برای sitemap.
+ *
+ * ⚠️ صفحه‌های سطحِ درس عمداً این‌جا نیستند. سایت‌مپ یعنی «این‌ها را ایندکس کن»
+ * و صفحه‌ی درس `noindex` دارد — با هم بودنشان به گوگل دو سیگنالِ متناقض
+ * می‌دهد و در Search Console به‌صورت خطا گزارش می‌شود.
+ *
+ * خودِ صفحه‌ها زنده‌اند و از صفحه‌ی دوره لینک می‌گیرند؛ فقط دعوتشان نمی‌کنیم.
+ */
 export async function courseSeoUrls() {
   const courses = await publicCourses();
-  const urls = [COURSE_PATH];
-
-  for (const c of courses) {
-    urls.push(coursePath(c.slug));
-    for (const l of c.lessons) urls.push(lessonPath(c.slug, l.skill));
-  }
-
-  return urls;
+  return [COURSE_PATH, ...courses.map((c) => coursePath(c.slug))];
 }

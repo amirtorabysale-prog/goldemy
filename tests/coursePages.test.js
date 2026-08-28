@@ -11,6 +11,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   COURSE_PATH, coursePath, lessonPath, renderCoursePage, renderLessonPage,
 } from '../server/services/seo/coursePages.js';
@@ -109,11 +110,38 @@ test('⚠️ صفحه بدونِ جاوااسکریپت کامل است', () => 
   }
 });
 
-test('canonical و noindex درست‌اند', () => {
+test('صفحه‌ی درس canonical دارد ولی ایندکس نمی‌شود', () => {
   const html = lessonHtml('chart-reading');
   assert.ok(html.includes(`rel="canonical" href="https://goldemy.org${lessonPath(COURSE.slug, 'chart-reading')}"`));
-  // این صفحه‌ها *باید* ایندکس شوند — کلِ هدفِ گام ۵ همین است.
-  assert.ok(!html.includes('noindex'));
+
+  /**
+   * ⚠️ این ادعا یک‌بار عوض شد و عمدی بود.
+   *
+   * نسخه‌ی اول اصرار داشت این صفحه‌ها ایندکس *بشوند* — هدفِ گام ۵. ولی
+   * اندازه‌گیری روی سایت زنده نشان داد هرکدام حدود ۱۰۰ کلمه دارند (فقط
+   * پیش‌نمایش: عنوان، خلاصه، اهداف) و ۱۹ تا از ۳۰ آدرسِ سایت‌مپ همین‌ها بودند.
+   * سایتی که دوسومش صفحه‌ی نازکِ قالبی باشد، اعتبارِ صفحه‌های خوبش را هم
+   * از دست می‌دهد.
+   *
+   * `follow` می‌ماند تا اعتبار به دوره و درس‌های همسایه برسد.
+   */
+  assert.ok(html.includes('name="robots" content="noindex,follow"'), 'صفحه‌ی درس باید noindex باشد');
+});
+
+test('صفحه‌ی دوره و فهرستِ دوره‌ها ایندکس‌پذیر می‌مانند', () => {
+  // فقط سطحِ *درس* بسته شد. اگر این‌ها هم بسته شوند، دوره‌ها کاملاً از
+  // نتایج بیرون می‌روند و گام ۵ بی‌اثر می‌شود.
+  assert.ok(!renderCoursePage(COURSE).includes('noindex'));
+});
+
+test('سایت‌مپ آدرسِ درس نمی‌دهد', async () => {
+  // 🐛 سایت‌مپ یعنی «ایندکس کن» و صفحه noindex دارد؛ با هم، گوگل در
+  // Search Console خطای تناقض گزارش می‌کند.
+  const { courseSeoUrls } = await import('../server/services/seo/coursePages.js');
+  const src = readFileSync(new URL('../server/services/seo/coursePages.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('export async function courseSeoUrls'));
+  assert.ok(!body.includes('lessonPath'), 'courseSeoUrls هنوز آدرسِ درس می‌سازد');
+  assert.equal(typeof courseSeoUrls, 'function');
 });
 
 test('درسِ ناموجود null برمی‌گرداند، نه صفحه‌ی خالی', () => {

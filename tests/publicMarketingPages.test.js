@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -46,9 +46,35 @@ test('سناریوی ثابت ۱۵ دقیقه‌ای، OHLC معتبر و نتی
   assert.match(source, /timeframeMinutes: 15/);
 });
 
-test('تصاویر مستقیماً از پوشه موجود هوگو وارد build می‌شوند', () => {
+test('هیچ‌جای سایت تصویرهای ۳۲۰ کیلوبایتیِ تلگرام را بار نمی‌کند', () => {
+  /**
+   * 🐛 نسخه‌ی قبلیِ همین تست دقیقاً *برعکسِ* این را الزامی می‌کرد — یعنی
+   * اشتباه را قفل کرده بود. `server/assets/hugo/*.png` پانصد‌ودوازده پیکسل و
+   * ~۳۲۰KB اند و طبق CLAUDE.md فقط مالِ کارتِ تلگرام‌اند؛ نسخه‌ی سایت
+   * `public/hugo/` است با ~۶۵KB. روی صفحه‌ای که هوگو در ۱۲۸ پیکسل رندر
+   * می‌شود، پنج برابرِ لازم دانلود می‌شد.
+   */
+  const files = readdirSync(new URL('../src', import.meta.url), { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.tsx') || f.endsWith('.ts'));
+
+  // ⚠️ کامنت‌ها strip می‌شوند، وگرنه همین تست روی *توضیحِ* اینکه چرا آن مسیر
+  // غلط است می‌افتد — دو فایل دقیقاً همین جمله را در سرصفحه‌شان دارند.
+  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const offenders = files.filter((f) =>
+    code(read(`src/${f}`)).includes('server/assets/hugo'));
+
+  assert.deepEqual(offenders, [], `این فایل‌ها هنوز از پوشه‌ی تلگرام می‌خوانند: ${offenders.join(', ')}`);
+});
+
+test('هر حالتی که HugoMarketingImage اسم می‌برد، نسخه‌ی وب دارد', () => {
+  // ⚠️ کامپوننت روی ۴۰۴ هیچ fallback ی ندارد — نتیجه یک آیکنِ شکسته وسطِ
+  // صفحه است، با بیلدِ کاملاً سبز. `annoyed-distracted` واقعاً همین حالت را
+  // داشت تا وقتی hugo-web.mjs یاد گرفت این فایل را هم بخواند.
   const component = read('src/marketing/HugoMarketingImage.tsx');
-  assert.match(component, /\.\.\/\.\.\/server\/assets\/hugo\/focused-attentive\.png/);
-  assert.match(component, /\.\.\/\.\.\/server\/assets\/hugo\/victorious-celebrating\.png/);
-  assert.doesNotMatch(component, /src=\{`\/assets\/hugo/);
+  const alt = component.slice(component.indexOf('MOOD_ALT'), component.indexOf('type HugoMarketingImageProps'));
+  const moods = [...new Set((alt.match(/'[a-z]+(?:-[a-z]+)*'/g) || []).map((s) => s.slice(1, -1)))];
+
+  assert.ok(moods.length >= 10, `فقط ${moods.length} حالت خوانده شد — regex با شکلِ فایل نمی‌خواند`);
+  const missing = moods.filter((m) => !existsSync(new URL(`../public/hugo/${m}.png`, import.meta.url)));
+  assert.deepEqual(missing, [], `نسخه‌ی وب ندارند — hugo-web.mjs را اجرا کن: ${missing.join(', ')}`);
 });

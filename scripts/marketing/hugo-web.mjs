@@ -38,8 +38,27 @@ const SIZE = 256;
 function wantedMoods() {
   const src = readFileSync('src/hugo/portraits.ts', 'utf8');
   const block = src.slice(src.indexOf('PORTRAITS'));
-  return [...new Set(block.match(/'[a-z]+(?:-[a-z]+)*'/g).map((s) => s.slice(1, -1)))]
-    .filter((name) => existsSync(join(SRC, `${name}.png`)));
+
+  /**
+   * ⚠️ `HugoMarketingImage` واژگانِ *خودش* را دارد و با `PORTRAITS` یکی نیست.
+   *
+   * 🐛 تا وقتی این فایل خوانده نمی‌شد، آن کامپوننت ناچار بود از
+   * `server/assets/hugo/` (۳۲۰KB) وارد کند — یعنی همان فایل‌هایی که این
+   * اسکریپت در سرصفحه‌اش می‌گوید «مرورگر هیچ‌وقت لمسشان نمی‌کند». حالا هر
+   * حالتی که آن کامپوننت اسم می‌برد هم نسخه‌ی وبِ ۲۵۶ پیکسلی می‌گیرد.
+   */
+  const marketing = readFileSync('src/marketing/HugoMarketingImage.tsx', 'utf8');
+  // ⚠️ MOOD_ALT و نه MOOD_SRC: دومی وقتی کامپوننت به مسیرِ عمومی رفت حذف شد،
+  // و indexOf روی رشته‌ی نبوده -1 می‌دهد که slice آن را به آخرِ فایل تفسیر
+  // می‌کند — یعنی بی‌صدا هیچ حالتی پیدا نمی‌شود.
+  const moodBlock = marketing.slice(marketing.indexOf('MOOD_ALT'));
+
+  const names = [
+    ...block.match(/'[a-z]+(?:-[a-z]+)*'/g),
+    ...(moodBlock.match(/'[a-z]+(?:-[a-z]+)*'/g) || []),
+  ].map((s) => s.slice(1, -1));
+
+  return [...new Set(names)].filter((name) => existsSync(join(SRC, `${name}.png`)));
 }
 
 mkdirSync(OUT, { recursive: true });

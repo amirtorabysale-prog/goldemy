@@ -1,17 +1,22 @@
-import annoyedDistracted from '../../server/assets/hugo/annoyed-distracted.png';
-import confusedPuzzled from '../../server/assets/hugo/confused-puzzled.png';
-import dejectedSulking from '../../server/assets/hugo/dejected-sulking.png';
-import excitedWelcoming from '../../server/assets/hugo/excited-welcoming.png';
-import focusedAttentive from '../../server/assets/hugo/focused-attentive.png';
-import franticStressed from '../../server/assets/hugo/frantic-stressed.png';
-import peacefulRelaxed from '../../server/assets/hugo/peaceful-relaxed.png';
-import seriousStern from '../../server/assets/hugo/serious-stern.png';
-import smugConfident from '../../server/assets/hugo/smug-confident.png';
-import suspiciousSkeptical from '../../server/assets/hugo/suspicious-skeptical.png';
-import thinkingPondering from '../../server/assets/hugo/thinking-pondering.png';
-import victoriousCelebrating from '../../server/assets/hugo/victorious-celebrating.png';
-import wavingGreeting from '../../server/assets/hugo/waving-greeting.png';
-
+/**
+ * تصویرِ هوگو در صفحه‌های عمومیِ سئو.
+ *
+ * ⚠️ **از `public/hugo/` می‌خواند، نه `server/assets/hugo/`.**
+ *
+ * 🐛 نسخه‌ی اول سیزده PNG را مستقیم از `server/assets/hugo/` وارد می‌کرد.
+ * آن‌ها ۵۱۲ پیکسل و حدودِ ۳۲۰ کیلوبایت‌اند و طبق CLAUDE.md «فقط برای کارتِ
+ * تلگرام‌اند و مرورگر هیچ‌وقت لمسشان نمی‌کند». روی صفحه‌ای که هوگو در ۱۲۸
+ * پیکسل رندر می‌شود، پنج برابرِ لازم دانلود می‌شد — روی همان دو صفحه‌ای که
+ * کلِ کارِ Core Web Vitals برایشان انجام شده بود.
+ *
+ * نسخه‌ی وب (۲۵۶px، ~۶۵KB) با `node scripts/marketing/hugo-web.mjs` ساخته
+ * می‌شود و آن اسکریپت حالا همین فایل را هم می‌خواند تا فهرستشان از هم جدا
+ * نیفتد. `tests/publicMarketingPages.test.js` نگهبانِ هر دو است.
+ *
+ * ⚠️ چرا `HugoPortrait` نه: آن کامپوننت واژگانِ حالتِ محصول را می‌گیرد
+ * (`idle`، `celebrate`، …) و این‌جا به نامِ *رندرِ مشخص* نیاز داریم، چون
+ * متنِ بازاریابی برای هر حالت جداگانه نوشته شده.
+ */
 export type HugoMood =
   | 'focused-attentive'
   | 'thinking-pondering'
@@ -43,22 +48,6 @@ const MOOD_ALT: Record<HugoMood, string> = {
   'waving-greeting': 'هوگو در حال خوش‌آمدگویی',
 };
 
-const MOOD_SRC: Record<HugoMood, string> = {
-  'focused-attentive': focusedAttentive,
-  'thinking-pondering': thinkingPondering,
-  'victorious-celebrating': victoriousCelebrating,
-  'dejected-sulking': dejectedSulking,
-  'peaceful-relaxed': peacefulRelaxed,
-  'suspicious-skeptical': suspiciousSkeptical,
-  'confused-puzzled': confusedPuzzled,
-  'serious-stern': seriousStern,
-  'frantic-stressed': franticStressed,
-  'annoyed-distracted': annoyedDistracted,
-  'smug-confident': smugConfident,
-  'excited-welcoming': excitedWelcoming,
-  'waving-greeting': wavingGreeting,
-};
-
 type HugoMarketingImageProps = {
   mood: HugoMood;
   className?: string;
@@ -69,7 +58,7 @@ type HugoMarketingImageProps = {
 export function HugoMarketingImage({ mood, className = '', priority = false, alt }: HugoMarketingImageProps) {
   return (
     <img
-      src={MOOD_SRC[mood]}
+      src={`/hugo/${mood}.png`}
       width={512}
       height={512}
       alt={alt ?? MOOD_ALT[mood]}
