@@ -18,6 +18,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 export const ROUTES = {
   dashboard: '/',
+  'public-arena': '/gold-trading-decision-arena',
+  'public-dna': '/trade-dna-test',
   terminal: '/terminal',
   'ai-mentor': '/mentor',
   profile: '/dna',
@@ -33,6 +35,8 @@ export type RouteId = keyof typeof ROUTES;
 /** عنوان تب مرورگر برای هر بخش — بخشی از حس «سایت درست‌وحسابی». */
 export const TITLES: Record<RouteId, string> = {
   dashboard: 'داشبورد',
+  'public-arena': 'تمرین رایگان ترید طلا',
+  'public-dna': 'تست رایگان Trade DNA',
   terminal: 'ترمینال معاملاتی',
   'ai-mentor': 'مربی هوشمند',
   profile: 'ترید دی‌ان‌ای',
@@ -57,6 +61,8 @@ export function routeFromPath(pathname: string): RouteId {
 }
 
 export function titleFor(route: RouteId): string {
+  if (route === 'public-arena') return 'تمرین ترید طلا رایگان | میدان تصمیم گلدِمی';
+  if (route === 'public-dna') return 'تست رایگان Trade DNA | گلدِمی';
   return route === 'dashboard' ? `${SITE} | آکادمی معامله‌گران طلای آبشده` : `${TITLES[route]} | ${SITE}`;
 }
 

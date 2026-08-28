@@ -58,8 +58,27 @@ test('فقط مسیرهایی ایندکس‌شدنی‌اند که برای ک�
   const indexable = Object.entries(PAGES).filter(([, p]) => p.indexable).map(([path]) => path);
   assert.deepEqual(
     indexable.sort(),
-    ['/', '/gold-price', LEARN_PATH, ...ARTICLES.map((a) => articlePath(a.slug))].sort(),
+    [
+      '/',
+      '/gold-price',
+      '/gold-trading-decision-arena',
+      '/trade-dna-test',
+      LEARN_PATH,
+      ...ARTICLES.map((a) => articlePath(a.slug)),
+    ].sort(),
   );
+});
+
+test('دو لندینگ تعاملی پیش از اجرای جاوااسکریپت محتوای یکتا و داده ساختاریافته دارند', () => {
+  const arena = applySeo(HTML, '/gold-trading-decision-arena');
+  const dna = applySeo(HTML, '/trade-dna-test');
+
+  assert.match(arena, /<h1>تمرین ترید طلا در میدان تصمیم<\/h1>/);
+  assert.match(arena, /"@type":"LearningResource"/);
+  assert.match(dna, /<h1>تست رایگان Trade DNA معامله‌گر<\/h1>/);
+  assert.match(dna, /"@type":"WebApplication"/);
+  assert.doesNotMatch(arena, /noindex/);
+  assert.doesNotMatch(dna, /noindex/);
 });
 
 test('اسلشِ آخر و کوئری، مسیر را عوض نمی‌کنند', () => {
