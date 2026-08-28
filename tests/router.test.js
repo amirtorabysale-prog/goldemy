@@ -11,6 +11,8 @@ const src = await import('node:fs').then((fs) =>
 // ماژول TypeScript است، پس همان منطق را اینجا بازسازی می‌کنیم تا قرارداد قفل بماند.
 const ROUTES = {
   dashboard: '/',
+  'public-arena': '/gold-trading-decision-arena',
+  'public-dna': '/trade-dna-test',
   terminal: '/terminal',
   'ai-mentor': '/mentor',
   profile: '/dna',
@@ -48,6 +50,8 @@ test('routeFromPath اسلش انتهایی را نادیده می‌گیرد و
   assert.equal(routeFromPath('/mentor'), 'ai-mentor');
   assert.equal(routeFromPath('/dna'), 'profile');
   assert.equal(routeFromPath('/account'), 'account');
+  assert.equal(routeFromPath('/gold-trading-decision-arena'), 'public-arena');
+  assert.equal(routeFromPath('/trade-dna-test'), 'public-dna');
   assert.equal(routeFromPath('/'), 'dashboard');
   assert.equal(routeFromPath('/چیزی-که-وجود-ندارد'), 'dashboard', 'مسیر ناشناخته باید به داشبورد برگردد');
 });
