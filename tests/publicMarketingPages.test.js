@@ -45,9 +45,9 @@ test('سناریوی ثابت ۱۵ دقیقه‌ای، OHLC معتبر و نتی
   assert.match(source, /timeframeMinutes: 15/);
 });
 
-test('سرور فقط پوشه تصاویر هوگو را روی مسیر عمومی کش‌شده ارائه می‌کند', () => {
-  const server = read('server/index.js');
-  assert.match(server, /app\.use\('\/assets\/hugo', express\.static\(path\.join\(process\.cwd\(\), 'server', 'assets', 'hugo'\)/);
-  assert.match(server, /maxAge: '30d'/);
-  assert.match(server, /X-Content-Type-Options/);
+test('تصاویر مستقیماً از پوشه موجود هوگو وارد build می‌شوند', () => {
+  const component = read('src/marketing/HugoMarketingImage.tsx');
+  assert.match(component, /\.\.\/\.\.\/server\/assets\/hugo\/focused-attentive\.png/);
+  assert.match(component, /\.\.\/\.\.\/server\/assets\/hugo\/victorious-celebrating\.png/);
+  assert.doesNotMatch(component, /src=\{`\/assets\/hugo/);
 });
