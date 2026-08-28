@@ -65,6 +65,8 @@ const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ defaul
 const SkillPath = lazy(() => import('./pages/SkillPath').then(m => ({ default: m.SkillPath })));
 const Arena = lazy(() => import('./pages/Arena').then(m => ({ default: m.Arena })));
 const Pricing = lazy(() => import('./pages/Pricing').then(m => ({ default: m.Pricing })));
+const DecisionArenaLanding = lazy(() => import('./pages/DecisionArenaLanding').then(m => ({ default: m.DecisionArenaLanding })));
+const TradeDnaLanding = lazy(() => import('./pages/TradeDnaLanding').then(m => ({ default: m.TradeDnaLanding })));
 import { Dna } from './pages/Dna';
 import { Mentor } from './pages/Mentor';
 import { Dashboard } from './pages/Dashboard';
@@ -114,6 +116,14 @@ import { GlobalOverlays } from './shell/GlobalOverlays';
  * اصلاً روی صفحه نیستند.
  */
 const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+
+function PublicPageFallback() {
+  return (
+    <div className="min-h-screen bg-[#090c12] flex items-center justify-center" dir="rtl">
+      <p className="text-xs text-gray-400">در حال آماده‌کردن تجربه…</p>
+    </div>
+  );
+}
 
 /**
  * جای خالیِ بخشی که هنوز تکه‌ی جاوااسکریپتش نرسیده.
@@ -1270,6 +1280,15 @@ function MainApp() {
    */
   // نام کوتاه و حرف اول، برای آواتار هدر
   const displayName = profile?.displayName?.trim() || '';
+
+  // دو تجربه‌ی عمومی عمداً پیش از دیوار ورود رندر می‌شوند: بازدیدکننده باید
+  // بتواند از نتیجه‌ی جست‌وجو، بدون حساب کاربری، نمونه‌ی محصول را لمس کند.
+  if (route === 'public-arena') {
+    return <Suspense fallback={<PublicPageFallback />}><DecisionArenaLanding /></Suspense>;
+  }
+  if (route === 'public-dna') {
+    return <Suspense fallback={<PublicPageFallback />}><TradeDnaLanding /></Suspense>;
+  }
 
   if (!isLoggedIn) return <LandingPage onLoginSuccess={handleLoginSuccess} backendUrl={BACKEND_URL} />;
 
