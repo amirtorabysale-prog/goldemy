@@ -36,7 +36,6 @@ const SEO_DATA = [
     name: 'تمرین رایگان ترید طلا در میدان تصمیم گلدِمی',
     description: 'یک سناریوی تعاملی با داده تاریخی واقعی برای تحلیل چارت طلا، انتخاب خرید یا فروش و مشاهده نتیجه بدون پول واقعی.',
     url: 'https://goldemy.org/gold-trading-decision-arena',
-    image: 'https://goldemy.org/assets/hugo/focused-attentive.png',
     inLanguage: 'fa-IR',
     isAccessibleForFree: true,
     educationalLevel: 'مبتدی تا متوسط',
