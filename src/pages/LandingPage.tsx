@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 
 import { useSiteContent, pick } from '../lib/useSiteContent';
-import { HugoMarketingImage } from '../marketing/HugoMarketingImage';
+import { HugoPortrait } from '../hugo/HugoPortrait';
 import { LandingHugo } from '../marketing/LandingHugo';
 
 export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
@@ -47,12 +47,15 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // هوگو باید بداند کاربر همین حالا داخلِ کدام ورودی است — تنها سیگنالی که از
+  // خودِ DOM خوانده نمی‌شود و باید بالا بیاید.
+  const [focused, setFocused] = useState(false);
 
   const phoneValid = /^09\d{9}$/.test(phone);
   const otpValid = /^\d{5}$/.test(otp);
 
   const handleSendOtp = async () => {
-    if (!phoneValid) { setError('شماره باید ۱۱ رقم و با ۰۹ شروع شود'); return; }
+    if (!phoneValid) { setError('شماره باید 11 رقم و با 09 شروع شود'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${backendUrl}/api/auth/send-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) });
@@ -62,7 +65,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
   };
 
   const handleVerifyOtp = async () => {
-    if (!otpValid) { setError('کد ۵ رقمی را وارد کنید'); return; }
+    if (!otpValid) { setError('کد 5 رقمی را وارد کنید'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${backendUrl}/api/auth/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, code: otp }) });
@@ -117,6 +120,8 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
                 value={phone}
                 onChange={(event) => { setPhone(event.target.value.replace(/\D/g, '')); if (error) setError(''); }}
                 onKeyDown={(event) => { if (event.key === 'Enter' && phoneValid && !loading) handleSendOtp(); }}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 placeholder="09123456789"
                 aria-invalid={Boolean(error)}
                 className="h-13 w-full rounded-xl border border-line bg-surface-sunken px-11 text-center font-mono text-base text-ink outline-none transition-colors placeholder:text-muted/55 focus:border-brand/60"
@@ -142,6 +147,8 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
                 value={otp}
                 onChange={(event) => { setOtp(event.target.value.replace(/\D/g, '')); if (error) setError(''); }}
                 onKeyDown={(event) => { if (event.key === 'Enter' && otpValid && !loading) handleVerifyOtp(); }}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 placeholder="12345"
                 aria-invalid={Boolean(error)}
                 className="h-13 w-full rounded-xl border border-line bg-surface-sunken px-11 text-center font-mono text-xl tracking-[.55em] text-ink outline-none transition-colors placeholder:tracking-[.35em] placeholder:text-muted/45 focus:border-brand/60"
@@ -191,7 +198,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
                 قبل از اینکه با پول واقعی معامله کنی، <span className="text-brand">تصمیم‌هایت را تمرین کن</span>
               </h1>
               <p className="mt-6 max-w-2xl text-sm leading-8 text-muted sm:text-base">
-                گلدِمی یک زمین تمرین برای معامله‌گران طلای ایران است. با ۲۵ میلیون سرمایه مجازی روی قیمت واقعی بازار معامله می‌کنی؛ هوگو هم به‌جای سیگنال‌دادن، رفتار و تصمیم‌های خودت را به تو نشان می‌دهد.
+                گلدِمی یک زمین تمرین برای معامله‌گران طلای ایران است. با 25 میلیون سرمایه مجازی روی قیمت واقعی بازار معامله می‌کنی؛ هوگو هم به‌جای سیگنال‌دادن، رفتار و تصمیم‌های خودت را به تو نشان می‌دهد.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <a href="#login" className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-sm font-black text-surface transition-colors hover:bg-brand-soft">رایگان شروع کن <ArrowLeft className="h-4 w-4" /></a>
@@ -212,7 +219,13 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
             </div>
 
             <div id="login" className="scroll-mt-24">
-              <LandingHugo step={step} loading={loading} hasError={Boolean(error)} />
+              <LandingHugo
+                step={step}
+                loading={loading}
+                hasError={Boolean(error)}
+                ready={step === 'phone' ? phoneValid : otpValid}
+                focused={focused}
+              />
               {loginCard}
             </div>
           </div>
@@ -228,9 +241,9 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
 
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {[
-                { icon: LineChart, number: '۰۱', title: 'بازار را تمرین می‌کنی', text: 'با داده و قیمت واقعی، اما سرمایه مجازی؛ همان فشار تصمیم بدون هزینه مالی.' },
-                { icon: Fingerprint, number: '۰۲', title: 'الگوی خودت را می‌بینی', text: 'Trade DNA از تکرار رفتارها می‌فهمد کجا عجله، طمع یا ترس وارد تصمیم می‌شود.' },
-                { icon: Bot, number: '۰۳', title: 'بازخورد مرتبط می‌گیری', text: 'هوگو براساس همان کاری که انجام دادی راهنمایی می‌کند، نه توصیه‌های کلی اینترنتی.' },
+                { icon: LineChart, number: '01', title: 'بازار را تمرین می‌کنی', text: 'با داده و قیمت واقعی، اما سرمایه مجازی؛ همان فشار تصمیم بدون هزینه مالی.' },
+                { icon: Fingerprint, number: '02', title: 'الگوی خودت را می‌بینی', text: 'Trade DNA از تکرار رفتارها می‌فهمد کجا عجله، طمع یا ترس وارد تصمیم می‌شود.' },
+                { icon: Bot, number: '03', title: 'بازخورد مرتبط می‌گیری', text: 'هوگو براساس همان کاری که انجام دادی راهنمایی می‌کند، نه توصیه‌های کلی اینترنتی.' },
               ].map((item) => (
                 <article key={item.title} className="group rounded-3xl border border-white/8 bg-surface-raised p-6 transition-all hover:-translate-y-1 hover:border-brand/25">
                   <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand/10 text-brand"><item.icon className="h-5 w-5" /></span><span className="font-mono text-[11px] text-muted/55">{item.number}</span></div>
@@ -270,11 +283,11 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
             <div className="grid gap-4 lg:grid-cols-2">
               <a href="/gold-trading-decision-arena" className="group grid overflow-hidden rounded-3xl border border-white/8 bg-surface-raised p-5 transition-all hover:border-brand/30 sm:grid-cols-[1fr_130px] sm:items-center sm:p-7">
                 <div><span className="text-[10px] font-black text-brand">میدان تصمیم</span><h3 className="mt-2 text-xl font-black text-ink">چارت را تحلیل کن؛ بعد آینده را پخش کن</h3><p className="mt-3 text-xs leading-7 text-muted">یک بازه تاریخی واقعی، ابزارهای کامل چارت و تصمیم خرید، فروش یا صبر.</p><span className="mt-5 inline-flex items-center gap-1.5 text-xs font-black text-brand">شروع سناریو <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" /></span></div>
-                <HugoMarketingImage mood="thinking-pondering" className="mx-auto mt-4 w-32 sm:mt-0" />
+                <HugoPortrait mood="thinking" seed={0} size={128} className="mx-auto mt-4 sm:mt-0" />
               </a>
               <a href="/trade-dna-test" className="group grid overflow-hidden rounded-3xl border border-white/8 bg-surface-raised p-5 transition-all hover:border-ai/30 sm:grid-cols-[1fr_130px] sm:items-center sm:p-7">
                 <div><span className="text-[10px] font-black text-ai-text">Trade DNA</span><h3 className="mt-2 text-xl font-black text-ink">بفهم کدام رفتار، نتیجه را تغییر می‌دهد</h3><p className="mt-3 text-xs leading-7 text-muted">هشت سؤال کوتاه و یک نمودار فوری از انضباط، ریسک، هیجان، صبر و ثبات.</p><span className="mt-5 inline-flex items-center gap-1.5 text-xs font-black text-ai-text">شروع تست <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" /></span></div>
-                <HugoMarketingImage mood="suspicious-skeptical" className="mx-auto mt-4 w-32 sm:mt-0" />
+                <HugoPortrait mood="confused" seed={1} size={128} className="mx-auto mt-4 sm:mt-0" />
               </a>
             </div>
           </div>
