@@ -85,7 +85,14 @@ const STYLES = `
  * @param {string} p.body بدنه‌ی HTML، بینِ هدر و فوتر
  * @param {Array<{label:string,href:string}>} [p.crumbs]
  */
-export function shell({ path, title, description, jsonLd, body, crumbs = [] }) {
+/**
+ * @param noindex صفحه برای کاربر باز بماند ولی از نتایج جست‌وجو بیرون برود.
+ *
+ * ⚠️ `follow` عمداً کنارش می‌ماند: صفحه ایندکس نمی‌شود ولی لینک‌هایش دنبال
+ * می‌شوند، پس اعتبار به دوره و درس‌های همسایه می‌رسد. `nofollow` این زنجیره را
+ * قطع می‌کند و دلیلی برایش نداریم.
+ */
+export function shell({ path, title, description, jsonLd, body, crumbs = [], noindex = false }) {
   const canonical = `${SITE_URL}${path}`;
 
   return `<!doctype html>
@@ -97,7 +104,7 @@ export function shell({ path, title, description, jsonLd, body, crumbs = [] }) {
 <meta name="theme-color" content="#131722" />
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}" />
-<link rel="canonical" href="${canonical}" />
+${noindex ? '<meta name="robots" content="noindex,follow" />\n' : ''}<link rel="canonical" href="${canonical}" />
 <meta property="og:type" content="article" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
