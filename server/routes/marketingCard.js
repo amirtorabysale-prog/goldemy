@@ -89,6 +89,9 @@ export default function createMarketingCardRoutes() {
       const png = renderCard({
         size,
         type: content.type,
+        // ⚠️ چیدمان از شناسه می‌آید، پس همان محتوا همیشه همان کارت را می‌دهد —
+        // پیش‌نمایشی که ادمین تأیید کرده با چیزی که منتشر می‌شود یکی می‌ماند.
+        seedKey: req.params.contentId,
         kicker: CONTENT_TYPE_LABEL[content.type] || null,
         title: content.title || '',
         body: content.body || '',

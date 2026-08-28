@@ -19,6 +19,7 @@ import {
   isAutomationEnabled, setAutomationEnabled, publishContentNow, sendTestMessage, retryContent,
 } from '../services/marketing/scheduler.js';
 import { tehranDayStart, nextTehranClockTime } from '../services/marketing/tehranTime.js';
+import { normalizeTime, MAX_SLOTS_PER_DAY, DAY_NAMES } from '../services/marketing/plan.js';
 
 const CONTENT_PAGE_SIZE = 20;
 
@@ -193,6 +194,17 @@ export function createMarketingRoutes() {
       if (!channel) return res.status(400).json({ error: 'کانال یافت نشد.' });
 
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
+
+      /**
+       * ⚠️ اعتبارسنجی *پیش* از تراکنش انجام می‌شود و ساعت هم نرمال می‌شود.
+       *
+       * 🐛 پیش‌تر کلیدِ یکتا `[channelId, dayOfWeek]` بود، یعنی هر روز دقیقاً
+       * یک ردیف. حالا ساعت جزو کلید است و اگر دو اسلاتِ یک روز ساعتِ یکسان
+       * داشته باشند، تراکنش وسطِ کار می‌شکست — پس تکراری همین‌جا گرفته
+       * می‌شود، با پیامی که می‌گوید کدام ساعت.
+       */
+      const normalized = [];
+      const seen = new Set();
       for (const item of items) {
         const dayOfWeek = Math.floor(Number(item.dayOfWeek));
         if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
@@ -201,21 +213,43 @@ export function createMarketingRoutes() {
         if (!CONTENT_TYPE_IDS.includes(item.contentType)) {
           return res.status(400).json({ error: 'نوعِ محتوا نامعتبر است.' });
         }
+        const timeOfDay = normalizeTime(item.timeOfDay);
+        if (!timeOfDay) {
+          return res.status(400).json({ error: 'ساعت را به شکلِ 09:00 بنویس.' });
+        }
+        const key = `${dayOfWeek}:${timeOfDay}`;
+        if (seen.has(key)) {
+          return res.status(400).json({ error: `${DAY_NAMES[dayOfWeek]} دو اسلات سرِ ساعتِ ${timeOfDay} دارد.` });
+        }
+        seen.add(key);
+        normalized.push({ dayOfWeek, timeOfDay, contentType: item.contentType, topic: item.topic || null, isActive: item.isActive !== false });
       }
 
+      const perDay = {};
+      for (const item of normalized) perDay[item.dayOfWeek] = (perDay[item.dayOfWeek] || 0) + 1;
+      for (const [day, count] of Object.entries(perDay)) {
+        if (count > MAX_SLOTS_PER_DAY) {
+          return res.status(400).json({ error: `${DAY_NAMES[day]} بیشتر از ${MAX_SLOTS_PER_DAY} اسلات دارد.` });
+        }
+      }
+
+      /**
+       * ⚠️ پنل کلِ برنامه را می‌فرستد، پس این جایگزینیِ کامل است نه افزودن.
+       * بدونِ `deleteMany`، اسلاتی که ادمین حذف کرده بود در دیتابیس می‌ماند و
+       * فردا محتوا می‌ساخت — در حالی که در پنل دیده نمی‌شد.
+       */
       await prisma.$transaction(async (tx) => {
-        for (const item of items) {
-          const dayOfWeek = Math.floor(Number(item.dayOfWeek));
-          await tx.marketingPlanItem.upsert({
-            where: { channelId_dayOfWeek: { channelId, dayOfWeek } },
-            create: { channelId, dayOfWeek, contentType: item.contentType, topic: item.topic || null, isActive: item.isActive !== false },
-            update: { contentType: item.contentType, topic: item.topic || null, isActive: item.isActive !== false },
-          });
+        await tx.marketingPlanItem.deleteMany({ where: { channelId } });
+        for (const item of normalized) {
+          await tx.marketingPlanItem.create({ data: { channelId, ...item } });
         }
       });
 
-      await audit(req.admin, 'marketing.plan.update', { targetId: channelId, detail: { count: items.length } });
-      const saved = await prisma.marketingPlanItem.findMany({ where: { channelId }, orderBy: { dayOfWeek: 'asc' } });
+      await audit(req.admin, 'marketing.plan.update', { targetId: channelId, detail: { count: normalized.length } });
+      const saved = await prisma.marketingPlanItem.findMany({
+        where: { channelId },
+        orderBy: [{ dayOfWeek: 'asc' }, { timeOfDay: 'asc' }],
+      });
       res.json({ items: saved });
     } catch (err) { next(err); }
   });

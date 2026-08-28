@@ -642,27 +642,69 @@ function ContentCard({ api, content: c, meta, act }: {
 // برنامه‌ریزی محتوا (هفتگی)
 // ══════════════════════════════════════════════
 
+/** یک اسلات در حافظه‌ی فرم — هنوز ذخیره نشده، پس id ندارد. */
+type Slot = { timeOfDay: string; contentType: string; topic: string; isActive: boolean };
+
+const MAX_SLOTS_PER_DAY = 8;
+
 function Planner({ api, meta }: { api: Api; meta: any }) {
   const channels = useResource<any>(api, '/marketing/channels');
   const [channelId, setChannelId] = useState('');
   const plan = useResource<any>(api, channelId ? `/marketing/plan?channelId=${channelId}` : '/marketing/plan?channelId=none', [channelId]);
-  const [rows, setRows] = useState<Record<number, { contentType: string; topic: string; isActive: boolean }>>({});
+  /**
+   * 🐛 قبلاً `Record<number, Slot>` بود — یعنی هر روز دقیقاً یک برنامه، و
+   * ساعت اصلاً در این صفحه وجود نداشت. ساعت روی *کانال* بود و برنامه‌ریز فقط
+   * اولینش را برمی‌داشت، پس همه‌ی پست‌ها سرِ یک ساعت می‌رفتند.
+   */
+  const [rows, setRows] = useState<Record<number, Slot[]>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const channel = channels.data?.channels?.find((c: any) => c.id === channelId);
+  const cap = channel?.maxPostsPerDay ?? 3;
+
   useEffect(() => {
-    const next: Record<number, { contentType: string; topic: string; isActive: boolean }> = {};
-    for (const item of plan.data?.items ?? []) next[item.dayOfWeek] = { contentType: item.contentType, topic: item.topic || '', isActive: item.isActive };
+    const next: Record<number, Slot[]> = {};
+    for (const item of plan.data?.items ?? []) {
+      (next[item.dayOfWeek] ??= []).push({
+        timeOfDay: item.timeOfDay || '09:00',
+        contentType: item.contentType,
+        topic: item.topic || '',
+        isActive: item.isActive,
+      });
+    }
+    for (const day of Object.keys(next)) next[Number(day)].sort((a, b) => a.timeOfDay.localeCompare(b.timeOfDay));
     setRows(next);
   }, [plan.data]);
+
+  const edit = (dow: number, index: number, patch: Partial<Slot>) => setRows((r) => ({
+    ...r,
+    [dow]: (r[dow] || []).map((s, i) => (i === index ? { ...s, ...patch } : s)),
+  }));
+
+  const addSlot = (dow: number) => setRows((r) => {
+    const list = r[dow] || [];
+    if (list.length >= MAX_SLOTS_PER_DAY) return r;
+    // ساعتِ پیشنهادی: دو ساعت بعد از آخرین اسلات، تا دو اسلات روی هم نیفتند.
+    const last = list.length ? Number(list[list.length - 1].timeOfDay.slice(0, 2)) : 7;
+    const hour = String(Math.min(23, last + 2)).padStart(2, '0');
+    return { ...r, [dow]: [...list, { timeOfDay: `${hour}:00`, contentType: '', topic: '', isActive: true }] };
+  });
+
+  const removeSlot = (dow: number, index: number) => setRows((r) => ({
+    ...r, [dow]: (r[dow] || []).filter((_, i) => i !== index),
+  }));
 
   const save = async () => {
     if (!channelId) return;
     setBusy(true);
+    setMessage(null);
     try {
-      const items = Object.entries(rows).filter(([, v]) => v.contentType).map(([dayOfWeek, v]) => ({ dayOfWeek: Number(dayOfWeek), ...v }));
+      const items = Object.entries(rows).flatMap(([dayOfWeek, list]) =>
+        list.filter((s) => s.contentType && s.timeOfDay).map((s) => ({ dayOfWeek: Number(dayOfWeek), ...s })));
       await api('/marketing/plan', { method: 'PUT', body: JSON.stringify({ channelId, items }) });
-      setMessage('برنامه‌ی هفتگی ذخیره شد.');
+      setMessage(`برنامه ذخیره شد — ${num(items.length)} اسلات در هفته.`);
+      plan.reload?.();
     } catch (e: any) { setMessage(e.message); }
     finally { setBusy(false); }
   };
@@ -681,20 +723,65 @@ function Planner({ api, meta }: { api: Api; meta: any }) {
         </label>
 
         {channelId && (
-          <div className="space-y-2 pt-2">
-            {WEEKDAY_LABEL.map((label, dow) => (
-              <div key={dow} className="flex items-center gap-2 bg-[#131722] border border-[#2a2e39] rounded-lg p-2">
-                <span className="w-16 shrink-0 text-[11px] font-bold text-gray-300">{label}</span>
-                <select value={rows[dow]?.contentType || ''} onChange={(e) => setRows((r) => ({ ...r, [dow]: { ...(r[dow] || { topic: '', isActive: true }), contentType: e.target.value } }))} className={input}>
-                  <option value="">— بدون برنامه —</option>
-                  {meta?.contentTypes?.map((t: any) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                </select>
-                <input value={rows[dow]?.topic || ''} onChange={(e) => setRows((r) => ({ ...r, [dow]: { ...(r[dow] || { contentType: '', isActive: true }), topic: e.target.value } }))} placeholder="موضوعِ ثابت (اختیاری)" className={input} />
-                {rows[dow]?.contentType && (
-                  <Toggle value={rows[dow]?.isActive !== false} onChange={(v) => setRows((r) => ({ ...r, [dow]: { ...r[dow], isActive: v } }))} />
-                )}
-              </div>
-            ))}
+          <div className="space-y-3 pt-3">
+            <p className="text-[11px] leading-6 text-gray-400">
+              هر روز می‌تواند چند اسلات داشته باشد و هر اسلات ساعتِ خودش را دارد.
+              سرِ ساعتِ هر اسلات، محتوا ساخته و برای تأیید فرستاده می‌شود.
+            </p>
+
+            {WEEKDAY_LABEL.map((label, dow) => {
+              const list = rows[dow] || [];
+              const active = list.filter((s) => s.isActive && s.contentType).length;
+              return (
+                <div key={dow} className="bg-[#131722] border border-[#2a2e39] rounded-lg p-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-gray-200">{label}</span>
+                    <div className="flex items-center gap-2">
+                      {/* ⚠️ تناقضِ «اسلات بیشتر از سقفِ انتشار» باید همین‌جا دیده
+                          شود. وگرنه ادمین شش اسلات می‌گذارد و بعد فقط سه‌تا
+                          منتشر می‌شوند، بدونِ هیچ توضیحی. */}
+                      {active > cap && (
+                        <span className="text-[10px] text-alert">{num(active)} اسلات · سقفِ کانال {num(cap)}</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => addSlot(dow)}
+                        disabled={list.length >= MAX_SLOTS_PER_DAY}
+                        className="text-[10px] px-2 py-1 rounded-md border border-[#363a45] text-gray-300 hover:text-white disabled:opacity-30 cursor-pointer"
+                      >+ اسلات</button>
+                    </div>
+                  </div>
+
+                  {list.length === 0 && <p className="text-[10px] text-gray-500">این روز چیزی ساخته نمی‌شود.</p>}
+
+                  {list.map((slot, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input
+                        value={slot.timeOfDay} dir="ltr" placeholder="09:00" maxLength={5}
+                        onChange={(e) => edit(dow, i, { timeOfDay: e.target.value })}
+                        className={`${input} w-20 shrink-0 text-center font-mono`}
+                      />
+                      <select value={slot.contentType} onChange={(e) => edit(dow, i, { contentType: e.target.value })} className={input}>
+                        <option value="">— نوع را انتخاب کن —</option>
+                        {meta?.contentTypes?.map((t: any) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                      </select>
+                      <input
+                        value={slot.topic} placeholder="موضوعِ ثابت (اختیاری)"
+                        onChange={(e) => edit(dow, i, { topic: e.target.value })}
+                        className={input}
+                      />
+                      <Toggle value={slot.isActive} onChange={(v) => edit(dow, i, { isActive: v })} />
+                      <button
+                        type="button" aria-label="برداشتنِ اسلات"
+                        onClick={() => removeSlot(dow, i)}
+                        className="shrink-0 px-2 py-1 rounded-md text-[11px] text-gray-500 hover:text-down-text cursor-pointer"
+                      >✕</button>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+
             <button disabled={busy} onClick={save} className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black cursor-pointer">
               {busy ? '…' : 'ذخیره‌ی برنامه'}
             </button>

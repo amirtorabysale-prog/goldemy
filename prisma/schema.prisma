@@ -1173,18 +1173,38 @@ model MarketingContent {
   failureCode       String?
   failureMessage    String?
   retryCount        Int       @default(0)
+  /**
+   * کدام اسلاتِ برنامه این را ساخت.
+   *
+   * ⚠️ برای idempotency لازم است. پیش‌تر شرطِ «امروز قبلاً ساخته شده؟» فقط
+   * کانال را می‌دید، پس با چند اسلات در روز، اسلاتِ دوم به بعد بی‌صدا رد
+   * می‌شدند. حالا شرط به‌ازای *اسلات* بررسی می‌شود.
+   */
+  planItemId        String?
+  /**
+   * شناسه‌ی دسته‌ی تولید — همه‌ی نسخه‌هایی که در یک فراخوانِ مدل ساخته شدند.
+   *
+   * 🐛 مدل چند نسخه تولید می‌کرد و برنامه‌ریز فقط `variants[0]` را نگه
+   * می‌داشت و بقیه را دور می‌ریخت. نتیجه این بود که رد کردنِ یک پیش‌نویس
+   * بن‌بست می‌شد: هیچ گزینه‌ی بعدی‌ای وجود نداشت که نشان داده شود.
+   */
+  batchId           String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  channel MarketingChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channel  MarketingChannel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  planItem MarketingPlanItem? @relation(fields: [planItemId], references: [id], onDelete: SetNull)
 
   @@index([channelId, status])
   @@index([status, scheduledAt])
+  @@index([batchId, status])
+  @@index([planItemId, createdAt])
 }
 
 /**
- * برنامه‌ریزیِ هفتگیِ محتوا — یک نوع‌محتوا به‌ازای هر روزِ هفته برای هر کانال.
- * planner.js روزانه از روی همین جدول Draft می‌سازد (server/services/marketing/planner.js).
+ * برنامه‌ریزیِ هفتگیِ محتوا — چند اسلات به‌ازای هر روزِ هفته برای هر کانال،
+ * هرکدام با نوعِ محتوا و ساعتِ خودش. planner.js روزانه از روی همین جدول
+ * Draft می‌سازد (server/services/marketing/planner.js).
  */
 model MarketingPlanItem {
   id          String   @id @default(cuid())
@@ -1193,13 +1213,29 @@ model MarketingPlanItem {
   dayOfWeek   Int
   contentType String
   topic       String?
+  /**
+   * ساعتِ انتشارِ همین اسلات — "HH:MM" در Asia/Tehran.
+   *
+   * ⚠️ پیش‌تر ساعت روی *کانال* بود (`preferredTimes`) و برنامه‌ریز فقط
+   * اولینش را برمی‌داشت. یعنی هرچند ساعت که می‌نوشتی، همه‌ی پست‌ها سرِ ساعتِ
+   * اول منتشر می‌شدند. حالا ساعت مالِ خودِ اسلات است.
+   */
+  timeOfDay   String   @default("09:00")
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   channel MarketingChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  drafts  MarketingContent[]
 
-  @@unique([channelId, dayOfWeek])
+  /**
+   * ⚠️ کلیدِ یکتا قبلاً `[channelId, dayOfWeek]` بود — یعنی هر روز دقیقاً یک
+   * پست، و «شش پست در روز» از نظرِ ساختارِ داده *غیرممکن*. حالا ساعت هم جزو
+   * کلید است: هر روز می‌تواند چند اسلات داشته باشد، ولی دو اسلات نمی‌توانند
+   * سرِ یک ساعت باشند.
+   */
+  @@unique([channelId, dayOfWeek, timeOfDay])
+  @@index([dayOfWeek, isActive])
 }
 
 /**
