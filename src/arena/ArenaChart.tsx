@@ -458,7 +458,7 @@ export function ArenaChart({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-col lg:flex-row gap-2">
+      <div className="flex flex-col lg:flex-row gap-2 min-w-0">
         <ChartToolRail
           tool={tool}
           onPick={pickTool}
@@ -479,7 +479,11 @@ export function ArenaChart({
         />
 
         <div className={`relative flex-1 min-w-0 ${dragging ? '[&_canvas]:cursor-grabbing' : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''}`}>
-          <div ref={boxRef} className="w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
+          {/* ⚠️ ارتفاعِ موبایل عمداً بلندتر از دسکتاپ‌نسبت است. روی صفحه‌ی
+              باریک، عرض را ویوپورت تعیین می‌کند و کاری‌اش نمی‌شود کرد؛ تنها
+              اهرمِ باقی‌مانده برای اینکه چارت کوچک حس نشود، ارتفاع است.
+              دسکتاپ (sm به بالا) دست‌نخورده مانده. */}
+          <div ref={boxRef} className="w-full h-[420px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
 
           <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 

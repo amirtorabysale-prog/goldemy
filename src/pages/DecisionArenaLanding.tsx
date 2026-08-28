@@ -203,8 +203,15 @@ export function DecisionArenaLanding() {
             </div>
 
             <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
-              <div className="space-y-3">
-                <div className="rounded-2xl border border-white/8 bg-[#0d1118] p-2 sm:p-3">
+              {/* ⚠️ min-w-0 روی آیتمِ گرید حیاتی است: پیش‌فرضِ هر آیتمِ گرید
+                  min-width:auto است، پس زیرِ عرضِ محتوایش جمع نمی‌شود. ریلِ
+                  ابزارِ چارت ۴۵۸ پیکسل محتوا دارد و همین یک قاعده باعث می‌شد
+                  کلِ ستون روی موبایل ۴۷۷ پیکسل شود — داخلِ ظرفی ۳۵۲ پیکسلی. */}
+              <div className="space-y-3 min-w-0">
+                {/* روی موبایل کارت از حاشیه‌ی افقیِ بخش بیرون می‌زند تا چارت
+                    کلِ عرضِ صفحه را بگیرد، نه عرضِ منهای padding. از sm به بعد
+                    دقیقاً همان چیزی است که بود. */}
+                <div className="-mx-4 rounded-none border-y border-white/8 bg-[#0d1118] p-2 sm:mx-0 sm:rounded-2xl sm:border sm:p-3">
                   <ArenaChart candles={visibleCandles} marks={marks} contextCount={initialVisibleCandles} timeframe={PUBLIC_ARENA_SCENARIO.timeframeMinutes} analysisKey={PUBLIC_ARENA_SCENARIO.id} cursor={Math.max(0, visibleCount - initialVisibleCandles)} trades={trades} events={events} />
                 </div>
                 <p className="text-[11px] leading-5 text-gray-500">این همان چارت و مجموعه ابزار میدان تصمیم داخل گلدِمی است. داده‌ها یک‌بار از بازار واقعی دریافت و داخل همین صفحه ذخیره شده‌اند؛ هنگام استفاده هیچ سرویس یا API پولی فراخوانی نمی‌شود.</p>
