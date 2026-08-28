@@ -1,0 +1,48 @@
+name: Temporary public arena data fetch
+on:
+  push:
+    branches:
+      - feature/public-pages-hugo-real-chart
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch official Coinbase PAXG-USD candles
+        shell: bash
+        run: |
+          node <<'NODE'
+          const candidates = ['2025-04-10', '2025-04-11', '2025-04-21', '2025-06-13'];
+          const oneDay = 24 * 60 * 60 * 1000;
+          for (const date of candidates) {
+            const start = new Date(date + 'T00:00:00.000Z');
+            const end = new Date(start.getTime() + oneDay);
+            const url = new URL('https://api.exchange.coinbase.com/products/PAXG-USD/candles');
+            url.searchParams.set('granularity', '900');
+            url.searchParams.set('start', start.toISOString());
+            url.searchParams.set('end', end.toISOString());
+            const response = await fetch(url, { headers: { 'User-Agent': 'Goldemy public arena dataset builder' } });
+            if (!response.ok) throw new Error(date + ': Coinbase HTTP ' + response.status);
+            const rows = await response.json();
+            const candles = rows.map((r) => ({
+              time: Number(r[0]),
+              low: Number(r[1]),
+              high: Number(r[2]),
+              open: Number(r[3]),
+              close: Number(r[4]),
+            })).sort((a, b) => a.time - b.time);
+            const stats = {
+              date,
+              count: candles.length,
+              first: candles[0]?.open,
+              last: candles.at(-1)?.close,
+              low: Math.min(...candles.map((c) => c.low)),
+              high: Math.max(...candles.map((c) => c.high)),
+            };
+            console.log('STATS ' + JSON.stringify(stats));
+            console.log('DATA ' + date + ' ' + Buffer.from(JSON.stringify(candles)).toString('base64'));
+          }
+          NODE
