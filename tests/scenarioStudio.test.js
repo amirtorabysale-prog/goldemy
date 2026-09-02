@@ -25,7 +25,7 @@ test('preview is local-only and never calls an attempt endpoint', async () => {
 test('scenario creation is forced to DRAFT on the server', async () => {
   const source = await readFile(new URL('../server/routes/admin.js', import.meta.url), 'utf8');
   assert.match(source, /published: false, status: 'DRAFT', publishedAt: null/);
-  assert.match(source, /router\.use\(authMiddleware, requireAdmin\)/);
+  assert.match(source, /router\.use\(authMiddleware, requireAdmin, requireScope\(\)\)/);
 });
 
 test('version snapshots retain Scenario Studio configuration', async () => {

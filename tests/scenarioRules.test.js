@@ -40,7 +40,7 @@ test('attempt snapshot contains all authored rules and weights', () => {
 
 test('admin APIs include immutable publish and independent clone; preview creates no attempt', async () => {
   const admin = await readFile(new URL('../server/routes/admin.js', import.meta.url), 'utf8');
-  assert.match(admin, /router\.use\(authMiddleware, requireAdmin\)/); assert.match(admin, /scenarios\/:id\/clone/); assert.match(admin, /scenarios\/:id\/publish/);
+  assert.match(admin, /router\.use\(authMiddleware, requireAdmin, requireScope\(\)\)/); assert.match(admin, /scenarios\/:id\/clone/); assert.match(admin, /scenarios\/:id\/publish/);
   assert.match(admin, /rows\.map\(describeAdminScenario\)/); assert.match(admin, /checklist\.message/);
   assert.match(admin, /status: 'PUBLISHED', published: true, publishedAt: new Date\(\)/);
   const ui = await readFile(new URL('../src/pages/AdminPanel.tsx', import.meta.url), 'utf8');

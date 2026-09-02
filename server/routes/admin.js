@@ -13,7 +13,7 @@
 import express from 'express';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { requireAdmin, audit, isBootstrapAdmin } from '../middleware/requireAdmin.js';
+import { requireAdmin, requireScope, audit, isBootstrapAdmin } from '../middleware/requireAdmin.js';
 import { overview, dailySeries, healthReport, tehranDayStart } from '../services/adminStats.js';
 import { INITIAL_RIAL_BALANCE, computePortfolio } from '../services/portfolio.js';
 import { detectPatterns } from '../services/patterns.js';
@@ -38,6 +38,7 @@ import { reliabilityHealth } from '../services/reliability.js';
 import { listIncidents, updateIncidentStatus, INCIDENT_STATUSES } from '../services/incidents.js';
 import { SEVERITY_LEVELS } from '../services/severity.js';
 import { summarizeTourAnalytics } from '../services/hugoTour.js';
+import { PRESETS, SECTIONS, fullScopes, normalizeScopes } from '../services/adminScopes.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -45,7 +46,7 @@ const REPORT_PAGE_SIZE = 25;
 export function createAdminRoutes({ getTick, getWsClientCount }) {
   const router = express.Router();
   router.use(express.text({ type: ['text/csv', 'application/csv'], limit: '2mb' }));
-  router.use(authMiddleware, requireAdmin);
+  router.use(authMiddleware, requireAdmin, requireScope());
 
   /** قابلیت‌های خطرناک هر بار از محیط سرور خوانده می‌شوند؛ فرانت‌اند مرجع مجوز نیست. */
   const adminCapabilities = () => ({ testCleanup: adminTestCleanupEnabled() });
@@ -53,7 +54,17 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
   /** آیا کاربر جاری ادمین است — فرانت‌اند با این تصمیم می‌گیرد منو را نشان بدهد. */
   router.get('/me', (req, res) => {
     res.json({
-      admin: { id: req.admin.id, phone: req.admin.phone, role: 'admin', bootstrap: req.admin.bootstrap },
+      admin: {
+        id: req.admin.id,
+        phone: req.admin.phone,
+        role: 'admin',
+        bootstrap: req.admin.bootstrap,
+        // ⚠️ رابط با همین تصمیم می‌گیرد کدام تب را نشان بدهد — ولی مرجعِ مجوز
+        // نیست. هر درخواست دوباره سمت سرور سنجیده می‌شود؛ دستکاری این مقدار در
+        // مرورگر فقط تبی می‌سازد که همه‌ی درخواست‌هایش ۴۰۳ می‌گیرد.
+        scopes: req.admin.scopes,
+      },
+      sections: SECTIONS,
       capabilities: adminCapabilities(),
     });
   });
@@ -218,9 +229,67 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         return res.status(400).json({ error: 'این شماره در ADMIN_PHONES تعریف شده و از اینجا قابل تغییر نیست.' });
       }
 
-      await prisma.user.update({ where: { id }, data: { role } });
-      await audit(req.admin, 'role.change', { targetId: id, targetPhone: target.phone, detail: { from: target.role, to: role } });
-      res.json({ ok: true, role });
+      // ⚠️ ادمینِ تازه با دستِ خالی وارد می‌شود، نه با همه‌چیز. اگر ارشد
+      // دسترسی نداده باشد، پنل را باز می‌کند و هیچ تبی نمی‌بیند — که درست
+      // است: دسترسی باید آگاهانه داده شود، نه پیش‌فرض باشد.
+      // و با تنزل به کاربر، دسترسی‌ها پاک می‌شوند تا اگر روزی دوباره ادمین شد،
+      // دسترسیِ قدیمی‌اش بی‌سروصدا برنگردد.
+      const scopes = role === 'admin' ? normalizeScopes(req.body?.scopes) : {};
+
+      await prisma.user.update({ where: { id }, data: { role, adminScopes: scopes } });
+      await audit(req.admin, 'role.change', { targetId: id, targetPhone: target.phone, detail: { from: target.role, to: role, scopes } });
+      res.json({ ok: true, role, scopes });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ── سطح‌بندی دسترسی ادمین‌ها ──
+   *
+   * ⚠️ هر دو مسیر در `SUPER_ONLY` هستند و `requireScope` پیش از رسیدن به
+   * این‌جا هر کسی جز ارشد را رد می‌کند. اگر این‌طور نبود، ادمینِ محدود
+   * می‌توانست دسترسیِ خودش را بالا ببرد و کلِ سطح‌بندی بی‌معنی می‌شد.
+   */
+  router.get('/admins', async (_req, res, next) => {
+    try {
+      const rows = await prisma.user.findMany({
+        where: { role: 'admin' },
+        select: { id: true, phone: true, displayName: true, adminScopes: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      res.json({
+        // ارشدها از متغیر محیطی می‌آیند و ممکن است اصلاً `role=admin` نباشند،
+        // پس جداگانه علامت می‌خورند.
+        admins: rows.map((u) => ({
+          id: u.id,
+          phone: u.phone,
+          displayName: u.displayName,
+          bootstrap: isBootstrapAdmin(u.phone),
+          scopes: isBootstrapAdmin(u.phone) ? fullScopes() : normalizeScopes(u.adminScopes),
+          createdAt: u.createdAt,
+        })),
+        sections: SECTIONS,
+        presets: PRESETS,
+      });
+    } catch (err) { next(err); }
+  });
+
+  router.post('/users/:id/scopes', async (req, res, next) => {
+    try {
+      const id = req.params.id;
+      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, phone: true, role: true, adminScopes: true } });
+      if (!target) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+      if (target.role !== 'admin') return res.status(400).json({ error: 'این کاربر ادمین نیست. اول نقشش را ادمین کن.' });
+      if (isBootstrapAdmin(target.phone)) {
+        return res.status(400).json({ error: 'این شماره مدیر ارشد است و دسترسی‌اش از ADMIN_PHONES می‌آید، نه از اینجا.' });
+      }
+
+      const scopes = normalizeScopes(req.body?.scopes);
+      await prisma.user.update({ where: { id }, data: { adminScopes: scopes } });
+      await audit(req.admin, 'admin.scopes', {
+        targetId: id, targetPhone: target.phone,
+        detail: { from: normalizeScopes(target.adminScopes), to: scopes },
+      });
+      res.json({ ok: true, scopes });
     } catch (err) { next(err); }
   });
 
