@@ -5,13 +5,21 @@
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
+import { fullScopes } from '../server/services/adminScopes.js';
 const base = process.env.GOLDEMY_URL || 'http://127.0.0.1:3999';
 let { USER_TOKEN: user, ADMIN_TOKEN: admin, LESSON_ID: lessonId } = process.env;
 const prisma = new PrismaClient();
 if (!user || !admin || !lessonId) {
   const suffix = Date.now();
   const userRow = await prisma.user.create({ data: { phone: `e2e-user-${suffix}`, isVerified: true } });
-  const adminRow = await prisma.user.create({ data: { phone: `e2e-admin-${suffix}`, role: 'admin', isVerified: true } });
+  // ⚠️ `role: 'admin'` دیگر به‌تنهایی هیچ دری باز نمی‌کند. از وقتی دسترسی
+  // بخش‌به‌بخش شد (`server/services/adminScopes.js`)، ادمینی که در
+  // `ADMIN_PHONES` نیست فقط همان بخش‌هایی را می‌بیند که به او داده شده — و
+  // شماره‌ی این ادمینِ ساختگی هیچ‌وقت آنجا نیست. بدونِ این خط، درخواستِ
+  // `/api/admin/questions/quality` پایین‌تر ۴۰۳ می‌گیرد.
+  const adminRow = await prisma.user.create({
+    data: { phone: `e2e-admin-${suffix}`, role: 'admin', isVerified: true, adminScopes: fullScopes() },
+  });
   const course = await prisma.course.create({ data: { slug: `e2e-${suffix}`, title: 'E2E', published: true } });
   const lesson = await prisma.lesson.create({ data: { courseId: course.id, skill: `e2e-${suffix}`, title: 'E2E lesson', published: true, exerciseRequired: false, arenaRequired: false } });
   // ⚠️ سؤال دیگر عضو یک درس نیست، عضو بانک است؛ پیوند با درس از LessonQuestion

@@ -228,3 +228,20 @@ test('گارد: روترِ بازاریابی بخشِ ثابت می‌گیرد'
   assert.equal(call(marketer), 'next');
   assert.equal(call(other), 403);
 });
+
+/**
+ * ⚠️ این تست از یک شکستِ واقعیِ CI جلوگیری می‌کند که یک بار پیش آمد.
+ *
+ * `tests/educationJourney.e2e.mjs` یک ادمینِ ساختگی با شماره‌ی تصادفی می‌سازد.
+ * آن شماره هیچ‌وقت در `ADMIN_PHONES` نیست، پس از وقتی دسترسی بخش‌به‌بخش شد،
+ * `role: 'admin'` به‌تنهایی هیچ دری باز نمی‌کند و درخواستِ ادمینیِ آن تست ۴۰۳
+ * می‌گیرد — با پیامی که هیچ ربطی به موضوعِ آن تست ندارد.
+ */
+test('ادمینِ ساختگیِ تستِ E2E دسترسی می‌گیرد، نه فقط نقش', () => {
+  const e2e = readFileSync(new URL('../tests/educationJourney.e2e.mjs', import.meta.url), 'utf8');
+  assert.match(e2e, /role: 'admin'/, 'ساختارِ تستِ E2E عوض شده — این نگهبان را به‌روز کن');
+  assert.match(
+    e2e, /adminScopes:\s*fullScopes\(\)/,
+    'ادمینِ E2E باید adminScopes بگیرد وگرنه همه‌ی مسیرهای ادمین برایش ۴۰۳ می‌شوند',
+  );
+});
