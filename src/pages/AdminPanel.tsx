@@ -23,6 +23,7 @@ import { ContentManager } from './admin/ContentManager';
 import { ReliabilityCenter } from './admin/ReliabilityCenter';
 import { MarketingCenter } from './admin/MarketingCenter';
 import { HugoTourAnalytics } from './admin/HugoTourAnalytics';
+import { AdminAccess, allows, type Scopes, type Section } from './admin/AdminAccess';
 import { dateTime, dateTimeFull, num } from '../lib/format';
 
 
@@ -84,6 +85,47 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
   // به‌اندازه‌ی کافی تازه باشد بدون اینکه هر کلیک یک درخواست اضافه بزند.
   useEffect(() => { reloadOpenReports(); }, [reloadOpenReports]);
 
+  /**
+   * ── دسترسی بخش‌به‌بخش ──
+   *
+   * ⚠️ فهرستِ بخش‌ها و نگاشتِ تب→بخش از سرور می‌آید، نه از این فایل. اگر کپی
+   * می‌شد، اولین بخشی که سمت سرور اضافه یا جابه‌جا می‌شد این‌جا از قلم می‌افتاد
+   * و تبی برای همیشه پنهان می‌ماند بدون اینکه کسی بفهمد چرا.
+   */
+  const [me, setMe] = useState<{ scopes: Scopes; bootstrap: boolean } | null>(null);
+  const [sections, setSections] = useState<Section[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api('/me').then((d) => {
+      if (cancelled) return;
+      setMe({ scopes: (d?.admin?.scopes ?? {}) as Scopes, bootstrap: Boolean(d?.admin?.bootstrap) });
+      setSections(Array.isArray(d?.sections) ? d.sections : []);
+    }).catch(() => {
+      // ⚠️ خطا یعنی «هیچ دسترسی‌ای»، نه «همه‌ی دسترسی‌ها». اگر برعکس بود، یک
+      // قطعیِ لحظه‌ایِ شبکه همه‌ی تب‌ها را به همه نشان می‌داد.
+      if (!cancelled) setMe({ scopes: {}, bootstrap: false });
+    });
+    return () => { cancelled = true; };
+  }, [api]);
+
+  const tabSection = useMemo(
+    () => Object.fromEntries(sections.flatMap((s) => (s.tabs ?? [s.id]).map((t) => [t, s.id]))) as Record<string, string>,
+    [sections],
+  );
+
+  const visibleTabs = useMemo(() => {
+    if (!me) return [];
+    if (me.bootstrap) return TABS;
+    return TABS.filter((t) => allows(me.scopes, tabSection[t.id] ?? null, 'view'));
+  }, [me, tabSection]);
+
+  // تبِ فعلی اگر دیگر مجاز نیست، به اولین تبِ مجاز می‌رود — نه اینکه صفحه‌ای
+  // بماند که همه‌ی درخواست‌هایش ۴۰۳ می‌گیرند.
+  useEffect(() => {
+    if (visibleTabs.length && !visibleTabs.some((t) => t.id === tab)) setTab(visibleTabs[0].id);
+  }, [visibleTabs, tab]);
+
   return (
     <div className="min-h-screen bg-[#131722] text-white" dir="rtl">
       <header className="border-b border-[#2a2e39] bg-[#1e222d] px-4 py-3 flex items-center justify-between gap-3">
@@ -97,7 +139,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
       </header>
 
       <nav className="border-b border-[#2a2e39] bg-[#1e222d]/60 px-2 flex overflow-x-auto">
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button
             key={t.id}
             onClick={() => { setTab(t.id); setSelectedUser(null); if (t.id === 'studio') setStudioScenarioId(null); }}
@@ -114,11 +156,30 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
       </nav>
 
       <main className="p-4 max-w-6xl mx-auto">
+        {/* me هنوز نیامده: نه تب، نه محتوا — وگرنه یک لحظه همه‌ی تب‌ها دیده
+            می‌شوند و بعد ناپدید، که شبیهِ خرابی است. */}
+        {!me && <p className="py-16 text-center text-[12px] text-gray-400">در حال خواندن دسترسی‌ها…</p>}
+
+        {me && visibleTabs.length === 0 && (
+          <div className="mx-auto max-w-md py-16 text-center">
+            <p className="text-[13px] font-bold text-white">هنوز به هیچ بخشی دسترسی نداری.</p>
+            <p className="mt-2 text-[12px] leading-7 text-gray-400">
+              حسابت ادمین هست، ولی مدیر ارشد هنوز مشخص نکرده کدام بخش‌ها را ببینی.
+              از او بخواه از تبِ «کاربران» دسترسی‌هایت را بدهد.
+            </p>
+          </div>
+        )}
+
+        {me && visibleTabs.length > 0 && <>
         {tab === 'overview' && <Overview api={api} />}
         {tab === 'quality' && <QuestionQuality api={api} />}
         {tab === 'users' && (selectedUser
           ? <UserDetail api={api} id={selectedUser} onBack={() => setSelectedUser(null)} />
-          : <UserList api={api} onOpen={setSelectedUser} />)}
+          : <div className="space-y-4">
+              {/* فقط ارشد — سرور هم مستقل بررسی می‌کند (SUPER_ONLY) */}
+              {me.bootstrap && <AdminAccess api={api} />}
+              <UserList api={api} onOpen={setSelectedUser} />
+            </div>)}
         {tab === 'announce' && <Announcements api={api} />}
         {tab === 'support' && <SupportReports api={api} onChange={reloadOpenReports} />}
         {tab === 'lessons' && <Lessons api={api} />}
@@ -138,6 +199,7 @@ export function AdminPanel({ token, onExit }: { token: string; onExit: () => voi
         {tab === 'hugoTour' && <HugoTourAnalytics api={api} />}
         {tab === 'reliability' && <ReliabilityCenter api={api} />}
         {tab === 'audit' && <AuditLog api={api} />}
+        </>}
       </main>
     </div>
   );

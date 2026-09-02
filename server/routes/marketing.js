@@ -9,7 +9,7 @@
 import express from 'express';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { requireAdmin, audit } from '../middleware/requireAdmin.js';
+import { requireAdmin, requireScope, audit } from '../middleware/requireAdmin.js';
 import { validateChannelInput } from '../services/marketing/channels.js';
 import { CONTENT_TYPES, CONTENT_TYPE_IDS, CONTENT_STATUSES, ALWAYS_REQUIRE_APPROVAL, FULL_AUTO_ELIGIBLE } from '../services/marketing/contentTypes.js';
 import { checkContentQuality, QUALITY_THRESHOLD } from '../services/marketing/qualityCheck.js';
@@ -31,7 +31,7 @@ function nextPreferredTime(preferredTimes) {
 
 export function createMarketingRoutes() {
   const router = express.Router();
-  router.use(authMiddleware, requireAdmin);
+  router.use(authMiddleware, requireAdmin, requireScope('marketing'));
 
   // ══════════════════════════════════════════════
   // فرادادهٔ ثابت — برای ساختِ فرم‌های فرانت‌اند
