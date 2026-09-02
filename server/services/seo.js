@@ -22,6 +22,31 @@
 import { learnSeoPages } from './seo/learnPages.js';
 import { SITE_URL, SITE_NAME as SITE } from './seo/site.js';
 
+/**
+ * ظاهرِ متنِ پیش از سوار شدنِ React.
+ *
+ * ⚠️ کلاسِ تیلویند عمداً استفاده نمی‌شود: تیلویند ۴ فقط کلاس‌هایی را می‌سازد
+ * که در فایل‌های اسکن‌شده ببیند، و `server/` جزو آن‌ها نیست. کلاسی که این‌جا
+ * بنویسی ممکن است امروز کار کند (چون جای دیگری هم استفاده شده) و فردا با حذفِ
+ * آن استفاده بی‌صدا ناپدید شود. متغیرهای CSS چنین وابستگی‌ای ندارند — در
+ * `:root` تعریف شده‌اند و همیشه هستند.
+ *
+ * دامنه‌اش `#root > main` است، پس با سوار شدنِ برنامه همراهِ خودِ fallback
+ * پاک می‌شود و هیچ ردی روی رابط واقعی نمی‌گذارد.
+ */
+const FALLBACK_STYLE = `<style>
+  #root > main { max-width: 56rem; margin: 0 auto; padding: 2rem 1rem 3rem; }
+  #root > main h1 { font-size: 2rem; line-height: 1.4; color: var(--color-ink); margin: 0 0 1.5rem; }
+  #root > main h2 { font-size: 1.25rem; line-height: 1.5; color: var(--color-ink); margin: 2.5rem 0 .75rem; }
+  #root > main h3 { font-size: 1rem; line-height: 1.5; color: var(--color-ink); margin: 1.5rem 0 .5rem; }
+  #root > main p { line-height: 1.8; color: var(--color-muted); margin: 0 0 1rem; }
+  #root > main ul, #root > main ol { line-height: 1.8; color: var(--color-muted); padding-inline-start: 1.25rem; margin: 0 0 1rem; }
+  #root > main li { margin-bottom: .5rem; }
+  #root > main strong { color: var(--color-ink-2); }
+  #root > main a { color: var(--color-brand); }
+  #root > main nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: 2.5rem; font-size: .875rem; color: var(--color-muted); }
+</style>`;
+
 const DEFAULT_DESCRIPTION =
   'گلدِمی (Goldemy) | اولین پلتفرم هوشمند آموزش ترید طلای آبشده در ایران. یادگیری تحلیل تکنیکال طلا، مدیریت سرمایه و تمرین در شبیه‌ساز معاملات با دیتای زنده بازار (مظنه و انس).';
 
@@ -38,6 +63,61 @@ const BASE_PAGES = {
     indexable: true,
     title: `${SITE} | آکادمی هوشمند معامله‌گران طلای آبشده ایران`,
     description: DEFAULT_DESCRIPTION,
+    /**
+     * 🐛 صفحه‌ی اصلیِ سایت تا امروز برای خزنده **صفر کلمه** متن داشت: بدنه‌ی
+     * HTML فقط `<div id="root"></div>` بود و کلِ متن بعد از اجرای جاوااسکریپت
+     * می‌آمد. گوگل ایندکسش کرده بود، ولی فقط از راهِ رندرِ جاوااسکریپت — که
+     * صفِ دوم است و هیچ تضمینی ندارد. دو صفحه‌ی تعاملیِ دیگر از قبل
+     * `fallbackHtml` داشتند؛ `/` جا مانده بود.
+     *
+     * ⚠️ متن **عیناً** از `src/pages/LandingPage.tsx` برداشته شده، نه بازنویسی
+     * شده. اگر با چیزی که کاربر می‌بیند فرق داشت، cloaking بود.
+     * `tests/landingPage.test.js` هر دو فایل را می‌خواند و اگر از هم جدا
+     * افتادند می‌شکند — همان الگوی `tests/chartTokens.test.js`.
+     */
+    fallbackHtml: `<main dir="rtl">
+      <h1>قبل از اینکه با پول واقعی معامله کنی، تصمیم‌هایت را تمرین کن</h1>
+      <p>گلدِمی یک زمین تمرین برای معامله‌گران طلای ایران است. با 25 میلیون سرمایه مجازی روی قیمت واقعی بازار معامله می‌کنی؛ هوگو هم به‌جای سیگنال‌دادن، رفتار و تصمیم‌های خودت را به تو نشان می‌دهد.</p>
+      <ul>
+        <li><strong>قیمت واقعی</strong> — مظنه، اونس و دلار بازار</li>
+        <li><strong>ریسک مجازی</strong> — اشتباه بدون زیان واقعی</li>
+        <li><strong>رفتار قابل‌اندازه‌گیری</strong> — ترس، طمع، صبر و انضباط</li>
+      </ul>
+
+      <h2>فقط نمودار نمی‌بینی؛ خودت را وسط تصمیم می‌بینی</h2>
+      <p>آموزش، تمرین و بازخورد رفتاری در یک مسیر به هم متصل‌اند تا دانسته‌هایت به مهارت تبدیل شوند.</p>
+      <ul>
+        <li><strong>بازار را تمرین می‌کنی</strong> — با داده و قیمت واقعی، اما سرمایه مجازی؛ همان فشار تصمیم بدون هزینه مالی.</li>
+        <li><strong>الگوی خودت را می‌بینی</strong> — Trade DNA از تکرار رفتارها می‌فهمد کجا عجله، طمع یا ترس وارد تصمیم می‌شود.</li>
+        <li><strong>بازخورد مرتبط می‌گیری</strong> — هوگو براساس همان کاری که انجام دادی راهنمایی می‌کند، نه توصیه‌های کلی اینترنتی.</li>
+      </ul>
+
+      <h2>هر مرحله، جواب یک سؤال واقعی معامله‌گر</h2>
+      <p>از اولین معامله تا پیدا کردن الگوهای رفتاری، مسیر کوتاه و قابل‌فهم می‌ماند. هوگو در هر مرحله فقط همان چیزی را می‌گوید که همان لحظه لازم داری.</p>
+      <ol>
+        <li><strong>معامله کن</strong> — در ترمینال تمرینی و با قیمت بازار.</li>
+        <li><strong>دلیل را ثبت کن</strong> — قبل و بعد معامله، منطق و احساست را بنویس.</li>
+        <li><strong>الگو را پیدا کن</strong> — تصمیم‌های تکراری به Trade DNA تبدیل می‌شوند.</li>
+        <li><strong>تمرین بعدی را بگیر</strong> — هوگو نقطه ضعف را به یک تمرین عملی وصل می‌کند.</li>
+      </ol>
+
+      <h2>دو تجربه رایگان برای شناخت گلدِمی</h2>
+      <p>بدون شماره موبایل وارد یک سناریوی واقعی شو یا تصویر اولیه رفتار معاملاتی خودت را ببین.</p>
+      <h3><a href="/gold-trading-decision-arena">چارت را تحلیل کن؛ بعد آینده را پخش کن</a></h3>
+      <p>یک بازه تاریخی واقعی، ابزارهای کامل چارت و تصمیم خرید، فروش یا صبر.</p>
+      <h3><a href="/trade-dna-test">بفهم کدام رفتار، نتیجه را تغییر می‌دهد</a></h3>
+      <p>هشت سؤال کوتاه و یک نمودار فوری از انضباط، ریسک، هیجان، صبر و ثبات.</p>
+
+      <nav aria-label="صفحه‌های عمومی">
+        بیشتر بخوان:
+        <a href="/gold-price">قیمت لحظه‌ای طلای آبشده</a>
+        <a href="/learn">واژه‌نامه بازار طلا</a>
+        <a href="/course">دوره‌های آموزشی</a>
+        <a href="/learn/mazaneh">مظنه چیست؟</a>
+        <a href="/learn/abshodeh">طلای آبشده چیست؟</a>
+        <a href="/learn/hade-zarar">حد ضرر</a>
+      </nav>
+    </main>`,
   },
   '/gold-trading-decision-arena': {
     indexable: true,
@@ -146,7 +226,7 @@ export function applySeo(html, pathname) {
   // جاوااسکریپت هم برای خزنده و کاربر قابل خواندن باشد. createRoot هنگام بالا
   // آمدن برنامه همین fallback را با رابط کامل جایگزین می‌کند.
   if (page?.fallbackHtml) {
-    out = out.replace('<div id="root"></div>', `<div id="root">${page.fallbackHtml}</div>`);
+    out = out.replace('<div id="root"></div>', `<div id="root">${FALLBACK_STYLE}${page.fallbackHtml}</div>`);
   }
 
   if (page?.structuredData) {
