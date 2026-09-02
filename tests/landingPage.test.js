@@ -63,3 +63,44 @@ test('حرکتِ هوگو کم‌هزینه و قابلِ خاموش شدن اس
   // تصویر و کارتِ متن باید روی یک کلید سوییچ شوند تا تعویض یک حرکت دیده شود.
   assert.equal(hugoCode.match(/key=\{frame\.id\}/g)?.length, 2);
 });
+
+/**
+ * ⚠️ صفحه‌ی اصلی تا امروز برای خزنده صفر کلمه متن داشت — بدنه فقط
+ * `<div id="root"></div>` بود. حالا `fallbackHtml` در `server/services/seo.js`
+ * متن را پیش از اجرای جاوااسکریپت می‌گذارد و `createRoot` بعداً جایگزینش
+ * می‌کند.
+ *
+ * این تست جلوی تنها خطرِ واقعیِ این کار را می‌گیرد: **واگرایی**. اگر متنِ
+ * fallback با چیزی که کاربر می‌بیند فرق کند، دیگر «نسخه‌ی سرور-رندرِ همان
+ * صفحه» نیست، cloaking است. پس هر جمله‌ی fallback باید عیناً در
+ * `LandingPage.tsx` هم باشد.
+ *
+ * عمداً فهرستِ دستی نیست: جمله‌ها از خودِ fallback بیرون کشیده می‌شوند، پس
+ * افزودنِ جمله‌ی تازه به fallback خودبه‌خود تحتِ پوشش می‌آید.
+ */
+test('متنِ سرور-رندرِ صفحه‌ی اصلی با متنِ واقعیِ صفحه یکی است', async () => {
+  const { PAGES } = await import('../server/services/seo.js');
+  const fallback = PAGES['/'].fallbackHtml;
+
+  assert.ok(fallback, 'صفحه‌ی اصلی fallbackHtml ندارد — خزنده بدنه‌ی خالی می‌بیند');
+  assert.match(fallback, /<h1>/, 'fallback باید دقیقاً یک h1 داشته باشد');
+
+  // تگ‌های JSX از هر دو طرف برداشته می‌شوند تا عنوانی که در TSX با <span> نصف
+  // شده، یک‌تکه دیده شود.
+  const landingText = landing.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+
+  const phrases = fallback
+    .replace(/<[^>]*>/g, '\n')
+    .split('\n')
+    .map((s) => s.replace(/^\s*—\s*/, '').replace(/\s+/g, ' ').trim())
+    .filter((s) => s.length > 12 && /[آ-ی]/.test(s));
+
+  assert.ok(phrases.length >= 15, `fallback فقط ${phrases.length} جمله دارد — کم‌تر از آن است که ارزشِ ایندکس داشته باشد`);
+
+  for (const phrase of phrases) {
+    assert.ok(
+      landingText.includes(phrase),
+      `این جمله در fallback هست ولی در LandingPage.tsx نیست:\n  «${phrase}»`,
+    );
+  }
+});
