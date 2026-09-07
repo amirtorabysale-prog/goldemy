@@ -18,7 +18,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   GraduationCap, CheckCircle2, XCircle, ChevronLeft, Clock, Award,
   RefreshCw, BookOpen, Lightbulb, PenLine, Lock, Swords, Play,
-  CalendarCheck, Save, ArrowRight, Flag, X,
+  CalendarCheck, Save, ArrowRight, Flag, X, Paperclip,
 } from 'lucide-react';
 
 import { formatPercent, num } from '../lib/format';
@@ -784,6 +784,9 @@ function LessonBlocks({ blocks }: { blocks: any[] }) {
     if (['tip', 'warning', 'example'].includes(block?.type)) return <aside key={i} className={`rounded-xl border p-4 text-sm leading-7 ${block.type === 'warning' ? 'border-alert/30 bg-alert/5 text-ink-2' : block.type === 'tip' ? 'border-info/30 bg-info/5 text-ink-2' : 'border-ai/30 bg-ai/5 text-ink'}`}>{text}</aside>;
     if (['list', 'checklist'].includes(block?.type) && Array.isArray(block.items)) return <ul key={i} className="space-y-2 text-sm text-ink-2">{block.items.slice(0, 30).map((item: unknown, j: number) => <li key={j}>{block.type === 'checklist' ? '☐' : '•'} {String(item)}</li>)}</ul>;
     if (block?.type === 'image' && typeof block.url === 'string') { try { const u = new URL(block.url); if (u.protocol === 'https:') return <figure key={i}><img src={u.toString()} alt={String(block.alt ?? '')} loading="lazy" className="max-h-[520px] w-full rounded-xl object-contain" /><figcaption className="mt-2 text-xs text-muted">{String(block.caption ?? '')}</figcaption></figure>; } catch { return null; } }
+    // ⚠️ همان شرطِ HTTPS مثل تصویر. rel="noopener" لازم است چون در تبِ تازه باز
+    // می‌شود و مقصدش محتوایی است که مدرس گذاشته، نه دامنه‌ی خودمان.
+    if (block?.type === 'file' && typeof block.url === 'string') { try { const u = new URL(block.url); if (u.protocol === 'https:') return <a key={i} href={u.toString()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-xl border border-line px-4 py-3 text-sm font-bold text-ink-2 transition-colors hover:border-brand/40 hover:text-brand"><Paperclip className="h-4 w-4 shrink-0 text-muted" />{String(block.label ?? 'فایل پیوست')}</a>; } catch { return null; } }
     return null;
   })}</div>;
 }
