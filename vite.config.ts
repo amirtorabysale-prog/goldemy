@@ -19,7 +19,8 @@ export default defineConfig(() => {
     },
     server: {
       // اضافه کردن دامنه برای رفع خطای Blocked request
-      allowedHosts: ['goldemy.org'],
+      host: '0.0.0.0',
+      allowedHosts: ['goldemy.org', 'terminal.local'],
       
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
@@ -29,3 +30,4 @@ export default defineConfig(() => {
     },
   };
 });
+
