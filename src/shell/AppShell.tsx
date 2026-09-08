@@ -121,12 +121,12 @@ export function AppShell({
                 return (
                   <button 
                     key={item.id} 
-                    data-tour={`nav-${item.id}`}
+                    data-tour={`nav-${item.id}`} aria-current={isActive ? 'page' : undefined}
                     onClick={() => {
                       navigate(item.id);
                       setIsDrawerOpen(false);
                     }} 
-                    className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-xs transition-all text-right border cursor-pointer ${
+                    className={`app-workspace-nav w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-xs transition-all text-right border cursor-pointer ${
                       isActive 
                         ? 'bg-surface border-brand/30 text-brand font-bold shadow-lg shadow-amber-500/5' 
                         : 'border-transparent text-muted hover:text-ink hover:bg-white/5'
@@ -157,7 +157,7 @@ export function AppShell({
     </AnimatePresence>
 
     {/* ── HEADER (FIXED FOR MOBILE & DESKTOP) ── */}
-    <header className="bg-surface-raised border-b border-line fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-3 sm:px-6 z-50">
+    <header className="app-workspace-header bg-surface-raised border-b border-line fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-3 sm:px-6 z-50">
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         <button 
           onClick={() => setIsDrawerOpen(true)} 
@@ -400,10 +400,10 @@ export function AppShell({
 
       <div className="flex flex-1 pt-14">
     {/* ── SIDEBAR ── */}
-    <aside className="hidden md:flex w-[220px] bg-surface-raised border-l border-line fixed right-0 top-14 bottom-0 flex-col z-40">
+    <aside className="app-workspace-sidebar hidden md:flex w-[220px] bg-surface-raised border-l border-line fixed right-0 top-14 bottom-0 flex-col z-40">
       <div className="py-4 px-3 space-y-1 flex-1">
         {NAV_ITEMS.map(item => { const Icon = item.icon; const isActive = route === item.id; return (
-          <button key={item.id} data-tour={`nav-${item.id}`} onClick={() => navigate(item.id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-surface border-brand/30 text-brand font-bold' : 'border-transparent text-muted hover:text-ink hover:bg-white/5'}`}>
+          <button key={item.id} data-tour={`nav-${item.id}`} aria-current={isActive ? 'page' : undefined} onClick={() => navigate(item.id)} className={`app-workspace-nav w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-surface border-brand/30 text-brand font-bold' : 'border-transparent text-muted hover:text-ink hover:bg-white/5'}`}>
             <Icon className="h-4 w-4" /><span>{item.label}</span>
           </button>
         ); })}
@@ -414,7 +414,7 @@ export function AppShell({
     </aside>
 
         {/* ── MAIN CONTENT ── */}
-        <main className="flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
+        <main className="app-workspace-content flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
           {children}
         </main>
       </div>
@@ -423,3 +423,4 @@ export function AppShell({
     </div>
   );
 }
+
