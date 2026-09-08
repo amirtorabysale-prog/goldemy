@@ -47,11 +47,16 @@ export function Mentor({
   onSend: (preset?: string) => void;
 }) {
   return (
-    <div className="flex flex-col h-full max-w-4xl mx-auto">
+    <div className="workspace-page mentor-page">
+      <header className="mentor-heading">
+        <p className="workspace-eyebrow">مربی شخصی تو</p>
+        <h2 className="text-display text-ink">هر گفت‌وگو، یک تصمیم آگاهانه‌تر</h2>
+        <p className="text-sm text-ink-2 mt-3 leading-7">با هوگو درباره‌ی معامله‌ها، عادت‌ها و قدم بعدی‌ات صحبت کن.</p>
+      </header>
       {/* حافظه‌ی معاملاتی *قبل* از پنجره‌ی گفتگو می‌آید: کاربر باید اول
           ببیند مربی درباره‌ی او چه می‌داند، بعد سؤال بپرسد. */}
       {patterns && (
-        <div className="mb-4 space-y-3">
+        <section className="mentor-memory" aria-label="حافظه معاملاتی">
           <div className="flex items-center gap-2">
             <Brain className="h-4 w-4 text-ai-text" />
             <h3 className="text-sm font-bold text-ink">مربی درباره‌ی تو چه می‌داند</h3>
@@ -59,41 +64,45 @@ export function Mentor({
           {/* تعهد فعال بالای همه می‌آید: اولین چیزی که مربی در گفتگو
               پیش می‌کشد، باید اولین چیزی هم باشد که کاربر می‌بیند. */}
           {commitment?.evaluation && <CommitmentCard evaluation={commitment.evaluation} />}
+          <div className="mentor-patterns">
           <PatternsPanel
             state={patterns}
             onAccept={commitment?.commitment ? undefined : acceptRule}
             accepting={acceptingRule}
             activePattern={commitment?.commitment?.patternId ?? null}
           />
-        </div>
+          </div>
+        </section>
       )}
 
-      <div className="bg-surface-raised border border-line p-4 rounded-t-2xl flex items-center gap-3">
+      <section className="mentor-conversation" aria-label="گفتگو با هوگو">
+      <div className="mentor-chat-heading flex items-center gap-3">
         <div className="bg-ai/20 p-2 rounded-lg"><MessageCircle className="text-ai-text w-5 h-5"/></div>
         <div>
           <h3 className="text-sm font-bold text-ink">گفتگو با مربی هوشمند</h3>
-          <p className="text-[11px] text-muted">سوالات معاملاتی خود را بپرسید</p>
+          <p className="text-[11px] text-muted">از تجربه‌های معاملاتی‌ات بپرس</p>
         </div>
       </div>
-      <div ref={scrollRef} className="flex-1 bg-surface border-x border-line p-4 overflow-y-auto space-y-4">
+      <div ref={scrollRef} className="mentor-messages space-y-6">
         {messages.length === 0 ? (
-          <div className="py-8 space-y-5">
+          <div className="mentor-welcome space-y-6">
             <div className="text-center space-y-2">
               {/* همان هوگویی که در کل سایت کنار کاربر است — نه یک آیکن
                   عمومی. اگر چهره‌اش این‌جا فرق می‌کرد، کاربر با دو
                   «مربی» طرف می‌شد. */}
               <HugoPortrait pose="chatty" size={112} className="mx-auto" />
               <h4 className="text-sm font-bold text-ink">سلام، من هوگوام</h4>
-              <p className="text-[11px] text-muted max-w-sm mx-auto leading-relaxed">
+              <p className="text-sm text-ink-2 max-w-md mx-auto leading-7">
                 رفتار معاملاتی‌ات را می‌بینم و بر اساس همان راهنمایی‌ات می‌کنم. از یکی از این‌ها شروع کن یا خودت بپرس.
               </p>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 max-w-lg mx-auto">
+            <div className="mentor-starters">
               {AI_STARTERS.map((s) => (
                 <button
                   key={s}
                   onClick={() => onSend(s)}
-                  className="text-right bg-surface-raised hover:bg-line border border-line hover:border-ai/40 rounded-xl p-3 text-[11px] text-ink-2 hover:text-ink transition-colors cursor-pointer"
+                  disabled={loading}
+                  className="mentor-starter"
                 >
                   {s}
                 </button>
@@ -104,7 +113,7 @@ export function Mentor({
           messages.map(msg => (
             msg.role === 'user' ? (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[75%] p-3 rounded-2xl rounded-tl-sm text-xs leading-relaxed bg-brand/20 text-ink border border-brand/30">
+                <div className="mentor-user-message">
                   {msg.content}
                 </div>
               </div>
@@ -126,10 +135,12 @@ export function Mentor({
           </div>
         )}
       </div>
-      <div className="bg-surface-raised border border-line p-3 rounded-b-2xl flex gap-2">
-        <input type="text" value={input} onChange={(e) => onInputChange(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSend()} placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="flex-1 bg-surface border border-line rounded-xl px-4 text-xs text-ink outline-none focus:border-ai/50" />
-        <button onClick={() => onSend()} disabled={loading || !input.trim()} className="bg-ai hover:bg-ai disabled:opacity-50 text-ink w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
-      </div>
+      <form className="mentor-composer" onSubmit={(e) => { e.preventDefault(); if (!loading && input.trim()) onSend(); }}>
+        <input type="text" value={input} onChange={(e) => onInputChange(e.target.value)} aria-label="پیام به هوگو" placeholder="مثلاً: چطور ترس از معامله رو کنترل کنم؟" className="mentor-input" />
+        <button type="submit" aria-label="ارسال پیام" disabled={loading || !input.trim()} className="bg-ai hover:bg-ai disabled:opacity-50 text-ink w-12 h-12 flex items-center justify-center rounded-xl transition-colors cursor-pointer"><Send className="w-4 h-4"/></button>
+      </form>
+      </section>
     </div>
   );
 }
+

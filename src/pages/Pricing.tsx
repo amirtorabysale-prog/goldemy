@@ -120,6 +120,7 @@ function RequestButton({
           <span dir="ltr" className="font-mono text-[12px] font-black text-brand">{state.trackingCode}</span>
           <button
             onClick={() => { navigator.clipboard?.writeText(state.trackingCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}
+            aria-label={copied ? 'کد پیگیری کپی شد' : 'کپی کد پیگیری'}
             className="text-muted hover:text-ink cursor-pointer"
           >
             {copied ? <CheckCircle2 className="h-3 w-3 text-brand" /> : <Copy className="h-3 w-3" />}
@@ -149,14 +150,15 @@ function FaqSection({ items }: { items: { question: string; answer: string }[] }
   if (items.length === 0) return null;
 
   return (
-    <div className="max-w-3xl mx-auto w-full">
+    <div className="pricing-faq">
       <h3 className="text-sm font-black text-ink flex items-center gap-2 mb-3">
         <HelpCircle className="h-4 w-4 text-brand" /> پرسش‌های متداول
       </h3>
       <div className="space-y-2">
         {items.map((f, i) => (
-          <div key={f.question} className="rounded-xl border border-line bg-surface-raised overflow-hidden">
+          <div key={f.question} className="pricing-faq-row">
             <button
+              aria-expanded={openIndex === i}
               onClick={() => setOpenIndex((cur) => (cur === i ? null : i))}
               className="w-full flex items-center justify-between gap-3 px-4 py-3 text-right cursor-pointer"
             >
@@ -169,7 +171,7 @@ function FaqSection({ items }: { items: { question: string; answer: string }[] }
                   initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden"
                 >
-                  <p className="px-4 pb-3.5 text-[11px] text-muted leading-relaxed">{f.answer}</p>
+                  <p className="px-4 pb-4 text-sm text-ink-2 leading-7">{f.answer}</p>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -219,25 +221,24 @@ export function Pricing({ token, plan, planExpiresAt }: { token: string; plan?: 
   const faqItems = faqVisible ? pick(faqContent.items, 'items', FAQ_FALLBACK) : [];
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
-      <div>
-        <h2 className="text-xl font-bold text-ink flex items-center gap-2">
+    <div className="workspace-page pricing-page">
+      <header className="pricing-heading">
+        <p className="workspace-eyebrow">مسیر رشد تو</p>
+        <h2 className="text-display font-bold text-ink flex items-center gap-2">
           <Gem className="h-6 w-6 text-brand" /> {introTitle}
         </h2>
         <p className="text-sm text-ink-2 mt-2 leading-6">{introDescription}</p>
-        <p className="text-[11px] text-muted mt-2 leading-relaxed">{introNote}</p>
-      </div>
+      </header>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="pricing-comparison" style={{ gridTemplateColumns: `repeat(${Math.max(resolvedTiers.length, 1)}, minmax(0, 1fr))` }}>
         {resolvedTiers.map((tier, i) => (
           <motion.div
             key={tier.id}
             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-            className={`relative flex flex-col gap-4 rounded-2xl border ${tier.ring} bg-surface-raised p-5 ${tier.id === 'gold' ? 'sm:scale-[1.03] shadow-lg shadow-amber-500/5' : ''}`}
+            className={`pricing-tier ${tier.ring}`}
+            data-featured={tier.id === 'gold'}
           >
-            {tier.badgeText && (
-              <span className="absolute -top-3 right-5 px-2.5 py-1 rounded-full bg-brand text-surface text-[10px] font-black">{tier.badgeText}</span>
-            )}
+            <span className="pricing-badge">{tier.badgeText}</span>
             <div className="flex items-center gap-2">
               <tier.Icon className={`h-5 w-5 ${tier.accent}`} />
               <div>
@@ -247,13 +248,13 @@ export function Pricing({ token, plan, planExpiresAt }: { token: string; plan?: 
             </div>
 
             <div>
-              <span className="text-2xl font-black text-ink font-mono">{priceLabel(tier.price)}</span>
+              <span dir="ltr" className="pricing-price font-black text-ink font-mono tnum">{priceLabel(tier.price)}</span>
               <span className="text-[11px] text-muted mr-1.5">{tier.period}</span>
             </div>
 
-            <ul className="space-y-2 flex-1">
+            <ul className="pricing-features">
               {tier.features.map((f: string) => (
-                <li key={f} className="flex items-start gap-2 text-[11px] text-ink-2 leading-relaxed">
+                <li key={f} className="flex items-start gap-2 text-sm text-ink-2 leading-7">
                   <Check className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${tier.accent}`} /> {f}
                 </li>
               ))}
@@ -271,7 +272,9 @@ export function Pricing({ token, plan, planExpiresAt }: { token: string; plan?: 
         ))}
       </div>
 
+      <p className="pricing-note text-sm text-ink-2 leading-7">{introNote}</p>
       <FaqSection items={faqItems} />
     </div>
   );
 }
+
