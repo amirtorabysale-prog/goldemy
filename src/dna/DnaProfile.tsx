@@ -41,7 +41,7 @@ export function ScoreDial({ label, hint, value, delta, color }: {
   const shown = value ?? 0;
 
   return (
-    <div className="flex-1 min-w-0 bg-surface-raised border border-line rounded-xl p-4 flex flex-col items-center gap-2 text-center">
+    <div className="dna-score">
       <div className="relative" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90">
           <circle cx={size/2} cy={size/2} r={r} fill="none" className="stroke-line" strokeWidth={stroke} />
@@ -81,7 +81,7 @@ export function DnaTrend({ history }: { history: DnaProfileState['history'] }) {
   const y = (v: number) => H - PAD - (v / 100) * (H - PAD * 2);
 
   return (
-    <div className="bg-surface-raised border border-line rounded-xl p-4 space-y-3">
+    <div className="dna-trend space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-[12px] font-black text-ink">تکامل DNA</p>
         <div className="flex items-center gap-3">
@@ -132,7 +132,7 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
     const target = p.trades + p.needed;
     const percent = target > 0 ? Math.min(100, Math.round((p.trades / target) * 100)) : 0;
     return (
-      <div className="bg-surface-raised border border-line rounded-xl p-5 space-y-3">
+      <div className="dna-monthly dna-monthly-pending space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-black text-ink">DNA {p.period ? MONTH_LABEL(p.period) : 'این ماه'} در حال تکمیل است</p>
@@ -154,9 +154,9 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
   }
 
   return (
-    <div className="space-y-4">
+    <section className="dna-monthly space-y-6" aria-label="گزارش DNA ماه جاری">
       {/* عنوان سبک — یک خط که کل پروفایل را می‌گوید */}
-      <div className="rounded-xl border border-brand/30 bg-gradient-to-l from-brand/10 to-transparent p-5 space-y-2">
+      <div className="dna-monthly-heading space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-brand font-bold">DNA {MONTH_LABEL(p.period!)} · براساس {num(p.trades)} معامله</p>
           {p.confidence != null && <span className="text-xs text-ink-2 bg-white/5 border border-white/10 rounded-full px-3 py-1">پوشش داده: {num(p.confidence)}٪</span>}
@@ -165,7 +165,7 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
         <p className="text-sm text-ink-2 leading-7">{p.narrative}</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="dna-scores">
         {SCORE_META.map((m) => (
           <ScoreDial key={m.key} label={m.label} hint={m.hint} color={m.color}
             value={p.scores![m.key]} delta={p.delta?.[m.key]} />
@@ -176,7 +176,7 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
 
       {/* ترکیب سبک — نشان می‌دهد رفتار واقعی چقدر با یک برچسب ساده فرق دارد */}
       {p.style?.dominant && (
-        <div className="bg-surface-raised border border-line rounded-xl p-4 space-y-2.5">
+        <div className="dna-detail space-y-2.5">
           <p className="text-[12px] font-black text-ink">ترکیب سبک</p>
           <div className="flex h-2.5 rounded-full overflow-hidden bg-line">
             {([['scalp','var(--color-series-1)'],['intraday','var(--color-series-2)'],['swing','var(--color-series-3)']] as const).map(([k, c]) => (
@@ -192,8 +192,8 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
         </div>
       )}
 
-      <div className="grid md:grid-cols-2 gap-3">
-        <div className="bg-surface-raised border border-brand/20 rounded-xl p-4 space-y-2.5">
+      <div className="dna-findings">
+        <div className="space-y-2.5">
           <div className="flex items-center gap-2 text-brand">
             <Star className="h-3.5 w-3.5" /><p className="text-[12px] font-black">نقاط قوت</p>
           </div>
@@ -206,7 +206,7 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
               ))}
         </div>
 
-        <div className="bg-surface-raised border border-alert/20 rounded-xl p-4 space-y-2.5">
+        <div className="space-y-2.5">
           <div className="flex items-center gap-2 text-alert">
             <Zap className="h-3.5 w-3.5" /><p className="text-[12px] font-black">نشت سرمایه</p>
           </div>
@@ -221,7 +221,7 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
       </div>
 
       {rules.length > 0 && (
-        <div className="bg-surface-raised border border-line rounded-xl p-4 space-y-2.5">
+        <div className="dna-detail space-y-2.5">
           <div className="flex items-center gap-2 text-ink">
             <Shield className="h-3.5 w-3.5 text-brand" /><p className="text-[12px] font-black">قوانین شخصی این ماه</p>
           </div>
@@ -242,6 +242,7 @@ export function DnaProfilePanel({ state }: { state: DnaProfileState }) {
           <p className="text-[11px] text-muted">فقط یک عادت. اگر همه‌چیز را هم‌زمان عوض کنی، هیچ‌کدام نمی‌ماند.</p>
         </div>
       )}
-    </div>
+    </section>
   );
 }
+

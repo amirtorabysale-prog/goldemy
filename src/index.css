@@ -344,3 +344,66 @@ body {
   .landing-feature { grid-template-columns: 48px minmax(0,1fr); gap: 16px; }
 }
 
+
+
+/* Academy and DNA: continuous reading surfaces, with cards reserved for actions. */
+.learning-heading { padding-block: 8px 28px; max-width: 760px; }
+.learning-heading h2 { line-height: 1.5; }
+.learning-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 36px; padding: 28px; background: var(--color-surface-raised); border-inline-start: 3px solid var(--color-brand); }
+.learning-course { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(0, 2fr); gap: 48px; padding-block: 40px; border-bottom: 1px solid var(--color-line); }
+.learning-course-heading h3 { font-size: 20px; line-height: 1.7; }
+.learning-course-heading p:last-child { font-size: 13px; line-height: 1.9; }
+.learning-path { min-width: 0; }
+.learning-lesson { position: relative; display: flex; flex-direction: column; gap: 12px; width: 100%; text-align: start; padding: 24px 64px 24px 20px; border-bottom: 1px solid var(--color-line); transition: background .15s; cursor: pointer; }
+.learning-lesson:last-child { border-bottom: 0; }
+.learning-lesson::before { content: ''; position: absolute; inset-inline-start: 25px; top: 56px; bottom: -24px; width: 1px; background: var(--color-line); }
+.learning-lesson:last-child::before { display: none; }
+.learning-step { position: absolute; inset-inline-start: 8px; top: 24px; width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid var(--color-line); border-radius: 50%; color: var(--color-muted); background: var(--color-surface); font-size: 12px; font-weight: 700; }
+.learning-lesson[data-state='passed'] .learning-step, .learning-lesson[data-state='tried'] .learning-step { color: var(--color-brand); border-color: var(--color-brand); }
+.learning-lesson:not(:disabled):hover, .learning-review:hover { background: var(--color-surface-raised); }
+.learning-lesson:focus-visible, .learning-review:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
+.learning-lesson:disabled { opacity: .6; cursor: not-allowed; }
+.learning-lesson > div:first-of-type > span:first-child { font-size: 16px; }
+.learning-lesson > p { font-size: 13px; line-height: 1.8; }
+.learning-stages { max-width: 440px; }
+.learning-stages > * { border-radius: 0; background: transparent; border-width: 0 0 1px; }
+.learning-review { border-bottom: 1px solid var(--color-line); transition: background .15s; }
+.dna-introduction { padding-block: 24px 32px; border-block: 1px solid var(--color-line); }
+.dna-analysis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; padding-block: 36px; }
+.dna-radar { padding: 12px 0; min-width: 0; }
+.dna-metrics { min-width: 0; }
+.dna-metric { padding-block: 18px; border-bottom: 1px solid var(--color-line); }
+.dna-metric:last-child { border-bottom: 0; }
+.dna-trade-stats { padding-block: 12px 32px; }
+.dna-coach { padding: 28px; background: var(--color-surface-raised); border-inline-start: 3px solid var(--color-ai); margin-bottom: 40px; }
+.dna-monthly { border-top: 1px solid var(--color-line); padding-block: 32px; }
+.dna-monthly-heading h3 { font-size: 28px; line-height: 1.5; }
+.dna-scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--color-line); }
+.dna-score { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 16px; padding: 24px; min-width: 0; }
+.dna-score + .dna-score { border-inline-start: 1px solid var(--color-line); }
+.dna-score > p { grid-column: 1 / -1; }
+.dna-score > div:nth-child(2) > p { font-size: 15px; }
+.dna-trend, .dna-detail { padding-block: 20px; border-bottom: 1px solid var(--color-line); }
+.dna-findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; padding-block: 12px; }
+.dna-findings > div + div { border-inline-start: 1px solid var(--color-line); padding-inline-start: 32px; }
+.dna-findings p { font-size: 13px; line-height: 1.9; }
+@media (max-width: 1023px) {
+  .learning-progress { grid-template-columns: 1fr; gap: 20px; }
+  .learning-course { grid-template-columns: 1fr; gap: 16px; }
+  .dna-analysis { gap: 24px; }
+  .dna-score { padding: 20px 12px; gap: 10px; }
+}
+@media (max-width: 639px) {
+  .learning-heading h2 { font-size: 24px; }
+  .learning-progress, .dna-coach { padding: 20px 16px; }
+  .learning-course { padding-block: 28px; }
+  .learning-lesson { padding: 20px 52px 20px 4px; }
+  .learning-step { inset-inline-start: 0; top: 20px; }
+  .learning-lesson::before { inset-inline-start: 17px; }
+  .dna-analysis, .dna-scores, .dna-findings { grid-template-columns: 1fr; }
+  .dna-score + .dna-score { border-inline-start: 0; border-top: 1px solid var(--color-line); }
+  .dna-score { grid-template-columns: 76px minmax(0, 1fr); padding: 20px 0; }
+  .dna-score > p { grid-column: 1 / -1; }
+  .dna-findings > div + div { border-inline-start: 0; border-top: 1px solid var(--color-line); padding-inline-start: 0; padding-top: 24px; }
+  .dna-coach { gap: 12px; }
+}
