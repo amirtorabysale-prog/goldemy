@@ -146,9 +146,10 @@ export function SkillPath({ token }: { token: string }) {
   const lessonCount = (courses ?? []).reduce((n, c) => n + c.lessons.length, 0);
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      <div>
-        <h2 className="text-xl font-bold text-ink flex items-center gap-2">
+    <div className="workspace-page learning-page">
+      <div className="learning-heading">
+        <p className="workspace-eyebrow">آکادمی گلدِمی</p>
+        <h2 className="text-3xl font-bold text-ink flex items-center gap-2">
           <GraduationCap className="h-6 w-6 text-info" /> مسیر آموزش مهارت
         </h2>
         <p className="text-sm text-ink-2 mt-2 leading-6">
@@ -158,7 +159,7 @@ export function SkillPath({ token }: { token: string }) {
       </div>
 
       {summary && (
-        <section className="rounded-2xl border border-brand/30 bg-gradient-to-l from-brand/10 to-surface-raised p-5 space-y-4">
+        <section className="learning-progress">
           {/* یک معیار اصلی، نه چهار تا.
               🐛 پیش‌تر «پیشرفت کلی ٪» و «درس کامل x از y» دو نمایشِ یک عدد
               بودند، «مرحله باقی‌مانده» ربطش به آن دو معلوم نبود، و «مرور
@@ -225,16 +226,17 @@ export function SkillPath({ token }: { token: string }) {
         </div>
       )}
 
-      {(courses ?? []).map((course) => (
-        <section key={course.id} className="space-y-3">
-          <div>
+      {(courses ?? []).map((course, courseIndex) => (
+        <section key={course.id} className="learning-course">
+          <div className="learning-course-heading">
+            <p className="workspace-eyebrow">فصل {num(courseIndex + 1)} · {num(course.lessons.length)} درس</p>
             <h3 className="text-[15px] font-bold text-ink">{course.title}</h3>
             {course.description && <p className="text-[12px] text-muted mt-1 leading-relaxed">{course.description}</p>}
           </div>
 
-          <div className="relative space-y-3 border-r-2 border-brand/20 pr-5 mr-2">
-            {course.lessons.map((lesson) => (
-              <LessonTile key={lesson.id} lesson={lesson} due={dueIds.includes(lesson.id)} onOpen={() => { if (!lesson.state.locked) { setOpenId(lesson.id); window.history.pushState({}, '', `/academy?lesson=${lesson.id}`); } }} />
+          <div className="learning-path">
+            {course.lessons.map((lesson, lessonIndex) => (
+              <LessonTile key={lesson.id} ordinal={lessonIndex + 1} lesson={lesson} due={dueIds.includes(lesson.id)} onOpen={() => { if (!lesson.state.locked) { setOpenId(lesson.id); window.history.pushState({}, '', `/academy?lesson=${lesson.id}`); } }} />
             ))}
           </div>
         </section>
@@ -254,27 +256,22 @@ function TodayReviews({ api, onBack, onOpen }: { api: (p: string, i?: RequestIni
     {error && <p className="rounded-xl border border-alert/30 p-3 text-sm text-alert">{error}</p>}
     {reviews === null && !error && <p className="text-sm text-muted">در حال آماده‌سازی مرورها…</p>}
     {reviews?.length === 0 && <div className="rounded-2xl border border-brand/25 bg-brand/5 p-8 text-center"><CheckCircle2 className="mx-auto h-8 w-8 text-brand" /><p className="mt-3 font-black text-ink">مرور امروز تمام شد</p><p className="mt-1 text-sm text-muted">مرحله بعد، ادامه مسیر یادگیری است.</p></div>}
-    <div className="space-y-3">{reviews?.map((review, index) => <button key={review.lessonId} onClick={() => onOpen(review.lessonId)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface-raised p-4 text-right hover:border-info/40"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-info/10 font-black text-info">{num(index + 1)}</span><span className="min-w-0 flex-1"><strong className="block text-sm text-ink">{review.title}</strong><small className="mt-1 block text-muted">تمرکز: {stage[review.weakStage]} · نمره کل {num(review.score ?? 0)}</small></span><ArrowRight className="h-4 w-4 rotate-180 text-info" /></button>)}</div>
+    <div className="space-y-3">{reviews?.map((review, index) => <button key={review.lessonId} onClick={() => onOpen(review.lessonId)} className="learning-review flex w-full items-center gap-3 p-4 text-right"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-info/10 font-black text-info">{num(index + 1)}</span><span className="min-w-0 flex-1"><strong className="block text-sm text-ink">{review.title}</strong><small className="mt-1 block text-muted">تمرکز: {stage[review.weakStage]} · نمره کل {num(review.score ?? 0)}</small></span><ArrowRight className="h-4 w-4 rotate-180 text-info" /></button>)}</div>
   </main>;
 }
 
-function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean; onOpen: () => void }) {
+function LessonTile({ lesson, ordinal, due, onOpen }: { lesson: LessonCard; ordinal: number; due: boolean; onOpen: () => void }) {
   const p = lesson.progress;
   const state = lesson.state.locked ? 'locked' : lesson.state.complete ? 'passed' : lesson.lessonProgress ? 'tried' : 'new';
 
-  const ring = state === 'passed'
-    ? 'border-brand/30 hover:border-brand/50'
-    : state === 'tried'
-      ? 'border-brand/30 hover:border-brand/50'
-      : 'border-line hover:border-info/40';
-
   return (
     <motion.button
-      whileHover={{ y: -2 }}
       onClick={onOpen}
       disabled={lesson.state.locked}
-      className={`relative w-full text-right bg-surface-raised border ${ring} rounded-2xl p-4 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer flex flex-col gap-3`}
+      className="learning-lesson"
+      data-state={state}
     >
+      <span className="learning-step tnum" aria-hidden="true">{num(ordinal)}</span>
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] font-bold text-ink leading-6">{lesson.title}</span>
         {state === 'passed' ? <Award className="h-4 w-4 text-brand shrink-0 mt-1" /> : state === 'locked' ? <Lock className="h-4 w-4 text-muted" /> : null}
@@ -282,7 +279,7 @@ function LessonTile({ lesson, due, onOpen }: { lesson: LessonCard; due: boolean;
 
       {lesson.summary && <p className="text-[11px] text-muted leading-relaxed">{lesson.summary}</p>}
 
-      <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+      <div className="learning-stages grid grid-cols-4 gap-1.5 text-center text-[11px]">
         <StagePill label="آموزش" done={lesson.state.passed.content} />
         <StagePill label="آزمون" done={lesson.state.passed.theory} />
         <StagePill label="تمرین" done={lesson.state.passed.practice} optional={!lesson.state.available.practice} />
@@ -912,3 +909,4 @@ function LessonStepper({ state }: { state: any }) {
     })}
   </ol>;
 }
+
