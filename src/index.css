@@ -409,6 +409,54 @@ body {
 }
 
 
+/* Trading workspace: surrounding surfaces only; chart internals remain untouched. */
+.terminal-layout > * { min-width: 0; }
+.terminal-order-column { padding: 16px; background: var(--color-surface-raised); border-block: 1px solid var(--color-line); }
+.terminal-order-column > div:first-child { border: 0; border-radius: 0; }
+.terminal-ledger { border-block: 1px solid var(--color-line); }
+.terminal-ledger > div:first-child { background: transparent; gap: 24px; }
+.terminal-ledger > div:first-child button { font-size: 14px; min-height: 48px; }
+.terminal-ledger table { font-size: 13px; }
+.terminal-ledger th { white-space: nowrap; }
+.terminal-ledger td { padding-inline-end: 16px; }
+.arena-lobby > div:first-child h2 { font-size: 24px; }
+.arena-lobby > div:first-child > p { max-width: 780px; }
+.arena-lobby-layout { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 40px; align-items: start; padding-block: 8px 32px; }
+.arena-practice { padding: 24px; background: var(--color-surface-raised); border-top: 2px solid var(--color-brand); min-width: 0; }
+.arena-practice > div:first-child p:first-child { font-size: 18px; }
+.arena-practice > div:first-child p:last-child { font-size: 14px; line-height: 1.9; }
+.arena-practice select, .arena-practice input { min-height: 44px; font-size: 14px; min-width: 0; }
+.arena-practice button { min-height: 44px; font-size: 13px; }
+.arena-catalog { min-width: 0; }
+.arena-catalog > h3 { padding-bottom: 16px; border-bottom: 1px solid var(--color-line); }
+.arena-scenario-row { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 20px 12px; border-bottom: 1px solid var(--color-line); text-align: start; transition: background .15s; cursor: pointer; }
+.arena-scenario-row:hover:not(:disabled), .arena-resume:hover:not(:disabled) { background: var(--color-surface-raised); }
+.arena-scenario-row:disabled { opacity: .65; cursor: not-allowed; }
+.arena-scenario-row > p, .arena-scenario-row > div:last-child > span { font-size: 13px; line-height: 1.8; }
+.arena-scenario-row:focus-visible, .arena-resume:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.arena-resume { border-bottom: 1px solid var(--color-line); text-align: start; }
+.arena-session-heading { border-bottom: 1px solid var(--color-line); padding-block: 12px; }
+.arena-session-stats { border-bottom: 1px solid var(--color-line); padding-block: 16px; }
+.arena-session-stats > * { padding-inline-end: 24px; }
+.arena-session-stats > * + * { border-inline-start: 1px solid var(--color-line); padding-inline-start: 24px; }
+.arena-order-panel { border-top: 2px solid var(--color-line-loud); background: var(--color-surface-raised); }
+@media (min-width: 1280px) {
+  .terminal-chart-column { flex: 1 1 0%; width: auto; }
+  .terminal-book-column { flex: 0 0 160px; width: 160px; }
+  .terminal-order-column { flex: 0 0 300px; width: 300px; }
+}
+@media (min-width: 1536px) {
+  .terminal-book-column { flex-basis: 180px; width: 180px; }
+  .terminal-order-column { flex-basis: 320px; width: 320px; }
+}
+@media (max-width: 767px) {
+  .arena-lobby-layout { grid-template-columns: 1fr; gap: 32px; }
+  .arena-practice { padding: 20px 16px; }
+  .arena-session-stats { gap: 16px 24px; }
+  .arena-session-stats > *, .arena-session-stats > * + * { border: 0; padding-inline: 0; }
+  .terminal-order-column { padding: 16px 12px; }
+}
+
 /* Focused coaching workspace and a shared plan-comparison surface. */
 .mentor-page { max-width: 1040px; }
 .mentor-heading, .pricing-heading { padding-block: 8px 32px; max-width: 760px; }

@@ -120,7 +120,7 @@ export function Arena({ token }: { token: string }) {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="workspace-page arena-lobby space-y-6">
       <div>
         <h2 className="text-xl font-bold text-ink flex items-center gap-2">
           <Swords className="h-6 w-6 text-brand" /> میدان تصمیم
@@ -151,11 +151,12 @@ export function Arena({ token }: { token: string }) {
         </div>
       )}
 
+      <div className="arena-lobby-layout">
       <PracticeStarter api={api} intervals={intervals} intervalSteps={intervalSteps} candleBounds={candleBounds} sessions={practiceSessions}
         onStarted={(scenarioId, attemptId) => setActive({ scenarioId, attemptId, free: true })} />
 
-      <div>
-        <h3 className="text-sm font-bold text-ink mb-3">سناریوهای آموزشی</h3>
+      <section className="arena-catalog" aria-label="سناریوهای آموزشی">
+        <h3 className="text-heading font-bold text-ink mb-3">سناریوهای آموزشی</h3>
 
         {list === null && !error && <p className="text-[12px] text-muted">در حال بارگذاری…</p>}
 
@@ -167,13 +168,13 @@ export function Arena({ token }: { token: string }) {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="arena-scenario-list">
           {(list ?? []).map((s) => (
-            <motion.button key={s.id} whileHover={s.locked ? undefined : { y: -2 }} disabled={s.locked}
+            <motion.button key={s.id} disabled={s.locked}
               onClick={() => setActive({ scenarioId: s.id, attemptId: s.activeAttemptId ?? undefined })}
-              className={`text-right bg-surface-raised border rounded-2xl p-4 transition-colors flex flex-col gap-2 ${s.locked ? 'border-line opacity-70 cursor-not-allowed' : 'border-line hover:border-brand/40 cursor-pointer'}`}>
+              className="arena-scenario-row" data-locked={s.locked}>
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[13px] font-bold text-ink leading-6">{s.title}</span>
+                <span className="text-base font-bold text-ink leading-7">{s.title}</span>
                 {s.locked ? <Lock className="h-4 w-4 text-muted shrink-0 mt-1" /> : s.bestScore != null && <Award className="h-4 w-4 text-brand shrink-0 mt-1" />}
               </div>
               {s.lesson && <p className="text-[11px] text-info">مرتبط با درس: {s.lesson.title}</p>}
@@ -188,6 +189,7 @@ export function Arena({ token }: { token: string }) {
             </motion.button>
           ))}
         </div>
+      </section>
       </div>
     </div>
   );
@@ -256,7 +258,7 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
   const resume = (s: any) => { if (s.attemptId) onStarted(s.id, s.attemptId); };
 
   return (
-    <div className="bg-surface-raised border border-brand/20 rounded-2xl p-4 space-y-4">
+    <div className="arena-practice space-y-4">
       <div className="flex items-start gap-2.5">
         <Compass className="h-5 w-5 text-brand shrink-0 mt-0.5" />
         <div>
@@ -334,10 +336,10 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
           <p className="text-[11px] text-muted pt-2">تمرین‌های آزاد قبلی</p>
           {sessions.slice(0, 5).map((s) => (
             <button key={s.id} onClick={() => resume(s)} disabled={!s.attemptId}
-              className="w-full flex items-center justify-between gap-2 rounded-lg bg-surface border border-line px-3 py-2 text-[11px] text-ink-2 hover:border-brand/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer">
+              className="arena-resume w-full flex items-center justify-between gap-2 px-3 py-3 text-sm text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer">
               <span className="truncate">{s.title}</span>
               {s.finished
-                ? <span className="text-up font-bold shrink-0">نمره {num(s.score ?? 0)}</span>
+                ? <span className="text-brand font-bold shrink-0">نمره {num(s.score ?? 0)}</span>
                 : <span className="text-brand shrink-0">ادامه</span>}
             </button>
           ))}
@@ -605,12 +607,12 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
       <BackLink onClick={onExit} label="خروج از سناریو" />
       <ArenaStepper current={2} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-surface-chart px-4 py-3 text-xs">
+      <div className="arena-session-heading flex flex-wrap items-center justify-between gap-2 text-xs">
         <b className="text-ink">{state.scenario?.title ?? 'نماد طلا'}</b><span>منبع: {state.scenario?.source}</span><span>{num(state.scenario?.timeframe)} دقیقه</span><span>{state.scenario?.historicalDate ? new Date(state.scenario.historicalDate * 1000).toLocaleDateString('fa-IR') : 'تاریخی'}</span>
         <span className={online ? 'text-muted' : 'text-alert'}>{online ? 'متصل' : 'قطع اتصال — توقف خودکار'}</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface-raised border border-line rounded-2xl px-4 py-3">
+      <div className="arena-session-stats flex flex-wrap items-center gap-x-4 gap-y-2">
         <Stat label="کندل" value={`${num(state.cursor + 1)} / ${num(state.scenario?.length ?? 0)}`} />
         <Stat label="موجودی" value={num(state.balance ?? 0)} />
         {open && <Stat label="سود/زیان باز" value={num(state.unrealized ?? 0)}
@@ -703,7 +705,7 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
-          <div className="order-panel bg-surface-raised border border-line rounded-2xl p-4 space-y-3">
+          <div className="arena-order-panel order-panel p-4 space-y-3">
             <p className="text-[11px] text-muted">
               قیمت این لحظه: <span className="font-mono text-ink">{price != null ? num(price, 2) : '—'}</span>
             </p>
