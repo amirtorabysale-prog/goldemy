@@ -117,7 +117,7 @@ export function Terminal({
   setShowDayReview: (show: boolean) => void;
 }) {
   return (
-    <div className="space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10">
+    <div className="terminal-workspace space-y-4 flex flex-col max-w-[1600px] mx-auto pb-10">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-ink flex items-center gap-2"><Activity className="h-4 w-4 text-brand" /> ترمینال معاملاتی</h2>
       </div>
@@ -131,6 +131,7 @@ export function Terminal({
         {([['chart', 'نمودار'], ['order', 'معامله']] as const).map(([id, label]) => (
           <button
             key={id}
+            aria-pressed={mobileTerminalTab === id}
             onClick={() => setMobileTerminalTab(id)}
             className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mobileTerminalTab === id ? 'bg-brand text-surface shadow-md' : 'text-muted hover:text-ink'}`}
           >
@@ -140,9 +141,9 @@ export function Terminal({
       </div>
 
       {/* چیدمان تطبیق‌پذیر */}
-      <div className="flex flex-col xl:flex-row gap-4 items-stretch w-full">
+      <div className="terminal-layout flex flex-col xl:flex-row gap-4 items-stretch w-full">
         {/* ۱. چارت */}
-        <div className={`w-full xl:w-[65%] flex flex-col gap-2 ${mobileTerminalTab === 'chart' ? 'block' : 'hidden xl:flex'}`}>
+        <div className={`terminal-chart-column w-full xl:w-[65%] flex flex-col gap-2 ${mobileTerminalTab === 'chart' ? 'block' : 'hidden xl:flex'}`}>
           {/* نوار بالا: تایم‌فریم و سوئیچ نما. ابزارهای رسم عمداً اینجا
               نیستند — جایشان نوار عمودیِ کنار چارت است، مثل ابزارهای حرفه‌ای. */}
           <div className="flex flex-wrap items-center gap-2 bg-surface-raised border border-line rounded-xl p-1.5">
@@ -256,7 +257,7 @@ export function Terminal({
         </div>
 
         {/* ۲. دفتر سفارشات — فقط دسکتاپ (نسخه‌ی موبایل زیر فرم سفارش است) */}
-        <div data-tour="terminal-orderbook" className="hidden xl:block xl:w-[15%] h-[550px]">
+        <div data-tour="terminal-orderbook" className="terminal-book-column hidden xl:block xl:w-[15%] h-[550px]">
           {orderBook && tick ? <OrderBookPanel orderBook={orderBook} tick={tick} onPriceSelect={(p) => setSelectedPrice(p)} /> : <OrderBookSkeleton />}
         </div>
 
@@ -265,7 +266,7 @@ export function Terminal({
             مجبور می‌شد اسکرول داخلی بگیرد؛ اندازه‌گیری شد که با حد سود/ضررِ
             باز محتوا ۷۳۲ پیکسل می‌خواهد و فقط ۲۶۴ پیکسل جا بود. هم‌ترازیِ
             ستون‌ها به قیمتِ اسکرول در یک فرم سفارش نمی‌ارزد. */}
-        <div className={`w-full xl:w-[20%] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
+        <div className={`terminal-order-column w-full xl:w-[20%] ${mobileTerminalTab === 'order' ? 'block' : 'hidden xl:block'}`}>
           {userState && tick ? (
             <OrderEntry
               currentPrice={tick.price} rialBalance={userState.rialBalance} goldBalance={userState.goldBalance}
@@ -300,6 +301,7 @@ export function Terminal({
           <div data-tour="terminal-orderbook" className="xl:hidden mt-3">
             <button
               onClick={() => setShowMobileBook((v) => !v)}
+              aria-expanded={showMobileBook}
               className="w-full flex items-center justify-between bg-surface-raised border border-line rounded-xl px-4 py-3 text-xs text-muted hover:text-ink transition-colors cursor-pointer"
             >
               <span className="font-bold">دفتر سفارشات</span>
@@ -315,7 +317,7 @@ export function Terminal({
       </div>
 
       {/* موقعیت‌های باز و تاریخچه */}
-      <div ref={positionsSectionRef} data-tour="terminal-positions" className="bg-surface-raised border border-line rounded-xl overflow-hidden mt-4 scroll-mt-20">
+      <div ref={positionsSectionRef} data-tour="terminal-positions" className="terminal-ledger overflow-hidden mt-4 scroll-mt-20">
         <div className="border-b border-line bg-surface/50 px-4 flex gap-4">
            <button onClick={() => setBottomTab('positions')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'positions' ? 'text-brand border-brand' : 'text-muted border-transparent hover:text-ink-2'}`}>موقعیت‌های باز</button>
            <button onClick={() => setBottomTab('history')} className={`py-3 text-[11px] font-bold border-b-2 cursor-pointer transition-colors ${bottomTab === 'history' ? 'text-brand border-brand' : 'text-muted border-transparent hover:text-ink-2'}`}>تاریخچه معاملات</button>
