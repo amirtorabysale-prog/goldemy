@@ -8,9 +8,8 @@
  * نمی‌شوند، پوسته داده و کنش را به آن‌ها می‌دهد.
  */
 
-import { motion } from 'motion/react';
 import {
-  Settings, LogOut, Shield, Volume2, VolumeX, Trophy, AlertTriangle, CheckCircle2,
+  Settings, LogOut, Shield, Volume2, VolumeX, CheckCircle2,
   Sparkles, Lock, User,
 } from 'lucide-react';
 
@@ -50,10 +49,12 @@ export function AccountPage({
   onLogout: () => void;
 }) {
   return (
-      <div className="space-y-5 max-w-3xl mx-auto">
+      <div className="workspace-page account-page">
+        <header className="workspace-heading account-heading">
+          <div><p className="workspace-eyebrow">فضای شخصی تو</p><h1 className="text-2xl font-black text-ink">حساب کاربری</h1><p className="mt-2 text-sm text-muted">هویت، عملکرد و تنظیماتت در یک نگاه.</p></div>
+        </header>
         {/* ── سربرگ هویت ── */}
-        <div className="relative overflow-hidden bg-gradient-to-l from-brand/10 via-surface-raised to-surface-raised border border-brand/20 rounded-2xl p-6">
-          <div className="absolute -top-20 -left-10 w-56 h-56 bg-brand rounded-full blur-3xl opacity-10" />
+        <section className="account-identity">
           <div className="relative flex items-center gap-4">
             <div className="relative shrink-0">
               <Avatar id={profile?.avatarId} size={64} className="rounded-2xl shadow-lg shadow-amber-500/20" />
@@ -79,10 +80,10 @@ export function AccountPage({
               )}
             </div>
           </div>
-        </div>
+        </section>
 
         {/* ── انتخاب آواتار ── */}
-        <div className="bg-surface-raised border border-line rounded-2xl p-5">
+        <section className="account-section account-avatars">
           <div className="flex items-center justify-between mb-1">
             <h3 className="text-sm font-bold text-ink flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-brand" /> آواتار
@@ -103,6 +104,8 @@ export function AccountPage({
               return (
                 <button
                   key={a.id}
+                  aria-label={a.unlocked ? a.label : `${a.label}؛ سطح ${num(a.minLevel)}`}
+                  aria-pressed={selected}
                   disabled={!a.unlocked || avatarSaving}
                   onClick={() => onChooseAvatar(a.id)}
                   title={a.unlocked ? a.label : `با رسیدن به سطح ${a.minLevel} باز می‌شود`}
@@ -135,30 +138,31 @@ export function AccountPage({
               <Shimmer key={i} className="aspect-square rounded-2xl" />
             ))}
           </div>
-        </div>
+        </section>
 
         {/* ── خلاصه‌ی عملکرد ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="account-performance" aria-label="خلاصه عملکرد">
           {[
             { label: 'معاملات', value: num(totalTrades), color: 'text-ink' },
             { label: 'نرخ برد', value: `${num(winRate)}٪`, color: winRate >= 50 ? 'text-brand' : 'text-alert' },
             { label: 'سود/زیان کل', value: num(totalPnl), color: totalPnl >= 0 ? 'text-brand' : 'text-alert' },
             { label: 'معامله‌ی دقیق', value: `${num(accurateCount)}/${num(totalTrades)}`, color: 'text-brand' },
           ].map((s) => (
-            <div key={s.label} className="bg-surface-raised border border-line rounded-xl p-4 text-center">
-              <p className={`text-base font-black font-mono ${s.color}`}>{s.value}</p>
+            <div key={s.label} className="account-stat">
+              <p dir="ltr" className={`text-xl font-black font-mono tnum ${s.color}`}>{s.value}</p>
               <p className="text-[11px] text-muted mt-1">{s.label}</p>
             </div>
           ))}
         </div>
 
         {/* ── ویرایش اطلاعات ── */}
-        <div className="bg-surface-raised border border-line rounded-2xl p-5 space-y-4">
+        <section className="account-section account-details space-y-4">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2"><User className="w-4 h-4 text-brand" /> اطلاعات شخصی</h3>
 
           <div>
-            <label className="text-[11px] text-muted block mb-1.5">نام نمایشی</label>
+            <label htmlFor="account-name" className="text-xs text-muted block mb-1.5">نام نمایشی</label>
             <input
+              id="account-name" autoComplete="nickname"
               type="text" value={nameDraft} maxLength={60}
               onChange={(e) => onNameChange(e.target.value)}
               placeholder="مثلاً: امیر"
@@ -167,8 +171,9 @@ export function AccountPage({
           </div>
 
           <div>
-            <label className="text-[11px] text-muted block mb-1.5">ایمیل (اختیاری)</label>
+            <label htmlFor="account-email" className="text-xs text-muted block mb-1.5">ایمیل (اختیاری)</label>
             <input
+              id="account-email" autoComplete="email"
               type="email" dir="ltr" value={emailDraft} maxLength={200}
               onChange={(e) => onEmailChange(e.target.value)}
               placeholder="you@example.com"
@@ -192,14 +197,15 @@ export function AccountPage({
               ? <span className="flex items-center justify-center gap-2"><ButtonSpinner /> در حال ذخیره...</span>
               : 'ذخیره‌ی تغییرات'}
           </button>
-        </div>
+        </section>
 
         {/* ── تنظیمات ── */}
-        <div className="bg-surface-raised border border-line rounded-2xl p-5 space-y-3">
+        <section className="account-section account-settings space-y-3">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2"><Settings className="w-4 h-4 text-muted" /> تنظیمات</h3>
 
           <button
             onClick={onToggleMute}
+            role="switch" aria-checked={!isMuted}
             className="w-full flex items-center justify-between bg-surface border border-line rounded-xl px-4 py-3 hover:border-line-loud transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2.5 text-xs text-ink-2">
@@ -210,10 +216,10 @@ export function AccountPage({
               {isMuted ? 'خاموش' : 'روشن'}
             </span>
           </button>
-        </div>
+        </section>
 
         {/* ── ناحیه‌ی خطر ── */}
-        <div className="bg-alert/[0.04] border border-alert/25 rounded-2xl p-5 space-y-3">
+        <section className="account-section account-sensitive space-y-3">
           <h3 className="text-sm font-bold text-alert flex items-center gap-2"><Shield className="w-4 h-4" /> ناحیه‌ی حساس</h3>
           <p className="text-[11px] text-muted leading-relaxed">
             ریست حساب، همه‌ی معاملات، ژورنال‌ها و تحلیل رفتاری‌ات را برای همیشه پاک می‌کند و موجودی را به حالت اول برمی‌گرداند. این کار برگشت‌پذیر نیست.
@@ -249,6 +255,6 @@ export function AccountPage({
           >
             <LogOut className="w-4 h-4" /> خروج از حساب
           </button>
-        </div>
+        </section>
       </div>  );
 }

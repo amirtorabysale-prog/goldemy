@@ -496,6 +496,43 @@ body {
 .pricing-faq-row { border-bottom: 1px solid var(--color-line); }
 .pricing-faq-row button { min-height: 56px; }
 .pricing-faq-row button > span { font-size: 14px; line-height: 1.8; }
+
+/* Personal workspace: open sections, with a single performance strip. */
+.account-page { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 56px; }
+.account-heading, .account-identity, .account-performance { grid-column: 1 / -1; }
+.account-identity { padding: 24px 0; border-top: 1px solid var(--color-line); }
+.account-performance { grid-row: 3; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--color-line); margin-bottom: 8px; }
+.account-stat { padding: 22px 24px; text-align: start; }
+.account-stat + .account-stat { border-inline-start: 1px solid var(--color-line); }
+.account-stat [dir="ltr"] { text-align: start; direction: ltr; width: fit-content; }
+.account-section { min-width: 0; padding: 28px 0; border-bottom: 1px solid var(--color-line); }
+.account-details { grid-column: 1; grid-row: 4 / 6; }
+.account-avatars { grid-column: 2; grid-row: 4; }
+.account-settings { grid-column: 2; grid-row: 5; }
+.account-sensitive { grid-column: 1 / -1; max-width: 680px; padding-top: 32px; }
+.account-page button:focus-visible, .auth-panel button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 4px; }
+.auth-panel { border: 1px solid var(--color-line); border-top: 2px solid var(--color-brand); border-radius: 16px; background: var(--color-surface-raised); padding: 28px; box-shadow: 0 24px 64px rgb(0 0 0 / 18%); }
+.auth-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+.auth-steps li { display: flex; gap: 8px; padding-bottom: 12px; border-bottom: 2px solid var(--color-line); color: var(--color-muted); font-size: 12px; }
+.auth-steps li span { font-variant-numeric: tabular-nums; }
+.auth-steps .is-current { color: var(--color-brand); border-color: var(--color-brand); font-weight: 700; }
+.auth-steps .is-complete { color: var(--color-ink-2); border-color: var(--color-brand); }
+@media (max-width: 767px) {
+  .account-page { display: flex; flex-direction: column; }
+  .account-heading { order: 0; }
+  .account-identity { order: 1; }
+  .account-performance { order: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-details { order: 3; }
+  .account-avatars { order: 4; }
+  .account-settings { order: 5; }
+  .account-sensitive { order: 6; }
+  .account-stat { padding: 18px 12px; }
+  .account-stat:nth-child(3) { border-inline-start: 0; }
+  .account-stat:nth-child(n+3) { border-top: 1px solid var(--color-line); }
+  .account-section { padding-block: 24px; }
+  .account-details input { font-size: 16px; }
+  .auth-panel { padding: 24px 20px; }
+}
 @media (max-width: 639px) {
   .mentor-heading h2 { font-size: 26px; }
   .mentor-messages { padding-inline: 0; max-height: 70vh; }
