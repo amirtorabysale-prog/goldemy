@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newsMood } from '../server/routes/marketingCard.js';
 import { hugoImage } from '../server/services/marketing/cardRenderer.js';
+import { slugify } from '../scripts/marketing/hugoSlug.mjs';
 
 const DIR = join(process.cwd(), 'server', 'assets', 'hugo');
 
@@ -33,9 +34,13 @@ test('⚠️ هر حالتی که نام برده شده، فایلش واقعا
 test('هر PNG یک منبعِ JPEG دارد', () => {
   // ⚠️ اسکریپتِ برش فقط JPEG می‌خواند. یک PNG بی‌منبع یعنی یا دستی گذاشته شده
   // یا از اجرای قدیمی مانده — و با اجرای بعدی به‌روز نمی‌شود.
+  //
+  // ⚠️ نامِ PNG از `slugify` ِ خودِ اسکریپت ساخته می‌شود، نه از نامِ خامِ JPEG.
+  // نسخه‌ی قبلِ این تست مقایسه‌ی خام و حساس به حروف داشت و
+  // `WinkingCheerful.jpeg` ← `winkingcheerful.png` را «بی‌منبع» می‌دید. روی
+  // ویندوز فقط تصادفاً سبز بود (hugoSlug.mjs را ببین).
   const pngs = readdirSync(DIR).filter((f) => f.endsWith('.png'));
-  const jpegs = new Set(readdirSync(DIR).filter((f) => /\.jpe?g$/i.test(f))
-    .map((f) => f.replace(/\.jpe?g$/i, '')));
+  const jpegs = new Set(readdirSync(DIR).filter((f) => /\.jpe?g$/i.test(f)).map(slugify));
 
   const orphans = pngs.map((f) => f.replace('.png', '')).filter((s) => !jpegs.has(s));
   assert.deepEqual(orphans, [], `PNG بی‌منبع: ${orphans.join(', ')}`);

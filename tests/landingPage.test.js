@@ -60,8 +60,21 @@ test('حرکتِ هوگو کم‌هزینه و قابلِ خاموش شدن اس
   assert.match(hugoCode, /useGaze/);
   assert.doesNotMatch(hugoCode, /addEventListener/);
   assert.match(hugoCode, /useReducedMotion/);
-  // تصویر و کارتِ متن باید روی یک کلید سوییچ شوند تا تعویض یک حرکت دیده شود.
-  assert.equal(hugoCode.match(/key=\{frame\.id\}/g)?.length, 2);
+
+  // ⚠️ پرتره mounted می‌ماند و تعویضِ حالت را crossfadeِ خودِ HugoPortrait
+  // انجام می‌دهد. نسخه‌ی قبل هر تعویض را با `AnimatePresence mode="wait"` و
+  // `key={frame.id}` می‌ساخت: اول خروج، بعد ورود — یعنی یک فریمِ خالی وسطِ هر
+  // تغییرِ حالت. این تست تا فاز ۶ دقیقاً همان کلید را *الزامی* می‌دانست.
+  assert.doesNotMatch(hugoCode, /AnimatePresence/);
+  assert.doesNotMatch(hugoCode, /<HugoPortrait[^>]*\bkey=/);
+
+  // حرکت باید با دست هم خاموش شود، نه فقط با تنظیمِ سیستم — و وقتی خارج از
+  // دید است هم نچرخد.
+  assert.match(hugoCode, /const alive = !reduceMotion && !paused && inView/);
+  assert.match(hugoCode, /aria-pressed=\{paused\}/);
+
+  // متنِ هوگو بدونِ کلید عوض می‌شود، پس صفحه‌خوان باید خودش خبردار شود.
+  assert.match(hugoCode, /aria-live="polite"/);
 });
 
 /**

@@ -17,8 +17,9 @@
 
 import { Resvg } from '@resvg/resvg-js';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
-import { join, extname, basename } from 'node:path';
+import { join, extname } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { slugify } from './hugoSlug.mjs';
 
 const DIR = 'server/assets/hugo';
 const SIZE = 512;
@@ -224,25 +225,7 @@ function encodePng({ pixels, w, h }) {
   ]);
 }
 
-/**
- * «Neutral  Friendly.jpeg» → «neutral-friendly»
- *
- * ⚠️ نامِ غیرلاتین به رشته‌ی خالی تبدیل می‌شود و فایل را «.png» می‌کند — یک بار
- * همین شد و «نگاه به بالا.jpeg» بی‌نام از آب درآمد. اسمِ فارسی باید نگاشت
- * داشته باشد، نه اینکه بی‌صدا حذف شود.
- */
-const FA_NAMES = {
-  'نگاه به بالا': 'looking-up',
-};
-
-function slugify(name) {
-  const base = basename(name, extname(name)).trim();
-  if (FA_NAMES[base]) return FA_NAMES[base];
-
-  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  if (!slug) throw new Error(`نامِ «${base}» به هیچ اسمِ لاتینی تبدیل نشد؛ به FA_NAMES اضافه‌اش کن.`);
-  return slug;
-}
+// قاعده‌ی نام‌گذاری در hugoSlug.mjs است تا تست هم همان را بخواند.
 
 /**
  * ⚠️ فقط JPEG. خروجیِ خودِ اسکریپت PNG است، پس اگر PNG هم خوانده شود، اجرای
