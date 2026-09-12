@@ -83,7 +83,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
   };
 
   const loginCard = (
-    <div className="relative -mt-6 rounded-xl border border-line bg-surface-raised p-5 sm:p-6">
+    <div className="auth-panel relative -mt-6">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
           <div className="mb-2 flex items-center gap-1.5 text-caption font-black text-brand">
@@ -100,10 +100,10 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
         </span>
       </div>
 
-      <div className="mb-5 grid grid-cols-2 gap-2" aria-label="مراحل ورود">
-        <div className={`h-1.5 rounded-full ${step === 'phone' ? 'bg-brand' : 'bg-brand/35'}`} />
-        <div className={`h-1.5 rounded-full ${step === 'otp' ? 'bg-brand' : 'bg-line'}`} />
-      </div>
+      <ol className="auth-steps" aria-label="مراحل ورود">
+        <li aria-current={step === 'phone' ? 'step' : undefined} className={step === 'phone' ? 'is-current' : 'is-complete'}><span>01</span> شماره موبایل</li>
+        <li aria-current={step === 'otp' ? 'step' : undefined} className={step === 'otp' ? 'is-current' : ''}><span>02</span> تأیید و ورود</li>
+      </ol>
 
       <AnimatePresence mode="wait" initial={false}>
         {step === 'phone' ? (
@@ -167,7 +167,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
 
       {error && <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} role="alert" className="mt-3 rounded-xl border border-down/20 bg-down/8 px-3 py-2.5 text-caption leading-5 text-down-text">{error}</motion.p>}
 
-      <div className="mt-4 flex items-center justify-center gap-1.5 text-caption text-muted"><Lock className="h-3 w-3" />شماره فقط برای ورود امن و نگهداری پیشرفت استفاده می‌شود.</div>
+      <div className="mt-5 flex items-start justify-center gap-2 border-t border-line pt-4 text-caption leading-6 text-muted"><Lock className="mt-1.5 h-3 w-3 shrink-0" />شماره فقط برای ورود امن و نگهداری پیشرفت استفاده می‌شود.</div>
     </div>
   );
 
@@ -324,4 +324,3 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
     </div>
   );
 }
-
