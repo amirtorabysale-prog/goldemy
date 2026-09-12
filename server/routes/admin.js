@@ -39,6 +39,8 @@ import { listIncidents, updateIncidentStatus, INCIDENT_STATUSES } from '../servi
 import { SEVERITY_LEVELS } from '../services/severity.js';
 import { summarizeTourAnalytics } from '../services/hugoTour.js';
 import { PRESETS, SECTIONS, fullScopes, normalizeScopes } from '../services/adminScopes.js';
+import { MAX_QUESTIONS, SAMPLE_TEXT, parseQuestionText } from '../services/questionParser.js';
+import { BLOCK_TYPES, normalizeContentBlocks } from '../services/lessonBlocks.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -932,10 +934,15 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     'channel', 'breakout', 'pullback', 'stop-loss', 'take-profit', 'risk-size', 'leverage',
     'psychology', 'discipline', 'review',
   ];
-  router.get('/skills', (_req, res) => res.json({ skills: SKILLS }));
+  // ⚠️ `blockTypes` هم از همین‌جا می‌آید تا پنل فهرست را کپی نکند. بلوکی که
+  // سرور نمی‌شناسد ذخیره نمی‌شود؛ اگر پنل فهرستِ خودش را داشت، مدرس بلوکی
+  // می‌ساخت که موقعِ ذخیره بی‌صدا می‌افتاد.
+  router.get('/skills', (_req, res) => res.json({ skills: SKILLS, blockTypes: BLOCK_TYPES }));
 
   function validateLessonInput(input = {}, { partial = false } = {}) {
     const out = {};
+    /** بلوک‌هایی که کنار گذاشته شدند — همراهِ پاسخ برمی‌گردد، نه بی‌صدا. */
+    let blockProblems = [];
 
     if (input.title !== undefined || !partial) {
       const title = String(input.title || '').trim();
@@ -956,7 +963,15 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       catch { return { ok: false, error: 'آدرس ویدئو معتبر نیست.' }; }
     }
     if (input.objectives !== undefined) out.objectives = Array.isArray(input.objectives) ? input.objectives.map(String).filter(Boolean).slice(0, 12) : [];
-    if (input.contentBlocks !== undefined) out.contentBlocks = Array.isArray(input.contentBlocks) ? input.contentBlocks.slice(0, 100) : null;
+    // ⚠️ بلوک‌ها تمیز می‌شوند، نه اینکه خام ذخیره شوند. پیش از این هر چیزی
+    // می‌نشست: یک تایپو در `type` یا آدرسِ `http://` ذخیره می‌شد، در پنل دیده
+    // می‌شد، و برای کاربر هیچ‌وقت رندر نمی‌شد — خرابیِ بی‌صدا.
+    // `blockProblems` بالاتر برمی‌گردد تا پنل بگوید کدام بلوک نیفتاد و چرا.
+    if (input.contentBlocks !== undefined) {
+      const normalized = normalizeContentBlocks(input.contentBlocks);
+      out.contentBlocks = normalized.blocks;
+      blockProblems = normalized.problems;
+    }
     for (const [key, fallback] of [['estimatedMinutes', 10], ['quizPassScore', 80], ['exercisePassScore', 70], ['arenaPassScore', 70]]) {
       if (input[key] !== undefined) out[key] = Math.max(1, Math.min(key === 'estimatedMinutes' ? 600 : 100, Math.round(Number(input[key]) || fallback)));
     }
@@ -965,7 +980,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     if (input.order !== undefined) out.order = Math.floor(Number(input.order) || 0);
     if (input.published !== undefined) out.published = Boolean(input.published);
 
-    return { ok: true, data: out };
+    return { ok: true, data: out, blockProblems };
   }
 
   router.post('/lessons', async (req, res, next) => {
@@ -995,7 +1010,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       }
       const lesson = await prisma.lesson.update({ where: { id: req.params.id }, data: check.data });
       await audit(req.admin, 'lesson.update', { detail: { id: lesson.id, published: lesson.published } });
-      res.json({ lesson });
+      // ⚠️ بلوکِ کنارگذاشته‌شده باید گفته شود. «ذخیره شد» در حالی که سه بلوک
+      // بی‌صدا افتاده‌اند، بدترین جور دروغ گفتن به مدرس است.
+      res.json({ lesson, blockProblems: check.blockProblems ?? [] });
     } catch (err) { next(err); }
   });
 
@@ -1384,6 +1401,117 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       await audit(req.admin, 'exercise.delete', { detail: { id: req.params.id } });
       await prisma.exercise.delete({ where: { id: req.params.id } });
       res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ── بارگذاری انبوهِ سؤال از متنِ چسبانده‌شده ──
+   *
+   * دو مسیر عمداً جداست. `parse` هیچ‌چیز نمی‌نویسد و فقط می‌گوید «این را
+   * این‌طور خواندم»؛ مدرس پیش‌نمایش را می‌بیند و بعد تصمیم می‌گیرد. بدونِ این
+   * جدایی، اولین بارگذاریِ اشتباه صد سؤالِ خراب در بانک می‌گذاشت.
+   *
+   * ⚠️ متن سمت سرور دوباره پارس می‌شود، نه اینکه خروجیِ پیش‌نمایش را از
+   * کلاینت قبول کنیم. وگرنه کلاینت می‌توانست هر چیزی بفرستد.
+   */
+  router.post('/questions/parse', (req, res) => {
+    const text = String(req.body?.text ?? '');
+    if (text.length > 500_000) return res.status(400).json({ error: 'متن خیلی بلند است.' });
+    const result = parseQuestionText(text);
+    res.json({ ...result, sample: SAMPLE_TEXT });
+  });
+
+  router.post('/lessons/:id/questions/bulk', async (req, res, next) => {
+    try {
+      const lesson = await prisma.lesson.findUnique({
+        where: { id: req.params.id },
+        select: { id: true, skill: true, title: true },
+      });
+      if (!lesson) return res.status(404).json({ error: 'درس یافت نشد.' });
+
+      const { questions, problems } = parseQuestionText(String(req.body?.text ?? ''));
+      if (!questions.length) return res.status(400).json({ error: 'هیچ سؤالِ سالمی در متن پیدا نشد.', problems });
+      if (questions.length > MAX_QUESTIONS) return res.status(400).json({ error: `بیشتر از ${MAX_QUESTIONS} سؤال در یک بارگذاری پذیرفته نمی‌شود.` });
+
+      // ⚠️ موضوع پیش‌فرض عنوانِ همان درس است، نه خالی. «زیرمجموعه‌ی موضوعِ
+      // مشخص» تنها چیزی است که بعداً پیدا کردنِ سؤال در بانک را ممکن می‌کند؛
+      // سؤالِ بی‌موضوع عملاً گم است.
+      const topic = String(req.body?.topic || lesson.title).trim();
+      const difficulty = ['easy', 'medium', 'hard'].includes(req.body?.difficulty) ? req.body.difficulty : 'medium';
+      const source = req.body?.source ? String(req.body.source).trim() : null;
+
+      const existingLinks = await prisma.lessonQuestion.count({ where: { lessonId: lesson.id } });
+
+      let created = 0;
+      const rejected = [];
+      for (const [i, parsed] of questions.entries()) {
+        const check = validateQuestionInput({
+          ...parsed, skill: lesson.skill, topic, difficulty, source, status: 'draft',
+        });
+        if (!check.ok) { rejected.push({ line: parsed.line, message: check.error, question: parsed.question }); continue; }
+        await prisma.quizQuestion.create({
+          data: {
+            ...check.data, status: 'draft', reviewedAt: null, version: 1,
+            lessonLinks: { create: { lessonId: lesson.id, order: existingLinks + i } },
+          },
+        });
+        created++;
+      }
+
+      await audit(req.admin, 'question.bulk-import', {
+        detail: { lessonId: lesson.id, created, problems: problems.length, rejected: rejected.length },
+      });
+      // ⚠️ همیشه پیش‌نویس. سؤالِ تازه‌بارگذاری‌شده نباید مستقیم به آزمونِ کاربر
+      // برود؛ انتشارش گامِ جداگانه و آگاهانه است (bulk-publish که منبع و توضیح
+      // را هم لازم دارد).
+      res.json({ created, status: 'draft', topic, skill: lesson.skill, problems, rejected });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * ── حذف و پنهان‌سازیِ گروهی ──
+   *
+   * ⚠️ سؤالی که کاربران به آن جواب داده‌اند به‌سادگی حذف نمی‌شود: با آن،
+   * `QuestionExposure` هم cascade می‌شود و آمارِ کیفیتِ آن سؤال برای همیشه از
+   * بین می‌رود. پیش‌فرض این است که چنین سؤالی رد شود و «آرشیو» پیشنهاد گردد؛
+   * حذفِ واقعی فقط با `force` صریح.
+   */
+  router.post('/questions/bulk-delete', async (req, res, next) => {
+    try {
+      const ids = [...new Set(Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 500) : [])];
+      if (!ids.length) return res.status(400).json({ error: 'حداقل یک سؤال را انتخاب کن.' });
+
+      const rows = await prisma.quizQuestion.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, question: true, _count: { select: { exposures: true } } },
+      });
+      const used = rows.filter((q) => q._count.exposures > 0);
+      const force = req.body?.force === true;
+      const deletable = force ? rows : rows.filter((q) => q._count.exposures === 0);
+
+      const result = deletable.length
+        ? await prisma.quizQuestion.deleteMany({ where: { id: { in: deletable.map((q) => q.id) } } })
+        : { count: 0 };
+
+      await audit(req.admin, 'question.bulk-delete', { detail: { requested: ids.length, deleted: result.count, force } });
+      res.json({
+        deleted: result.count,
+        skipped: force ? [] : used.map((q) => ({ id: q.id, question: q.question, answers: q._count.exposures })),
+      });
+    } catch (err) { next(err); }
+  });
+
+  /** پنهان کردنِ گروهی — آرشیو، که برخلافِ حذف برگشت‌پذیر است. */
+  router.post('/questions/bulk-archive', async (req, res, next) => {
+    try {
+      const ids = [...new Set(Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 500) : [])];
+      if (!ids.length) return res.status(400).json({ error: 'حداقل یک سؤال را انتخاب کن.' });
+      const result = await prisma.quizQuestion.updateMany({
+        where: { id: { in: ids }, status: { not: 'archived' } },
+        data: { status: 'archived' },
+      });
+      await audit(req.admin, 'question.bulk-archive', { detail: { requested: ids.length, archived: result.count } });
+      res.json({ archived: result.count });
     } catch (err) { next(err); }
   });
 

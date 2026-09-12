@@ -15,7 +15,7 @@ import {
   Users, Activity, Shield, Search, RefreshCw, Trash2, ChevronLeft,
   AlertTriangle, CheckCircle2, Wifi, Brain, Clock, X, Megaphone, Eye, EyeOff,
   GraduationCap, Download, Database, Flag, BookOpen, Plus, ChevronDown, PenLine,
-  LifeBuoy, Gem, Send, Palette, HeartPulse, Bot, Compass,
+  LifeBuoy, Gem, Send, Palette, HeartPulse, Bot, Compass, FileText, Settings,
   type LucideIcon,
 } from 'lucide-react';
 import { ScenarioRangeChart } from '../arena/ScenarioRangeChart';
@@ -24,6 +24,7 @@ import { ReliabilityCenter } from './admin/ReliabilityCenter';
 import { MarketingCenter } from './admin/MarketingCenter';
 import { HugoTourAnalytics } from './admin/HugoTourAnalytics';
 import { AdminAccess, allows, type Scopes, type Section } from './admin/AdminAccess';
+import { LessonContentEditor, QuestionBulkImport } from './admin/LessonContentEditor';
 import { dateTime, dateTimeFull, num } from '../lib/format';
 
 
@@ -957,7 +958,7 @@ function Lessons({ api }: { api: Api }) {
         <Panel title="دوره‌ها"><p className="text-[11px] text-gray-400">هنوز دوره‌ای ساخته نشده.</p></Panel>
       ) : rows.map((c: any) => (
         <CourseBlock key={c.id} course={c} api={api} skills={skills.data?.skills ?? []}
-          datasets={datasets.data?.datasets ?? []} onDone={done} />
+          datasets={datasets.data?.datasets ?? []} blockTypes={skills.data?.blockTypes ?? []} onDone={done} />
       ))}
     </div>
   );
@@ -966,13 +967,42 @@ function Lessons({ api }: { api: Api }) {
 function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (m: string) => void }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [topic, setTopic] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editSource, setEditSource] = useState('');
   const [editExplanation, setEditExplanation] = useState('');
   const [busy, setBusy] = useState(false);
   const bank = useResource<any>(api, `/questions?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}`, [tick, query, status]);
-  const rows = bank.data?.questions ?? [];
+  // ⚠️ فیلترِ موضوع سمتِ کلاینت است چون سرور پارامترش را ندارد. با چند صد سؤال
+  // مشکلی نیست؛ اگر بانک بزرگ شد باید به کوئری منتقل شود.
+  const allRows = bank.data?.questions ?? [];
+  const rows = topic.trim()
+    ? allRows.filter((q: any) => String(q.topic ?? '').includes(topic.trim()) || String(q.skill ?? '').includes(topic.trim()))
+    : allRows;
+
+  const toggle = (id: string, on: boolean) => setSelected((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+  const allSelected = rows.length > 0 && rows.every((q: any) => selected.includes(q.id));
+
+  /** آرشیو و حذفِ گروهی — یکی برگشت‌پذیر، یکی نه. */
+  const bulk = async (kind: 'archive' | 'delete', force = false) => {
+    setBusy(true);
+    try {
+      if (kind === 'archive') {
+        const r = await api('/questions/bulk-archive', { method: 'POST', body: JSON.stringify({ ids: selected }) });
+        setSelected([]);
+        onDone(`${num(r.archived)} سؤال آرشیو شد — از آزمون کاربر بیرون رفت ولی پاک نشد.`);
+        return;
+      }
+      const r = await api('/questions/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: selected, force }) });
+      setSelected([]);
+      // ⚠️ سؤالی که کاربران به آن جواب داده‌اند پاک نمی‌شود مگر با تأییدِ دوم:
+      // با حذفش آمارِ کیفیتش هم برای همیشه می‌رود.
+      onDone(r.skipped?.length
+        ? `${num(r.deleted)} سؤال پاک شد. ${num(r.skipped.length)} سؤال دست‌نخورده ماند چون کاربران به آن‌ها جواب داده‌اند — آرشیوشان کن، یا اگر واقعاً می‌خواهی پاک شوند دوباره با تأیید بزن.`
+        : `${num(r.deleted)} سؤال برای همیشه پاک شد.`);
+    } catch (e: any) { onDone(e.message); } finally { setBusy(false); }
+  };
   const statusLabel: Record<string, string> = {
     draft: 'پیش‌نویس',
     published: 'منتشرشده',
@@ -1032,16 +1062,28 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
 
   return (
     <Panel title="بانک سؤال" action={
-      <button disabled={!selected.length || busy} onClick={publishSelected}
-        className="rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-[10px] font-bold text-emerald-300 disabled:opacity-30">
-        {busy ? 'در حال انتشار…' : `انتشار گروهی (${num(selected.length)})`}
-      </button>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <button disabled={!selected.length || busy} onClick={publishSelected}
+          className="rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-[10px] font-bold text-emerald-300 disabled:opacity-30">
+          انتشار ({num(selected.length)})
+        </button>
+        <button disabled={!selected.length || busy} onClick={() => bulk('archive')}
+          className="rounded-lg border border-[#2a2e39] px-2.5 py-1.5 text-[10px] font-bold text-gray-300 disabled:opacity-30">
+          آرشیو ({num(selected.length)})
+        </button>
+        <button disabled={!selected.length || busy} onClick={() => bulk('delete')}
+          className="rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[10px] font-bold text-red-300 disabled:opacity-30">
+          حذف ({num(selected.length)})
+        </button>
+      </span>
     }>
       <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 px-3 py-2 text-[10px] leading-relaxed text-sky-200">
         فقط سؤال‌های «منتشرشده» در آزمون کاربر می‌آیند. سؤال پیش‌نویس را از همین‌جا تکمیل و منتشر کن.
       </div>
-      <div className="grid sm:grid-cols-2 gap-2">
+      <div className="grid sm:grid-cols-3 gap-2">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی صورت سؤال"
+          className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
+        <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="موضوع یا مهارت"
           className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white" />
         <select value={status} onChange={(e) => setStatus(e.target.value)}
           className="bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-xs text-white">
@@ -1052,6 +1094,15 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
         </select>
       </div>
 
+      {rows.length > 0 && (
+        <label className="flex items-center gap-2 text-[11px] text-gray-300">
+          <input type="checkbox" checked={allSelected}
+            onChange={(e) => setSelected(e.target.checked ? rows.map((q: any) => q.id) : [])} />
+          انتخاب همه‌ی {num(rows.length)} سؤالِ این فهرست
+          {selected.length > 0 && <span className="text-gray-500">· {num(selected.length)} انتخاب‌شده</span>}
+        </label>
+      )}
+
       {!bank.data ? <Loading error={bank.error} loading={bank.loading} /> : (
         <div className="space-y-2">
           {rows.map((q: any) => {
@@ -1060,10 +1111,11 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
             return (
               <div key={q.id} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-3 text-xs">
                 <div className="flex items-start gap-2">
-                  {q.status === 'draft' && (
-                    <input type="checkbox" checked={selected.includes(q.id)}
-                      onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, q.id] : ids.filter((id) => id !== q.id))} />
-                  )}
+                  {/* ⚠️ پیش‌تر فقط سؤالِ پیش‌نویس قابلِ انتخاب بود، چون تنها
+                      عملیاتِ گروهی «انتشار» بود. حالا آرشیو و حذفِ گروهی هم
+                      هست و به هر وضعیتی می‌خورد. */}
+                  <input type="checkbox" aria-label="انتخاب این سؤال" checked={selected.includes(q.id)}
+                    onChange={(e) => toggle(q.id, e.target.checked)} />
                   <p className="flex-1 text-gray-100 leading-5">{q.question}</p>
                   <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] ${
                     q.status === 'published' ? 'border-emerald-500/30 text-emerald-300'
@@ -1126,8 +1178,19 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
                       <button onClick={async () => {
                         try { await api(`/questions/${q.id}`, { method: 'PUT', body: JSON.stringify({ status: 'archived' }) }); onDone('سؤال آرشیو شد.'); }
                         catch (e: any) { onDone(e.message); }
-                      }} className="text-red-300">آرشیو</button>
+                      }} className="text-gray-300">آرشیو</button>
                     )}
+                    {/* ⚠️ حذف برگشت‌ناپذیر است و آمارِ پاسخ‌های کاربران را هم
+                        با خودش می‌برد. سرور جلوی سؤالِ جواب‌داده‌شده را
+                        می‌گیرد مگر با تأیید دوم. */}
+                    <button onClick={async () => {
+                      try {
+                        const r = await api('/questions/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: [q.id] }) });
+                        onDone(r.deleted
+                          ? 'سؤال برای همیشه پاک شد.'
+                          : 'پاک نشد: کاربران به این سؤال جواب داده‌اند و با حذفش آمارش هم می‌رود. آرشیوش کن.');
+                      } catch (e: any) { onDone(e.message); }
+                    }} className="text-red-300">حذف</button>
                   </div>
                 )}
               </div>
@@ -1173,7 +1236,7 @@ function CourseForm({ api, onDone }: { api: Api; onDone: (m: string) => void }) 
   );
 }
 
-function CourseBlock({ course, api, skills, datasets, onDone }: { course: any; api: Api; skills: string[]; datasets: any[]; onDone: (m: string) => void }) {
+function CourseBlock({ course, api, skills, datasets, blockTypes, onDone }: { course: any; api: Api; skills: string[]; datasets: any[]; blockTypes: any[]; onDone: (m: string) => void }) {
   const [open, setOpen] = useState(false);
 
   const togglePublish = async () => {
@@ -1205,7 +1268,7 @@ function CourseBlock({ course, api, skills, datasets, onDone }: { course: any; a
 
       <div className="space-y-2">
         {(course.lessons ?? []).map((l: any) => (
-          <LessonBlock key={l.id} lesson={l} api={api} datasets={datasets} onDone={onDone} />
+          <LessonBlock key={l.id} lesson={l} api={api} datasets={datasets} blockTypes={blockTypes} onDone={onDone} />
         ))}
         {(course.lessons ?? []).length === 0 && (
           <p className="text-[11px] text-gray-400">این دوره هنوز درسی ندارد.</p>
@@ -1273,13 +1336,23 @@ function LessonForm({ api, courseId, skills, onDone }: { api: Api; courseId: str
   );
 }
 
-function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api; datasets: any[]; onDone: (m: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [openEx, setOpenEx] = useState(false);
+/**
+ * یک درس در پنل.
+ *
+ * ⚠️ بسته، فقط عنوان. باز، همه‌چیز — ولی یک بخش در هر لحظه.
+ *
+ * نسخه‌ی قبلی همه‌ی درس‌ها را همیشه باز نشان می‌داد: شمارش‌ها، سه هشدار، و یک
+ * ردیف دکمه به‌ازای *هر* درس. با ده درس، صفحه دیوارِ متن می‌شد و پیدا کردنِ
+ * درسی که دنبالش بودی خودش کار داشت.
+ */
+type LessonSection = 'content' | 'questions' | 'exercises' | 'settings';
+
+function LessonBlock({ lesson, api, datasets, blockTypes, onDone }: { lesson: any; api: Api; datasets: any[]; blockTypes: any[]; onDone: (m: string) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const [section, setSection] = useState<LessonSection>('content');
   const questions = lesson.questions ?? [];
   const exercises = lesson.exercises ?? [];
   const scenarios = lesson.scenarios ?? [];
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [order, setOrder] = useState(String(lesson.order ?? 0));
   const [minutes, setMinutes] = useState(String(lesson.estimatedMinutes ?? 10));
   const [quizPass, setQuizPass] = useState(String(lesson.quizPassScore ?? 80));
@@ -1295,29 +1368,46 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
     } catch (e: any) { onDone(e.message); }
   };
 
-  return (
-    <div className="bg-[#131722] border border-[#2a2e39] rounded-xl p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 min-w-0">
-          <BookOpen className={`h-3.5 w-3.5 shrink-0 ${lesson.published ? 'text-emerald-400' : 'text-gray-500'}`} />
-          <span className="text-[12px] font-bold text-gray-100 truncate">{lesson.title}</span>
-        </span>
-        <span className="text-[10px] text-gray-400 shrink-0 font-mono" dir="ltr">{lesson.skill}</span>
-      </div>
+  const warnings = [
+    // ⚠️ درسِ بدون سؤال منتشرشدنی است ولی برای کاربر بن‌بست است: متن را
+    // می‌خواند و هیچ راهی برای سنجش ندارد.
+    lesson.published && questions.length === 0 ? 'این درس منتشر شده ولی سؤالی ندارد — کاربر متن را می‌خواند و آزمونی نمی‌بیند.' : null,
+    lesson.exerciseRequired !== false && exercises.length === 0 ? 'تمرین الزامی است ولی هنوز تمرینی متصل نشده.' : null,
+    lesson.arenaRequired !== false && scenarios.filter((s: any) => s.published).length === 0 ? 'میدان تصمیم الزامی است ولی سناریوی منتشرشده‌ای متصل نیست.' : null,
+  ].filter(Boolean) as string[];
 
+  const SECTIONS: { id: LessonSection; label: string; Icon: LucideIcon }[] = [
+    { id: 'content', label: 'محتوای درس', Icon: FileText },
+    { id: 'questions', label: `سؤال‌ها (${num(questions.length)})`, Icon: Plus },
+    { id: 'exercises', label: `تمرین‌ها (${num(exercises.length)})`, Icon: PenLine },
+    { id: 'settings', label: 'تنظیم مسیر', Icon: Settings },
+  ];
+
+  return (
+    <div className="bg-[#131722] border border-[#2a2e39] rounded-xl">
+      {/* سرِ بسته: فقط عنوان و وضعیت. همه‌چیزِ دیگر پشتِ یک کلیک است. */}
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-2 p-3 text-right cursor-pointer"
+      >
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-500 transition-transform ${expanded ? '' : '-rotate-90'}`} />
+        <BookOpen className={`h-3.5 w-3.5 shrink-0 ${lesson.published ? 'text-emerald-400' : 'text-gray-500'}`} />
+        <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-gray-100">{lesson.title}</span>
+        {warnings.length > 0 && !expanded && (
+          <span className="shrink-0 rounded-md border border-amber-500/30 px-1.5 py-0.5 text-[10px] text-amber-300">{num(warnings.length)} هشدار</span>
+        )}
+        <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] ${lesson.published ? 'border-emerald-500/30 text-emerald-400' : 'border-[#2a2e39] text-gray-400'}`}>
+          {lesson.published ? 'منتشرشده' : 'پیش‌نویس'}
+        </span>
+      </button>
+
+      {expanded && <div className="space-y-2 border-t border-[#2a2e39] p-3">
       <p className="text-[10px] text-gray-400">
-        {num(questions.length)} سؤال · {num(exercises.length)} تمرین · {num(scenarios.length)} سناریو · {lesson.published ? 'منتشرشده' : 'پیش‌نویس'}
+        <span className="font-mono" dir="ltr">{lesson.skill}</span> · {num(questions.length)} سؤال · {num(exercises.length)} تمرین · {num(scenarios.length)} سناریو
       </p>
 
-      {/* ⚠️ درسِ بدون سؤال منتشرشدنی است ولی برای کاربر بن‌بست است: متن را
-          می‌خواند و هیچ راهی برای سنجش ندارد. پس هشدار می‌دهیم. */}
-      {lesson.published && questions.length === 0 && (
-        <p className="text-[10px] text-amber-300 leading-relaxed">
-          این درس منتشر شده ولی سؤالی ندارد — کاربر متن را می‌خواند و آزمونی نمی‌بیند.
-        </p>
-      )}
-      {lesson.exerciseRequired !== false && exercises.length === 0 && <p className="text-[10px] text-amber-300">تمرین الزامی است ولی هنوز تمرینی متصل نشده.</p>}
-      {lesson.arenaRequired !== false && scenarios.filter((s: any) => s.published).length === 0 && <p className="text-[10px] text-amber-300">میدان تصمیم الزامی است ولی سناریوی منتشرشده‌ای متصل نیست.</p>}
+      {warnings.map((w) => <p key={w} className="text-[10px] text-amber-300 leading-relaxed">{w}</p>)}
 
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={togglePublish}
@@ -1327,34 +1417,42 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
           {lesson.published ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
           {lesson.published ? 'پیش‌نویس کن' : 'منتشر کن'}
         </button>
-        <button onClick={() => setOpen((o) => !o)}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
-          <Plus className="h-3 w-3" /> سؤال‌ها
-        </button>
-        <button onClick={() => setOpenEx((o) => !o)}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white cursor-pointer">
-          <PenLine className="h-3 w-3" /> تمرین‌ها
-        </button>
-        <button onClick={() => setSettingsOpen((v) => !v)} className="px-2 py-1 rounded-lg border border-[#2a2e39] text-[10px] text-gray-300 hover:text-white">تنظیم مسیر</button>
         <button
           onClick={async () => {
             try { await api(`/lessons/${lesson.id}`, { method: 'DELETE' }); onDone('درس حذف شد.'); }
             catch (e: any) { onDone(e.message); }
           }}
           className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-500/30 text-[10px] text-red-400 hover:bg-red-500/10 cursor-pointer">
-          <Trash2 className="h-3 w-3" /> حذف
+          <Trash2 className="h-3 w-3" /> حذف درس
         </button>
       </div>
 
-      {settingsOpen && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 border-t border-[#2a2e39] pt-3">
+      {/* یک بخش در هر لحظه — نه چند پنلِ باز روی هم */}
+      <div className="flex flex-wrap gap-1 border-b border-[#2a2e39]">
+        {SECTIONS.map((s) => (
+          <button key={s.id} onClick={() => setSection(s.id)}
+            className={`flex items-center gap-1 px-2.5 py-2 text-[10px] font-bold border-b-2 cursor-pointer transition-colors ${
+              section === s.id ? 'text-amber-400 border-amber-400' : 'text-gray-400 border-transparent hover:text-white'
+            }`}>
+            <s.Icon className="h-3 w-3" /> {s.label}
+          </button>
+        ))}
+      </div>
+
+      {section === 'content' && (
+        <LessonContentEditor api={api} lesson={lesson} blockTypes={blockTypes} onDone={onDone} />
+      )}
+
+      {section === 'settings' && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 border-t border-[#2a2e39] pt-3">
         {[['ترتیب', order, setOrder], ['زمان (دقیقه)', minutes, setMinutes], ['قبولی آزمون', quizPass, setQuizPass], ['قبولی تمرین', practicePass, setPracticePass], ['قبولی میدان', arenaPass, setArenaPass]].map(([label, value, setter]: any) => <label key={label} className="text-[10px] text-gray-400">{label}<input type="number" value={value} onChange={(e) => setter(e.target.value)} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#1e222d] px-2 py-1.5 text-xs text-white" /></label>)}
         <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={exerciseRequired} onChange={(e) => setExerciseRequired(e.target.checked)} /> تمرین الزامی</label>
         <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={arenaRequired} onChange={(e) => setArenaRequired(e.target.checked)} /> میدان الزامی</label>
         <button onClick={async () => { try { await api(`/lessons/${lesson.id}`, { method: 'PUT', body: JSON.stringify({ order: Number(order), estimatedMinutes: Number(minutes), quizPassScore: Number(quizPass), exercisePassScore: Number(practicePass), arenaPassScore: Number(arenaPass), exerciseRequired, arenaRequired }) }); onDone('تنظیمات مسیر درس ذخیره شد.'); } catch (e: any) { onDone(e.message); } }} className="col-span-2 sm:col-span-3 rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-900">ذخیره تنظیمات</button>
       </div>}
 
-      {open && (
+      {section === 'questions' && (
         <div className="space-y-2 pt-1 border-t border-[#2a2e39]">
+          <QuestionBulkImport api={api} lesson={lesson} onDone={onDone} />
           {questions.map((q: any, i: number) => (
             <div key={q.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-1">
               <p className="text-[11px] text-gray-100 leading-6">
@@ -1378,7 +1476,7 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
         </div>
       )}
 
-      {openEx && (
+      {section === 'exercises' && (
         <div className="space-y-2 pt-1 border-t border-[#2a2e39]">
           {exercises.map((ex: any) => (
             <div key={ex.id} className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-2.5 space-y-1">
@@ -1399,6 +1497,7 @@ function LessonBlock({ lesson, api, datasets, onDone }: { lesson: any; api: Api;
           <ExerciseForm api={api} lessonId={lesson.id} datasets={datasets} nextOrder={exercises.length} onDone={onDone} />
         </div>
       )}
+      </div>}
     </div>
   );
 }
