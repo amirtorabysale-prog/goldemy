@@ -15,6 +15,7 @@
  */
 
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Award, Brain, Coins, Compass, Gem, Grid, GraduationCap, Home, Lock, LogOut, Menu,
@@ -79,6 +80,17 @@ export function AppShell({
   children: ReactNode;
   overlays: ReactNode;
 }) {
+  /**
+   * 🐛 صفحه‌ی تازه از بالا شروع شود.
+   *
+   * ظرفِ اسکرول `<main>` است نه `window` (ارتفاعش ثابت است و خودش
+   * `overflow-y-auto` دارد)، پس مرورگر هیچ‌وقت خودش بالا نمی‌برد. نتیجه این بود
+   * که با رفتن از پایینِ DNA به «مسیر آموزش»، صفحه‌ی تازه از وسطِ خودش باز
+   * می‌شد — ۱۰۸۶ پیکسل پایین‌تر، جایی که کاربر هیچ‌وقت آن‌جا نبوده.
+   */
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [route]);
+
   return (
     <div className="min-h-screen bg-surface-sunken text-ink-2 font-sans flex flex-col select-none" dir="rtl">
 
@@ -414,7 +426,7 @@ export function AppShell({
     </aside>
 
         {/* ── MAIN CONTENT ── */}
-        <main className="app-workspace-content flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
+        <main ref={mainRef} className="app-workspace-content flex-1 md:mr-[220px] p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
           {children}
         </main>
       </div>

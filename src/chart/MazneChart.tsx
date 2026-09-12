@@ -236,7 +236,11 @@ export function MazneChart({
 
     const series = chart.addSeries(CandlestickSeries, {
       ...candleColors(),
-      priceFormat: { type: 'price', precision: 0, minMove: 1000 },
+      // جداکننده‌ی هزارگان روی محور: «22909000» روی چارتی که کاربر برای خواندنِ
+      // قیمت نگاهش می‌کند، هشت رقمِ پشت‌سرهم است. ⚠️ `formatPrice` این‌جا امن
+      // است چون قیمت هیچ‌وقت منفی نیست — خروجیِ منفیِ `num()` یک LRM ِ نامرئی
+      // دارد که بوم مربعِ خالی می‌کشدش (CLAUDE.md، فاز ۲).
+      priceFormat: { type: 'custom', minMove: 1000, formatter: (price: number) => formatPrice(price) },
     });
 
     const primitive = new DrawingsPrimitive();
@@ -426,6 +430,13 @@ export function MazneChart({
       chartRef.current = null;
       seriesRef.current = null;
       primitiveRef.current = null;
+      // 🐛 چارتِ تازه سریِ خالی دارد، پس «چند کندل بارگذاری شده» هم باید صفر شود.
+      // بدونِ این، افکتِ داده خیال می‌کرد همه‌چیز از قبل نشسته و فقط آخرین کندل
+      // را `update` می‌کرد — چارتِ ساخته‌شده‌ی دوباره با *یک* کندل می‌ماند. در
+      // StrictMode ِ توسعه هر بار دیده می‌شد؛ در تولید هر بازسازی‌ای همین را
+      // می‌کرد.
+      loadedCountRef.current = 0;
+      hasFramedRef.current = false;
     };
   }, [onAddDrawing, onToolDone]);
 
@@ -457,6 +468,10 @@ export function MazneChart({
     const timeframeChanged = lastTimeframeRef.current !== timeframe;
     if (timeframeChanged || sorted.length !== loadedCountRef.current) {
       // تعداد عوض شده (بارگذاری اولیه یا کندل تازه) یا تایم‌فریم عوض شده → جایگزینی کامل
+      const timeScale = chartRef.current?.timeScale();
+      const prevRange = timeScale?.getVisibleLogicalRange() ?? null;
+      const prevCount = loadedCountRef.current;
+
       series.setData(sorted);
       loadedCountRef.current = sorted.length;
       lastTimeframeRef.current = timeframe;
@@ -466,6 +481,25 @@ export function MazneChart({
       if (timeframeChanged || !hasFramedRef.current) {
         hasFramedRef.current = true;
         frameRecent(chartRef.current, sorted.length);
+      } else if (timeScale && prevRange && prevCount > 0 && prevRange.to >= prevCount - 1) {
+        // 🐛 کاربر روی آخرین کندل بود → بعد از دادهٔ تازه هم روی آخرین کندل بماند.
+        //
+        // پیش‌تر کادر فقط یک بار، روی *اولین* داده، تنظیم می‌شد. اگر اولین داده
+        // کوچک بود (یک کندلِ زنده که پیش از تاریخچه رسید)، چارت روی همان یک کندل
+        // زوم می‌ماند و سه هزار کندلِ تاریخچه هیچ‌وقت دیده نمی‌شدند. و وقتی
+        // تاریخچه *جلوی* داده اضافه می‌شد، اندیس‌ها جابه‌جا می‌شدند و دیدِ کاربر
+        // بی‌صدا به عقب در زمان می‌پرید.
+        //
+        // اگر کاربر خودش به عقب اسکرول کرده باشد (`to` پیش از آخرین کندل)، دست
+        // نمی‌خورد — این همان رفتاری است که از هر پلتفرمِ معاملاتی انتظار داری.
+        if (prevCount < DEFAULT_VISIBLE_BARS) {
+          frameRecent(chartRef.current, sorted.length);
+        } else {
+          const width = prevRange.to - prevRange.from;
+          const offset = prevRange.to - (prevCount - 1);
+          const to = sorted.length - 1 + offset;
+          timeScale.setVisibleLogicalRange({ from: Math.max(0, to - width), to });
+        }
       }
     } else {
       // فقط کندل در حال شکل‌گیری تغییر کرده → آپدیت سبک، نه بازسازی کامل چارت
