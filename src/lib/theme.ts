@@ -14,7 +14,15 @@
  * تکرار می‌کردند؛ عوض کردن یکی و جا ماندن دیگری فقط وقت می‌خواست.
  */
 
-import { ColorType } from 'lightweight-charts';
+/*
+ * ⚠️ **فقط `import type`.** این فایل را `PnlChart` می‌خواند و `PnlChart` را
+ * داشبورد — یعنی باندلِ اولیه. `lightweight-charts` در package.json اش
+ * `"sideEffects": false` ندارد، پس یک import ِ *مقداری* (حتی فقط برای
+ * `ColorType.Solid` که خودش رشته‌ی `'solid'` است) کلِ کتابخانه را به باندلِ
+ * اولیه می‌کشید: از ۱۷۳ به ۲۳۳ kB gzip، در کامیتِ a2f3a70، و سه هفته دیده نشد.
+ * `tests/initialBundle.test.js` نگهبانِ همین است.
+ */
+import type { ColorType } from 'lightweight-charts';
 
 /** سطوح — همان مقادیر --color-* در index.css. */
 export const CHART_SURFACE = {
@@ -96,7 +104,7 @@ export const DRAWING_COLORS = {
  */
 export const chartLayout = () => ({
   layout: {
-    background: { type: ColorType.Solid, color: CHART_SURFACE.background },
+    background: { type: 'solid' as ColorType.Solid, color: CHART_SURFACE.background },
     textColor: CHART_SURFACE.text,
     // قلم چارت از بدنه‌ی سایت ارث می‌برد تا عددهای محور با عددهای بقیه‌ی
     // صفحه یک‌شکل باشند.
