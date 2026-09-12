@@ -1440,23 +1440,36 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const difficulty = ['easy', 'medium', 'hard'].includes(req.body?.difficulty) ? req.body.difficulty : 'medium';
       const source = req.body?.source ? String(req.body.source).trim() : null;
 
-      const existingLinks = await prisma.lessonQuestion.count({ where: { lessonId: lesson.id } });
+      // ⚠️ جای سؤال‌های تازه بعد از *بیشترین* order است، نه تعدادِ لینک‌ها —
+      // همان کاری که `POST /lessons/:id/questions` می‌کند. نسخه‌ی اول `count`
+      // می‌گرفت، و وقتی سؤالی از درس برداشته شده بود `count` از بیشترین order
+      // کمتر می‌شد: سؤال‌های تازه وسطِ سؤال‌های قبلی می‌نشستند، نه تهِ آن‌ها.
+      const maxOrder = await prisma.lessonQuestion.aggregate({ where: { lessonId: lesson.id }, _max: { order: true } });
+      const base = (maxOrder._max.order ?? -1) + 1;
 
-      let created = 0;
+      // اول همه اعتبارسنجی، بعد همه نوشتن.
       const rejected = [];
-      for (const [i, parsed] of questions.entries()) {
+      const valid = [];
+      for (const parsed of questions) {
         const check = validateQuestionInput({
           ...parsed, skill: lesson.skill, topic, difficulty, source, status: 'draft',
         });
-        if (!check.ok) { rejected.push({ line: parsed.line, message: check.error, question: parsed.question }); continue; }
-        await prisma.quizQuestion.create({
-          data: {
-            ...check.data, status: 'draft', reviewedAt: null, version: 1,
-            lessonLinks: { create: { lessonId: lesson.id, order: existingLinks + i } },
-          },
-        });
-        created++;
+        if (check.ok) valid.push(check.data);
+        else rejected.push({ line: parsed.line, message: check.error, question: parsed.question });
       }
+
+      // ⚠️ همه یا هیچ. نسخه‌ی اول سؤال‌ها را یکی‌یکی می‌ساخت؛ اگر دیتابیس وسطِ
+      // کار می‌افتاد، نیمی ذخیره شده بود و پنل «خطا» نشان می‌داد — مدرس دوباره
+      // می‌زد و نیمه‌ی اول تکراری می‌شد. شکلِ آرایه‌ایِ `$transaction` است نه
+      // تابعی، چون تا ۵۰۰ سؤال از پروکسیِ Railway از سقفِ ۵ ثانیه‌ایِ تراکنشِ
+      // تعاملی می‌گذرد.
+      await prisma.$transaction(valid.map((data, i) => prisma.quizQuestion.create({
+        data: {
+          ...data, status: 'draft', reviewedAt: null, version: 1,
+          lessonLinks: { create: { lessonId: lesson.id, order: base + i } },
+        },
+      })));
+      const created = valid.length;
 
       await audit(req.admin, 'question.bulk-import', {
         detail: { lessonId: lesson.id, created, problems: problems.length, rejected: rejected.length },

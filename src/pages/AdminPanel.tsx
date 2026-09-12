@@ -982,25 +982,49 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
     : allRows;
 
   const toggle = (id: string, on: boolean) => setSelected((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+  // ⚠️ هر کارِ گروهی فقط روی انتخاب‌های *دیده‌شده* اجرا می‌شود. فیلترِ موضوع
+  // ردیف‌ها را پنهان می‌کند ولی انتخاب را پاک نمی‌کند: «همه» را بزن، فیلتر را
+  // عوض کن، «حذف» را بزن — و سؤال‌هایی پاک می‌شدند که دیگر روی صفحه نبودند.
+  const visibleIds = new Set(rows.map((q: any) => q.id));
+  const picked = selected.filter((id) => visibleIds.has(id));
   const allSelected = rows.length > 0 && rows.every((q: any) => selected.includes(q.id));
 
   /** آرشیو و حذفِ گروهی — یکی برگشت‌پذیر، یکی نه. */
-  const bulk = async (kind: 'archive' | 'delete', force = false) => {
+  const bulk = async (kind: 'archive' | 'delete') => {
+    if (!picked.length) return;
+    // ⚠️ حذف برگشت ندارد، پس بدونِ تأیید اجرا نمی‌شود — مثلِ بقیه‌ی کارهای
+    // برگشت‌ناپذیرِ همین پنل.
+    if (kind === 'delete' && !confirm(`${num(picked.length)} سؤال برای همیشه پاک شود؟ این کار برگشت ندارد — اگر فقط می‌خواهی از آزمون بیرون برود، «آرشیو» را بزن.`)) return;
     setBusy(true);
     try {
       if (kind === 'archive') {
-        const r = await api('/questions/bulk-archive', { method: 'POST', body: JSON.stringify({ ids: selected }) });
+        const r = await api('/questions/bulk-archive', { method: 'POST', body: JSON.stringify({ ids: picked }) });
         setSelected([]);
         onDone(`${num(r.archived)} سؤال آرشیو شد — از آزمون کاربر بیرون رفت ولی پاک نشد.`);
         return;
       }
-      const r = await api('/questions/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: selected, force }) });
+      const r = await api('/questions/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: picked }) });
+      const skipped: { id: string; answers: number }[] = r.skipped ?? [];
+      if (!skipped.length) {
+        setSelected([]);
+        onDone(`${num(r.deleted)} سؤال برای همیشه پاک شد.`);
+        return;
+      }
+
+      // ⚠️ سؤالی که کاربران به آن جواب داده‌اند فقط با تأییدِ دوم و صریح پاک
+      // می‌شود: با آن، آمارِ کیفیتش هم برای همیشه می‌رود. نسخه‌ی اول پیام می‌داد
+      // «دوباره با تأیید بزن» ولی هیچ دکمه‌ای `force` نمی‌فرستاد و انتخاب هم پاک
+      // شده بود — دستوری که اجرا شدنی نبود.
+      const answers = skipped.reduce((sum, q) => sum + (q.answers || 0), 0);
+      const forceIt = confirm(`${num(r.deleted)} سؤال پاک شد. ${num(skipped.length)} سؤال دیگر ${num(answers)} پاسخ از کاربران دارند و با حذفشان آمارِ کیفیتشان هم می‌رود.\n\nآن‌ها هم پاک شوند؟ (انصراف = انتخاب‌شده می‌مانند تا آرشیوشان کنی)`);
+      if (!forceIt) {
+        setSelected(skipped.map((q) => q.id));
+        onDone(`${num(r.deleted)} سؤال پاک شد. ${num(skipped.length)} سؤالی که کاربران جواب داده‌اند انتخاب‌شده ماندند — می‌توانی آرشیوشان کنی.`);
+        return;
+      }
+      const forced = await api('/questions/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: skipped.map((q) => q.id), force: true }) });
       setSelected([]);
-      // ⚠️ سؤالی که کاربران به آن جواب داده‌اند پاک نمی‌شود مگر با تأییدِ دوم:
-      // با حذفش آمارِ کیفیتش هم برای همیشه می‌رود.
-      onDone(r.skipped?.length
-        ? `${num(r.deleted)} سؤال پاک شد. ${num(r.skipped.length)} سؤال دست‌نخورده ماند چون کاربران به آن‌ها جواب داده‌اند — آرشیوشان کن، یا اگر واقعاً می‌خواهی پاک شوند دوباره با تأیید بزن.`
-        : `${num(r.deleted)} سؤال برای همیشه پاک شد.`);
+      onDone(`${num(r.deleted + forced.deleted)} سؤال برای همیشه پاک شد.`);
     } catch (e: any) { onDone(e.message); } finally { setBusy(false); }
   };
   const statusLabel: Record<string, string> = {
@@ -1018,7 +1042,7 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
     try {
       const result = await api('/questions/bulk-publish', {
         method: 'POST',
-        body: JSON.stringify({ ids: selected }),
+        body: JSON.stringify({ ids: picked }),
       });
       setSelected([]);
       const firstSkipped = result.skipped?.[0];
@@ -1063,17 +1087,17 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
   return (
     <Panel title="بانک سؤال" action={
       <span className="flex flex-wrap items-center gap-1.5">
-        <button disabled={!selected.length || busy} onClick={publishSelected}
+        <button disabled={!picked.length || busy} onClick={publishSelected}
           className="rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-[10px] font-bold text-emerald-300 disabled:opacity-30">
-          انتشار ({num(selected.length)})
+          انتشار ({num(picked.length)})
         </button>
-        <button disabled={!selected.length || busy} onClick={() => bulk('archive')}
+        <button disabled={!picked.length || busy} onClick={() => bulk('archive')}
           className="rounded-lg border border-[#2a2e39] px-2.5 py-1.5 text-[10px] font-bold text-gray-300 disabled:opacity-30">
-          آرشیو ({num(selected.length)})
+          آرشیو ({num(picked.length)})
         </button>
-        <button disabled={!selected.length || busy} onClick={() => bulk('delete')}
+        <button disabled={!picked.length || busy} onClick={() => bulk('delete')}
           className="rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[10px] font-bold text-red-300 disabled:opacity-30">
-          حذف ({num(selected.length)})
+          حذف ({num(picked.length)})
         </button>
       </span>
     }>
@@ -1099,7 +1123,7 @@ function QuestionBank({ api, tick, onDone }: { api: Api; tick: number; onDone: (
           <input type="checkbox" checked={allSelected}
             onChange={(e) => setSelected(e.target.checked ? rows.map((q: any) => q.id) : [])} />
           انتخاب همه‌ی {num(rows.length)} سؤالِ این فهرست
-          {selected.length > 0 && <span className="text-gray-500">· {num(selected.length)} انتخاب‌شده</span>}
+          {picked.length > 0 && <span className="text-gray-500">· {num(picked.length)} انتخاب‌شده</span>}
         </label>
       )}
 
