@@ -517,6 +517,13 @@ body {
 .auth-steps li span { font-variant-numeric: tabular-nums; }
 .auth-steps .is-current { color: var(--color-brand); border-color: var(--color-brand); font-weight: 700; }
 .auth-steps .is-complete { color: var(--color-ink-2); border-color: var(--color-brand); }
+.hugo-stage { position: relative; max-width: 440px; margin-inline: auto; padding: 0 16px 40px; background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--color-brand) 13%, transparent), transparent 65%); }
+.hugo-stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.hugo-motion-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px; border-radius: 8px; font-size: 12px; color: var(--color-muted); }
+.hugo-motion-toggle:hover { color: var(--color-ink); background: var(--color-surface-raised); }
+.hugo-stage-character { position: relative; display: flex; justify-content: center; perspective: 900px; padding-block: 8px; }
+.hugo-ground-shadow { position: absolute; bottom: 12px; left: 50%; width: 100px; height: 12px; transform: translateX(-50%); border-radius: 50%; background: rgb(0 0 0 / 30%); filter: blur(8px); }
+.hugo-stage-speech { position: relative; border-inline-start: 2px solid var(--color-ai); padding-inline-start: 16px; min-height: 76px; margin-top: 8px; }
 @media (max-width: 767px) {
   .account-page { display: flex; flex-direction: column; }
   .account-heading { order: 0; }
