@@ -91,7 +91,9 @@ export function Dashboard({
       emptyCta: hasGold ? undefined : 'هنوز طلایی نخریده‌ای',
     },
     { icon: BarChart3, label: 'معاملات بسته‌شده', value: num(totalTrades) },
-    { icon: Target, label: 'نرخ برد', value: `${num(winRate)}٪` },
+    // ⚠️ «۰٪» برای کسی که هنوز معامله‌ای نبسته آمار نیست، قضاوت است — و غلط. همان
+    // قاعده‌ی «حالتِ خالی = دعوت» که موجودیِ طلا دارد.
+    { icon: Target, label: 'نرخ برد', value: `${num(winRate)}٪`, emptyCta: totalTrades > 0 ? undefined : 'بعد از اولین معامله‌ی بسته' },
   ];
 
   return (
@@ -101,9 +103,14 @@ export function Dashboard({
           <p className="workspace-eyebrow">فضای تمرین تو</p>
           <h1 className="text-display text-ink">داشبورد</h1>
         </div>
-        <button onClick={() => navigate('terminal')} className="workspace-link">
-          ورود به ترمینال <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {/* ⚠️ وقتی «قدمِ بعدی» خودش به ترمینال می‌رود، این پیوند پنهان است. دو دعوتِ
+            هم‌معنا در یک نگاه («ورود به ترمینال» و «رفتن به ترمینال») یعنی هیچ‌کدام
+            اصلی نیست. */}
+        {!(nextAction && 'go' in nextAction && nextAction.go === 'terminal') && (
+          <button onClick={() => navigate('terminal')} className="workspace-link">
+            ورود به ترمینال <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </header>
 
       {journey?.active && <JourneyCard state={journey} onGo={navigate} onSkip={skipJourney} />}
@@ -130,7 +137,7 @@ export function Dashboard({
               }
               if ('go' in nextAction && nextAction.go) navigate(nextAction.go);
             }}
-            className={`shrink-0 inline-flex min-h-11 items-center justify-center gap-3 rounded-lg px-6 py-3 text-body font-bold transition-colors cursor-pointer ${NEXT_ACTION_TONE[nextAction.tone].cta}`}
+            className={`btn-shine shrink-0 inline-flex min-h-11 items-center justify-center gap-3 rounded-lg px-6 py-3 text-body font-bold transition-colors cursor-pointer ${NEXT_ACTION_TONE[nextAction.tone].cta}`}
           >{nextAction.cta}<ArrowLeft className="h-4 w-4" aria-hidden="true" /></button>
         </section>
       )}

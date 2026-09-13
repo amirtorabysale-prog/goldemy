@@ -29,6 +29,7 @@ import { OrderEntry } from '../trading/OrderEntry';
 import { OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton } from '../ui/Loading';
 import { dateTime, num } from '../lib/format';
 import { signTone } from '../lib/tone';
+import { FlashNumber } from '../ui/FlashNumber';
 import type {
   Candle,
   CompletedTrade,
@@ -361,7 +362,7 @@ export function Terminal({
                            {p.liquidationPrice ? <span className="text-down-text/80">{num(p.liquidationPrice)}</span> : <span className="text-muted">−</span>}
                          </td>
                          <td className={`py-3 font-mono font-bold ${signTone(p.pnl)}`}>
-                           {num(p.pnl)}
+                           <FlashNumber value={p.pnl} />
                            {/* برای پوزیشن اهرمی، عدد خام گمراه‌کننده است: مهم این است که
                                چند درصدِ وجه تضمین است، چون همان است که می‌سوزد یا چند برابر می‌شود. */}
                            {(p.margin||0) > 0 && (

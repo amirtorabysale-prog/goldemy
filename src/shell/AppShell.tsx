@@ -27,6 +27,7 @@ import { HugoAvatar } from '../hugo/HugoAvatar';
 import { formatChange, formatPrice, num } from '../lib/format';
 import { signTone } from '../lib/tone';
 import { SUPPORT_OPEN_EVENT } from './SupportWidget';
+import { FlashNumber } from '../ui/FlashNumber';
 import type { RouteId } from '../router';
 import type { HugoTourApi } from '../hugo/tour/HugoTourProvider';
 import type { LevelProgress, MarketTick, UserProfile, UserState, WeeklyReport } from '../types';
@@ -206,14 +207,9 @@ export function AppShell({
               استفاده نمی‌شد — change24h، درصدِ تغییر نسبت به بازگشاییِ جلسه. */}
           <div className="flex items-baseline gap-2">
             <span className="text-muted">هر گرم</span>
-            <span
-              className={`text-heading font-bold font-mono tnum transition-colors ${
-                priceFlash === 'up' ? 'text-up' : priceFlash === 'down' ? 'text-down-text' : 'text-ink'
-              }`}
-              dir="ltr"
-            >
-              {num(tick.price)}
-            </span>
+            {/* ⚠️ فقط رقم‌های عوض‌شده چشمک می‌زنند، نه کلِ عدد — مثلِ نوارِ قیمتِ
+                بایننس. چشم بدونِ خواندنِ هشت رقم می‌فهمد چقدر و به کدام سمت. */}
+            <FlashNumber value={tick.price} className="text-heading font-bold font-mono text-ink" />
             <span className="text-[11px] text-muted">تومان</span>
             <span
               className={`text-[11px] font-bold font-mono tnum ${signTone(tick.change24h, { flat: 'text-muted' })}`}
@@ -232,13 +228,13 @@ export function AppShell({
               و کم‌رنگ‌تر از قیمت گرم می‌مانند. */}
           <div className="flex items-center gap-3 text-[11px] text-muted">
             <span className="flex items-center gap-1">
-              مظنه <span className="font-mono tnum text-ink-2" dir="ltr">{num(tick.maznePrice)}</span>
+              مظنه <FlashNumber value={tick.maznePrice} className="font-mono text-ink-2" />
             </span>
             <span className="flex items-center gap-1">
-              اونس <span className="font-mono tnum text-ink-2" dir="ltr">${tick.globalGoldSpot != null ? num(tick.globalGoldSpot, 2) : '---'}</span>
+              اونس <span className="font-mono tnum text-ink-2" dir="ltr">$<FlashNumber value={tick.globalGoldSpot} format={(n) => num(n, 2)} /></span>
             </span>
             <span className="flex items-center gap-1">
-              دلار <span className="font-mono tnum text-ink-2" dir="ltr">{tick.usdIrtPrice != null ? formatPrice(tick.usdIrtPrice) : '---'}</span>
+              دلار <FlashNumber value={tick.usdIrtPrice} format={formatPrice} className="font-mono text-ink-2" />
             </span>
           </div>
         </>)}
@@ -420,8 +416,12 @@ export function AppShell({
     <aside className="app-workspace-sidebar select-none hidden md:flex w-[220px] bg-surface-raised border-l border-line fixed right-0 top-14 bottom-0 flex-col z-40">
       <div className="py-4 px-3 space-y-1 flex-1">
         {NAV_ITEMS.map(item => { const Icon = item.icon; const isActive = route === item.id; return (
-          <button key={item.id} data-tour={`nav-${item.id}`} aria-current={isActive ? 'page' : undefined} onClick={() => navigate(item.id)} className={`app-workspace-nav w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-surface border-brand/30 text-brand font-bold' : 'border-transparent text-muted hover:text-ink hover:bg-white/5'}`}>
-            <Icon className="h-4 w-4" /><span>{item.label}</span>
+          <button key={item.id} data-tour={`nav-${item.id}`} aria-current={isActive ? 'page' : undefined} onClick={() => navigate(item.id)} className={`app-workspace-nav relative w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-colors text-right border border-transparent cursor-pointer ${isActive ? 'text-brand font-bold' : 'text-muted hover:text-ink hover:bg-white/5'}`}>
+            {/* نشانگرِ فعال یک المانِ مشترک است (layoutId) و با عوض شدنِ صفحه از ردیفِ
+                قبلی به ردیفِ تازه *می‌لغزد* — مثلِ ناوبریِ صرافی‌ها — به‌جای اینکه یکی
+                خاموش و دیگری روشن شود. motion خودش reduced-motion را رعایت می‌کند. */}
+            {isActive && <motion.span layoutId="sidebar-active" className="app-workspace-nav-indicator absolute inset-0 rounded-[6px]" transition={{ type: 'spring', stiffness: 420, damping: 36 }} aria-hidden="true" />}
+            <Icon className="relative h-4 w-4" /><span className="relative">{item.label}</span>
           </button>
         ); })}
       </div>

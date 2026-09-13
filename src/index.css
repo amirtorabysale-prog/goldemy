@@ -286,6 +286,49 @@ body {
 }
 
 
+/* ── نوارِ قیمتِ زنده (src/marketing/PriceTape.tsx) ──
+   ⚠️ جهتِ حرکت به‌سمتِ راست است نه چپ: در RTL خواندن از راست شروع می‌شود، پس
+   آیتمِ تازه باید از چپ وارد شود و به‌سوی نقطه‌ی شروعِ خواندن برود. */
+.price-tape { position: relative; overflow: hidden; border-bottom: 1px solid var(--color-line); background: color-mix(in srgb, var(--color-surface-sunken) 88%, transparent); font-size: 12px; direction: ltr;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.price-tape-track { display: flex; width: max-content; animation: price-tape 38s linear infinite; }
+.price-tape:hover .price-tape-track { animation-play-state: paused; }
+.price-tape-group { display: flex; align-items: center; gap: 36px; padding: 9px 18px; direction: rtl; }
+.price-tape-item { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.price-tape-item + .price-tape-item::before { content: ""; width: 1px; height: 12px; background: var(--color-line); align-self: center; margin-inline-end: 30px; }
+.price-tape-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--color-muted); align-self: center; }
+.price-tape-dot.is-live { background: var(--color-up); box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-up) 60%, transparent); animation: live-dot 1.8s ease-out infinite; }
+@keyframes price-tape { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+@keyframes live-dot { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-up) 55%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
+
+/* ── پس‌زمینه‌ی بخشِ اولِ صفحه‌ی فرود (src/marketing/HeroBackdrop.tsx) ──
+   تک‌رنگ و بسیار کم‌رنگ؛ ماسکِ شعاعی لبه‌ها را محو می‌کند تا به متن نرسد. */
+.hero-backdrop { color: var(--color-ink); -webkit-mask-image: radial-gradient(ellipse 55% 70% at 28% 55%, #000 15%, transparent 72%); mask-image: radial-gradient(ellipse 55% 70% at 28% 55%, #000 15%, transparent 72%); }
+/* ⚠️ مرکزِ ماسک سمتِ چپ است (پشتِ هوگو)، نه وسط: سمتِ راست متنِ اصلی است و کندل پشتِ پاراگراف خوانایی را می‌کشت. */
+.hero-backdrop-grid { opacity: .035; }
+.hero-backdrop-candles { opacity: .05; top: 8%; bottom: 8%; animation: hero-candles 90s linear infinite; }
+@keyframes hero-candles { from { transform: translateX(0); } to { transform: translateX(50%); } }
+
+/* ── آشکار شدن هنگامِ اسکرول (src/ui/Reveal.tsx) ── */
+.reveal-hidden { opacity: 0; transform: translateY(18px); }
+.reveal-shown { opacity: 1; transform: none; transition: opacity 700ms cubic-bezier(.2,.7,.2,1), transform 700ms cubic-bezier(.2,.7,.2,1); }
+
+/* ── درخششِ دکمه‌ی اصلی ──
+   یک نوارِ نورِ اریب که با هاور از روی دکمه رد می‌شود — همان «برقِ» دکمه‌های
+   صرافی‌ها. فقط روی دکمه‌ی اصلیِ پرشده، نه همه‌جا؛ وگرنه صفحه چشمک‌زن می‌شود. */
+.btn-shine { position: relative; overflow: hidden; isolation: isolate; }
+.btn-shine::after { content: ""; position: absolute; inset: -40% auto -40% -60%; width: 45%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgb(255 255 255 / .45), transparent); z-index: -1; transition: none; left: -60%; }
+.btn-shine:hover::after { left: 130%; transition: left 750ms cubic-bezier(.2,.7,.2,1); }
+
+/* ── چشمکِ رقم‌های عوض‌شده (src/ui/FlashNumber.tsx) ──
+   فقط حالتِ شروع؛ برگشت به رنگ و زمینه‌ی عادی خودکار است. سبز/قرمز چون جهتِ
+   واقعیِ قیمت است — همان توکن‌های up و down-text. */
+@keyframes flash-up   { from { color: var(--color-up); background-color: color-mix(in srgb, var(--color-up) 24%, transparent); } }
+@keyframes flash-down { from { color: var(--color-down-text); background-color: color-mix(in srgb, var(--color-down) 24%, transparent); } }
+.flash-up, .flash-down { border-radius: 3px; animation-duration: 900ms; animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+.flash-up   { animation-name: flash-up; }
+.flash-down { animation-name: flash-down; }
+
 /* ── هوگوی زنده (src/hugo/HugoLive.tsx) ──
    ⚠️ همه‌ی مرکزهای تبدیل در خودِ کامپوننت با transform-box: view-box داده
    می‌شوند، نه این‌جا — چون هر قطعه مرکزِ خودش را دارد (شانه، پا، پرِ کلاه).
@@ -321,10 +364,13 @@ body {
   .pulse-ring,
   .fade-swap,
   .toast-timer,
+  .flash-up, .flash-down,
+  .price-tape-track, .price-tape-dot.is-live, .hero-backdrop-candles,
   .hugo-breathe, .hugo-sway, .hugo-tilt, .hugo-hop, .hugo-shake, .hugo-feather,
   .hugo-sweat, .hugo-bob, .hugo-steam, .hugo-ear-l, .hugo-ear-r {
     animation: none;
   }
+  .btn-shine::after { display: none; }
   .shimmer { background-image: none; background-color: #232733; }
   .candle-rise { transform: none; opacity: 0.6; }
   .pulse-ring { opacity: 0; }
@@ -361,7 +407,8 @@ body {
 .app-workspace-header { background: var(--color-surface-sunken); }
 .app-workspace-sidebar { background: var(--color-surface-sunken); }
 .app-workspace-nav { border-radius: 6px; font-size: 14px; min-height: 48px; }
-.app-workspace-nav[aria-current="page"] { background: var(--color-surface); border-color: transparent; box-shadow: inset -3px 0 var(--color-brand); }
+/* زمینه و نوارِ طلاییِ ردیفِ فعال روی نشانگرِ لغزنده است (AppShell، layoutId)، نه روی خودِ دکمه. */
+.app-workspace-nav-indicator { background: var(--color-surface); box-shadow: inset -3px 0 var(--color-brand); }
 .app-workspace-content { background: var(--color-surface-sunken); }
 @media (min-width: 1280px) { .app-workspace-content { padding: 32px 40px; } }
 @media (max-width: 1023px) {

@@ -30,6 +30,9 @@ import {
 
 import { useSiteContent, pick } from '../lib/useSiteContent';
 import { HugoPortrait } from '../hugo/HugoPortrait';
+import { HeroBackdrop } from '../marketing/HeroBackdrop';
+import { PriceTape } from '../marketing/PriceTape';
+import { Reveal } from '../ui/Reveal';
 import { LandingHugo } from '../marketing/LandingHugo';
 
 export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (phone: string, token: string) => void; backendUrl: string }) {
@@ -184,13 +187,18 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
             <a href="/gold-trading-decision-arena" className="transition-colors hover:text-ink">میدان تصمیم</a>
             <a href="/trade-dna-test" className="transition-colors hover:text-ink">Trade DNA</a>
           </nav>
-          <a href="#login" className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-xs font-black text-surface transition-colors hover:bg-brand-soft">{headerCta}<ArrowLeft className="h-3.5 w-3.5" /></a>
+          <a href="#login" className="btn-shine inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-xs font-black text-surface transition-colors hover:bg-brand-soft">{headerCta}<ArrowLeft className="h-3.5 w-3.5" /></a>
         </div>
       </header>
+
+      {/* ⚠️ زیرِ هدر و نه داخلش: هدر sticky است و نوارِ متحرکِ چسبان هنگامِ خواندن
+          حواس را پرت می‌کند. یک‌بار در بالای صفحه دیده می‌شود و کنار می‌رود. */}
+      <PriceTape />
 
       <main>
         <section className="relative overflow-hidden border-b border-white/8">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_77%_20%,rgba(212,166,42,.13),transparent_32%),radial-gradient(circle_at_13%_55%,rgba(168,85,247,.08),transparent_27%)]" />
+          <HeroBackdrop />
           <div className="relative mx-auto grid max-w-7xl gap-11 px-4 py-10 sm:px-6 sm:py-14 lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-16 lg:py-16">
             <div>
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/8 px-3 py-1.5 text-caption font-black text-brand"><Sparkles className="h-3.5 w-3.5" />هوگو؛ مربی تصمیم‌های معاملاتی تو</div>
@@ -201,7 +209,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
                 گلدِمی یک زمین تمرین برای معامله‌گران طلای ایران است. با 25 میلیون سرمایه مجازی روی قیمت واقعی بازار معامله می‌کنی؛ هوگو هم به‌جای سیگنال‌دادن، رفتار و تصمیم‌های خودت را به تو نشان می‌دهد.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <a href="#login" className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-sm font-black text-surface transition-colors hover:bg-brand-soft">رایگان شروع کن <ArrowLeft className="h-4 w-4" /></a>
+                <a href="#login" className="btn-shine inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-sm font-black text-surface transition-colors hover:bg-brand-soft">رایگان شروع کن <ArrowLeft className="h-4 w-4" /></a>
                 <a href="/gold-trading-decision-arena" className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-5 py-3.5 text-sm font-bold text-ink transition-colors hover:bg-white/[.065]"><Target className="h-4 w-4 text-brand" />اول یک سناریو امتحان کن</a>
               </div>
 
@@ -214,7 +222,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
               </div>
 
               <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-caption text-muted">
-                {['بدون کارت بانکی', 'بدون پول واقعی', 'مخصوص بازار ایران'].map((item) => <span key={item} className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-up" />{item}</span>)}
+                {['بدون کارت بانکی', 'بدون پول واقعی', 'مخصوص بازار ایران'].map((item) => <span key={item} className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-brand" />{item}</span>)}
               </div>
             </div>
 
@@ -232,6 +240,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
         </section>
 
         <section className="border-b border-white/8 bg-surface py-14 sm:py-20">
+          <Reveal>
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="mx-auto max-w-3xl text-center">
               <span className="text-xs font-black text-brand">گلدِمی چه فرقی دارد؟</span>
@@ -252,9 +261,11 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
               ))}
             </div>
           </div>
+          </Reveal>
         </section>
 
         <section className="border-b border-white/8 bg-surface-sunken py-14 sm:py-20">
+          <Reveal>
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="grid gap-9 lg:grid-cols-[.75fr_1.25fr] lg:items-start">
               <div>
@@ -272,9 +283,11 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
               </div>
             </div>
           </div>
+          </Reveal>
         </section>
 
         <section className="border-b border-white/8 bg-surface py-14 sm:py-20">
+          <Reveal>
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="mb-9 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div><span className="text-xs font-black text-brand">قبل از ثبت‌نام امتحان کن</span><h2 className="mt-3 text-2xl font-black text-ink">دو تجربه رایگان برای شناخت گلدِمی</h2></div>
@@ -291,6 +304,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
               </a>
             </div>
           </div>
+          </Reveal>
         </section>
       </main>
 
