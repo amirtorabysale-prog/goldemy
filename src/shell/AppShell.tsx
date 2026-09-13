@@ -25,6 +25,7 @@ import {
 import { Avatar } from '../ui/Avatar';
 import { HugoAvatar } from '../hugo/HugoAvatar';
 import { formatChange, formatPrice, num } from '../lib/format';
+import { signTone } from '../lib/tone';
 import type { RouteId } from '../router';
 import type { HugoTourApi } from '../hugo/tour/HugoTourProvider';
 import type { LevelProgress, MarketTick, UserProfile, UserState, WeeklyReport } from '../types';
@@ -91,8 +92,11 @@ export function AppShell({
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [route]);
 
+  // ⚠️ select-none فقط روی هدر و سایدبار، نه کلِ پوسته. قبلاً روی ریشه بود و
+  // یعنی هیچ متنی در کلِ سایت انتخاب‌شدنی نبود — نه متنِ درس، نه جوابِ مربی، نه
+  // یک قیمت. برای یک سایتِ آموزشی، کپی کردنِ یک جمله کارِ عادی است.
   return (
-    <div className="min-h-screen bg-surface-sunken text-ink-2 font-sans flex flex-col select-none" dir="rtl">
+    <div className="min-h-screen bg-surface-sunken text-ink-2 font-sans flex flex-col" dir="rtl">
 
     {/* ── MOBILE DRAWER / SIDEBAR ── */}
     <AnimatePresence>
@@ -169,7 +173,7 @@ export function AppShell({
     </AnimatePresence>
 
     {/* ── HEADER (FIXED FOR MOBILE & DESKTOP) ── */}
-    <header className="app-workspace-header bg-surface-raised border-b border-line fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-3 sm:px-6 z-50">
+    <header className="app-workspace-header select-none bg-surface-raised border-b border-line fixed top-0 left-0 right-0 h-14 flex items-center justify-between px-3 sm:px-6 z-50">
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         <button 
           onClick={() => setIsDrawerOpen(true)} 
@@ -211,7 +215,7 @@ export function AppShell({
             </span>
             <span className="text-[11px] text-muted">تومان</span>
             <span
-              className={`text-[11px] font-bold font-mono tnum ${(tick.change24h ?? 0) >= 0 ? 'text-up' : 'text-down-text'}`}
+              className={`text-[11px] font-bold font-mono tnum ${signTone(tick.change24h, { flat: 'text-muted' })}`}
               dir="ltr"
               title="تغییر نسبت به بازگشایی امروز"
             >
@@ -246,7 +250,7 @@ export function AppShell({
           priceFlash === 'down' ? 'border-down/60 bg-down/10' : 'border-line'
         }`}>
           <span className="hidden min-[430px]:inline text-muted text-[11px]">هر گرم:</span>
-          <span className={`font-bold ${priceFlash === 'up' ? 'text-up' : priceFlash === 'down' ? 'text-down-text' : (tick?.change || 0) >= 0 ? 'text-up' : 'text-down-text'}`}>
+          <span className={`font-bold ${priceFlash === 'up' ? 'text-up' : priceFlash === 'down' ? 'text-down-text' : signTone(tick?.change, { flat: 'text-ink' })}`}>
             {num(tick?.price)}
           </span>
         </div>
@@ -412,7 +416,7 @@ export function AppShell({
 
       <div className="flex flex-1 pt-14">
     {/* ── SIDEBAR ── */}
-    <aside className="app-workspace-sidebar hidden md:flex w-[220px] bg-surface-raised border-l border-line fixed right-0 top-14 bottom-0 flex-col z-40">
+    <aside className="app-workspace-sidebar select-none hidden md:flex w-[220px] bg-surface-raised border-l border-line fixed right-0 top-14 bottom-0 flex-col z-40">
       <div className="py-4 px-3 space-y-1 flex-1">
         {NAV_ITEMS.map(item => { const Icon = item.icon; const isActive = route === item.id; return (
           <button key={item.id} data-tour={`nav-${item.id}`} aria-current={isActive ? 'page' : undefined} onClick={() => navigate(item.id)} className={`app-workspace-nav w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs transition-all text-right border cursor-pointer ${isActive ? 'bg-surface border-brand/30 text-brand font-bold' : 'border-transparent text-muted hover:text-ink hover:bg-white/5'}`}>

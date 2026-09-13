@@ -17,7 +17,7 @@ import {
   createChart, CandlestickSeries, LineSeries, ColorType,
   type IChartApi, type ISeriesApi,
 } from 'lightweight-charts';
-import { CHART_MARKER, CHART_MARKET, CHART_SURFACE } from '../lib/theme';
+import { CHART_LOCALIZATION, CHART_MARKER, CHART_MARKET, CHART_SURFACE } from '../lib/theme';
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number };
 export type Point = { index: number; price: number };
@@ -54,6 +54,7 @@ export function DrawChart({
     if (!box) return;
 
     const chart = createChart(box, {
+      localization: CHART_LOCALIZATION,
       layout: { background: { type: ColorType.Solid, color: CHART_SURFACE.background }, textColor: CHART_SURFACE.text, fontFamily: 'inherit' },
       grid: { vertLines: { color: CHART_SURFACE.grid }, horzLines: { color: CHART_SURFACE.grid } },
       rightPriceScale: { borderColor: CHART_SURFACE.border, scaleMargins: { top: 0.15, bottom: 0.15 } },
@@ -142,7 +143,7 @@ export function DrawChart({
 
   return (
     <div className="space-y-2">
-      <div ref={boxRef} className="w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-line cursor-crosshair" />
+      <div ref={boxRef} className="select-none w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-line cursor-crosshair" />
       {pending && (
         <p className="text-[11px] text-brand">نقطه‌ی اول ثبت شد. حالا نقطه‌ی دوم را بزن.</p>
       )}

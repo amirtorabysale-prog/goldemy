@@ -540,7 +540,7 @@ export function MazneChart({
     }
 
     if (ghostTrade) {
-      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${formatPrice(Math.abs(ghostTrade.pnl))} ت`;
+      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${formatPrice(Math.abs(ghostTrade.pnl))} تومان`;
       add(ghostTrade.entryPrice, CHART_MARKER.ghost, 'ورودِ معامله‌ی قبلی', true);
       add(ghostTrade.exitPrice, CHART_MARKER.ghost, `خروجِ قبلی (${pnlLabel})`, true);
     }
@@ -615,7 +615,7 @@ export function MazneChart({
       dragging ? '[&_canvas]:cursor-grabbing'
         : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''
     }`}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <div ref={containerRef} className="select-none" style={{ width: '100%', height: '100%' }} />
 
       <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 

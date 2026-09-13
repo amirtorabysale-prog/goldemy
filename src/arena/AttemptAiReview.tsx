@@ -11,6 +11,7 @@ import { motion } from 'motion/react';
 import { Send, X, Sparkles } from 'lucide-react';
 
 import { num } from '../lib/format';
+import { signTone } from '../lib/tone';
 import { AnalysisText } from '../coach/MentorMessage';
 import { MentorThinking } from '../ui/Loading';
 import { HugoAvatar } from '../hugo/HugoAvatar';
@@ -96,7 +97,7 @@ export function AttemptAiReview({
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-surface border border-line/60 rounded-lg px-3 py-2 text-[11px] font-mono">
             <span className="text-info">نمره {num(score)}</span>
-            <span className={`font-bold mr-auto ${pnl >= 0 ? 'text-up' : 'text-down-text'}`}>
+            <span className={`font-bold mr-auto ${signTone(pnl)}`}>
               سود/زیان {num(pnl)} ت
             </span>
           </div>

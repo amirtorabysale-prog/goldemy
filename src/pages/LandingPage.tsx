@@ -65,7 +65,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
   };
 
   const handleVerifyOtp = async () => {
-    if (!otpValid) { setError('کد 5 رقمی را وارد کنید'); return; }
+    if (!otpValid) { setError('کد 5 رقمی را وارد کن'); return; }
     setLoading(true); setError('');
     try {
       const res = await fetch(`${backendUrl}/api/auth/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, code: otp }) });

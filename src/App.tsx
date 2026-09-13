@@ -499,9 +499,13 @@ function MainApp() {
    * به آن وابسته است هم بی‌دلیل از نو ساخته می‌شود.
    */
   const addToast = useCallback((message: string, type: 'success' | 'info' | 'error') => {
-    const id = Math.random().toString(36).substr(2, 9);
-    setToasts(p => [...p, { id, message, type }]);
-    setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), 4000);
+    const id = Math.random().toString(36).slice(2, 11);
+    // ⚠️ خطا بیشتر می‌ماند. پیامِ خطا معمولاً «حالا چه کنم» را هم می‌گوید و
+    // خواندنش از «سفارش ثبت شد» طول می‌کشد؛ چهار ثانیه یعنی نیمه‌خوانده بسته شدن.
+    const duration = type === 'error' ? 8000 : 4000;
+    // سقفِ سه پیامِ هم‌زمان: رگباری از خطا (مثلاً قطعِ اتصال) نباید نیمه‌ی صفحه را بپوشاند.
+    setToasts(p => [...p.slice(-2), { id, message, type, duration }]);
+    setTimeout(() => setToasts(p => p.filter(t => t.id !== id)), duration);
   }, []);
   
   const removeToast = (id: string) => {

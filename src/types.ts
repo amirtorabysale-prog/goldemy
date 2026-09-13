@@ -313,6 +313,8 @@ export interface Toast {
   id: string;
   message: string;
   type: 'success' | 'info' | 'error';
+  /** چند میلی‌ثانیه می‌ماند — نوارِ شمارشِ معکوس از همین عدد می‌خواند. */
+  duration: number;
 }
 
 export interface AiVisualBlock {

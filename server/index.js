@@ -583,7 +583,7 @@ async function checkLiquidations(currentPrice) {
         safeSend(client, { type: 'USER_UPDATE', data: client.userState });
         notify(
           client,
-          `کال مارجین: پوزیشن تعهدی شما در ${currentPrice.toLocaleString('fa-IR-u-nu-latn')} بسته شد. از ${margin.toLocaleString('fa-IR-u-nu-latn')} تومان وجه تضمین، ${Math.max(0, margin + pnl).toLocaleString('fa-IR-u-nu-latn')} تومان برگشت.`,
+          `کال مارجین: پوزیشن تعهدی‌ات در ${currentPrice.toLocaleString('fa-IR-u-nu-latn')} بسته شد. از ${margin.toLocaleString('fa-IR-u-nu-latn')} تومان وجه تضمین، ${Math.max(0, margin + pnl).toLocaleString('fa-IR-u-nu-latn')} تومان برگشت.`,
           'error'
         );
       } catch (err) {
@@ -816,7 +816,7 @@ wss.on('connection', (ws) => {
 
   const authTimer = setTimeout(() => {
     if (!ws.isAuthenticated) {
-      notify(ws, 'احراز هویت انجام نشد. لطفاً دوباره وارد شوید.', 'error');
+      notify(ws, 'ورودت تأیید نشد. دوباره وارد شو.', 'error');
       ws.close(4001, 'Unauthorized');
     }
   }, WS_AUTH_TIMEOUT_MS);
@@ -837,7 +837,7 @@ wss.on('connection', (ws) => {
       }
       ws.messageCount++;
       if (ws.messageCount > WS_RATE_LIMIT) {
-        return notify(ws, 'درخواست‌های شما بیش از حد مجاز است. لطفا کمی صبر کنید.', 'warning');
+        return notify(ws, 'درخواست‌هایت بیش از حد مجاز است. کمی صبر کن و دوباره بفرست.', 'warning');
       }
 
       let parsed;
@@ -855,14 +855,14 @@ wss.on('connection', (ws) => {
         try {
           decoded = jwt.verify(String(parsed.data?.token || ''), JWT_SECRET);
         } catch {
-          notify(ws, 'توکن نامعتبر است. لطفا دوباره وارد شوید.', 'error');
+          notify(ws, 'نشستِ ورودت معتبر نیست. دوباره وارد شو.', 'error');
           return ws.close(4001, 'Unauthorized');
         }
 
         const userId = decoded.userId || decoded.id;
         const user = userId ? await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }) : null;
         if (!user) {
-          notify(ws, 'کاربر یافت نشد. لطفا دوباره وارد شوید.', 'error');
+          notify(ws, 'حسابت پیدا نشد. دوباره وارد شو.', 'error');
           return ws.close(4001, 'Unauthorized');
         }
 
@@ -1025,7 +1025,7 @@ wss.on('connection', (ws) => {
       // شکست خورد — نه یک خطای اعتبارسنجیِ عادی (آن‌ها با notify مدیریت می‌شوند
       // و اصلاً این catch را نمی‌رسند).
       reportSystemFailure(err, { severity: SEVERITY.HIGH, feature: 'ws-action', route: 'ws:message', userId: ws.userId });
-      notify(ws, 'خطای داخلی سرور در پردازش درخواست.', 'error');
+      notify(ws, 'درخواستت انجام نشد — مشکل سمتِ ما بود. دوباره امتحان کن.', 'error');
     }
   });
 });

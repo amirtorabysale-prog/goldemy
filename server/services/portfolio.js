@@ -150,10 +150,10 @@ export function checkPriceLimit({ type, executionPrice, limitPrice }) {
     return { ok: false, error: 'قیمت تعیین‌شده نامعتبر است.' };
   }
   if (type === 'BUY' && executionPrice > limit) {
-    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR-u-nu-latn')}) از سقف شما بالاتر است. سفارش ثبت نشد.` };
+    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR-u-nu-latn')}) از سقفی که گذاشتی بالاتر است. سفارش ثبت نشد.` };
   }
   if (type === 'SELL' && executionPrice < limit) {
-    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR-u-nu-latn')}) از کف شما پایین‌تر است. سفارش ثبت نشد.` };
+    return { ok: false, error: `قیمت بازار (${executionPrice.toLocaleString('fa-IR-u-nu-latn')}) از کفی که گذاشتی پایین‌تر است. سفارش ثبت نشد.` };
   }
   return { ok: true };
 }
@@ -305,16 +305,16 @@ export function checkAffordability({ type, amount, executionPrice, rialBalance, 
   if (lev > 1) {
     const margin = Math.round((amount * executionPrice) / lev);
     if (margin > rialBalance) {
-      return { ok: false, error: `وجه تضمین این پوزیشن ${margin.toLocaleString('fa-IR-u-nu-latn')} تومان است و موجودی آزاد شما کمتر است.` };
+      return { ok: false, error: `وجه تضمین این پوزیشن ${margin.toLocaleString('fa-IR-u-nu-latn')} تومان است و موجودی آزادت کمتر از آن است.` };
     }
     return { ok: true };
   }
 
   if (type === 'BUY' && amount * executionPrice > rialBalance) {
-    return { ok: false, error: 'موجودی ریالی شما کافی نیست!' };
+    return { ok: false, error: 'موجودی تومانی‌ات کافی نیست.' };
   }
   if (type === 'SELL' && amount > goldBalance) {
-    return { ok: false, error: 'موجودی طلای شما کافی نیست!' };
+    return { ok: false, error: 'موجودی طلایت کافی نیست.' };
   }
   return { ok: true };
 }

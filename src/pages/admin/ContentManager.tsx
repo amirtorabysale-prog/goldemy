@@ -122,7 +122,7 @@ function FieldEditor({ def, value, onChange }: { def: ContentDef; value: any; on
     return (
       <div className="space-y-1">
         <input
-          type="number" dir="ltr" value={Number(value ?? 0)} min={def.min} max={def.max}
+          type="number" lang="en" dir="ltr" value={Number(value ?? 0)} min={def.min} max={def.max}
           onChange={(e) => onChange(Math.round(Number(e.target.value) || 0))}
           className={`${base} font-mono`}
         />

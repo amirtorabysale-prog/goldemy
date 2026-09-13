@@ -15,6 +15,7 @@ import {
 
 import type { UserProfile } from '../types';
 import { num } from '../lib/format';
+import { signTone } from '../lib/tone';
 import { Avatar } from '../ui/Avatar';
 import { ButtonSpinner, Shimmer } from '../ui/Loading';
 
@@ -144,9 +145,9 @@ export function AccountPage({
         <div className="account-performance" aria-label="خلاصه عملکرد">
           {[
             { label: 'معاملات', value: num(totalTrades), color: 'text-ink' },
-            { label: 'نرخ برد', value: `${num(winRate)}٪`, color: winRate >= 50 ? 'text-brand' : 'text-alert' },
-            { label: 'سود/زیان کل', value: num(totalPnl), color: totalPnl >= 0 ? 'text-brand' : 'text-alert' },
-            { label: 'معامله‌ی دقیق', value: `${num(accurateCount)}/${num(totalTrades)}`, color: 'text-brand' },
+            { label: 'نرخ برد', value: `${num(winRate)}٪`, color: totalTrades === 0 ? 'text-muted' : winRate >= 50 ? 'text-brand' : 'text-alert' },
+            { label: 'سود/زیان کل', value: num(totalPnl), color: signTone(totalPnl, { flat: 'text-ink' }) },
+            { label: 'معامله‌ی دقیق', value: `${num(accurateCount)}/${num(totalTrades)}`, color: totalTrades === 0 ? 'text-muted' : 'text-brand' },
           ].map((s) => (
             <div key={s.label} className="account-stat">
               <p dir="ltr" className={`text-xl font-black font-mono tnum ${s.color}`}>{s.value}</p>

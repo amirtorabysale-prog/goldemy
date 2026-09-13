@@ -160,7 +160,7 @@ function KillSwitchBanner({ api, data, loading, reload }: { api: Api; data: { au
             اتوماسیونِ مارکتینگ: {loading ? '…' : on ? 'روشن' : 'خاموش'}
           </p>
           <p className="text-[10px] text-gray-400 leading-relaxed mt-0.5">
-            خاموش‌کردن فقط انتشارِ زمان‌بندی‌شده/خودکار را متوقف می‌کند؛ «انتشار الآن» و «تست اتصال» همچنان با تأییدِ دستیِ شما ممکن است.
+            خاموش‌کردن فقط انتشارِ زمان‌بندی‌شده/خودکار را متوقف می‌کند؛ «انتشار الآن» و «تست اتصال» همچنان با تأییدِ دستیِ خودت ممکن است.
           </p>
         </div>
       </div>
@@ -353,10 +353,10 @@ function ChannelForm({ initial, isNew, onCancel, onSubmit }: {
             <option value="MANUAL">دستی</option><option value="APPROVAL">تأییدی</option><option value="FULL_AUTO">کاملاً خودکار</option>
           </select>
         </label>
-        <label className="space-y-1"><span className="text-[10px] text-gray-400">حداکثر پست در روز</span><input type="number" min={1} max={20} value={form.maxPostsPerDay} onChange={(e) => set('maxPostsPerDay', e.target.value)} className={input} /></label>
+        <label className="space-y-1"><span className="text-[10px] text-gray-400">حداکثر پست در روز</span><input type="number" lang="en" min={1} max={20} value={form.maxPostsPerDay} onChange={(e) => set('maxPostsPerDay', e.target.value)} className={input} /></label>
 
         <label className="space-y-1"><span className="text-[10px] text-gray-400">لحن</span><input value={form.tone} onChange={(e) => set('tone', e.target.value)} className={input} /></label>
-        <label className="space-y-1"><span className="text-[10px] text-gray-400">حداکثر طولِ متن</span><input type="number" min={50} max={4096} value={form.maxLength} onChange={(e) => set('maxLength', e.target.value)} className={input} /></label>
+        <label className="space-y-1"><span className="text-[10px] text-gray-400">حداکثر طولِ متن</span><input type="number" lang="en" min={50} max={4096} value={form.maxLength} onChange={(e) => set('maxLength', e.target.value)} className={input} /></label>
 
         <label className="space-y-1"><span className="text-[10px] text-gray-400">سطحِ ایموجی</span>
           <select value={form.emojiLevel} onChange={(e) => set('emojiLevel', e.target.value)} className={input}>
@@ -440,7 +440,7 @@ function Generate({ api, meta }: { api: Api; meta: any }) {
             <input value={topic} onChange={(e) => setTopic(e.target.value)} className={input} />
           </label>
           <label className="space-y-1"><span className="text-[10px] text-gray-400">لحنِ سفارشی (اختیاری)</span><input value={tone} onChange={(e) => setTone(e.target.value)} className={input} /></label>
-          <label className="space-y-1"><span className="text-[10px] text-gray-400">طولِ تقریبی (اختیاری)</span><input type="number" value={length} onChange={(e) => setLength(e.target.value)} className={input} /></label>
+          <label className="space-y-1"><span className="text-[10px] text-gray-400">طولِ تقریبی (اختیاری)</span><input type="number" lang="en" value={length} onChange={(e) => setLength(e.target.value)} className={input} /></label>
         </div>
         <button disabled={busy || !channelId || !type} onClick={generate}
           className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[12px] font-black transition-colors cursor-pointer flex items-center justify-center gap-1.5">

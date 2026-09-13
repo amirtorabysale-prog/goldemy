@@ -483,7 +483,7 @@ export function ArenaChart({
               باریک، عرض را ویوپورت تعیین می‌کند و کاری‌اش نمی‌شود کرد؛ تنها
               اهرمِ باقی‌مانده برای اینکه چارت کوچک حس نشود، ارتفاع است.
               دسکتاپ (sm به بالا) دست‌نخورده مانده. */}
-          <div ref={boxRef} className="w-full h-[420px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
+          <div ref={boxRef} className="select-none w-full h-[420px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
 
           <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 

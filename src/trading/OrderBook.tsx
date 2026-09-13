@@ -5,6 +5,7 @@
  */
 
 import { formatPrice, num } from '../lib/format';
+import { signTone } from '../lib/tone';
 import type { OrderBook, MarketTick } from '../types';
 
 /**
@@ -70,7 +71,7 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
   const simulatedChip = (
     <span className="text-caption font-normal text-muted border border-line rounded px-1 py-0.5">شبیه‌سازی</span>
   );
-  const moveTone = move == null ? 'text-ink' : move >= 0 ? 'text-up' : 'text-down-text';
+  const moveTone = signTone(move, { flat: 'text-ink' });
 
   const row = (side: 'ask' | 'bid') => (e: { price: number; volume: number }, i: number) => {
     const amt = Number(e.volume ?? 0); const prc = Number(e.price ?? 0);

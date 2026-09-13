@@ -90,7 +90,7 @@ router.post('/ai-mentor/analyze-trade', authMiddleware, aiLimiter, async (req, r
     const quota = await quotaFor(userId);
     if (!quota.allowed) {
       return res.status(429).json({
-        error: `سهمیه‌ی امروزِ تحلیل شما تمام شد (${quota.limit} تحلیل در روز در سطح ${quota.level}). فردا دوباره امتحان کنید — یا با بالا بردن سطحت سهمیه‌ی بیشتری بگیر.`,
+        error: `سهمیه‌ی امروزِ تحلیلت تمام شد (${quota.limit} تحلیل در روز در سطح ${quota.level}). فردا دوباره امتحان کن — یا با بالا بردن سطحت سهمیه‌ی بیشتری بگیر.`,
         quota,
       });
     }
@@ -166,7 +166,7 @@ router.post('/ai-mentor/analyze-attempt', authMiddleware, aiLimiter, async (req,
     const quota = await quotaFor(userId);
     if (!quota.allowed) {
       return res.status(429).json({
-        error: `سهمیه‌ی امروزِ تحلیل شما تمام شد (${quota.limit} تحلیل در روز در سطح ${quota.level}). فردا دوباره امتحان کنید — یا با بالا بردن سطحت سهمیه‌ی بیشتری بگیر.`,
+        error: `سهمیه‌ی امروزِ تحلیلت تمام شد (${quota.limit} تحلیل در روز در سطح ${quota.level}). فردا دوباره امتحان کن — یا با بالا بردن سطحت سهمیه‌ی بیشتری بگیر.`,
         quota,
       });
     }

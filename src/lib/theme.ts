@@ -102,7 +102,16 @@ export const DRAWING_COLORS = {
  * می‌ماند، چون بین دو چارت فرق دارد: چارت میدان تصمیم نباید بگذارد کاربر
  * آینده را ببیند.
  */
+/**
+ * ⚠️ زبانِ چارت ثابت است، نه زبانِ مرورگر. lightweight-charts برچسبِ ساعت و
+ * تاریخِ محور را با `navigator.language` می‌سازد؛ روی کرومِ فارسی یعنی
+ * «۱۹:۴۵» — رقمِ فارسی، برخلافِ قاعده‌ی «همه‌ی ارقام لاتین». محور و داده‌ی
+ * بازار جزیره‌ی LTR اند (CLAUDE.md، راست‌به‌چپ).
+ */
+export const CHART_LOCALIZATION = { locale: 'en-GB' } as const;
+
 export const chartLayout = () => ({
+  localization: CHART_LOCALIZATION,
   layout: {
     background: { type: 'solid' as ColorType.Solid, color: CHART_SURFACE.background },
     textColor: CHART_SURFACE.text,

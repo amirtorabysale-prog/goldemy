@@ -29,7 +29,13 @@
 
 @theme {
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* ⚠️ Vazirmatn بلافاصله بعد از JetBrains Mono — نه اختیاری.
+     JetBrains Mono هیچ حرفِ فارسی ندارد، پس هر کلمه‌ی فارسی داخلِ font-mono
+     (واحدِ «تومان» کنارِ عدد، «مرحله ۳»، برچسبِ دفتر سفارش) به `monospace` ِ
+     عمومی می‌افتاد — روی ویندوز یعنی Courier New، که حروفِ عربی را با عرضِ ثابت
+     و *بدونِ اتصال* می‌کشد. نتیجه «تـومـان» و «مـرحـلـه» بود، در همه‌ی صفحه‌ها.
+     ارقام هنوز از JetBrains Mono می‌آیند، چون آن فونت ارقام را دارد. */
+  --font-mono: "JetBrains Mono", "Vazirmatn", ui-monospace, SFMono-Regular, monospace;
 
   /* ── سطوح ──
      ریشه‌شان پالت تریدینگ‌ویو است، چون چارت با همین رنگ‌ها می‌آید و هر
@@ -265,11 +271,27 @@ body {
   animation: fade-swap 0.45s ease-out;
 }
 
+/* نوارِ شمارشِ معکوسِ پیام — از راست (ابتدای خط در RTL) خالی می‌شود. مدتش را
+   خودِ پیام در style می‌دهد، چون خطا بیشتر از موفقیت می‌ماند. */
+@keyframes toast-timer {
+  from { width: 100%; }
+  to   { width: 0%; }
+}
+
+.toast-timer {
+  width: 100%;
+  animation-name: toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+
 @media (prefers-reduced-motion: reduce) {
   .shimmer,
   .candle-rise,
   .pulse-ring,
-  .fade-swap {
+  .fade-swap,
+  .toast-timer {
     animation: none;
   }
   .shimmer { background-image: none; background-color: #232733; }

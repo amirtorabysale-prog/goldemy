@@ -639,7 +639,7 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 {ex.rubric.map((r: any) => (
                   <label key={r.key} className="block space-y-1.5">
                     <span className="text-[12px] text-ink-2">{r.labelFa}{r.unit ? ` (${r.unit})` : ''}</span>
-                    <input type="number" dir="ltr" value={submission[r.key] ?? ''} disabled={Boolean(result)}
+                    <input type="number" lang="en" dir="ltr" value={submission[r.key] ?? ''} disabled={Boolean(result)}
                       onChange={(e) => { setSubmission((s) => ({ ...s, [r.key]: e.target.value })); setResult(null); }}
                       className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm font-mono text-ink outline-none focus:border-info/50 disabled:opacity-60" />
                   </label>

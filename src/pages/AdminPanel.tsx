@@ -1350,7 +1350,7 @@ function LessonForm({ api, courseId, skills, onDone }: { api: Api; courseId: str
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder={'متن درس.\n\nخط خالی یعنی پاراگراف تازه.\n\n# خطی که با علامت شارپ شروع شود، سرتیتر است'}
         className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50 placeholder:text-gray-500 leading-relaxed" />
       <textarea value={objectives} onChange={(e) => setObjectives(e.target.value)} rows={3} placeholder="اهداف یادگیری؛ هر هدف در یک خط" className="w-full bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-amber-500/50" />
-      <div className="grid grid-cols-[1fr_100px] gap-2"><input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="لینک HTTPS ویدئو" dir="ltr" className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white" /><input type="number" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="زمان تقریبی به دقیقه" className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white" /></div>
+      <div className="grid grid-cols-[1fr_100px] gap-2"><input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="لینک HTTPS ویدئو" dir="ltr" className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white" /><input type="number" lang="en" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="زمان تقریبی به دقیقه" className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] text-white" /></div>
       {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
       <button disabled={!title.trim() || !skill || busy} onClick={submit}
         className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-30 text-slate-900 text-[11px] font-black transition-colors cursor-pointer">
@@ -1468,7 +1468,7 @@ function LessonBlock({ lesson, api, datasets, blockTypes, onDone }: { lesson: an
       )}
 
       {section === 'settings' && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 border-t border-[#2a2e39] pt-3">
-        {[['ترتیب', order, setOrder], ['زمان (دقیقه)', minutes, setMinutes], ['قبولی آزمون', quizPass, setQuizPass], ['قبولی تمرین', practicePass, setPracticePass], ['قبولی میدان', arenaPass, setArenaPass]].map(([label, value, setter]: any) => <label key={label} className="text-[10px] text-gray-400">{label}<input type="number" value={value} onChange={(e) => setter(e.target.value)} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#1e222d] px-2 py-1.5 text-xs text-white" /></label>)}
+        {[['ترتیب', order, setOrder], ['زمان (دقیقه)', minutes, setMinutes], ['قبولی آزمون', quizPass, setQuizPass], ['قبولی تمرین', practicePass, setPracticePass], ['قبولی میدان', arenaPass, setArenaPass]].map(([label, value, setter]: any) => <label key={label} className="text-[10px] text-gray-400">{label}<input type="number" lang="en" value={value} onChange={(e) => setter(e.target.value)} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#1e222d] px-2 py-1.5 text-xs text-white" /></label>)}
         <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={exerciseRequired} onChange={(e) => setExerciseRequired(e.target.checked)} /> تمرین الزامی</label>
         <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={arenaRequired} onChange={(e) => setArenaRequired(e.target.checked)} /> میدان الزامی</label>
         <button onClick={async () => { try { await api(`/lessons/${lesson.id}`, { method: 'PUT', body: JSON.stringify({ order: Number(order), estimatedMinutes: Number(minutes), quizPassScore: Number(quizPass), exercisePassScore: Number(practicePass), arenaPassScore: Number(arenaPass), exerciseRequired, arenaRequired }) }); onDone('تنظیمات مسیر درس ذخیره شد.'); } catch (e: any) { onDone(e.message); } }} className="col-span-2 sm:col-span-3 rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-900">ذخیره تنظیمات</button>
@@ -1652,10 +1652,10 @@ function ExerciseForm({ api, lessonId, datasets, nextOrder, onDone }: { api: Api
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   <input value={row.expected} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, expected: e.target.value } : r))}
-                    dir="ltr" type="number" placeholder="مقدار درست"
+                    dir="ltr" type="number" lang="en" placeholder="مقدار درست"
                     className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] font-mono text-white outline-none" />
                   <input value={row.tolerance} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, tolerance: e.target.value } : r))}
-                    dir="ltr" type="number" placeholder="تلورانس"
+                    dir="ltr" type="number" lang="en" placeholder="تلورانس"
                     className="bg-[#1e222d] border border-[#2a2e39] rounded-lg px-2 py-1.5 text-[11px] font-mono text-white outline-none" />
                   <input value={row.unit} onChange={(e) => setRubricRows((rows) => rows.map((r, j) => j === i ? { ...r, unit: e.target.value } : r))}
                     placeholder="واحد — مثلاً تومان"
@@ -2280,8 +2280,8 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
   const checklistCompleted = checklistItems.filter((item) => item.ok).length;
   const checklistReady = checklistCompleted === checklistItems.length;
   const errors = [
-    !title.trim() && 'عنوان فارسی را وارد کنید.', !behavior && 'رفتار هدف را انتخاب کنید.', !lessonId && 'درس مرتبط را انتخاب کنید.',
-    !datasetId && 'دیتاست را انتخاب کنید.', datasetId && !chosen?.quality?.acceptable && 'کیفیت این دیتاست برای سناریوی قابل اتکا کافی نیست.',
+    !title.trim() && 'عنوان فارسی را بنویس.', !behavior && 'رفتار هدف را انتخاب کن.', !lessonId && 'درس مرتبط را انتخاب کن.',
+    !datasetId && 'دیتاست را انتخاب کن.', datasetId && !chosen?.quality?.acceptable && 'کیفیت این دیتاست برای سناریوی قابل اتکا کافی نیست.',
     startIndex >= endIndex && 'نقطه شروع باید پیش از پایان باشد.',
     selected < min && `حداقل ${num(min)} کندل برای سناریو لازم است.`,
     endIndex >= candles.length && 'بازه خارج از دیتاست است.',
@@ -2422,9 +2422,9 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
         </button>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <label className="text-[10px] text-gray-400">startIndex<input aria-label="startIndex" type="number" value={startIndex} onChange={(e) => setStartIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
-        <label className="text-[10px] text-gray-400">endIndex<input aria-label="endIndex" type="number" value={endIndex} onChange={(e) => setEndIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
-        <label className="text-[10px] text-gray-400">کندل زمینه<input type="number" min="0" max={startIndex} value={contextBars} onChange={(e) => setContextBars(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+        <label className="text-[10px] text-gray-400">startIndex<input aria-label="startIndex" type="number" lang="en" value={startIndex} onChange={(e) => setStartIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+        <label className="text-[10px] text-gray-400">endIndex<input aria-label="endIndex" type="number" lang="en" value={endIndex} onChange={(e) => setEndIndex(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+        <label className="text-[10px] text-gray-400">کندل زمینه<input type="number" lang="en" min="0" max={startIndex} value={contextBars} onChange={(e) => setContextBars(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
         <div className="rounded-lg bg-[#131722] p-2 text-[11px]"><b>{num(selected)} کندل</b><p className="mt-1 text-gray-400">مدت: {num(selected * (chosen?.timeframe ?? 1))} دقیقه</p></div>
       </div>
     </Panel>}
@@ -2458,8 +2458,8 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
       <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="توضیح کوتاه" className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs sm:col-span-2" />
       <select value={lessonId} onChange={(e) => setLessonId(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs"><option value="">درس مرتبط *</option>{lessons.map((l: any) => <option value={l.id} key={l.id}>{l.title}</option>)}</select>
       <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="rounded-lg border border-[#2a2e39] bg-[#131722] p-2.5 text-xs"><option value="easy">آسان</option><option value="medium">متوسط</option><option value="hard">سخت</option></select>
-      <label className="text-[10px] text-gray-400">حد قبولی<input type="number" min="0" max="100" value={passThreshold} onChange={(e) => setPassThreshold(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
-      <label className="text-[10px] text-gray-400">حداکثر زمان / کندل<input type="number" value={maxBars} onChange={(e) => setMaxBars(e.target.value ? Number(e.target.value) : '')} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+      <label className="text-[10px] text-gray-400">حد قبولی<input type="number" lang="en" min="0" max="100" value={passThreshold} onChange={(e) => setPassThreshold(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
+      <label className="text-[10px] text-gray-400">حداکثر زمان / کندل<input type="number" lang="en" value={maxBars} onChange={(e) => setMaxBars(e.target.value ? Number(e.target.value) : '')} className="mt-1 w-full rounded-lg border border-[#2a2e39] bg-[#131722] p-2 text-white" /></label>
     </div>
     {errors.length > 0 && <ul className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-[11px] text-red-300">{errors.map((e) => <li key={e}>• {e}</li>)}</ul>}
     {message && <p className={`rounded-lg p-3 text-[11px] ${message.includes('موفقیت') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-red-500/10 text-red-300'}`}>{message}</p>}
@@ -2467,7 +2467,7 @@ function ScenarioStudio({ api, scenarioId, onNew }: { api: Api; scenarioId: stri
     </Panel>
     {preview > 0 && <div role="dialog" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3"><div className="w-full max-w-lg rounded-2xl border border-[#2a2e39] bg-[#1e222d] p-5 text-center">
       <div className="mb-4 flex justify-center gap-2 text-[10px]">{['مشاهده زمینه', 'ثبت برنامه', 'میدان تصمیم'].map((s, i) => <span key={s} className={`rounded-full px-2 py-1 ${preview === i + 1 ? 'bg-sky-500 text-white' : 'bg-[#131722] text-gray-500'}`}>{s}</span>)}</div>
-      <h3 className="font-black">{preview === 1 ? 'کندل‌های زمینه' : preview === 2 ? 'برنامه معاملاتی خود را ثبت کنید' : 'میدان تصمیم آغاز شد'}</h3><p className="my-4 text-xs text-gray-400">این پیش‌نمایش آزمایشی است و هیچ Attempt، امتیاز یا پیشرفت درسی ایجاد نمی‌کند.</p>
+      <h3 className="font-black">{preview === 1 ? 'کندل‌های زمینه' : preview === 2 ? 'برنامه‌ی معاملاتی‌ات را ثبت کن' : 'میدان تصمیم آغاز شد'}</h3><p className="my-4 text-xs text-gray-400">این پیش‌نمایش آزمایشی است و هیچ Attempt، امتیاز یا پیشرفت درسی ایجاد نمی‌کند.</p>
       <div className="flex gap-2"><button onClick={() => setPreview(0)} className="flex-1 rounded-lg border border-[#2a2e39] p-2 text-xs">بستن</button>{preview < 3 && <button onClick={() => setPreview((preview + 1) as any)} className="flex-1 rounded-lg bg-sky-500 p-2 text-xs font-bold">مرحله بعد</button>}</div>
     </div></div>}
   </div>;
@@ -2548,10 +2548,10 @@ function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violatio
                       <textarea value={point.descriptionFa} onChange={(event) => updatePoint(point.ruleId, { descriptionFa: event.target.value })} placeholder="مثلاً: بعد از شکست، منتظر تثبیت قیمت بمان." className="mt-1 w-full rounded border border-[#2a2e39] bg-[#0f131c] p-2 text-white" />
                     </label>
                     <label className="text-[10px] text-gray-400">شروع محدوده
-                      <input type="number" min="0" max={candleCount - 1} value={point.candleRange.start} onChange={(event) => updatePoint(point.ruleId, { candleRange: { ...point.candleRange, start: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#0f131c] p-2 text-white" />
+                      <input type="number" lang="en" min="0" max={candleCount - 1} value={point.candleRange.start} onChange={(event) => updatePoint(point.ruleId, { candleRange: { ...point.candleRange, start: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#0f131c] p-2 text-white" />
                     </label>
                     <label className="text-[10px] text-gray-400">پایان محدوده
-                      <input type="number" min="0" max={candleCount - 1} value={point.candleRange.end} onChange={(event) => updatePoint(point.ruleId, { candleRange: { ...point.candleRange, end: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#0f131c] p-2 text-white" />
+                      <input type="number" lang="en" min="0" max={candleCount - 1} value={point.candleRange.end} onChange={(event) => updatePoint(point.ruleId, { candleRange: { ...point.candleRange, end: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#0f131c] p-2 text-white" />
                     </label>
                     <label className="text-[10px] text-gray-400 sm:col-span-2">درجه اهمیت: {num(point.importance)}
                       <input type="range" min="1" max="5" value={point.importance} onChange={(event) => updatePoint(point.ruleId, { importance: Number(event.target.value) })} className="mt-1 w-full" />
@@ -2600,14 +2600,14 @@ function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violatio
                             ['بیشینه حد سود', 'takeProfitRange', 'end'],
                           ].map(([label, key, edge]) => (
                             <label key={label} className="text-[10px] text-gray-400">{label}
-                              <input type="number" value={decision[key][edge]} onChange={(event) => updateDecision(point, index, { [key]: { ...decision[key], [edge]: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                              <input type="number" lang="en" value={decision[key][edge]} onChange={(event) => updateDecision(point, index, { [key]: { ...decision[key], [edge]: Number(event.target.value) } })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
                             </label>
                           ))}
                           <label className="text-[10px] text-gray-400">حداکثر ریسک (%)
-                            <input type="number" min="0" value={decision.maxRisk} onChange={(event) => updateDecision(point, index, { maxRisk: Number(event.target.value) })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                            <input type="number" lang="en" min="0" value={decision.maxRisk} onChange={(event) => updateDecision(point, index, { maxRisk: Number(event.target.value) })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
                           </label>
                           <label className="text-[10px] text-gray-400">امتیاز
-                            <input type="number" value={decision.score} onChange={(event) => updateDecision(point, index, { score: Number(event.target.value) })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
+                            <input type="number" lang="en" value={decision.score} onChange={(event) => updateDecision(point, index, { score: Number(event.target.value) })} className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
                           </label>
                           <label className="text-[10px] text-gray-400 sm:col-span-4">پیام آموزشی فارسی
                             <textarea value={decision.educationalMessageFa} onChange={(event) => updateDecision(point, index, { educationalMessageFa: event.target.value })} placeholder="مثلاً: ورود بعد از تأیید، تصمیم منضبط و قابل قبول بود." className="mt-1 w-full rounded bg-[#131722] p-2 text-white" />
@@ -2631,7 +2631,7 @@ function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violatio
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[['skill', 'مهارت'], ['discipline', 'انضباط'], ['riskManagement', 'مدیریت ریسک'], ['outcome', 'نتیجه']].map(([key, label]) => (
             <label key={key} className="text-[10px]">{label}
-              <input type="number" min="0" value={weights[key]} onChange={(event) => setWeights({ ...weights, [key]: Number(event.target.value) })} className="w-full rounded bg-[#131722] p-2" />
+              <input type="number" lang="en" min="0" value={weights[key]} onChange={(event) => setWeights({ ...weights, [key]: Number(event.target.value) })} className="w-full rounded bg-[#131722] p-2" />
             </label>
           ))}
         </div>
@@ -2643,8 +2643,8 @@ function ScenarioRuleEditor({ points, setPoints, selected, setSelected, violatio
           <div key={violation.ruleId} className="mt-2 grid gap-2 rounded bg-red-500/5 p-2 sm:grid-cols-4">
             <input value={violation.type} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, type: event.target.value }; setViolations(next); }} placeholder="نوع تخلف" className="rounded bg-[#131722] p-2" />
             <select value={violation.severity} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, severity: event.target.value }; setViolations(next); }} className="rounded bg-[#131722] p-2">{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((value) => <option key={value}>{value}</option>)}</select>
-            <input type="number" value={violation.penalty} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, penalty: Number(event.target.value) }; setViolations(next); }} placeholder="جریمه" className="rounded bg-[#131722] p-2" />
-            <input type="number" value={violation.scoreCap} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, scoreCap: Number(event.target.value) }; setViolations(next); }} placeholder="سقف نمره" className="rounded bg-[#131722] p-2" />
+            <input type="number" lang="en" value={violation.penalty} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, penalty: Number(event.target.value) }; setViolations(next); }} placeholder="جریمه" className="rounded bg-[#131722] p-2" />
+            <input type="number" lang="en" value={violation.scoreCap} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, scoreCap: Number(event.target.value) }; setViolations(next); }} placeholder="سقف نمره" className="rounded bg-[#131722] p-2" />
             <textarea value={violation.educationalMessageFa} onChange={(event) => { const next = [...violations]; next[index] = { ...violation, educationalMessageFa: event.target.value }; setViolations(next); }} placeholder="پیام آموزشی فارسی" className="rounded bg-[#131722] p-2 sm:col-span-4" />
           </div>
         ))}
@@ -2744,12 +2744,12 @@ function ScenarioForm({ api, datasets, lessons, options, onDone }: { api: Api; d
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
               <span className="text-[11px] text-gray-400">از کندل</span>
-              <input type="number" value={startIndex} onChange={(e) => setStartIndex(e.target.value)} dir="ltr"
+              <input type="number" lang="en" value={startIndex} onChange={(e) => setStartIndex(e.target.value)} dir="ltr"
                 className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
             </label>
             <label className="space-y-1">
               <span className="text-[11px] text-gray-400">تا کندل{chosen ? ` (حداکثر ${chosen.candleCount - 1})` : ''}</span>
-              <input type="number" value={endIndex} onChange={(e) => setEndIndex(e.target.value)} dir="ltr"
+              <input type="number" lang="en" value={endIndex} onChange={(e) => setEndIndex(e.target.value)} dir="ltr"
                 className="w-full bg-[#131722] border border-[#2a2e39] rounded-lg px-3 py-2 text-[12px] font-mono text-white outline-none focus:border-amber-500/50" />
             </label>
           </div>
