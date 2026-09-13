@@ -286,12 +286,43 @@ body {
 }
 
 
+/* ── هوگوی زنده (src/hugo/HugoLive.tsx) ──
+   ⚠️ همه‌ی مرکزهای تبدیل در خودِ کامپوننت با transform-box: view-box داده
+   می‌شوند، نه این‌جا — چون هر قطعه مرکزِ خودش را دارد (شانه، پا، پرِ کلاه).
+   این‌جا فقط «چه حرکتی» تعریف می‌شود. حلقه‌ها عمداً CSS اند نه React: رندرِ
+   هر فریم برای نفس کشیدنِ یک جغد، کنارِ چارتِ زنده گران است. */
+@keyframes hugo-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.008, 1.02); } }
+@keyframes hugo-sway    { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-1.3deg); } 75% { transform: rotate(1.3deg); } }
+@keyframes hugo-tilt    { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-2.6deg); } 75% { transform: rotate(2.6deg); } }
+@keyframes hugo-hop     { 0%, 60%, 100% { transform: translateY(0); } 20% { transform: translateY(-7px); } 38% { transform: translateY(0); } 48% { transform: translateY(-2px); } }
+@keyframes hugo-shake   { 0%, 70%, 100% { transform: translateX(0); } 76% { transform: translateX(-2.5px); } 82% { transform: translateX(2.5px); } 88% { transform: translateX(-2px); } 94% { transform: translateX(2px); } }
+@keyframes hugo-feather { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(5deg); } 70% { transform: rotate(-2deg); } }
+@keyframes hugo-sweat   { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } }
+@keyframes hugo-bob     { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-6px) rotate(8deg); } }
+@keyframes hugo-steam   { 0%, 100% { opacity: 0.2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-6px); } }
+@keyframes hugo-ear-l   { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(-10deg); } 70% { transform: rotate(4deg); } }
+@keyframes hugo-ear-r   { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(10deg); } 70% { transform: rotate(-4deg); } }
+
+.hugo-breathe { animation: hugo-breathe 4.4s ease-in-out infinite; }
+.hugo-sway    { animation: hugo-sway 7s ease-in-out infinite; }
+.hugo-tilt    { animation: hugo-tilt 3.2s ease-in-out infinite; }
+.hugo-hop     { animation: hugo-hop 1.85s ease-out infinite; }
+.hugo-shake   { animation: hugo-shake 2.1s linear infinite; }
+.hugo-feather { animation: hugo-feather 3.6s ease-in-out infinite; }
+.hugo-sweat   { animation: hugo-sweat 2.2s ease-in infinite; }
+.hugo-bob     { animation: hugo-bob 1.8s ease-in-out infinite; }
+.hugo-steam   { animation: hugo-steam 0.9s ease-in-out infinite; }
+.hugo-ear-l   { animation: hugo-ear-l 0.45s ease-in-out; }
+.hugo-ear-r   { animation: hugo-ear-r 0.45s ease-in-out 0.08s; }
+
 @media (prefers-reduced-motion: reduce) {
   .shimmer,
   .candle-rise,
   .pulse-ring,
   .fade-swap,
-  .toast-timer {
+  .toast-timer,
+  .hugo-breathe, .hugo-sway, .hugo-tilt, .hugo-hop, .hugo-shake, .hugo-feather,
+  .hugo-sweat, .hugo-bob, .hugo-steam, .hugo-ear-l, .hugo-ear-r {
     animation: none;
   }
   .shimmer { background-image: none; background-color: #232733; }

@@ -143,7 +143,7 @@ export function DrawChart({
 
   return (
     <div className="space-y-2">
-      <div ref={boxRef} className="select-none w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-line cursor-crosshair" />
+      <div ref={boxRef} dir="ltr" className="select-none w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-line cursor-crosshair" />
       {pending && (
         <p className="text-[11px] text-brand">نقطه‌ی اول ثبت شد. حالا نقطه‌ی دوم را بزن.</p>
       )}

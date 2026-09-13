@@ -18,7 +18,7 @@ import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Award, Brain, Coins, Compass, Gem, Grid, GraduationCap, Home, Lock, LogOut, Menu,
+  Award, Brain, Coins, Compass, Gem, Grid, GraduationCap, Home, LifeBuoy, Lock, LogOut, Menu,
   Settings, Shield, Swords, TrendingUp, Trophy, Volume2, VolumeX, Wifi, WifiOff, X,
 } from 'lucide-react';
 
@@ -26,6 +26,7 @@ import { Avatar } from '../ui/Avatar';
 import { HugoAvatar } from '../hugo/HugoAvatar';
 import { formatChange, formatPrice, num } from '../lib/format';
 import { signTone } from '../lib/tone';
+import { SUPPORT_OPEN_EVENT } from './SupportWidget';
 import type { RouteId } from '../router';
 import type { HugoTourApi } from '../hugo/tour/HugoTourProvider';
 import type { LevelProgress, MarketTick, UserProfile, UserState, WeeklyReport } from '../types';
@@ -424,8 +425,12 @@ export function AppShell({
           </button>
         ); })}
       </div>
-      <div className="p-3 border-t border-line">
-        <button onClick={doLogout} className="w-full flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-muted hover:text-down-text hover:bg-down/10 transition-all cursor-pointer"><LogOut className="h-4 w-4" /><span>خروج</span></button>
+      {/* ⚠️ هوگو روی همین ناحیه‌ی خالیِ بالای پایی می‌ایستد (HugoProvider، md+).
+          «گزارش مشکل» هم از گوشه‌ی پایین-چپِ صفحه به این‌جا آمد: آن‌جا روی
+          ستونِ «عملیات» ِ جدول‌ها و فرمِ سفارش می‌نشست. */}
+      <div className="p-3 border-t border-line flex items-center gap-1">
+        <button onClick={() => window.dispatchEvent(new Event(SUPPORT_OPEN_EVENT))} className="flex-1 flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-muted hover:text-ink hover:bg-white/5 transition-all cursor-pointer"><LifeBuoy className="h-4 w-4" /><span>گزارش مشکل</span></button>
+        <button onClick={doLogout} aria-label="خروج" title="خروج" className="flex items-center gap-2 px-3 py-3 rounded-xl text-xs text-muted hover:text-down-text hover:bg-down/10 transition-all cursor-pointer"><LogOut className="h-4 w-4" /><span>خروج</span></button>
       </div>
     </aside>
 

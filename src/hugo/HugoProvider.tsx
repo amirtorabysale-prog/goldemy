@@ -33,6 +33,19 @@ import { useTypewriter } from './useTypewriter';
 import { useIdle } from './useIdle';
 import { useRestingMood } from './presence';
 import { playTypeTick } from './typeSound';
+
+/** true وقتی media query برقرار است؛ با تغییرِ اندازه‌ی پنجره به‌روز می‌شود. */
+function useMediaQuery(query: string): boolean {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
 import { BACKEND_URL } from '../lib/constants';
 
 const MUTE_KEY = 'goldemy_hugo_muted';
@@ -253,10 +266,18 @@ export function HugoProvider({
 }
 
 /**
- * ویجت شناور.
+ * هوگوی همراه.
  *
- * جای ثابتی دارد (پایین-چپ، بالای دکمه‌ی پشتیبانی) تا کاربر بداند هوگو کجاست.
- * وقتی حرفی ندارد، فقط خودش است — کوچک و آرام؛ وقتی حرفی دارد، حباب باز می‌شود.
+ * **موبایل:** شناور، پایین-چپ، در قابِ گرد — جای ثابتی که کاربر بداند هوگو
+ * کجاست.
+ *
+ * **دسکتاپ (md+):** پایینِ سایدبار، تمام‌قد و بی‌قاب، روی «زمینِ» سایدبار؛
+ * حباب به‌سمتِ چپ و روی لبه‌ی محتوا باز می‌شود.
+ *
+ * ⚠️ چرا از گوشه‌ی پایین-چپ رفت: در RTL ستونِ «عملیات» ِ هر جدول سمتِ چپ است.
+ * در ترمینال حبابِ «حد ضرر نگذاشتی» درست روی دکمه‌ی «تسویه» ِ پوزیشن‌ها
+ * می‌نشست — یعنی هشداری که می‌گفت ریسک کن کمتر، دکمه‌ی بستنِ همان ریسک را
+ * پوشانده بود. زیرِ سایدبار هیچ اقدامی نیست.
  */
 function HugoCompanion({
   speech, muted, setMuted, dismiss, onNavigate,
@@ -275,6 +296,7 @@ function HugoCompanion({
   // هوگو حرفی ندارد (که تقریباً همیشه است) دقیقاً یک چهره داشت. پلک و نگاه
   // روی یک ماسکِ ثابت، هنوز یک ماسکِ ثابت است.
   const resting = useRestingMood(!speech && !reduceMotion);
+  const desktop = useMediaQuery('(min-width: 768px)');
   const mood = speech?.mood ?? resting;
   const tone = TONE_STYLE[moodTone(mood)];
   const voice = MOOD_VOICE[mood];
@@ -302,7 +324,7 @@ function HugoCompanion({
       <button
         onClick={() => setMuted(false)}
         title="روشن کردن هوگو"
-        className="fixed bottom-20 left-5 z-[60] w-10 h-10 rounded-full bg-surface-raised border border-line text-muted hover:text-brand flex items-center justify-center shadow-lg cursor-pointer"
+        className="fixed bottom-20 left-5 md:left-auto md:bottom-[96px] md:right-[90px] z-[60] w-10 h-10 rounded-full bg-surface-raised border border-line text-muted hover:text-brand flex items-center justify-center shadow-lg cursor-pointer"
       >
         <VolumeX className="h-4 w-4" />
       </button>
@@ -314,7 +336,7 @@ function HugoCompanion({
     // چپِ صفحه بچسبد و حباب از او به سمت راست باز شود. در ظرفِ rtl، اولین فرزند
     // به راست می‌رود و هوگو وسطِ صفحه معلق می‌ماند. خودِ حباب dir="rtl" دارد.
     <div
-      className="fixed bottom-20 left-4 sm:left-5 z-[60] flex items-end gap-2 max-w-[calc(100vw-2rem)]"
+      className="fixed bottom-20 left-4 sm:left-5 md:left-auto md:bottom-[72px] md:right-[58px] md:flex-row-reverse z-[60] flex items-end gap-2 max-w-[calc(100vw-2rem)]"
       dir="ltr"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -332,9 +354,20 @@ function HugoCompanion({
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', damping: 14, stiffness: 220 }}
-          className={`rounded-full bg-surface-raised/90 backdrop-blur border border-brand/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1 cursor-pointer`}
+          className={`rounded-full bg-surface-raised/90 backdrop-blur border border-brand/20 ring-4 ${tone.ring} shadow-xl shadow-black/40 p-1 cursor-pointer md:rounded-2xl md:bg-transparent md:backdrop-blur-none md:border-0 md:ring-0 md:shadow-none md:p-0`}
         >
-          <HugoPortrait mood={mood} size={56} follow />
+          {/* ⚠️ منقار فقط تا وقتی تایپ‌رایتر می‌نویسد تکان می‌خورد — حرف زدن یعنی
+              همان لحظه‌ی نوشته شدن، نه تمامِ مدتی که حباب باز است. هر پیامِ تازه
+              هم با یک دست تکان دادن شروع می‌شود، مگر حالتش ژستِ خودش را داشته باشد. */}
+          <HugoPortrait
+            mood={mood}
+            size={desktop ? 104 : 56}
+            glow={!desktop}
+            follow
+            talking={!!speech && !done}
+            gesture={speech && (mood === 'idle' || mood === 'happy') ? 'wave' : undefined}
+            gestureKey={speech?.id}
+          />
         </motion.button>
 
         {/* دکمه‌ی ساکت کردن — فقط وقتی موس روی هوگوست، تا در حالت عادی شلوغ نکند */}
@@ -361,7 +394,7 @@ function HugoCompanion({
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={{ opacity: 0, x: -14, scale: 0.94 }}
             transition={{ type: 'spring', damping: 18, stiffness: 260 }}
-            className={`relative w-[13.5rem] sm:w-64 shrink rounded-2xl rounded-bl-sm border backdrop-blur-md p-3 pl-10 shadow-xl shadow-black/40 ${tone.bubble}`}
+            className={`relative w-[13.5rem] sm:w-64 shrink rounded-2xl rounded-bl-sm md:rounded-bl-2xl md:rounded-br-sm md:mb-10 border backdrop-blur-md p-3 pl-10 shadow-xl shadow-black/40 ${tone.bubble}`}
           >
             <div className="absolute top-2 left-2 flex items-center gap-2">
               <button
