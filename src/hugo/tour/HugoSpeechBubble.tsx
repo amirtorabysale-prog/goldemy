@@ -39,7 +39,7 @@ export function HugoSpeechBubble({
     enabled: !reduceMotion,
     resetKey: `${stepIndex}-${message}`,
     speed: 22,
-    onTick: () => { if (!soundMuted) playTypeTick(); },
+    onTick: (ch) => { if (!soundMuted) playTypeTick(ch); },
   });
 
   return (

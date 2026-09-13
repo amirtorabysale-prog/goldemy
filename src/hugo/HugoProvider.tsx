@@ -316,7 +316,7 @@ function HugoCompanion({
   const { shown, done } = useTypewriter(speech?.line ?? '', {
     enabled: !!speech && !reduceMotion,
     resetKey: speech?.id,
-    onTick: () => { if (!soundMuted) playTypeTick(); },
+    onTick: (ch) => { if (!soundMuted) playTypeTick(ch); },
   });
 
   if (muted) {
