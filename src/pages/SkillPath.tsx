@@ -208,11 +208,7 @@ export function SkillPath({ token }: { token: string }) {
         </section>
       )}
 
-      {error && (
-        <div className="rounded-xl border border-alert/30 bg-alert/5 px-4 py-3">
-          <p className="text-[12px] text-alert">{error}</p>
-        </div>
-      )}
+      {error && <RetryError message={error} onRetry={() => { setError(null); loadPath(); }} />}
 
       {courses === null && !error && (
         <p className="text-[12px] text-muted">در حال بارگذاری…</p>
@@ -344,6 +340,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
   const [reportDetail, setReportDetail] = useState('');
   const [reporting, setReporting] = useState(false);
   const reduceMotion = useReducedMotion();
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -351,7 +348,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
       .then((d) => { if (!cancelled) { setData(d); setAnswers(parseQuizDraft(localStorage.getItem(quizDraftKey(d.quizSessionId)))); } })
       .catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
-  }, [api, lessonId]);
+  }, [api, lessonId, reloadKey]);
 
   useEffect(() => {
     if (!data?.quizSessionId || result) return;
@@ -424,11 +421,9 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
         <ChevronLeft className="h-4 w-4" /> بازگشت به مسیر
       </button>
 
-      {error && (
-        <div className="rounded-xl border border-alert/30 bg-alert/5 px-4 py-3">
-          <p className="text-[12px] text-alert">{error}</p>
-        </div>
-      )}
+      {/* 🐛 خطا (مثلاً «تند رفتی، چند لحظه صبر کن») دکمه‌ای نداشت و کاربر باید خودش
+          صفحه را تازه می‌کرد. «خطا = چه شد + حالا چه کند» — و «حالا» باید کلیک‌شدنی باشد. */}
+      {error && <RetryError message={error} onRetry={data ? undefined : () => { setError(null); setReloadKey((k) => k + 1); }} />}
 
       {!data && !error && <p className="text-[12px] text-muted">در حال بارگذاری…</p>}
 
@@ -786,6 +781,19 @@ function SafeVideo({ url }: { url: string }) {
   const embed = youtube ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtube)}` : aparat ? `https://www.aparat.com/video/video/embed/videohash/${encodeURIComponent(aparat)}/vt/frame` : null;
   return embed ? <div className="aspect-video overflow-hidden rounded-2xl border border-line"><iframe className="h-full w-full" src={embed} title="ویدئوی درس" loading="lazy" allowFullScreen sandbox="allow-scripts allow-same-origin allow-presentation" /></div>
     : <a href={parsed.toString()} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-info/30 p-3 text-center text-sm font-bold text-info">بازکردن ویدئوی درس</a>;
+}
+
+function RetryError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-alert/30 bg-alert/5 px-4 py-3" role="alert">
+      <p className="text-[12px] text-alert leading-relaxed">{message}</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="inline-flex items-center gap-1.5 rounded-lg border border-alert/40 px-3 py-1.5 text-[12px] font-bold text-alert hover:bg-alert/10 cursor-pointer">
+          <RefreshCw className="h-3.5 w-3.5" /> دوباره امتحان کن
+        </button>
+      )}
+    </div>
+  );
 }
 
 type QuizQuestionView = {
