@@ -198,6 +198,13 @@ const CHEST: Feather[] = (() => {
   return out;
 })();
 
+/** نسخه‌ی کم‌جزئیاتِ سینه برای اندازه‌های کوچک — سه ردیف نوارِ جغدیِ پلکانی. */
+const CHEST_MARKS = [
+  { x: 88, y: 146 }, { x: 112, y: 146 },
+  { x: 76, y: 170 }, { x: 100, y: 172 }, { x: 124, y: 170 },
+  { x: 88, y: 196 }, { x: 112, y: 196 },
+];
+
 /** یقه‌ی پرِ زیرِ صورت — مرزِ سر و بدن را نرم می‌کند، به‌جای یک لبه‌ی تیز. */
 const RUFF: Feather[] = Array.from({ length: 9 }, (_, i) => {
   const dx = (i - 4) / 4;
@@ -415,6 +422,8 @@ export const HugoLive = memo(function HugoLive({
     talking,
   });
   const thinking = mood === 'thinking' || playing === 'think';
+  // جزئیاتِ پر فقط وقتی دیده می‌شود؛ در اندازه‌ی کوچک همان خط‌ها نویز می‌شوند.
+  const detailed = size >= 140;
 
   // ── منقارِ حرف‌زن: ضربانِ نامنظم، نه نوسانِ مکانیکی ──
   const [chatter, setChatter] = useState(0);
@@ -512,10 +521,12 @@ export const HugoLive = memo(function HugoLive({
         <clipPath id={clip}><path d={shape} /></clipPath>
         <path d={shape} fill={`url(#${id('wing')})`} stroke={C.featherLine} strokeWidth={1.1} strokeOpacity={0.45} />
         <g clipPath={`url(#${clip})`}>
-          {[...coverts].reverse().map((f, i) => (
+          {detailed ? [...coverts].reverse().map((f, i) => (
             <g key={i} transform={`translate(${m(f.x)} ${f.y}) rotate(${rot(f.rot)})`}>
               <path d={featherPath(f.len, f.w, rot(f.lean))} fill={featherFill(f.tone)} stroke={C.featherLine} strokeWidth={0.6} strokeOpacity={0.35} />
             </g>
+          )) : [0, 1, 2].map((i) => (
+            <path key={i} d={`M${m(32 + i * 2)} ${136 + i * 20} Q${m(44)} ${147 + i * 20} ${m(58)} ${140 + i * 20}`} stroke={C.featherLo} strokeWidth={2.4} fill="none" strokeLinecap="round" opacity={0.6} />
           ))}
         </g>
         <path d={`M${m(52)} 114 C${m(40)} 136 ${m(33)} 166 ${m(36)} 200`} stroke={C.featherHi} strokeWidth={1.8} fill="none" strokeLinecap="round" opacity={0.6} />
@@ -601,7 +612,13 @@ export const HugoLive = memo(function HugoLive({
               {/* پرهای سینه — لایه‌لایه، از پایین به بالا */}
               <g clipPath={`url(#${id('chest')})`}>
                 <ellipse cx={100} cy={172} rx={46} ry={56} fill={C.bodyHi} opacity={0.35} />
-                {CHEST.map((f, i) => (
+                {/* ⚠️ زیرِ ۱۴۰ پیکسل (سایدبار ۱۰۴، مودالِ خوش‌آمد ۹۶) سی پرِ ریز با لبه
+                    به «اکلیل» تبدیل می‌شد. آن‌جا فقط چند نوارِ جغدیِ درشت می‌ماند. */}
+                {!detailed && CHEST_MARKS.map((m, i) => (
+                  <path key={i} d={`M${m.x - 6} ${m.y} L${m.x} ${m.y + 5} L${m.x + 6} ${m.y}`}
+                    stroke={C.feather} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.75} />
+                ))}
+                {detailed && CHEST.map((f, i) => (
                   <g key={i} transform={`translate(${f.x} ${f.y}) rotate(${f.rot})`}>
                     <path d={featherPath(f.len, f.w, f.lean)} fill={f.tone > 0.5 ? C.bodyHi : C.body} stroke={C.bodyLo} strokeWidth={0.7} strokeOpacity={0.45} />
                     {/* نوارِ جغدی — یک «۷» ِ کم‌رنگ نزدیکِ نوکِ پر، نه روی همه */}
