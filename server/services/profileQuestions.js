@@ -45,10 +45,10 @@ const ONBOARDING = [
     hint: 'افق سرمایه‌گذاری و تحمل ریسک با سن رابطه دارد.',
     trait: 'سن',
     options: [
-      { value: 'under_25', label: 'زیر ۲۵ سال' },
-      { value: '25_35', label: '۲۵ تا ۳۵ سال' },
-      { value: '35_45', label: '۳۵ تا ۴۵ سال' },
-      { value: 'over_45', label: 'بالای ۴۵ سال' },
+      { value: 'under_25', label: 'زیر 25 سال' },
+      { value: '25_35', label: '25 تا 35 سال' },
+      { value: '35_45', label: '35 تا 45 سال' },
+      { value: 'over_45', label: 'بالای 45 سال' },
     ],
   },
   {
@@ -85,7 +85,7 @@ const DAILY = [
   {
     id: 'risk_appetite',
     stage: 'daily',
-    question: 'اگر ۱۰ میلیون داشته باشی، در یک معامله چقدرش را وارد می‌کنی؟',
+    question: 'اگر 10 میلیون داشته باشی، در یک معامله چقدرش را وارد می‌کنی؟',
     trait: 'تحمل ریسک',
     options: [
       { value: 'very_low', label: 'کمتر از یک میلیون' },

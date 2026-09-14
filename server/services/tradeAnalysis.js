@@ -115,7 +115,7 @@ export function describeTrade(trade) {
   // یکی باشد. بدون این، ممکن بود مربی معامله‌ای را تحسین کند که سایت به آن
   // نمره‌ی پایین داده — و کاربر حق داشت به هر دو بی‌اعتماد شود.
   const accuracy = scoreTrade(trade);
-  lines.push(`امتیاز دقتِ محاسبه‌شده: ${accuracy.score} از ۱۰۰ (${accuracy.grade}).`);
+  lines.push(`امتیاز دقتِ محاسبه‌شده: ${accuracy.score} از 100 (${accuracy.grade}).`);
   if (accuracy.biggestMistake) {
     lines.push(`بزرگ‌ترین امتیازِ ازدست‌رفته: ${accuracy.biggestMistake.label} — ${accuracy.biggestMistake.verdict}`);
   }

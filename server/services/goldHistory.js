@@ -517,8 +517,8 @@ export async function importHistory(options) {
 /** ترجمه‌ی خطای شبکه به چیزی که ادمین بتواند بر اساسش تصمیم بگیرد. */
 function describeFailure(err) {
   if (err?.name === 'AbortError') return 'جواب نداد (مهلت تمام شد)';
-  if (err?.status === 451) return 'از این سرور مسدود است (کد ۴۵۱ — محدودیت جغرافیایی)';
-  if (err?.status === 429) return 'محدودیت تعداد درخواست (کد ۴۲۹) — کمی بعد دوباره امتحان کن';
+  if (err?.status === 451) return 'از این سرور مسدود است (کد 451 — محدودیت جغرافیایی)';
+  if (err?.status === 429) return 'محدودیت تعداد درخواست (کد 429) — کمی بعد دوباره امتحان کن';
   if (err?.status) return `کد ${err.status}`;
   return err?.message || 'خطای نامشخص شبکه';
 }

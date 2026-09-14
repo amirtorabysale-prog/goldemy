@@ -78,7 +78,7 @@ const DETECTORS = [
       id: 'revenge',
       title: 'معامله‌ی انتقامی',
       detail: `در ${revenges.length} معامله‌ای که بلافاصله بعد از یک ضرر باز کردی، نرخ بردت ${revengeWin}٪ بود — در بقیه ${otherWin}٪.`,
-      rule: 'بعد از هر ضرر، ۳۰ دقیقه هیچ سفارشی ثبت نکن.',
+      rule: 'بعد از هر ضرر، 30 دقیقه هیچ سفارشی ثبت نکن.',
       severity: 0.5 + Math.min(0.5, (otherWin - revengeWin) / 100),
     };
   },

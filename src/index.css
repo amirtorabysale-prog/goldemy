@@ -28,14 +28,14 @@
    ========================================================================= */
 
 @theme {
-  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Vazirmatn Variable", "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
   /* ⚠️ Vazirmatn بلافاصله بعد از JetBrains Mono — نه اختیاری.
      JetBrains Mono هیچ حرفِ فارسی ندارد، پس هر کلمه‌ی فارسی داخلِ font-mono
      (واحدِ «تومان» کنارِ عدد، «مرحله ۳»، برچسبِ دفتر سفارش) به `monospace` ِ
      عمومی می‌افتاد — روی ویندوز یعنی Courier New، که حروفِ عربی را با عرضِ ثابت
      و *بدونِ اتصال* می‌کشد. نتیجه «تـومـان» و «مـرحـلـه» بود، در همه‌ی صفحه‌ها.
      ارقام هنوز از JetBrains Mono می‌آیند، چون آن فونت ارقام را دارد. */
-  --font-mono: "JetBrains Mono", "Vazirmatn", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "JetBrains Mono", "Vazirmatn Variable", "Vazirmatn", ui-monospace, SFMono-Regular, monospace;
 
   /* ── سطوح ──
      ریشه‌شان پالت تریدینگ‌ویو است، چون چارت با همین رنگ‌ها می‌آید و هر
@@ -453,6 +453,8 @@ body {
 .learning-heading h2 { line-height: 1.5; }
 .learning-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 36px; padding: 28px; background: var(--color-surface-raised); border-inline-start: 3px solid var(--color-brand); }
 .learning-course { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(0, 2fr); gap: 48px; padding-block: 40px; border-bottom: 1px solid var(--color-line); }
+/* سرتیترِ فصل با اسکرول می‌ماند — بی‌این، بعد از چند درس ستونِ راست خالی می‌شد و معلوم نبود درس‌ها مالِ کدام فصل‌اند. */
+.learning-course-heading { position: sticky; top: 16px; align-self: start; }
 .learning-course-heading h3 { font-size: 20px; line-height: 1.7; }
 .learning-course-heading p:last-child { font-size: 13px; line-height: 1.9; }
 .learning-path { min-width: 0; }
@@ -467,6 +469,8 @@ body {
 .learning-lesson:disabled { opacity: .6; cursor: not-allowed; }
 .learning-lesson > div:first-of-type > span:first-child { font-size: 16px; }
 .learning-lesson > p { font-size: 13px; line-height: 1.8; }
+/* محتوای ردیف پهن نمی‌شود: وضعیتِ «بعد از تکمیل درس قبلی» ۸۰۰ پیکسل دور از عنوانش می‌نشست. */
+.learning-lesson > div, .learning-lesson > p { max-width: 640px; }
 .learning-stages { max-width: 440px; }
 .learning-stages > * { border-radius: 0; background: transparent; border-width: 0 0 1px; }
 .learning-review { border-bottom: 1px solid var(--color-line); transition: background .15s; }
@@ -492,6 +496,7 @@ body {
 @media (max-width: 1023px) {
   .learning-progress { grid-template-columns: 1fr; gap: 20px; }
   .learning-course { grid-template-columns: 1fr; gap: 16px; }
+  .learning-course-heading { position: static; }
   .dna-analysis { gap: 24px; }
   .dna-score { padding: 20px 12px; gap: 10px; }
 }

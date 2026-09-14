@@ -141,7 +141,7 @@ function composeBrief({ dna, profile, patterns, plan, status, streak, evaluation
   blocks.push(`## پیمان روزانه\n${describePact(plan, status, streak)}`);
 
   if (accuracy.average !== null) {
-    blocks.push(`## دقت اخیر\nمیانگین امتیاز دقت ${accuracy.count} معامله‌ی آخرش: ${accuracy.average} از ۱۰۰.`
+    blocks.push(`## دقت اخیر\nمیانگین امتیاز دقت ${accuracy.count} معامله‌ی آخرش: ${accuracy.average} از 100.`
       + (accuracy.weakestFactor ? ` ضعیف‌ترین عاملش: ${accuracy.weakestFactor.label}.` : ''));
   }
 

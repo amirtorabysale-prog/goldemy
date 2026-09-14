@@ -386,7 +386,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const body = String(req.body?.body || '').trim();
       const tone = ['info', 'warning', 'success'].includes(req.body?.tone) ? req.body.tone : 'info';
       if (!title || !body) return res.status(400).json({ error: 'عنوان و متن اعلان لازم است.' });
-      if (title.length > 80 || body.length > 400) return res.status(400).json({ error: 'عنوان حداکثر ۸۰ و متن حداکثر ۴۰۰ نویسه.' });
+      if (title.length > 80 || body.length > 400) return res.status(400).json({ error: 'عنوان حداکثر 80 و متن حداکثر 400 نویسه.' });
 
       // فقط یک اعلان فعال: دو نوار روی هم فقط کاربر را گیج می‌کند.
       await prisma.announcement.updateMany({ where: { active: true }, data: { active: false } });
@@ -1336,7 +1336,7 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       let rows;
       try { rows = typeof req.body === 'string' ? parseQuestionCsv(req.body) : Array.isArray(req.body?.questions) ? req.body.questions : []; }
       catch (error) { return res.status(400).json({ error: error.message }); }
-      if (!rows.length || rows.length > 1000) return res.status(400).json({ error: 'فایل باید بین ۱ تا ۱۰۰۰ سؤال داشته باشد.' });
+      if (!rows.length || rows.length > 1000) return res.status(400).json({ error: 'فایل باید بین 1 تا 1000 سؤال داشته باشد.' });
       let created = 0; let attached = 0;
       for (const row of rows) {
         const check = validateQuestionInput({ ...row, status: 'draft' });
@@ -1745,7 +1745,7 @@ async function validateScenarioInput(input = {}, { requireLesson = false } = {})
 
   if (!Number.isFinite(endIndex)) return { ok: false, error: 'کندل پایان مشخص نشده.' };
   if (startIndex < 0 || endIndex >= total) {
-    return { ok: false, error: `بازه باید بین ۰ و ${total - 1} باشد.` };
+    return { ok: false, error: `بازه باید بین 0 و ${total - 1} باشد.` };
   }
   if (endIndex <= startIndex) return { ok: false, error: 'کندل پایان باید بعد از کندل شروع باشد.' };
 
@@ -1764,7 +1764,7 @@ async function validateScenarioInput(input = {}, { requireLesson = false } = {})
     ? 60
     : Math.max(0, Math.floor(Number(input.contextBars) || 0));
   const passThreshold = Math.floor(Number(input.passThreshold ?? 70));
-  if (passThreshold < 0 || passThreshold > 100) return { ok: false, error: 'حد قبولی باید بین ۰ تا ۱۰۰ باشد.' };
+  if (passThreshold < 0 || passThreshold > 100) return { ok: false, error: 'حد قبولی باید بین 0 تا 100 باشد.' };
   const difficulty = ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium';
   const maxBars = input.maxBars == null || input.maxBars === '' ? null : Math.floor(Number(input.maxBars));
   if (maxBars != null && (!Number.isFinite(maxBars) || maxBars < 1 || maxBars > selected)) return { ok: false, error: 'حداکثر کندل باید داخل طول بازه سناریو باشد.' };

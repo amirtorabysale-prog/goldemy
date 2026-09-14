@@ -538,11 +538,22 @@ export function MazneChart({
         price, color, lineWidth: dashed ? 1 : 2, lineStyle: dashed ? 3 : 2, axisLabelVisible: true, title,
       }));
 
+    // 🐛 چند پوزیشن با یک قیمتِ ورود (مثلاً پنج خریدِ پشتِ‌سرِهم در بازارِ بسته)
+    // هرکدام یک برچسب روی محور می‌کشیدند و شش «BUY» روی هم ستون می‌شدند، جوری که
+    // محورِ قیمت زیرشان دیده نمی‌شد. خط‌های هم‌قیمت و هم‌نوع یکی می‌شوند: «BUY ×6».
+    const grouped = new Map<string, { price: number; color: string; title: string; count: number }>();
+    const collect = (price: number, color: string, title: string) => {
+      const key = `${title}|${price}`;
+      const hit = grouped.get(key);
+      if (hit) hit.count++;
+      else grouped.set(key, { price, color, title, count: 1 });
+    };
     for (const position of positions ?? []) {
-      add(position.entryPrice, position.type === 'BUY' ? CHART_MARKET.up : CHART_MARKET.down, position.type === 'BUY' ? 'BUY' : 'SELL', false);
-      if (position.stopLoss != null) add(position.stopLoss, CHART_MARKET.down, 'SL', false);
-      if (position.takeProfit != null) add(position.takeProfit, CHART_MARKET.up, 'TP', false);
+      collect(position.entryPrice, position.type === 'BUY' ? CHART_MARKET.up : CHART_MARKET.down, position.type === 'BUY' ? 'BUY' : 'SELL');
+      if (position.stopLoss != null) collect(position.stopLoss, CHART_MARKET.down, 'SL');
+      if (position.takeProfit != null) collect(position.takeProfit, CHART_MARKET.up, 'TP');
     }
+    for (const g of grouped.values()) add(g.price, g.color, g.count > 1 ? `${g.title} ×${g.count}` : g.title, false);
 
     if (preview) {
       if (preview.stopLoss != null) add(preview.stopLoss, CHART_MARKET.down, 'SL', true);

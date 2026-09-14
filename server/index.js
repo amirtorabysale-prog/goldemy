@@ -53,6 +53,7 @@ import aiRoutes from './routes/ai.js';
 import userRoutes from './routes/user.js';
 import profileQuizRoutes from './routes/profile.js';
 import educationRoutes from './routes/education.js';
+import { latinDigitsJson } from './services/latinDigits.js';
 import arenaRoutes from './routes/arena.js';
 import supportRoutes from './routes/support.js';
 import onboardingRoutes from './routes/onboarding.js';
@@ -1101,6 +1102,8 @@ app.get('/api/announcement', async (req, res) => {
 // مسیر دارد — یعنی هر درخواستی که به آن برسد، حتی مسیرهای این‌جا، اول با آن
 // احرازِ هویت رد می‌شود و هرگز به مسیرهای بعدی (مثل همین‌جا) نمی‌رسد. مسیر
 // عمومیِ محتوا باید زودتر از آن ثبت شود، وگرنه همیشه ۴۰۱ می‌گیرد.
+// متنِ دیتابیس (بانک سؤال، سناریو، محتوای سایت) با ارقامِ لاتین به کاربر می‌رسد — services/latinDigits.js
+app.use(['/api/content', '/api/education', '/api/arena', '/api/onboarding', '/api/user'], latinDigitsJson);
 app.use('/api/content', contentRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api', aiRoutes);

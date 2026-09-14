@@ -4,17 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- ⚠️ قلم‌ها این‌جا لینک می‌شوند، نه با @import داخل index.css.
-         @import یعنی مرورگر تا CSS را نگیرد و parse نکند نمی‌داند قلمی لازم است:
-         دو رفت‌وبرگشتِ پشتِ‌سرِهم پیش از اولین متنِ خوانا. این‌جا از همان اسکنِ
-         اولِ HTML شروع می‌شود، و preconnect دست‌دادنِ TLS را هم جلو می‌اندازد.
-         display=swap هست، پس متن با قلمِ جایگزین بلافاصله دیده می‌شود. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap"
-    />
+    <!-- ⚠️ قلم‌ها از خودِ سایت سرو می‌شوند (@fontsource در main.tsx)، نه Google Fonts.
+         برای کاربرِ ایرانی fonts.gstatic.com گاهی کُند یا مسدود است و آن‌وقت کلِ سایت
+         با قلمِ سیستم دیده می‌شد: «تومان» با فاصله‌ی حروف و ارقامِ ناهم‌عرض.
+         فایل‌ها با unicode-range تکه‌تکه‌اند؛ مرورگر فقط تکه‌ی لازم را می‌گیرد. -->
     <title>گلدِمی | آکادمی هوشمند معامله‌گران طلای آبشده ایران</title>
 
     <!-- Meta Tags حرفه‌ای برای سئو گوگل -->

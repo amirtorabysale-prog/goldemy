@@ -166,7 +166,11 @@ export function Arena({ token }: { token: string }) {
           <div className="rounded-2xl border border-line bg-surface-raised p-8 text-center">
             <Flag className="h-8 w-8 text-line-loud mx-auto mb-3" />
             <p className="text-[13px] text-ink-2 font-bold">هنوز سناریویی منتشر نشده</p>
-            <p className="text-[11px] text-muted mt-1.5">به‌زودی اولین سناریوها اینجا اضافه می‌شوند.</p>
+            <p className="text-[11px] text-muted mt-1.5 leading-6">تا اولین سناریو برسد، با «تمرین آزاد» روی چارتِ واقعیِ PAXG شروع کن.</p>
+            <button type="button" onClick={() => document.querySelector<HTMLButtonElement>('[data-practice-start]')?.focus()}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2 text-[12px] font-bold text-brand hover:bg-brand/10 cursor-pointer">
+              <Compass className="h-3.5 w-3.5" /> رفتن به تمرین آزاد
+            </button>
           </div>
         )}
 
@@ -272,7 +276,9 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {/* 🐛 تایم‌فریم و بازه کنارِ هم بودند و شش دکمه‌ی بازه در نیم‌ستون دو ردیفِ
+          ناهم‌تراز می‌شدند. حالا هر کدام یک ردیفِ کامل، و دکمه‌ها شبکه‌ی هم‌عرض. */}
+      <div className="grid grid-cols-1 gap-3">
         <label className="space-y-1">
           <span className="text-[11px] text-muted">تایم‌فریم</span>
           <select value={interval} onChange={(e) => setInterval_(e.target.value)}
@@ -282,7 +288,7 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
         </label>
         <div className="space-y-1">
           <span className="text-[11px] text-muted block">بازه</span>
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
             {RANGE_PRESETS.map((r) => {
               const candles = Math.ceil((r.days * 86400) / step);
               const disabled = candles > candleBounds.max || candles < candleBounds.min;
@@ -327,7 +333,7 @@ function PracticeStarter({ api, intervals, intervalSteps, candleBounds, sessions
 
       {error && <p className="text-[11px] text-down-text leading-relaxed whitespace-pre-line">{error}</p>}
 
-      <button disabled={busy || rangeInvalid} onClick={start}
+      <button data-practice-start disabled={busy || rangeInvalid} onClick={start}
         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-brand hover:bg-brand disabled:opacity-30 text-surface text-[12px] font-black transition-colors cursor-pointer">
         {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         {busy ? 'در حال آماده‌سازی چارت…' : 'شروع تمرین آزاد'}

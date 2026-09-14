@@ -85,7 +85,7 @@ router.put('/profile', async (req, res, next) => {
 
     if (displayName !== undefined) {
       if (typeof displayName !== 'string' || displayName.trim().length === 0 || displayName.length > 60) {
-        return res.status(400).json({ error: 'نام نمایشی باید بین ۱ تا ۶۰ کاراکتر باشد.' });
+        return res.status(400).json({ error: 'نام نمایشی باید بین 1 تا 60 کاراکتر باشد.' });
       }
       data.displayName = displayName.trim();
     }

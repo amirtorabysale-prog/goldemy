@@ -22,7 +22,7 @@ test('supports multiple acceptable decisions and a violation penalty', () => {
 });
 
 test('rejects invalid weights, ranges and incomplete publishing', () => {
-  assert.match(validateScenarioRules(rules({ scoringWeights: { skill: 10, discipline: 10, riskManagement: 10, outcome: 10 } }), 20).error, /۱۰۰/);
+  assert.match(validateScenarioRules(rules({ scoringWeights: { skill: 10, discipline: 10, riskManagement: 10, outcome: 10 } }), 20).error, /100/);
   assert.equal(validateScenarioRules(rules({ criticalPoints: [{ ...point(), candleRange: { start: 9, end: 2 } }] }), 20).ok, false);
   const incomplete = publishChecklist({ ...rules(), startIndex: 0, endIndex: 10, contextBars: 10, description: '', lessonId: null, passThreshold: 70 }, 20);
   assert.equal(incomplete.ok, false);

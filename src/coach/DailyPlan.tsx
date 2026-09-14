@@ -168,7 +168,7 @@ export function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
                 <span className="text-[11px] text-muted">وقتی به آن رسیدی، دست نگه دار</span>
               </div>
               <div className="bg-surface border border-line rounded-xl flex items-center px-3 py-2.5 focus-within:border-brand/50 transition-colors">
-                <NumberInput dir="ltr" value={maxLoss} onChange={(e) => setMaxLoss(e.target.value)}
+                <NumberInput dir="ltr" aria-label="سقف زیان امروز به تومان" value={maxLoss ? num(Number(maxLoss)) : ''} onChange={(e) => setMaxLoss(e.target.value.replace(/\D/g, ''))}
                   className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none" />
                 <span className="text-muted text-[11px] mr-2">تومان</span>
               </div>
@@ -203,8 +203,11 @@ export function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
           </div>
 
           {error && <p className="text-[11px] text-down-text leading-relaxed">{error}</p>}
+        </div>
 
-          <div className="flex gap-2">
+        {/* 🐛 دکمه‌ها داخلِ ناحیه‌ی اسکرول بودند: روی ارتفاعِ 647 پیکسل «ثبت» زیرِ
+            اسکرول می‌رفت و کاربر فقط سؤال‌ها را می‌دید. حالا پایینِ مودال ثابت‌اند. */}
+        <div className="flex gap-2 border-t border-line px-5 py-4">
             <button
               disabled={!bias || saving}
               onClick={() => onSubmit({ bias: bias!, maxLoss: parseInt(maxLoss) || 0, maxTrades: parseInt(maxTrades) || 0, note })}
@@ -215,7 +218,6 @@ export function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
             <button onClick={onSkip} className="px-4 py-3 rounded-xl bg-surface border border-line text-muted hover:text-ink text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap">
               بعداً
             </button>
-          </div>
         </div>
       </motion.div>
     </div>

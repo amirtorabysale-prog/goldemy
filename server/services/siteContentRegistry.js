@@ -29,15 +29,15 @@ function field(namespace, key, def) {
 }
 
 const FREE_FEATURES = [
-  '۳ بار «تمرین آزاد» در کل حساب',
-  '۳ سناریوی آموزشیِ میدان تصمیم در روز',
+  '3 بار «تمرین آزاد» در کل حساب',
+  '3 سناریوی آموزشیِ میدان تصمیم در روز',
   'سهمیه‌ی پایه‌ی تحلیل هوش‌مصنوعی (بر اساس سطحت)',
   'دسترسی کامل به ترمینال معاملاتی و مربی هوشمند',
 ];
 const SILVER_FEATURES = [
-  '۲۰ بار «تمرین آزاد» در کل حساب',
-  '۱۵ سناریوی آموزشیِ میدان تصمیم در روز',
-  '۵+ تحلیل هوش‌مصنوعیِ اضافه در روز، روی سقفِ سطحت',
+  '20 بار «تمرین آزاد» در کل حساب',
+  '15 سناریوی آموزشیِ میدان تصمیم در روز',
+  '5+ تحلیل هوش‌مصنوعیِ اضافه در روز، روی سقفِ سطحت',
   'همه‌ی قابلیت‌های پلن رایگان',
 ];
 const GOLD_FEATURES = [
@@ -60,7 +60,7 @@ function tierFields(id, { title, subtitle, price, period, features, accent, orde
   return [
     field('pricing', `tiers.${id}.title`, { type: 'text', label: 'عنوان پلن', group: g, maxLength: 30, default: title }),
     field('pricing', `tiers.${id}.subtitle`, { type: 'text', label: 'زیرعنوان', group: g, maxLength: 60, default: subtitle }),
-    field('pricing', `tiers.${id}.price`, { type: 'price', label: 'قیمت (تومان، ۰ برای رایگان)', group: g, min: 0, max: 100_000_000, default: price }),
+    field('pricing', `tiers.${id}.price`, { type: 'price', label: 'قیمت (تومان، 0 برای رایگان)', group: g, min: 0, max: 100_000_000, default: price }),
     field('pricing', `tiers.${id}.period`, { type: 'text', label: 'دوره (مثلاً «تومان / ماه»)', group: g, maxLength: 30, default: period }),
     field('pricing', `tiers.${id}.features`, { type: 'stringList', label: 'فهرست امکانات', group: g, minItems: 1, maxItems: 8, itemMaxLength: 120, default: features }),
     field('pricing', `tiers.${id}.badgeText`, { type: 'text', label: 'متن نشان (خالی = بدون نشان)', group: g, maxLength: 20, optional: true, default: badgeText || '' }),
@@ -87,22 +87,22 @@ const FAQ_DEFAULT = [
 
 const ONBOARDING_STEP_DEFAULTS = {
   profile: {
-    label: 'قدم ۱ — آشنایی',
+    label: 'قدم 1 — آشنایی',
     title: 'بگو کی هستی', kicker: 'قدم اول', cta: 'شروع کن', reward: 'مربی با زبان خودت حرف می‌زند',
     description: 'سه سؤال کوتاه؛ نه بیشتر. تا وقتی هوگو نداند چقدر تجربه داری و دنبال چه هستی، هر چیزی بگوید حدس است.',
   },
   arena: {
-    label: 'قدم ۲ — میدان تصمیم',
+    label: 'قدم 2 — میدان تصمیم',
     title: 'یک تصمیم بگیر', kicker: 'قدم دوم', cta: 'برو به میدان تصمیم', reward: 'می‌فهمیم کجای کار محکمی و کجا نه',
     description: 'میدان تصمیم: یک بازار واقعیِ گذشته که کندل‌هایش جلو می‌روند. اول برنامه‌ات را می‌نویسی، بعد تصمیم می‌گیری. هیچ پولی — نه واقعی نه مجازی — درگیر نیست.',
   },
   terminal: {
-    label: 'قدم ۳ — ترمینال',
+    label: 'قدم 3 — ترمینال',
     title: 'ابزار را دستت بگیر', kicker: 'قدم سوم', cta: 'برو به ترمینال', reward: 'امتیاز دقت روی معامله‌ات باز می‌شود',
     description: 'ترمینال معاملاتی: چارت زنده‌ی طلای آبشده، حد سود و حد ضرر، و دفتر پوزیشن‌ها. یک معامله باز کن و ببندش تا ابزار زیر دستت جا بیفتد.',
   },
   academy: {
-    label: 'قدم ۴ — مسیر آموزش',
+    label: 'قدم 4 — مسیر آموزش',
     title: 'اولین درس را قبول شو', kicker: 'قدم چهارم', cta: 'برو به مسیر آموزش', reward: 'مسیر مهارت‌ها برایت باز می‌شود',
     description: 'مسیر آموزش مهارت: درس، آزمون، تمرین. همان جایی که ضعف‌های دو قدم قبل ترمیم می‌شوند.',
   },
