@@ -146,7 +146,10 @@ app.use(helmet({
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", 'https://www.googletagmanager.com', 'https://www.clarity.ms', 'https://*.clarity.ms'],
+      // Cloudflare Web Analytics را خودِ Cloudflare در صفحه تزریق می‌کند (تنظیمِ دامنه، نه
+      // کدِ ما)؛ بی static.cloudflareinsights.com هر بازدید یک خطای CSP در کنسول می‌گذاشت
+      // و آمارش هم ثبت نمی‌شد. cloudflareinsights.com پایین‌تر در connectSrc است.
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://www.googletagmanager.com', 'https://www.clarity.ms', 'https://*.clarity.ms', 'https://static.cloudflareinsights.com'],
       // 🐛 پیش‌تر fonts.googleapis.com اینجا نبود، پس فونت فارسی سایت (Vazirmatn)
       // در production بی‌صدا مسدود می‌شد و مرورگر به فونت پیش‌فرض سیستم می‌افتاد.
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
@@ -158,7 +161,7 @@ app.use(helmet({
         'https://api.nobitex.ir', 'https://api.wallex.ir', 'https://api.allorigins.win',
         'https://scanner.tradingview.com',
         'https://www.google-analytics.com', 'https://*.google-analytics.com',
-        'https://*.clarity.ms', 'https://c.bing.com',
+        'https://*.clarity.ms', 'https://c.bing.com', 'https://cloudflareinsights.com',
         // 🐛 بدون این، Sentry فرانت‌اند هیچ رویدادی نمی‌فرستاد — نه چون کدش خراب
         // بود، چون CSP بی‌صدا هر fetch/XHR/beacon به دامنه‌ی ingestِ Sentry را
         // مسدود می‌کرد. دامنه‌ی دقیق به‌جای سازمان (o<id>.ingest.<region>.sentry.io)
