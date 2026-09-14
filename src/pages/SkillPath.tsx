@@ -274,7 +274,7 @@ function LessonTile({ lesson, ordinal, due, onOpen }: { lesson: LessonCard; ordi
       data-state={state}
     >
       <span className="learning-step tnum" aria-hidden="true">{num(ordinal)}</span>
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start gap-2">
         <span className="text-[13px] font-bold text-ink leading-6">{lesson.title}</span>
         {state === 'passed' ? <Award className="h-4 w-4 text-brand shrink-0 mt-1" /> : state === 'locked' ? <Lock className="h-4 w-4 text-muted" /> : null}
       </div>
@@ -311,7 +311,7 @@ function LessonTile({ lesson, ordinal, due, onOpen }: { lesson: LessonCard; ordi
         <span className="text-[10px] text-muted">{num(lesson.estimatedMinutes)} دقیقه</span>
 
         {p && (
-          <span className={`text-[10px] font-bold ${p.passed ? 'text-brand' : 'text-alert-400'}`}>
+          <span className={`text-[10px] font-bold ${p.passed ? 'text-brand' : 'text-alert'}`}>
             بهترین نمره {num(p.score)}
           </span>
         )}
