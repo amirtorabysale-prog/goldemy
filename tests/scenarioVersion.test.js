@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { localDatabaseUrl, SKIP_REASON } from './localTestDb.js';
 import assert from 'node:assert/strict';
 import { createScenarioSnapshot, attemptConfiguration, draftVersionData } from '../server/services/scenarioVersion.js';
 import { scoreAttempt } from '../server/services/scenarioScore.js';
@@ -48,10 +49,12 @@ test('فیلتر شروع Attempt سناریوی آرشیوشده را کنار 
 
 let prisma;
 try {
+  // 🔴 هرگز تولید — tests/localTestDb.js
+  if (!localDatabaseUrl()) throw new Error('not a local database');
   ({ default: prisma } = await import('../server/config/db.js'));
   await prisma.$queryRaw`SELECT 1`;
 } catch { prisma = null; }
-const dbTest = (name, fn) => test(name, { skip: prisma ? false : 'دیتابیس در دسترس نیست' }, fn);
+const dbTest = (name, fn) => test(name, { skip: prisma ? false : SKIP_REASON }, fn);
 
 dbTest('حذف Scenario دارای Attempt ممنوع است و Archive، Attempt و Trade و Event را نگه می‌دارد', async () => {
   const phone = '09990000091';

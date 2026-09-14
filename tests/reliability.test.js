@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { localDatabaseUrl, SKIP_REASON } from './localTestDb.js';
 import assert from 'node:assert/strict';
 
 import { reliabilityHealth } from '../server/services/reliability.js';
@@ -12,10 +13,12 @@ import { reliabilityHealth } from '../server/services/reliability.js';
 
 let prisma;
 try {
+  // 🔴 هرگز تولید — tests/localTestDb.js
+  if (!localDatabaseUrl()) throw new Error('not a local database');
   ({ default: prisma } = await import('../server/config/db.js'));
   await prisma.$queryRaw`SELECT 1`;
 } catch { prisma = null; }
-const dbTest = (name, fn) => test(name, { skip: prisma ? false : 'دیتابیس در دسترس نیست' }, fn);
+const dbTest = (name, fn) => test(name, { skip: prisma ? false : SKIP_REASON }, fn);
 
 dbTest('با دیتابیسِ واقعاً در دسترس، سرویسِ دیتابیس healthy گزارش می‌شود', async () => {
   const result = await reliabilityHealth({ tick: { price: 1, lastTickTime: Date.now() }, wsClients: 3, env: process.env });

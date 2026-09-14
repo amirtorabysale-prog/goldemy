@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { localDatabaseUrl, SKIP_REASON } from './localTestDb.js';
 import assert from 'node:assert/strict';
 
 import {
@@ -22,10 +23,12 @@ const KEY = 'tiers.free.title';
 
 let prisma;
 try {
+  // 🔴 هرگز تولید — tests/localTestDb.js
+  if (!localDatabaseUrl()) throw new Error('not a local database');
   ({ default: prisma } = await import('../server/config/db.js'));
   await prisma.$queryRaw`SELECT 1`;
 } catch { prisma = null; }
-const dbTest = (name, fn) => test(name, { skip: prisma ? false : 'دیتابیس در دسترس نیست' }, fn);
+const dbTest = (name, fn) => test(name, { skip: prisma ? false : SKIP_REASON }, fn);
 
 async function cleanup() {
   await prisma.siteContentHistory.deleteMany({ where: { namespace: NS, key: KEY } });
