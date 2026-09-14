@@ -11,6 +11,7 @@
  */
 
 import express from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireAdmin, requireScope, audit, isBootstrapAdmin } from '../middleware/requireAdmin.js';
@@ -20,7 +21,7 @@ import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, assessCandleQuality, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
 import { adminTestCleanupEnabled, datasetDeletionDecision, summarizeDatasetDependencies } from '../services/adminDataset.js';
-import { normalizeOptions } from '../services/lessonQuiz.js';
+import { normalizeOptions, normalizeQuestionMedia, normalizeQuestionType, BLANK } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { PRACTICE_KINDS } from '../services/practiceRubric.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
@@ -41,6 +42,7 @@ import { summarizeTourAnalytics } from '../services/hugoTour.js';
 import { PRESETS, SECTIONS, fullScopes, normalizeScopes } from '../services/adminScopes.js';
 import { MAX_QUESTIONS, SAMPLE_TEXT, parseQuestionText } from '../services/questionParser.js';
 import { BLOCK_TYPES, normalizeContentBlocks } from '../services/lessonBlocks.js';
+import { seedMehdiTestCourse } from '../services/seedMehdiCourse.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -904,6 +906,18 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     } catch (err) { next(err); }
   });
 
+  /**
+   * دوره‌ی آزمایشیِ استاد مهدی — فقط با همین دکمه، نه در بوتِ سرور.
+   * همه‌چیز منتشرنشده ساخته می‌شود و اجرای دوباره چیزی را تکرار نمی‌کند.
+   */
+  router.post('/courses/seed-mehdi-test', async (req, res, next) => {
+    try {
+      const summary = await seedMehdiTestCourse(prisma);
+      await audit(req.admin, 'course.seed-mehdi-test', { detail: summary });
+      res.json({ summary });
+    } catch (err) { next(err); }
+  });
+
   router.put('/courses/:id', async (req, res, next) => {
     try {
       const course = await prisma.course.update({
@@ -1046,6 +1060,20 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       return { ok: false, error: 'پاسخ درست باید یکی از همین گزینه‌ها باشد.' };
     }
 
+    const type = normalizeQuestionType(input.type);
+    if (type === 'true-false' && !(values.length === 2 && values.includes('true') && values.includes('false'))) {
+      return { ok: false, error: 'سؤالِ درست/نادرست باید دقیقاً دو گزینه‌ی «درست» و «نادرست» داشته باشد.' };
+    }
+    // ⚠️ بدونِ جای خالی، سؤالِ جای‌خالی یک چهارگزینه‌ای است که کاربر نمی‌داند
+    // گزینه کجای جمله می‌نشیند.
+    if (type === 'fill-blank' && question.split(BLANK).length !== 2) {
+      return { ok: false, error: `در سؤالِ جای خالی، صورت سؤال باید دقیقاً یک «${BLANK}» داشته باشد.` };
+    }
+    const media = normalizeQuestionMedia(input.media);
+    if (input.media && !media) {
+      return { ok: false, error: 'تصویرِ سؤال نامعتبر است — نشانیِ تصویر باید با https:// شروع شود.' };
+    }
+
     return {
       ok: true,
       data: {
@@ -1054,7 +1082,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         skill: input.skill ? String(input.skill).trim() : null,
         topic: input.topic ? String(input.topic).trim() : null,
         difficulty: ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium',
-        type: ['single-choice', 'multiple-choice', 'true-false'].includes(input.type) ? input.type : 'single-choice',
+        type,
+        // Prisma برای «پاک کردنِ» ستونِ Json مقدارِ خاص می‌خواهد، نه null.
+        media: media ?? Prisma.DbNull,
         status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'draft',
         source: input.source ? String(input.source).trim() : null,
         reviewedAt: input.reviewedAt ? new Date(input.reviewedAt) : null,
@@ -1245,7 +1275,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const q = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
       if (!q) return res.status(404).json({ error: 'سؤال یافت نشد.' });
       const { id, createdAt, ...data } = q;
-      const question = await prisma.quizQuestion.create({ data: { ...data, question: `${q.question} (کپی)`, status: 'draft', version: 1 } });
+      // ⚠️ ستونِ Json ِ خالی از دیتابیس null برمی‌گردد و Prisma همان null را در
+      // create رد می‌کند — بی‌این، کپیِ هر سؤالِ بی‌تصویر خطای ۵۰۰ می‌داد.
+      const question = await prisma.quizQuestion.create({ data: { ...data, media: data.media ?? Prisma.DbNull, question: `${q.question} (کپی)`, status: 'draft', version: 1 } });
       res.json({ question });
     } catch (err) { next(err); }
   });

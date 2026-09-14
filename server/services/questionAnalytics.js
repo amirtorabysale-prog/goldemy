@@ -9,6 +9,6 @@ export function qualityMetrics({ impressions = 0, answers = 0, correct = 0, resp
 
 export const versionSnapshot = (q) => ({
   question: q.question, options: q.options, correct: q.correct, explanation: q.explanation,
-  skill: q.skill, topic: q.topic, difficulty: q.difficulty, type: q.type, status: q.status,
+  skill: q.skill, topic: q.topic, difficulty: q.difficulty, type: q.type, media: q.media ?? null, status: q.status,
   source: q.source, reviewedAt: q.reviewedAt, order: q.order,
 });

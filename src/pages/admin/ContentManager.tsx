@@ -15,6 +15,7 @@ import {
   ChevronUp, ChevronDown, Eye, EyeOff, Layers,
 } from 'lucide-react';
 import { dateTime, formatPrice } from '../../lib/format';
+import { NumberInput } from '../../ui/NumberInput';
 
 type FieldType = 'text' | 'textarea' | 'url' | 'boolean' | 'number' | 'price' | 'enum' | 'stringList' | 'qaList';
 
@@ -121,8 +122,8 @@ function FieldEditor({ def, value, onChange }: { def: ContentDef; value: any; on
   if (def.type === 'number' || def.type === 'price') {
     return (
       <div className="space-y-1">
-        <input
-          type="number" lang="en" dir="ltr" value={Number(value ?? 0)} min={def.min} max={def.max}
+        <NumberInput
+          dir="ltr" value={Number(value ?? 0)} min={def.min} max={def.max}
           onChange={(e) => onChange(Math.round(Number(e.target.value) || 0))}
           className={`${base} font-mono`}
         />

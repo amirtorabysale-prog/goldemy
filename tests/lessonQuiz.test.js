@@ -39,7 +39,7 @@ test('🔴 پاسخ درست و توضیح هیچ‌وقت در سؤالِ عم�
 test('🔴 ستون تازه‌ی مدل خودبه‌خود لو نمی‌رود', () => {
   // publicQuestion فیلدهای مجاز را می‌سازد، نه اینکه ممنوع‌ها را حذف کند.
   const pub = publicQuestion(q({ answerHint: 'گزینه‌ی الف', internalNote: 'محرمانه' }));
-  assert.deepEqual(Object.keys(pub).sort(), ['id', 'options', 'order', 'question']);
+  assert.deepEqual(Object.keys(pub).sort(), ['id', 'media', 'options', 'order', 'question', 'type']);
 });
 
 test('🔴 درسِ عمومی هم فیلد ناخواسته حمل نمی‌کند', () => {

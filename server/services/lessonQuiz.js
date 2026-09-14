@@ -30,11 +30,62 @@ const REVIEW_DAYS = [
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * شکل‌های سؤال. همه با یک پاسخِ درست نمره می‌گیرند — فرقشان فقط در نمایش است:
+ *   single-choice  چهارگزینه‌ای
+ *   true-false     دو دکمه‌ی «درست» و «نادرست» (مقدارها `true` و `false`)
+ *   fill-blank     جمله‌ای با `____`؛ گزینه‌ی انتخاب‌شده داخلِ جای خالی می‌نشیند
+ *
+ * ⚠️ `multiple-choice` عمداً نیست: `gradeQuiz` یک پاسخ می‌گیرد و سؤالِ
+ * چندپاسخی با آن همیشه غلط نمره می‌خورد.
+ */
+export const QUESTION_TYPES = ['single-choice', 'true-false', 'fill-blank'];
+export const BLANK = '____';
+
+export const normalizeQuestionType = (type) => (QUESTION_TYPES.includes(type) ? type : 'single-choice');
+
+const MAX_MEDIA_CANDLES = 160;
+
+/**
+ * تصویرِ سؤال را به یکی از دو شکلِ مجاز درمی‌آورد، یا null.
+ * ⚠️ کندل‌ها داخلِ خودِ سؤال‌اند نه ارجاع به دیتاست: سؤالِ بانک باید با پاک
+ * شدنِ یک دیتاست بی‌تصویر نشود، و آزمون نباید برای هر سؤال یک درخواستِ اضافه بزند.
+ */
+export function normalizeQuestionMedia(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.kind === 'image') {
+    const url = String(raw.url || '').trim();
+    if (!/^(https:\/\/|\/)[^\s"'<>]+$/.test(url)) return null;
+    return { kind: 'image', url, alt: String(raw.alt || '').trim().slice(0, 140) };
+  }
+  if (raw.kind === 'candles' && Array.isArray(raw.candles)) {
+    const candles = raw.candles
+      .slice(0, MAX_MEDIA_CANDLES)
+      .map((c) => (Array.isArray(c) ? c : [c?.time, c?.open, c?.high, c?.low, c?.close]).map(Number))
+      .filter((c) => c.length >= 5 && c.slice(0, 5).every(Number.isFinite) && c[2] >= Math.max(c[1], c[4]) && c[3] <= Math.min(c[1], c[4]))
+      .map((c) => c.slice(0, 5));
+    if (candles.length < 3) return null;
+    const marks = (Array.isArray(raw.marks) ? raw.marks : [])
+      .map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < candles.length).slice(0, 8);
+    // ⚠️ Number(null) صفر است، نه NaN — بی‌این شرط، هر چارتِ بی‌سطح یک خطِ
+    // «0.00» می‌گرفت و کلِ مقیاسِ قیمت تا صفر کش می‌آمد.
+    const level = raw.level == null || raw.level === '' ? NaN : Number(raw.level);
+    return {
+      kind: 'candles', candles, marks,
+      level: Number.isFinite(level) ? level : null,
+      caption: String(raw.caption || '').trim().slice(0, 60),
+    };
+  }
+  return null;
+}
+
 /** فیلدهای مجازِ یک سؤال برای کاربر — بدون پاسخ درست و بدون توضیح. */
 export function publicQuestion(q) {
   return {
     id: q.id,
     question: q.question,
+    type: normalizeQuestionType(q.type),
+    media: normalizeQuestionMedia(q.media),
     options: normalizeOptions(q.options),
     order: q.order ?? 0,
   };
@@ -107,6 +158,10 @@ export function gradeQuiz(questions, answers = {}, passThreshold = PASS_THRESHOL
     return {
       id: q.id,
       question: q.question,
+      // تصویر در کارنامه هم هست: توضیحِ «سایه‌ی پایینی ۱۸ دلار است» بدونِ دیدنِ
+      // همان کندل چیزی یاد نمی‌دهد.
+      type: normalizeQuestionType(q.type),
+      media: normalizeQuestionMedia(q.media),
       chosen,
       correct,
       chosenLabel: normalizeOptions(q.options).find((o) => o.value === chosen)?.label ?? null,

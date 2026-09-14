@@ -25,6 +25,7 @@ import {
 import type { DayBias, DailyPlan, PlanStatus, DayReview } from '../types';
 import { num, REPORT_DATE } from '../lib/format';
 import { signTone } from '../lib/tone';
+import { NumberInput } from '../ui/NumberInput';
 
 export const BIAS_META: Record<DayBias, { label: string; hint: string; Icon: LucideIcon; accent: string; ring: string }> = {
   up:         { label: 'صعودی می‌بینم',       hint: 'انتظار دارم قیمت بالا برود',       Icon: TrendingUp,      accent: 'text-up', ring: 'border-up/50 bg-up/10' },
@@ -167,7 +168,7 @@ export function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
                 <span className="text-[11px] text-muted">وقتی به آن رسیدی، دست نگه دار</span>
               </div>
               <div className="bg-surface border border-line rounded-xl flex items-center px-3 py-2.5 focus-within:border-brand/50 transition-colors">
-                <input type="number" lang="en" dir="ltr" value={maxLoss} onChange={(e) => setMaxLoss(e.target.value)}
+                <NumberInput dir="ltr" value={maxLoss} onChange={(e) => setMaxLoss(e.target.value)}
                   className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none" />
                 <span className="text-muted text-[11px] mr-2">تومان</span>
               </div>

@@ -30,6 +30,7 @@ import { percentAtPrice, priceAtPercent } from '../trading/tpSl';
 import { PracticeTradeAnalysis, type PracticeTrade } from '../arena/PracticeTradeAnalysis';
 import { AttemptAiReview } from '../arena/AttemptAiReview';
 import { useHugo } from '../hugo/HugoProvider';
+import { NumberInput } from '../ui/NumberInput';
 
 /** برچسب فارسیِ تایم‌فریم‌های قابل انتخاب در تمرین آزاد — باید با INTERVALS در goldHistory.js یکی بماند. */
 const INTERVAL_LABEL: Record<string, string> = { '1m': '1 دقیقه', '5m': '5 دقیقه', '15m': '15 دقیقه', '1h': '1 ساعته', '4h': '4 ساعته' };
@@ -469,8 +470,8 @@ function Session({ scenarioId, initialAttemptId, free = false, fromLesson, api, 
       <p className="text-sm font-bold text-ink">Pre-plan خود را ثبت کن</p>
       <div className="space-y-1.5"><p className="text-[11px] text-muted">جهت مورد انتظار</p>{BIAS.map((item) => <button key={item.id} onClick={() => setBias(item.id)} className={`w-full text-right px-3 py-2.5 rounded-xl border text-xs ${bias === item.id ? 'border-brand/50 bg-brand/10 text-ink' : 'border-line bg-surface text-ink-2'}`}>{item.label}</button>)}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <label className="space-y-1"><span className="text-[11px] text-muted">حداکثر ریسک مجاز (٪ سرمایه)</span><input type="number" lang="en" value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" /></label>
-        <label className="space-y-1"><span className="text-[11px] text-muted">حداکثر تعداد معاملات</span><input type="number" lang="en" value={maxTrades} onChange={(e) => setMaxTrades(e.target.value)} dir="ltr" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" /></label>
+        <label className="space-y-1"><span className="text-[11px] text-muted">حداکثر ریسک مجاز (٪ سرمایه)</span><NumberInput value={maxRiskPercent} onChange={(e) => setMaxRiskPercent(e.target.value)} dir="ltr" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" /></label>
+        <label className="space-y-1"><span className="text-[11px] text-muted">حداکثر تعداد معاملات</span><NumberInput value={maxTrades} onChange={(e) => setMaxTrades(e.target.value)} dir="ltr" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink" /></label>
       </div>
       <label className="space-y-1 block"><span className="text-[11px] text-muted">شرایط ورود</span><textarea value={entryConditions} onChange={(e) => setEntryConditions(e.target.value)} rows={3} placeholder="دقیقاً در چه شرایطی وارد می‌شوی؟" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink leading-6" /></label>
       <label className="space-y-1 block"><span className="text-[11px] text-muted">شرایط ابطال تحلیل</span><textarea value={invalidationConditions} onChange={(e) => setInvalidationConditions(e.target.value)} rows={3} placeholder="چه اتفاقی تحلیل تو را باطل می‌کند؟" className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-ink leading-6" /></label>
@@ -737,7 +738,7 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
                     <span className="text-[10px] text-muted">٪ سرمایه درگیر</span>
-                    <input type="number" lang="en" value={percent} onChange={(e) => setPercent(e.target.value)} dir="ltr"
+                    <NumberInput value={percent} onChange={(e) => setPercent(e.target.value)} dir="ltr"
                       className="w-full bg-surface border border-line rounded-lg px-2 py-2 text-[12px] font-mono text-ink outline-none focus:border-brand/50" />
                   </label>
                   <label className="space-y-1"><span className="text-[10px] text-muted">اهرم</span><select value={leverage} onChange={e => setLeverage(e.target.value)} className="arena-input">{[1,2,3,4,5].map(x => <option key={x}>{x}</option>)}</select></label>
@@ -758,9 +759,9 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
                     <label className="space-y-1.5 rounded-xl border border-down/20 bg-down/[0.03] p-2.5">
                       <span className="flex items-center justify-between text-[11px]"><b className="text-down-text">حد ضرر</b><span className="text-muted">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
                       {levelMode === 'percent' ? (
-                        <div className="flex items-center rounded-lg border border-line bg-surface px-2 focus-within:border-down/50"><input type="number" lang="en" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[13px] font-mono text-ink outline-none" /><span className="text-[11px] text-muted">٪</span></div>
+                        <div className="flex items-center rounded-lg border border-line bg-surface px-2 focus-within:border-down/50"><NumberInput value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="1" className="w-full bg-transparent py-2 text-[13px] font-mono text-ink outline-none" /><span className="text-[11px] text-muted">٪</span></div>
                       ) : (
-                        <input type="number" lang="en" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-[13px] font-mono text-ink outline-none focus:border-down/50" />
+                        <NumberInput value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} dir="ltr" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-[13px] font-mono text-ink outline-none focus:border-down/50" />
                       )}
                       <p className="text-[11px] text-down-text/80">{stopLevel ? `قیمت ${num(stopLevel, 2)}${stopPercentPreview != null ? ` · ${num(stopPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
                     </label>
@@ -768,9 +769,9 @@ function Playing({ state, busy, error, free = false, onAdvance, onOpen, onClose,
                     <label className="space-y-1.5 rounded-xl border border-up/20 bg-up/[0.03] p-2.5">
                       <span className="flex items-center justify-between text-[11px]"><b className="text-up">حد سود</b><span className="text-muted">{levelMode === 'percent' ? 'درصد از ورود' : 'قیمت خروج'}</span></span>
                       {levelMode === 'percent' ? (
-                        <div className="flex items-center rounded-lg border border-line bg-surface px-2 focus-within:border-up/50"><input type="number" lang="en" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[13px] font-mono text-ink outline-none" /><span className="text-[11px] text-muted">٪</span></div>
+                        <div className="flex items-center rounded-lg border border-line bg-surface px-2 focus-within:border-up/50"><NumberInput value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} dir="ltr" min="0.01" step="0.1" placeholder="2" className="w-full bg-transparent py-2 text-[13px] font-mono text-ink outline-none" /><span className="text-[11px] text-muted">٪</span></div>
                       ) : (
-                        <input type="number" lang="en" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-[13px] font-mono text-ink outline-none focus:border-up/50" />
+                        <NumberInput value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} dir="ltr" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-[13px] font-mono text-ink outline-none focus:border-up/50" />
                       )}
                       <p className="text-[11px] text-up/80">{targetLevel ? `قیمت ${num(targetLevel, 2)}${targetPercentPreview != null ? ` · ${num(targetPercentPreview, 2)}٪` : ''}` : 'سطحی تعیین نشده'}</p>
                     </label>
