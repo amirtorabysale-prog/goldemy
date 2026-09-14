@@ -1,4 +1,4 @@
-import { normalizeOptions } from './lessonQuiz.js';
+import { normalizeOptions, normalizeQuestionMedia, normalizeQuestionType } from './lessonQuiz.js';
 
 const hash = (text) => [...String(text)].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 const rngOf = (seed) => { let a = hash(seed); return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -50,7 +50,9 @@ export function extractWeaknesses(questions, results) {
 
 export function sessionPayload(session, questions) {
   const orders = session.optionOrders ?? {};
-  return questions.map((q) => ({ id: q.id, question: q.question, order: q.order ?? 0, options: (orders[q.id] ?? normalizeOptions(q.options).map((o) => o.value)).map((value) => normalizeOptions(q.options).find((o) => o.value === value)).filter(Boolean) }));
+  // ⚠️ true-false ترتیبِ ثابت دارد («درست» همیشه اول): جابه‌جا کردنِ دو دکمه‌ای که
+  // همیشه همین دوتا هستند فقط کاربر را به اشتباهِ کلیک می‌اندازد.
+  return questions.map((q) => ({ id: q.id, question: q.question, type: normalizeQuestionType(q.type), media: normalizeQuestionMedia(q.media), order: q.order ?? 0, options: normalizeQuestionType(q.type) === 'true-false' ? normalizeOptions(q.options) : (orders[q.id] ?? normalizeOptions(q.options).map((o) => o.value)).map((value) => normalizeOptions(q.options).find((o) => o.value === value)).filter(Boolean) }));
 }
 
 export function optionOrders(questions, seed) {

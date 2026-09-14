@@ -24,7 +24,9 @@ import {
 import { formatPercent, num } from '../lib/format';
 import { parseQuizDraft, quizDraftKey, serializeQuizDraft } from '../lib/quizDraft';
 import { DrawChart, type Line } from '../practice/DrawChart';
+import { BlankSentence, QuizMedia, type QuizMediaData } from '../practice/QuizMedia';
 import { useHugo } from '../hugo/HugoProvider';
+import { NumberInput } from '../ui/NumberInput';
 
 type Progress = {
   score: number;
@@ -55,7 +57,7 @@ type QuizResult = {
   correctCount: number;
   total: number;
   passed: boolean;
-  results: { id: string; question: string; chosen: string | null; correct: string; chosenLabel: string | null; correctLabel: string; isCorrect: boolean; explanation: string | null }[];
+  results: { id: string; question: string; type?: string; media?: QuizMediaData; chosen: string | null; correct: string; chosenLabel: string | null; correctLabel: string; isCorrect: boolean; explanation: string | null }[];
   weaknesses: { topic: string; skill: string; mistakes: number }[];
   progress: { score: number; bestScore: number; lastScore: number; attempts: number; nextReviewAt: string | null; improved: boolean };
 };
@@ -484,9 +486,7 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
               </div>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div key={questions[questionIndex].id} initial={reduceMotion ? false : { opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={reduceMotion ? undefined : { opacity: 0, x: -18 }} transition={{ duration: 0.16 }} className="bg-surface-raised border border-line rounded-2xl p-4 sm:p-6 space-y-4 min-h-[300px]">
-                  <p className="text-[13px] text-ink leading-6">
-                    <span className="text-muted font-mono ml-1.5">{num(questionIndex + 1)}.</span>{questions[questionIndex].question}
-                  </p>
+                  <QuestionPrompt question={questions[questionIndex]} index={questionIndex} chosen={answers[questions[questionIndex].id]} />
                   <button type="button" onClick={() => setReportQuestion(questions[questionIndex].id)} className="flex items-center gap-1 text-[11px] text-muted hover:text-brand">
                     <Flag className="h-3.5 w-3.5" /> گزارش سؤال
                   </button>
@@ -498,25 +498,14 @@ function LessonView({ lessonId, api, onBack }: { lessonId: string; api: (p: stri
                     <textarea maxLength={500} value={reportDetail} onChange={(e) => setReportDetail(e.target.value)} placeholder="توضیح اختیاری…" className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-xs" />
                     <button type="button" disabled={reporting} onClick={sendReport} className="rounded-lg bg-brand px-3 py-2 text-xs font-black text-surface disabled:opacity-50">{reporting ? 'در حال ارسال…' : 'ارسال گزارش'}</button>
                   </div>}
-                  <div className="space-y-1.5">
-                    {questions[questionIndex].options.map((o: any) => {
-                      const chosen = answers[questions[questionIndex].id] === o.value;
-                      return (
-                        <button key={o.value}
-                          onClick={() => {
-                            const id = questions[questionIndex].id;
-                            setAnswers((a) => ({ ...a, [id]: o.value }));
-                          }}
-                          className={`w-full text-right px-3 py-2.5 rounded-xl border text-[12px] leading-6 transition-colors cursor-pointer ${
-                            chosen
-                              ? 'border-info/50 bg-info/10 text-ink'
-                              : 'border-line bg-surface text-ink-2 hover:border-line-loud'
-                          }`}>
-                          {o.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <QuestionOptions
+                    question={questions[questionIndex]}
+                    chosen={answers[questions[questionIndex].id]}
+                    onChoose={(value) => {
+                      const id = questions[questionIndex].id;
+                      setAnswers((a) => ({ ...a, [id]: value }));
+                    }}
+                  />
                 </motion.div>
               </AnimatePresence>
 
@@ -639,7 +628,7 @@ function ExerciseView({ exerciseId, scenario, lessonId, api, onBack }: { exercis
                 {ex.rubric.map((r: any) => (
                   <label key={r.key} className="block space-y-1.5">
                     <span className="text-[12px] text-ink-2">{r.labelFa}{r.unit ? ` (${r.unit})` : ''}</span>
-                    <input type="number" dir="ltr" value={submission[r.key] ?? ''} disabled={Boolean(result)}
+                    <NumberInput dir="ltr" value={submission[r.key] ?? ''} disabled={Boolean(result)}
                       onChange={(e) => { setSubmission((s) => ({ ...s, [r.key]: e.target.value })); setResult(null); }}
                       className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm font-mono text-ink outline-none focus:border-info/50 disabled:opacity-60" />
                   </label>
@@ -799,6 +788,72 @@ function SafeVideo({ url }: { url: string }) {
     : <a href={parsed.toString()} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-info/30 p-3 text-center text-sm font-bold text-info">بازکردن ویدئوی درس</a>;
 }
 
+type QuizQuestionView = {
+  id: string;
+  question: string;
+  type?: 'single-choice' | 'true-false' | 'fill-blank';
+  media?: QuizMediaData;
+  options: { value: string; label: string }[];
+};
+
+const TYPE_LABEL: Record<string, string> = {
+  'true-false': 'درست یا نادرست؟',
+  'fill-blank': 'جای خالی را پر کن',
+};
+
+function QuestionPrompt({ question, index, chosen }: { question: QuizQuestionView; index: number; chosen?: string }) {
+  const chosenLabel = question.options.find((o) => o.value === chosen)?.label ?? null;
+  return (
+    <div className="space-y-3">
+      {TYPE_LABEL[question.type ?? ''] && <p className="text-[11px] font-bold text-info">{TYPE_LABEL[question.type ?? '']}</p>}
+      <p className="text-[13px] text-ink leading-7">
+        <span className="text-muted font-mono ml-1.5">{num(index + 1)}.</span>
+        {question.type === 'fill-blank' ? <BlankSentence text={question.question} fill={chosenLabel} /> : question.question}
+      </p>
+      <QuizMedia media={question.media} />
+    </div>
+  );
+}
+
+function QuestionOptions({ question, chosen, onChoose }: { question: QuizQuestionView; chosen?: string; onChoose: (value: string) => void }) {
+  const tone = (on: boolean) => (on ? 'border-info/50 bg-info/10 text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-loud');
+  if (question.type === 'true-false') {
+    return (
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="درست یا نادرست">
+        {question.options.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={chosen === o.value} onClick={() => onChoose(o.value)}
+            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3.5 text-[13px] font-bold transition-colors cursor-pointer ${tone(chosen === o.value)}`}>
+            {o.value === 'true' ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (question.type === 'fill-blank') {
+    return (
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="گزینه‌های جای خالی">
+        {question.options.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={chosen === o.value} onClick={() => onChoose(o.value)}
+            className={`rounded-full border px-4 py-2 text-[12px] leading-6 transition-colors cursor-pointer ${tone(chosen === o.value)}`}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5" role="radiogroup" aria-label="گزینه‌ها">
+      {question.options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={chosen === o.value} onClick={() => onChoose(o.value)}
+          className={`w-full text-right px-3 py-2.5 rounded-xl border text-[12px] leading-6 transition-colors cursor-pointer ${tone(chosen === o.value)}`}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; onRetry: () => void; onContinue?: () => void }) {
   return (
     <section className="space-y-4">
@@ -842,8 +897,11 @@ function QuizResultView({ result, onRetry, onContinue }: { result: QuizResult; o
               {r.isCorrect
                 ? <CheckCircle2 className="h-4 w-4 text-brand shrink-0 mt-0.5" />
                 : <XCircle className="h-4 w-4 text-alert shrink-0 mt-0.5" />}
-              <p className="text-[12px] text-ink leading-6">{r.question}</p>
+              <p className="text-[12px] text-ink leading-7">
+                {r.type === 'fill-blank' ? <BlankSentence text={r.question} fill={r.correctLabel} tone="brand" /> : r.question}
+              </p>
             </div>
+            {r.media && <div className="pr-6"><QuizMedia media={r.media} compact /></div>}
             <div className="pr-6 space-y-1 text-sm leading-6">
               <p className="text-ink-2">پاسخ تو: <span className={r.isCorrect ? 'text-brand' : 'text-alert'}>{r.chosenLabel ?? 'بدون پاسخ'}</span></p>
               {!r.isCorrect && <p className="text-ink-2">پاسخ درست: <span className="text-brand">{r.correctLabel}</span></p>}

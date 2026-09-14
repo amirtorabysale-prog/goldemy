@@ -18,6 +18,7 @@ import {
 
 import type { WeeklyReport, WeeklyReportTrade } from '../types';
 import { num, REPORT_DATE } from '../lib/format';
+import { directionOf, signTone } from '../lib/tone';
 import { AccuracyRing, toneOf } from './Accuracy';
 
 /** روند دقت در طول هفته. یک خط ساده، بدون محور — قرار است حس بدهد نه دقت عددی. */
@@ -64,7 +65,7 @@ export function ReportTradeCard({ trade, label }: { trade: WeeklyReportTrade; la
       </div>
       <div className="flex items-center justify-between text-[11px]">
         <span className="text-ink-2">{trade.type === 'BUY' ? 'خرید' : 'فروش'} {trade.amount} گرم</span>
-        <span className={`font-mono font-bold ${trade.pnl >= 0 ? 'text-up' : 'text-down-text'}`}>{num(trade.pnl)}</span>
+        <span className={`font-mono font-bold ${signTone(trade.pnl)}`}>{num(trade.pnl)}</span>
       </div>
     </div>
   );
@@ -112,8 +113,8 @@ export function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; o
                 <div className="space-y-1.5 min-w-0">
                   <p className="text-[11px] text-muted">میانگین دقتِ هفته</p>
                   {delta !== null && (
-                    <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold ${delta >= 0 ? 'bg-up/10 text-up' : 'bg-down/10 text-down-text'}`}>
-                      {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                    <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold ${signTone(delta, { up: 'bg-brand/10 text-brand', down: 'bg-alert/10 text-alert', flat: 'bg-white/5 text-muted' })}`}>
+                      {directionOf(delta) === 'down' ? <ArrowDownRight className="h-3 w-3" /> : directionOf(delta) === 'up' ? <ArrowUpRight className="h-3 w-3" /> : null}
                       {num(Math.abs(delta))} واحد نسبت به هفته‌ی قبل
                     </div>
                   )}
@@ -151,7 +152,7 @@ export function WeeklyReportModal({ report, onClose }: { report: WeeklyReport; o
                 {[
                   { label: 'با حد ضرر', value: `${num(report.stopLossRate)}٪`, tone: report.stopLossRate >= 80 ? 'text-up' : report.stopLossRate >= 50 ? 'text-brand' : 'text-down-text' },
                   { label: 'نرخ برد', value: `${num(report.winRate)}٪`, tone: 'text-ink-2' },
-                  { label: 'سود/زیان', value: num(report.netPnl), tone: report.netPnl >= 0 ? 'text-up' : 'text-down-text' },
+                  { label: 'سود/زیان', value: num(report.netPnl), tone: signTone(report.netPnl) },
                 ].map((stat) => (
                   <div key={stat.label} className="bg-surface border border-line/60 rounded-xl p-3 text-center">
                     <p className={`font-mono font-black text-sm ${stat.tone} truncate`}>{stat.value}</p>

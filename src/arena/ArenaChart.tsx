@@ -362,7 +362,7 @@ export function ArenaChart({
     const decision = !planning && contextCount < clean.length ? clean[contextCount] : null;
     const markers: any[] = decision ? [{
       time: decision.time as never, position: 'aboveBar', color: CHART_MARKER.brand,
-      shape: 'arrowDown', text: 'شروع میدان تصمیم',
+      shape: 'arrowDown', text: 'START',
     }] : [];
     for (const trade of trades) {
       const opened = clean[contextCount + trade.openCursor];
@@ -371,7 +371,7 @@ export function ArenaChart({
         position: trade.type === 'buy' ? 'belowBar' : 'aboveBar',
         color: trade.type === 'buy' ? CHART_MARKET.up : CHART_MARKET.down,
         shape: trade.type === 'buy' ? 'arrowUp' : 'arrowDown',
-        text: trade.type === 'buy' ? 'ورود خرید' : 'ورود فروش',
+        text: trade.type === 'buy' ? 'BUY' : 'SELL',
       });
       const closed = trade.closeCursor != null ? clean[contextCount + trade.closeCursor] : null;
       if (closed) {
@@ -379,7 +379,7 @@ export function ArenaChart({
         markers.push({
           time: closed.time as never, position: 'aboveBar',
           color: reason === 'stop' ? CHART_MARKET.down : CHART_MARKER.brand, shape: 'circle',
-          text: reason === 'stop' ? 'Stop' : reason === 'target' ? 'Target' : 'خروج',
+          text: reason === 'stop' ? 'SL' : reason === 'target' ? 'TP' : 'EXIT',
         });
       }
     }
@@ -408,9 +408,11 @@ export function ArenaChart({
         price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title,
       }));
 
-    if (marks.entry != null) add(marks.entry, marks.side === 'sell' ? CHART_MARKER.brand : CHART_MARKER.preview, 'ورود');
-    if (marks.stopLoss != null) add(marks.stopLoss, CHART_MARKET.down, 'حد ضرر');
-    if (marks.takeProfit != null) add(marks.takeProfit, CHART_MARKET.up, 'حد سود');
+    // ⚠️ برچسبِ روی بوم لاتین است — lightweight-charts متنِ فارسی را بی‌دوجهته
+    // (به ترتیبِ منطقی، چپ به راست) می‌کشد. شرحِ کامل در MazneChart.tsx.
+    if (marks.entry != null) add(marks.entry, marks.side === 'sell' ? CHART_MARKER.brand : CHART_MARKER.preview, 'ENTRY');
+    if (marks.stopLoss != null) add(marks.stopLoss, CHART_MARKET.down, 'SL');
+    if (marks.takeProfit != null) add(marks.takeProfit, CHART_MARKET.up, 'TP');
 
     // ⚠️ همان مشکلِ MazneChart: محدوده‌ی خودکارِ محور قیمت فقط از روی کندل‌ها
     // حساب می‌شود و از وجود حد ضرر/حد سود بی‌خبر است. بدون این، ناحیه‌ی رنگیِ
@@ -483,7 +485,7 @@ export function ArenaChart({
               باریک، عرض را ویوپورت تعیین می‌کند و کاری‌اش نمی‌شود کرد؛ تنها
               اهرمِ باقی‌مانده برای اینکه چارت کوچک حس نشود، ارتفاع است.
               دسکتاپ (sm به بالا) دست‌نخورده مانده. */}
-          <div ref={boxRef} className="w-full h-[420px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
+          <div ref={boxRef} dir="ltr" className="select-none w-full h-[420px] sm:h-[440px] rounded-xl overflow-hidden border border-line" />
 
           <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 

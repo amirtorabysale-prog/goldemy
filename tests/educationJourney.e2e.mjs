@@ -6,9 +6,16 @@ import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 import { fullScopes } from '../server/services/adminScopes.js';
+import { localDatabaseUrl, SKIP_REASON } from './localTestDb.js';
 const base = process.env.GOLDEMY_URL || 'http://127.0.0.1:3999';
 let { USER_TOKEN: user, ADMIN_TOKEN: admin, LESSON_ID: lessonId } = process.env;
 const prisma = new PrismaClient();
+if ((!user || !admin || !lessonId) && !localDatabaseUrl()) {
+  // 🔴 بدونِ توکن، این اسکریپت کاربر و دوره‌ی ساختگی *می‌سازد* — و Prisma بی
+  // DATABASE_URL ِ صریح، `.env` را می‌خواند که به تولید اشاره می‌کند.
+  console.error(SKIP_REASON);
+  process.exit(1);
+}
 if (!user || !admin || !lessonId) {
   const suffix = Date.now();
   const userRow = await prisma.user.create({ data: { phone: `e2e-user-${suffix}`, isVerified: true } });

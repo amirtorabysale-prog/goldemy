@@ -91,3 +91,13 @@ test('وضعیتِ قدیمی بعد از اولین نوشتن دیگر خوا�
   };
   assert.equal(readTourState(user).dashboard.status, 'in_progress');
 });
+
+test('دکمه‌های جابه‌جاکننده فقط در پایانِ تورِ داشبورد', () => {
+  // 🐛 هر تورِ تک‌قدمیِ بخش‌ها «قدمِ آخر» حساب می‌شد و «اولین تمرینم رو شروع
+  // کنم / فعلاً داشبورد رو ببینم» را نشان می‌داد — روی خودِ صفحه‌ی میدان هم.
+  const provider = read('src/hugo/tour/HugoTourProvider.tsx')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.match(provider, /showRouteActions=\{isFinale && activeTour === 'dashboard'\}/);
+  assert.match(provider, /finaleActions=\{showRouteActions \?/);
+  assert.doesNotMatch(provider, /finaleActions=\{isFinale \?/);
+});

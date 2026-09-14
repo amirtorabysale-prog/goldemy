@@ -106,3 +106,24 @@ test('هر نوع بلوک برچسبِ فارسی و فیلدِ شناخته‌
     assert.ok(['text', 'items', 'url'].includes(spec.field), `«${spec.type}» فیلدِ ناشناخته دارد`);
   }
 });
+
+test('🐛 درصدِ نامعتبر در نامِ فایل ذخیره‌ی درس را نمی‌اندازد', () => {
+  // `decodeURIComponent('100%.pdf')` پرت می‌کند. نسخه‌ی اول همین را مستقیم
+  // صدا می‌زد و یک بلوکِ فایل کلِ PUT /lessons/:id را ۵۰۰ می‌کرد.
+  for (const url of ['https://cdn.example.com/100%.pdf', 'https://cdn.example.com/%E0%A4%A.pdf']) {
+    let result;
+    assert.doesNotThrow(() => { result = normalizeBlock({ type: 'file', url }); }, url);
+    assert.equal(result.block?.type, 'file', url);
+    assert.ok(result.block.label.length > 0, url);
+  }
+  // نامِ درستِ کدگذاری‌شده هنوز باز می‌شود.
+  assert.equal(normalizeBlock({ type: 'file', url: 'https://x.com/%D8%AC%D8%B2%D9%88%D9%87.pdf' }).block.label, 'جزوه.pdf');
+});
+
+test('بلوک‌های بیش از سقف هم گفته می‌شوند، نه بی‌صدا', () => {
+  const many = Array.from({ length: 105 }, () => ({ type: 'paragraph', text: 'x' }));
+  const { blocks, problems } = normalizeContentBlocks(many);
+  assert.equal(blocks.length, 100);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0].message, /5 بلوکِ آخر ذخیره نشد/);
+});

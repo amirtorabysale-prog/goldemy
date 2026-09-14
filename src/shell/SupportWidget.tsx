@@ -7,7 +7,7 @@
  * توضیح می‌دهد چرا: راه‌اندازیِ آپلود/بات برای این مرحله زیادی است).
  */
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LifeBuoy, X, Send, Copy, CheckCircle2 } from 'lucide-react';
 import { BACKEND_URL } from '../lib/constants';
@@ -15,6 +15,9 @@ import { TITLES, type RouteId } from '../router';
 import { getCorrelationId } from '../lib/correlationId';
 import { APP_RELEASE } from '../lib/release';
 import { getLastSentryEventId } from '../lib/sentry';
+
+/** دکمه‌ی سایدبار با همین رویداد فرمِ گزارش را باز می‌کند. */
+export const SUPPORT_OPEN_EVENT = 'goldemy:support-open';
 
 export function SupportWidget({ token, page }: { token: string; page: RouteId }) {
   const [open, setOpen] = useState(false);
@@ -71,12 +74,21 @@ export function SupportWidget({ token, page }: { token: string; page: RouteId })
     });
   };
 
+  // ⚠️ روی دسکتاپ دکمه در پاییِ سایدبار است، نه شناور (AppShell). آن دکمه
+  // مالکِ این مودال نیست، پس با یک رویدادِ پنجره بازش می‌کند — تا دو نسخه‌ی
+  // جدا از فرمِ گزارش ساخته نشود.
+  useEffect(() => {
+    const openFromSidebar = () => setOpen(true);
+    window.addEventListener(SUPPORT_OPEN_EVENT, openFromSidebar);
+    return () => window.removeEventListener(SUPPORT_OPEN_EVENT, openFromSidebar);
+  }, []);
+
   return (
     <>
       <button
         onClick={() => setOpen(true)}
         aria-label="گزارش مشکل"
-        className="fixed bottom-5 left-5 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-surface-raised border border-line text-ink-2 hover:text-brand hover:border-brand/40 shadow-lg shadow-black/30 transition-colors cursor-pointer"
+        className="md:hidden fixed bottom-5 left-5 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-surface-raised border border-line text-ink-2 hover:text-brand hover:border-brand/40 shadow-lg shadow-black/30 transition-colors cursor-pointer"
       >
         <LifeBuoy className="h-4 w-4" />
         <span className="text-[11px] font-bold hidden sm:inline">گزارش مشکل</span>

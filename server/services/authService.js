@@ -27,7 +27,7 @@ class AuthService {
     });
     if (lastOtp) {
       const waitSeconds = Math.ceil((lastOtp.expiresAt.getTime() - Date.now()) / 1000);
-      return { success: false, message: `کد قبلی هنوز معتبر است. ${waitSeconds} ثانیه دیگر دوباره تلاش کنید.` };
+      return { success: false, message: `کد قبلی هنوز معتبر است. ${waitSeconds} ثانیه دیگر دوباره امتحان کن.` };
     }
 
     let user = await prisma.user.findUnique({ where: { phone } });

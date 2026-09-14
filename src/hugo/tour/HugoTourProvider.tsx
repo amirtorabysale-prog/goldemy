@@ -374,6 +374,12 @@ export function HugoTourProvider({
             stepIndex={index! + 1}
             totalSteps={steps.length}
             isFinale={isFinale}
+            // ⚠️ دو دکمه‌ی «اولین تمرینم» / «فعلاً داشبورد» فقط پایانِ تورِ داشبورد است.
+            // از وقتی تورها بخش‌به‌بخش شدند، هر تورِ تک‌قدمی هم «قدمِ آخر» حساب
+            // می‌شد و همین دو دکمه را در DNA، آکادمی و خودِ میدان نشان می‌داد —
+            // یعنی روی صفحه‌ی میدان «اولین تمرینم را شروع کنم» کاربر را به همان
+            // میدان می‌فرستاد، و در DNA از صفحه‌ای که تازه آمده بود بیرونش می‌کرد.
+            showRouteActions={isFinale && activeTour === 'dashboard'}
             reduceMotion={reduceMotion}
             geometry={geometry}
             bubbleRef={bubbleRef}
@@ -391,7 +397,7 @@ export function HugoTourProvider({
 
 /** لایه‌ی overlay — جدا شده تا HugoTourProvider خودش را با هر رندر دوباره نسازد. */
 function TourOverlay({
-  step, message, stepIndex, totalSteps, isFinale, reduceMotion, geometry, bubbleRef,
+  step, message, stepIndex, totalSteps, isFinale, showRouteActions, reduceMotion, geometry, bubbleRef,
   onNext, onPrev, onSkip, onGoToArena, onGoToDashboard,
 }: {
   step: HugoTourStep;
@@ -399,6 +405,8 @@ function TourOverlay({
   stepIndex: number;
   totalSteps: number;
   isFinale: boolean;
+  /** فقط پایانِ تورِ داشبورد — بقیه‌ی تورها کاربر را جابه‌جا نمی‌کنند. */
+  showRouteActions: boolean;
   reduceMotion: boolean;
   geometry: ReturnType<typeof useTourTarget>;
   bubbleRef: React.RefObject<HTMLDivElement | null>;
@@ -491,8 +499,8 @@ function TourOverlay({
               totalSteps={totalSteps}
               canGoPrev={stepIndex > 1}
               isFinale={isFinale}
-              cta={step.cta}
-              finaleActions={isFinale ? {
+              cta={step.cta ?? (isFinale && !showRouteActions ? 'متوجه شدم' : undefined)}
+              finaleActions={showRouteActions ? {
                 primary: { label: 'اولین تمرینم رو شروع کنم', onClick: onGoToArena },
                 secondary: { label: 'فعلاً داشبورد رو ببینم', onClick: onGoToDashboard },
               } : undefined}

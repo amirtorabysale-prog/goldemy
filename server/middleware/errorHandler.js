@@ -31,7 +31,7 @@ export function errorHandler(err, req, res, next) {
   // NODE_ENV=production روی Railway)، باز هم چیزی به کاربر لو نمی‌رود.
   const message = process.env.NODE_ENV === 'development'
     ? err.message || 'خطای سیستم'
-    : 'خطای داخلی سرور. لطفاً دقایقی دیگر دوباره تلاش کنید.';
+    : 'مشکلی سمتِ سرورِ ما پیش آمد، نه از کارِ تو. چند دقیقه بعد دوباره امتحان کن.';
 
   // 🎯 fire-and-forget — گزارش‌دهی به Sentry/Incident هرگز نباید پاسخِ کاربر را
   // کند کند یا بشکند. فقط خطاهای واقعیِ سرور (۵xx) گزارش می‌شوند؛ خطای

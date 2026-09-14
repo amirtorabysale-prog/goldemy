@@ -75,8 +75,19 @@ export function normalizeBlock(raw) {
       ? { type: 'image', url, alt: text(raw.alt), caption: text(raw.caption) }
       // نامِ فایل اگر ننوشته شده باشد، آخرین تکه‌ی آدرس است — بهتر از نشان
       // دادنِ یک آدرسِ بلندِ خام به کاربر.
-      : { type: 'file', url, label: text(raw.label) || decodeURIComponent(new URL(url).pathname.split('/').pop() || 'فایل پیوست') },
+      : { type: 'file', url, label: text(raw.label) || fileNameOf(url) },
   };
+}
+
+/**
+ * ⚠️ `decodeURIComponent` روی درصدِ نامعتبر **پرت می‌کند** — و نامِ واقعیِ
+ * `100%.pdf` دقیقاً همین است. نسخه‌ی اول مستقیم صدایش می‌زد: یک بلوکِ فایل
+ * کلِ ذخیره‌ی درس را با خطای ۵۰۰ می‌انداخت و مدرس هیچ نمی‌فهمید چرا.
+ */
+function fileNameOf(url) {
+  const last = new URL(url).pathname.split('/').pop() || '';
+  try { return text(decodeURIComponent(last)) || 'فایل پیوست'; }
+  catch { return text(last) || 'فایل پیوست'; }
 }
 
 /**
@@ -94,6 +105,10 @@ export function normalizeContentBlocks(raw) {
     const result = normalizeBlock(item);
     if (result.problem) problems.push({ index: i + 1, message: result.problem });
     else blocks.push(result.block);
+  }
+  // همان قاعده: بلوکی که به‌خاطرِ سقف نیفتاد هم باید گفته شود.
+  if (raw.length > MAX_BLOCKS) {
+    problems.push({ index: MAX_BLOCKS + 1, message: `درس حداکثر ${MAX_BLOCKS} بلوک دارد؛ ${raw.length - MAX_BLOCKS} بلوکِ آخر ذخیره نشد.` });
   }
   return { blocks: blocks.length ? blocks : null, problems };
 }

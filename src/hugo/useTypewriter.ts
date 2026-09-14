@@ -63,7 +63,8 @@ export function useTypewriter(text: string, {
       setShown(chars.slice(0, i).join(''));
 
       const lastChar = chars[i - 1];
-      if (lastChar && lastChar.trim() !== '') onTickRef.current?.(lastChar);
+      // فاصله هم ضربه است (اسپیس‌بار)؛ صدا خودش تصمیم می‌گیرد چطور — فقط خطِ تازه نه.
+      if (lastChar && lastChar !== '\n') onTickRef.current?.(lastChar);
 
       if (i >= chars.length) {
         setDone(true);

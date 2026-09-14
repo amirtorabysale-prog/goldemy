@@ -157,7 +157,7 @@ export function PositionZoneOverlay({
                 className="absolute whitespace-nowrap rounded-md border border-brand/40 bg-surface/95 px-2 py-1 text-[11px] font-bold text-brand"
                 style={{ top: Math.max(2, Math.min(paneHeight - 28, clampY(geo.entryY) - 24)), left: 6 }}
               >
-                R:R ۱ به {fmtPercent(rr)}
+                R:R 1 به {fmtPercent(rr)}
               </div>
             )}
           </Fragment>

@@ -105,7 +105,7 @@ router.put('/profile', async (req, res, next) => {
       // آواتارِ سطح هشت را بردارد و پاداشِ سطح را بی‌اثر کند.
       const { level } = buildProgress(await levelStatsFor(req.user.userId));
       if (!isAvatarUnlocked(avatarId, level)) {
-        return res.status(403).json({ error: 'این آواتار هنوز برای سطح شما باز نشده است.' });
+        return res.status(403).json({ error: 'این آواتار هنوز برای سطحت باز نشده.' });
       }
       data.avatarId = avatarId;
     }

@@ -11,6 +11,7 @@
  */
 
 import express from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../config/db.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireAdmin, requireScope, audit, isBootstrapAdmin } from '../middleware/requireAdmin.js';
@@ -20,7 +21,7 @@ import { detectPatterns } from '../services/patterns.js';
 import { evaluateCommitment } from '../services/commitments.js';
 import { importHistory, probeSources, assessCandleQuality, INTERVALS, MAX_DATASET_CANDLES, MIN_SCENARIO_CANDLES, SOURCES } from '../services/goldHistory.js';
 import { adminTestCleanupEnabled, datasetDeletionDecision, summarizeDatasetDependencies } from '../services/adminDataset.js';
-import { normalizeOptions } from '../services/lessonQuiz.js';
+import { normalizeOptions, normalizeQuestionMedia, normalizeQuestionType, BLANK } from '../services/lessonQuiz.js';
 import { normalizeCriteria } from '../services/exerciseScore.js';
 import { PRACTICE_KINDS } from '../services/practiceRubric.js';
 import { duplicateQuestionKeys, parseQuestionCsv, questionQualityFlags } from '../services/questionBank.js';
@@ -41,6 +42,7 @@ import { summarizeTourAnalytics } from '../services/hugoTour.js';
 import { PRESETS, SECTIONS, fullScopes, normalizeScopes } from '../services/adminScopes.js';
 import { MAX_QUESTIONS, SAMPLE_TEXT, parseQuestionText } from '../services/questionParser.js';
 import { BLOCK_TYPES, normalizeContentBlocks } from '../services/lessonBlocks.js';
+import { seedMehdiTestCourse } from '../services/seedMehdiCourse.js';
 
 const USER_PAGE_SIZE = 25;
 const REPORT_PAGE_SIZE = 25;
@@ -904,6 +906,18 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
     } catch (err) { next(err); }
   });
 
+  /**
+   * دوره‌ی آزمایشیِ استاد مهدی — فقط با همین دکمه، نه در بوتِ سرور.
+   * همه‌چیز منتشرنشده ساخته می‌شود و اجرای دوباره چیزی را تکرار نمی‌کند.
+   */
+  router.post('/courses/seed-mehdi-test', async (req, res, next) => {
+    try {
+      const summary = await seedMehdiTestCourse(prisma);
+      await audit(req.admin, 'course.seed-mehdi-test', { detail: summary });
+      res.json({ summary });
+    } catch (err) { next(err); }
+  });
+
   router.put('/courses/:id', async (req, res, next) => {
     try {
       const course = await prisma.course.update({
@@ -1046,6 +1060,20 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       return { ok: false, error: 'پاسخ درست باید یکی از همین گزینه‌ها باشد.' };
     }
 
+    const type = normalizeQuestionType(input.type);
+    if (type === 'true-false' && !(values.length === 2 && values.includes('true') && values.includes('false'))) {
+      return { ok: false, error: 'سؤالِ درست/نادرست باید دقیقاً دو گزینه‌ی «درست» و «نادرست» داشته باشد.' };
+    }
+    // ⚠️ بدونِ جای خالی، سؤالِ جای‌خالی یک چهارگزینه‌ای است که کاربر نمی‌داند
+    // گزینه کجای جمله می‌نشیند.
+    if (type === 'fill-blank' && question.split(BLANK).length !== 2) {
+      return { ok: false, error: `در سؤالِ جای خالی، صورت سؤال باید دقیقاً یک «${BLANK}» داشته باشد.` };
+    }
+    const media = normalizeQuestionMedia(input.media);
+    if (input.media && !media) {
+      return { ok: false, error: 'تصویرِ سؤال نامعتبر است — نشانیِ تصویر باید با https:// شروع شود.' };
+    }
+
     return {
       ok: true,
       data: {
@@ -1054,7 +1082,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
         skill: input.skill ? String(input.skill).trim() : null,
         topic: input.topic ? String(input.topic).trim() : null,
         difficulty: ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium',
-        type: ['single-choice', 'multiple-choice', 'true-false'].includes(input.type) ? input.type : 'single-choice',
+        type,
+        // Prisma برای «پاک کردنِ» ستونِ Json مقدارِ خاص می‌خواهد، نه null.
+        media: media ?? Prisma.DbNull,
         status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'draft',
         source: input.source ? String(input.source).trim() : null,
         reviewedAt: input.reviewedAt ? new Date(input.reviewedAt) : null,
@@ -1245,7 +1275,9 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const q = await prisma.quizQuestion.findUnique({ where: { id: req.params.id } });
       if (!q) return res.status(404).json({ error: 'سؤال یافت نشد.' });
       const { id, createdAt, ...data } = q;
-      const question = await prisma.quizQuestion.create({ data: { ...data, question: `${q.question} (کپی)`, status: 'draft', version: 1 } });
+      // ⚠️ ستونِ Json ِ خالی از دیتابیس null برمی‌گردد و Prisma همان null را در
+      // create رد می‌کند — بی‌این، کپیِ هر سؤالِ بی‌تصویر خطای ۵۰۰ می‌داد.
+      const question = await prisma.quizQuestion.create({ data: { ...data, media: data.media ?? Prisma.DbNull, question: `${q.question} (کپی)`, status: 'draft', version: 1 } });
       res.json({ question });
     } catch (err) { next(err); }
   });
@@ -1440,23 +1472,36 @@ export function createAdminRoutes({ getTick, getWsClientCount }) {
       const difficulty = ['easy', 'medium', 'hard'].includes(req.body?.difficulty) ? req.body.difficulty : 'medium';
       const source = req.body?.source ? String(req.body.source).trim() : null;
 
-      const existingLinks = await prisma.lessonQuestion.count({ where: { lessonId: lesson.id } });
+      // ⚠️ جای سؤال‌های تازه بعد از *بیشترین* order است، نه تعدادِ لینک‌ها —
+      // همان کاری که `POST /lessons/:id/questions` می‌کند. نسخه‌ی اول `count`
+      // می‌گرفت، و وقتی سؤالی از درس برداشته شده بود `count` از بیشترین order
+      // کمتر می‌شد: سؤال‌های تازه وسطِ سؤال‌های قبلی می‌نشستند، نه تهِ آن‌ها.
+      const maxOrder = await prisma.lessonQuestion.aggregate({ where: { lessonId: lesson.id }, _max: { order: true } });
+      const base = (maxOrder._max.order ?? -1) + 1;
 
-      let created = 0;
+      // اول همه اعتبارسنجی، بعد همه نوشتن.
       const rejected = [];
-      for (const [i, parsed] of questions.entries()) {
+      const valid = [];
+      for (const parsed of questions) {
         const check = validateQuestionInput({
           ...parsed, skill: lesson.skill, topic, difficulty, source, status: 'draft',
         });
-        if (!check.ok) { rejected.push({ line: parsed.line, message: check.error, question: parsed.question }); continue; }
-        await prisma.quizQuestion.create({
-          data: {
-            ...check.data, status: 'draft', reviewedAt: null, version: 1,
-            lessonLinks: { create: { lessonId: lesson.id, order: existingLinks + i } },
-          },
-        });
-        created++;
+        if (check.ok) valid.push(check.data);
+        else rejected.push({ line: parsed.line, message: check.error, question: parsed.question });
       }
+
+      // ⚠️ همه یا هیچ. نسخه‌ی اول سؤال‌ها را یکی‌یکی می‌ساخت؛ اگر دیتابیس وسطِ
+      // کار می‌افتاد، نیمی ذخیره شده بود و پنل «خطا» نشان می‌داد — مدرس دوباره
+      // می‌زد و نیمه‌ی اول تکراری می‌شد. شکلِ آرایه‌ایِ `$transaction` است نه
+      // تابعی، چون تا ۵۰۰ سؤال از پروکسیِ Railway از سقفِ ۵ ثانیه‌ایِ تراکنشِ
+      // تعاملی می‌گذرد.
+      await prisma.$transaction(valid.map((data, i) => prisma.quizQuestion.create({
+        data: {
+          ...data, status: 'draft', reviewedAt: null, version: 1,
+          lessonLinks: { create: { lessonId: lesson.id, order: base + i } },
+        },
+      })));
+      const created = valid.length;
 
       await audit(req.admin, 'question.bulk-import', {
         detail: { lessonId: lesson.id, created, problems: problems.length, rejected: rejected.length },

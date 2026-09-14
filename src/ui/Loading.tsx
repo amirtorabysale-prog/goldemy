@@ -67,14 +67,17 @@ export function OrderEntrySkeleton() {
  */
 const SKELETON_BARS = [38, 55, 30, 62, 45, 70, 52, 40, 66, 48, 58, 35, 60, 44, 72, 50];
 
-export function ChartSkeleton({ message }: { message: string }) {
+export function ChartSkeleton({ message, animated = true }: { message: string; animated?: boolean }) {
   return (
     <div className="h-full w-full flex flex-col items-center justify-center gap-4 px-6">
+      {/* ⚠️ خاکستری، نه طلایی: در ناحیه‌ی چارت طلایی ممنوع است چون با رنگِ کندل
+          اشتباه گرفته می‌شود. و وقتی بارگذاری تمام شده ولی داده‌ای نیست، میله‌ها
+          ثابت می‌مانند — حرکت یعنی «صبر کن، دارد می‌آید»، و دروغ نمی‌گوید. */}
       <div className="flex items-end gap-1.5 h-24" aria-hidden="true">
         {SKELETON_BARS.map((h, i) => (
           <div
             key={i}
-            className="w-2 rounded-sm bg-gradient-to-t from-brand/10 to-brand/40 candle-rise"
+            className={`w-2 rounded-sm bg-gradient-to-t from-line/40 to-line-loud ${animated ? 'candle-rise' : 'opacity-60'}`}
             style={{ height: `${h}%`, animationDelay: `${i * 70}ms` }}
           />
         ))}

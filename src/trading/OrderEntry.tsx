@@ -17,6 +17,7 @@ import type { ChartPreview } from '../chart/MazneChart';
 import { priceAtPercent } from './tpSl';
 import { formatGram, formatPercent, formatPrice, num } from '../lib/format';
 import { useHugo } from '../hugo/HugoProvider';
+import { NumberInput } from '../ui/NumberInput';
 
 /** سقفِ مقیاسِ نوار ریسک، برحسب درصدِ سرمایه. */
 const RISK_SCALE = 5;
@@ -216,7 +217,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
           {orderMode === 'MARKET' ? (
             <div className="flex-1 text-muted text-xs font-mono text-left">~ قیمت بازار</div>
           ) : (
-            <input type="number" dir="ltr" value={limitPrice} onChange={(e) => setLimitPrice(e.target.value)} className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" />
+            <NumberInput dir="ltr" value={limitPrice} onChange={(e) => setLimitPrice(e.target.value)} className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" />
           )}
         </div>
 
@@ -236,7 +237,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
 
         <div data-tour="terminal-amount" className="bg-surface border border-line rounded-xl flex items-center px-3 py-3 focus-within:border-brand/50 transition-colors -mt-1">
           <span className="text-muted text-[12px] w-16">مقدار</span>
-          <input type="number" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" step="0.1" min="0.1" />
+          <NumberInput dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" step="0.1" min="0.1" />
           <span className="text-muted text-[12px] mr-2">گرم</span>
         </div>
 
@@ -279,7 +280,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
             <div className="space-y-1.5">
               <div className="bg-surface border border-line rounded-xl flex items-center px-3 py-2.5 focus-within:border-up/50 transition-colors">
                 <span className="text-up text-[12px] w-16">حد سود</span>
-                <input type="number" dir="ltr" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" />
+                <NumberInput dir="ltr" value={takeProfitPercent} onChange={(e) => setTakeProfitPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" />
                 <span className="text-muted text-[12px] mr-2">٪</span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -293,7 +294,7 @@ export function OrderEntry({ currentPrice, rialBalance, goldBalance, onPlaceOrde
             <div data-tour="terminal-stop-loss" className="space-y-1.5">
               <div className="bg-surface border border-line rounded-xl flex items-center px-3 py-2.5 focus-within:border-down/50 transition-colors">
                 <span className="text-down-text text-[12px] w-16">حد ضرر</span>
-                <input type="number" dir="ltr" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" />
+                <NumberInput dir="ltr" value={stopLossPercent} onChange={(e) => setStopLossPercent(e.target.value)} placeholder="درصد" min="0.1" step="0.1" className="flex-1 min-w-0 bg-transparent text-ink text-sm font-mono text-left outline-none placeholder:text-muted" />
                 <span className="text-muted text-[12px] mr-2">٪</span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">

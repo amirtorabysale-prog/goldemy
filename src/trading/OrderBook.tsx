@@ -5,6 +5,8 @@
  */
 
 import { formatPrice, num } from '../lib/format';
+import { signTone } from '../lib/tone';
+import { FlashNumber } from '../ui/FlashNumber';
 import type { OrderBook, MarketTick } from '../types';
 
 /**
@@ -24,7 +26,11 @@ function sharedPrefix(values: string[]): string {
   const limit = values[0].length - 1;
   let end = 0;
   while (end < limit && values.every((v) => v[end] === values[0][end])) end++;
-  return values[0].slice(0, end);
+  // 🐛 مرز روی جداکننده‌ی هزارگان می‌نشیند، نه وسطِ یک گروهِ سه‌رقمی. نسخه‌ی قبل
+  // «22,8» را کم‌رنگ و «96,900» را پررنگ می‌کرد — در یک نگاه «96,900» خوانده
+  // می‌شد، که عددِ بی‌معنی‌ای است. حالا «22,» کم‌رنگ و «896,900» پررنگ.
+  const cut = values[0].lastIndexOf(',', end - 1);
+  return cut >= 0 ? values[0].slice(0, cut + 1) : '';
 }
 
 function Price({ value, dim }: { value: string; dim: string }) {
@@ -70,7 +76,7 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
   const simulatedChip = (
     <span className="text-caption font-normal text-muted border border-line rounded px-1 py-0.5">شبیه‌سازی</span>
   );
-  const moveTone = move == null ? 'text-ink' : move >= 0 ? 'text-up' : 'text-down-text';
+  const moveTone = signTone(move, { flat: 'text-ink' });
 
   const row = (side: 'ask' | 'bid') => (e: { price: number; volume: number }, i: number) => {
     const amt = Number(e.volume ?? 0); const prc = Number(e.price ?? 0);
@@ -82,7 +88,8 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
       >
         <span
           aria-hidden="true"
-          className={`absolute inset-y-0 right-0 rounded ${side === 'ask' ? 'bg-down/15' : 'bg-up/15'}`}
+          // عرضِ نوار با هر تیک *می‌لغزد*، نمی‌پرد — مثلِ عمقِ بازارِ صرافی‌ها.
+          className={`absolute inset-y-0 right-0 rounded transition-[width] duration-500 ease-out motion-reduce:transition-none ${side === 'ask' ? 'bg-down/15' : 'bg-up/15'}`}
           style={{ width: `${Math.max(2, (amt / maxVolume) * 100)}%` }}
         />
         <span className={`relative z-10 font-bold tnum ${side === 'ask' ? 'text-down-text' : 'text-up'}`}>{num(amt, 1)}</span>
@@ -117,7 +124,7 @@ export function OrderBookPanel({ orderBook, tick, onPriceSelect, compact = false
               حدود ۱۸۰ پیکسل عرض دارد و عددِ دوم، عنوان را دو خط می‌کرد. */}
           <span className={`font-bold text-sm tnum ${moveTone}`}>
             {move != null && move !== 0 && <span aria-hidden="true">{move > 0 ? '▲' : '▼'} </span>}
-            {formatPrice(tick.price)}
+            <FlashNumber value={tick.price} format={formatPrice} />
           </span>
           {/* فاصله‌ی بهترین خرید تا بهترین فروش — هزینه‌ی واقعی ورود و خروج. */}
           {spread != null && (

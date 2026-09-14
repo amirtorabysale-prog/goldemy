@@ -236,7 +236,11 @@ export function MazneChart({
 
     const series = chart.addSeries(CandlestickSeries, {
       ...candleColors(),
-      priceFormat: { type: 'price', precision: 0, minMove: 1000 },
+      // جداکننده‌ی هزارگان روی محور: «22909000» روی چارتی که کاربر برای خواندنِ
+      // قیمت نگاهش می‌کند، هشت رقمِ پشت‌سرهم است. ⚠️ `formatPrice` این‌جا امن
+      // است چون قیمت هیچ‌وقت منفی نیست — خروجیِ منفیِ `num()` یک LRM ِ نامرئی
+      // دارد که بوم مربعِ خالی می‌کشدش (CLAUDE.md، فاز ۲).
+      priceFormat: { type: 'custom', minMove: 1000, formatter: (price: number) => formatPrice(price) },
     });
 
     const primitive = new DrawingsPrimitive();
@@ -426,6 +430,13 @@ export function MazneChart({
       chartRef.current = null;
       seriesRef.current = null;
       primitiveRef.current = null;
+      // 🐛 چارتِ تازه سریِ خالی دارد، پس «چند کندل بارگذاری شده» هم باید صفر شود.
+      // بدونِ این، افکتِ داده خیال می‌کرد همه‌چیز از قبل نشسته و فقط آخرین کندل
+      // را `update` می‌کرد — چارتِ ساخته‌شده‌ی دوباره با *یک* کندل می‌ماند. در
+      // StrictMode ِ توسعه هر بار دیده می‌شد؛ در تولید هر بازسازی‌ای همین را
+      // می‌کرد.
+      loadedCountRef.current = 0;
+      hasFramedRef.current = false;
     };
   }, [onAddDrawing, onToolDone]);
 
@@ -457,6 +468,10 @@ export function MazneChart({
     const timeframeChanged = lastTimeframeRef.current !== timeframe;
     if (timeframeChanged || sorted.length !== loadedCountRef.current) {
       // تعداد عوض شده (بارگذاری اولیه یا کندل تازه) یا تایم‌فریم عوض شده → جایگزینی کامل
+      const timeScale = chartRef.current?.timeScale();
+      const prevRange = timeScale?.getVisibleLogicalRange() ?? null;
+      const prevCount = loadedCountRef.current;
+
       series.setData(sorted);
       loadedCountRef.current = sorted.length;
       lastTimeframeRef.current = timeframe;
@@ -466,6 +481,25 @@ export function MazneChart({
       if (timeframeChanged || !hasFramedRef.current) {
         hasFramedRef.current = true;
         frameRecent(chartRef.current, sorted.length);
+      } else if (timeScale && prevRange && prevCount > 0 && prevRange.to >= prevCount - 1) {
+        // 🐛 کاربر روی آخرین کندل بود → بعد از دادهٔ تازه هم روی آخرین کندل بماند.
+        //
+        // پیش‌تر کادر فقط یک بار، روی *اولین* داده، تنظیم می‌شد. اگر اولین داده
+        // کوچک بود (یک کندلِ زنده که پیش از تاریخچه رسید)، چارت روی همان یک کندل
+        // زوم می‌ماند و سه هزار کندلِ تاریخچه هیچ‌وقت دیده نمی‌شدند. و وقتی
+        // تاریخچه *جلوی* داده اضافه می‌شد، اندیس‌ها جابه‌جا می‌شدند و دیدِ کاربر
+        // بی‌صدا به عقب در زمان می‌پرید.
+        //
+        // اگر کاربر خودش به عقب اسکرول کرده باشد (`to` پیش از آخرین کندل)، دست
+        // نمی‌خورد — این همان رفتاری است که از هر پلتفرمِ معاملاتی انتظار داری.
+        if (prevCount < DEFAULT_VISIBLE_BARS) {
+          frameRecent(chartRef.current, sorted.length);
+        } else {
+          const width = prevRange.to - prevRange.from;
+          const offset = prevRange.to - (prevCount - 1);
+          const to = sorted.length - 1 + offset;
+          timeScale.setVisibleLogicalRange({ from: Math.max(0, to - width), to });
+        }
       }
     } else {
       // فقط کندل در حال شکل‌گیری تغییر کرده → آپدیت سبک، نه بازسازی کامل چارت
@@ -487,28 +521,40 @@ export function MazneChart({
     for (const line of positionLinesRef.current) series.removePriceLine(line);
     positionLinesRef.current = [];
 
+    /**
+     * ⚠️ **عنوانِ خط روی بوم لاتین است، عمداً.** lightweight-charts متن را روی
+     * canvas بدونِ الگوریتمِ دوجهته می‌کشد: رشته به ترتیبِ منطقی از چپ به راست
+     * چیده می‌شود. «ورود خرید» روی محور می‌شد «خرید ورود»، و با نیم‌فاصله حروفِ
+     * دو کلمه به هم می‌چسبیدند. dir="ltr" روی ظرف و RLE/PDF دورِ رشته هم امتحان
+     * شدند و هیچ‌کدام اثر نداشتند.
+     *
+     * BUY / SELL / TP / SL همان برچسب‌هایی است که بایننس و تریدینگ‌ویو روی خطِ
+     * قیمت می‌گذارند و معامله‌گرِ ایرانی هر روز می‌بیند؛ معنای کامل را رنگ و
+     * خط‌چینِ پیش‌نمایش می‌رسانند. هر متنِ فارسی باید HTML باشد، نه بوم
+     * (همان‌طور که PnlChart و PositionZoneOverlay هستند).
+     */
     const add = (price: number, color: string, title: string, dashed: boolean) =>
       positionLinesRef.current.push(series.createPriceLine({
         price, color, lineWidth: dashed ? 1 : 2, lineStyle: dashed ? 3 : 2, axisLabelVisible: true, title,
       }));
 
     for (const position of positions ?? []) {
-      const sideLabel = position.type === 'BUY' ? 'خرید' : 'فروش';
-      add(position.entryPrice, position.type === 'BUY' ? CHART_MARKET.up : CHART_MARKET.down, `ورود ${sideLabel}`, false);
-      if (position.stopLoss != null) add(position.stopLoss, CHART_MARKET.down, 'حد ضرر', false);
-      if (position.takeProfit != null) add(position.takeProfit, CHART_MARKET.up, 'حد سود', false);
+      add(position.entryPrice, position.type === 'BUY' ? CHART_MARKET.up : CHART_MARKET.down, position.type === 'BUY' ? 'BUY' : 'SELL', false);
+      if (position.stopLoss != null) add(position.stopLoss, CHART_MARKET.down, 'SL', false);
+      if (position.takeProfit != null) add(position.takeProfit, CHART_MARKET.up, 'TP', false);
     }
 
     if (preview) {
-      if (preview.stopLoss != null) add(preview.stopLoss, CHART_MARKET.down, 'حد ضرر (پیش‌نمایش)', true);
-      if (preview.takeProfit != null) add(preview.takeProfit, CHART_MARKET.up, 'حد سود (پیش‌نمایش)', true);
-      if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, CHART_MARKER.preview, 'ورود (پیش‌نمایش)', true);
+      if (preview.stopLoss != null) add(preview.stopLoss, CHART_MARKET.down, 'SL', true);
+      if (preview.takeProfit != null) add(preview.takeProfit, CHART_MARKET.up, 'TP', true);
+      if (preview.stopLoss != null || preview.takeProfit != null) add(preview.entry, CHART_MARKER.preview, 'ENTRY', true);
     }
 
     if (ghostTrade) {
-      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '−'}${formatPrice(Math.abs(ghostTrade.pnl))} ت`;
-      add(ghostTrade.entryPrice, CHART_MARKER.ghost, 'ورودِ معامله‌ی قبلی', true);
-      add(ghostTrade.exitPrice, CHART_MARKER.ghost, `خروجِ قبلی (${pnlLabel})`, true);
+      // علامت را خودمان می‌گذاریم: خروجیِ منفیِ num() یک LRM دارد که بوم مربع می‌کشد.
+      const pnlLabel = `${ghostTrade.pnl >= 0 ? '+' : '-'}${formatPrice(Math.abs(ghostTrade.pnl))}`;
+      add(ghostTrade.entryPrice, CHART_MARKER.ghost, 'LAST IN', true);
+      add(ghostTrade.exitPrice, CHART_MARKER.ghost, `LAST OUT ${pnlLabel}`, true);
     }
 
     // ⚠️ محدوده‌ی دیدِ محور قیمت فقط از روی کندل‌های پیدا حساب می‌شود — از
@@ -581,7 +627,7 @@ export function MazneChart({
       dragging ? '[&_canvas]:cursor-grabbing'
         : tool === 'none' && hoveringDrawing ? '[&_canvas]:cursor-grab' : ''
     }`}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <div ref={containerRef} dir="ltr" className="select-none" style={{ width: '100%', height: '100%' }} />
 
       <PositionZoneOverlay chartRef={chartRef} seriesRef={seriesRef} marks={zoneMarks} />
 

@@ -11,7 +11,7 @@
  */
 
 import { AnimatePresence, motion } from 'motion/react';
-import { Send, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, Send, X } from 'lucide-react';
 
 import { AccuracyDetail } from '../coach/Accuracy';
 import { DailyCheckIn, DayReviewModal } from '../coach/DailyPlan';
@@ -19,6 +19,7 @@ import { AnalysisText } from '../coach/MentorMessage';
 import { WeeklyReportModal } from '../coach/WeeklyReport';
 import { HugoAvatar } from '../hugo/HugoAvatar';
 import { num } from '../lib/format';
+import { signTone } from '../lib/tone';
 import { JourneyFinale, WelcomeGate } from '../onboarding/Journey';
 import { SupportWidget } from './SupportWidget';
 import { MentorThinking } from '../ui/Loading';
@@ -107,15 +108,46 @@ export function GlobalOverlays({
     <RouteTransition routeKey={route} />
 
     {/* ── TOASTS ── */}
-    <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-      <AnimatePresence>{toasts.map(t => (
-        <motion.div key={t.id} initial={{ opacity: 0, x: 80 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 80 }} className="pointer-events-auto">
-          <div className={`p-4 rounded-xl flex items-center justify-between border-l-4 backdrop-blur-md shadow-lg ${t.type === 'success' ? 'bg-brand/15 border-brand/40 text-ink' : t.type === 'error' ? 'bg-alert/15 border-alert/40 text-ink' : 'bg-info/15 border-info/40 text-ink'}`}>
-            <span className="text-xs font-bold">{t.message}</span>
-            <button onClick={() => removeToast(t.id)} className="p-1 hover:bg-white/10 rounded cursor-pointer"><X className="h-4 w-4"/></button>
-          </div>
-        </motion.div>
-      ))}</AnimatePresence>
+    {/* ⚠️ بالا و وسطِ ناحیه‌ی محتوا — نه روی سایدبار، نه روی فرمِ سفارش.
+        نسخه‌ی قبل (right-4، z-50) پیام را درست روی منوی اصلی می‌انداخت، با
+        زمینه‌ی نیمه‌شفاف که متنِ منو از پشتش خوانده می‌شد؛ لبه‌ی رنگی هم
+        border-l بود، یعنی در RTL سمتِ اشتباه. گوشه‌ی بالا-چپ هم امتحان شد و
+        درست روی فرمِ سفارشِ ترمینال می‌نشست — همان جایی که کاربر معامله‌ی دوم
+        را وارد می‌کند. وسطِ بالا، روی سرتیترِ صفحه یا نوارِ تایم‌فریم است:
+        جایی که هیچ اقدامی آن‌جا نیست.
+        ⚠️ md:left-[calc(50%-110px)] یعنی وسطِ *محتوا*: سایدبار ۲۲۰ پیکسل از راست
+        برداشته، پس مرکزِ محتوا ۱۱۰ پیکسل چپ‌ترِ مرکزِ صفحه است. */}
+    <div className="fixed top-[4.25rem] inset-x-3 md:inset-x-auto md:left-[calc(50%-110px)] md:-translate-x-1/2 z-[70] flex flex-col items-stretch gap-2 md:w-[24rem] pointer-events-none" dir="rtl" aria-live="polite">
+      <AnimatePresence initial={false}>{toasts.map(t => {
+        const tone = t.type === 'success'
+          ? { edge: 'border-s-brand', icon: 'text-brand', bar: 'bg-brand', Icon: CheckCircle2 }
+          : t.type === 'error'
+            ? { edge: 'border-s-alert', icon: 'text-alert', bar: 'bg-alert', Icon: AlertTriangle }
+            : { edge: 'border-s-info', icon: 'text-info', bar: 'bg-info', Icon: Info };
+        return (
+          <motion.div
+            key={t.id}
+            layout
+            role={t.type === 'error' ? 'alert' : 'status'}
+            initial={{ opacity: 0, y: -14, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.97, transition: { duration: 0.18 } }}
+            transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+            className={`toast-card pointer-events-auto relative overflow-hidden rounded-lg border border-line border-s-[3px] ${tone.edge} bg-surface-raised shadow-xl shadow-black/40`}
+          >
+            <div className="flex items-start gap-3 py-3 ps-3.5 pe-2">
+              <tone.Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone.icon}`} aria-hidden="true" />
+              <p className="flex-1 text-body leading-6 text-ink">{t.message}</p>
+              <button onClick={() => removeToast(t.id)} aria-label="بستن پیام" className="shrink-0 rounded p-1 text-muted hover:bg-white/5 hover:text-ink cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`toast-timer absolute bottom-0 right-0 h-[2px] ${tone.bar} opacity-60`}
+              style={{ animationDuration: `${t.duration}ms` }}
+            />
+          </motion.div>
+        );
+      })}</AnimatePresence>
     </div>
 
     {/* ── مسیر شناخت کاربر: سؤال‌های شروع ──
@@ -199,7 +231,7 @@ export function GlobalOverlays({
                   {analysis.trade.type === 'BUY' ? 'خرید' : 'فروش'} {num(analysis.trade.amount, 2)} گرم
                 </span>
                 <span className="text-muted">{num(analysis.trade.entryPrice)} ← {num(analysis.trade.exitPrice ?? 0)}</span>
-                <span className={`font-bold mr-auto ${(analysis.trade.pnl || 0) >= 0 ? 'text-up' : 'text-down-text'}`}>
+                <span className={`font-bold mr-auto ${signTone(analysis.trade.pnl)}`}>
                   {num(analysis.trade.pnl)} ت
                 </span>
               </div>

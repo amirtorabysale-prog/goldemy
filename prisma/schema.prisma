@@ -654,6 +654,12 @@ model QuizQuestion {
   topic       String?
   difficulty  String    @default("medium")
   type        String    @default("single-choice")
+  /**
+   * تصویرِ سؤال — اختیاری. `{ kind: 'candles', candles: [[t,o,h,l,c]...], marks, level, caption }`
+   * یا `{ kind: 'image', url, alt }`. شکلش را `normalizeQuestionMedia` در
+   * `server/services/lessonQuiz.js` تضمین می‌کند.
+   */
+  media       Json?
   status      String    @default("published")
   source      String?
   reviewedAt  DateTime?

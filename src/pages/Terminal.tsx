@@ -28,6 +28,8 @@ import { OrderBookPanel } from '../trading/OrderBook';
 import { OrderEntry } from '../trading/OrderEntry';
 import { OrderBookSkeleton, OrderEntrySkeleton, ChartSkeleton } from '../ui/Loading';
 import { dateTime, num } from '../lib/format';
+import { signTone } from '../lib/tone';
+import { FlashNumber } from '../ui/FlashNumber';
 import type {
   Candle,
   CompletedTrade,
@@ -193,7 +195,7 @@ export function Terminal({
               <button
                 onClick={() => setChartView('mazne')}
                 className={`px-2.5 py-1 text-[11px] font-bold rounded transition-all cursor-pointer ${chartView === 'mazne' ? 'bg-brand text-surface' : 'text-muted hover:text-ink'}`}
-                title="قیمت هر گرم — همان قیمتی که معامله می‌کنید"
+                title="قیمت هر گرم — همان قیمتی که با آن معامله می‌کنی"
               >
                 هر گرم
               </button>
@@ -225,7 +227,7 @@ export function Terminal({
             {/* ⚠️ عمداً flex-1 بدون قید نیست: در چیدمان ستونیِ موبایل،
                 flex-1 یعنی flex-basis صفر روی محور عمودی و ارتفاع ثابت را
                 بی‌اثر می‌کند — چارت تا ضخامت یک خط جمع می‌شود. */}
-            <div data-tour="terminal-chart" className="w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-surface-chart border border-line rounded-xl overflow-hidden relative">
+            <div data-tour="terminal-chart" className="select-none w-full lg:flex-1 min-w-0 h-[380px] sm:h-[500px] bg-surface-chart border border-line rounded-xl overflow-hidden relative">
               {chartView === 'mazne' ? (
                 tfCandles.length > 0
                   ? <MazneChart
@@ -244,10 +246,21 @@ export function Terminal({
                       preview={orderPreview}
                       ghostTrade={revengeGhost}
                     />
+                  // ⚠️ پیام از *وضعیت* می‌آید، نه فقط از تعدادِ کندل. نسخه‌ی قبل
+                  // هر وقت کندلی نبود می‌گفت «در حال گرفتن…» — حتی وقتی پاسخ
+                  // آمده بود و خالی بود (دیتابیسِ تازه، بازارِ بسته). نتیجه یک
+                  // بارگذاریِ ابدی بود که هیچ‌وقت تمام نمی‌شد.
                   : <ChartSkeleton
-                      message={candles.length === 0
+                      animated={historyLoading}
+                      message={historyLoading
                         ? 'در حال گرفتن کندل‌های بازار...'
-                        : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
+                        : historyError && candles.length === 0
+                          ? 'تاریخچه‌ی قیمت از سرور نرسید. اتصالت را چک کن؛ کندل‌های زنده به‌محضِ رسیدن همین‌جا رسم می‌شوند.'
+                          : candles.length === 0
+                            ? tick?.marketOpen === false
+                              ? 'بازار جهانی الان بسته است و هنوز کندلی ثبت نشده. با باز شدنِ بازار، نمودار همین‌جا رسم می‌شود.'
+                              : 'هنوز کندلی از بازار نرسیده. اتصال برقرار است — اولین کندل تا یک دقیقه‌ی دیگر رسم می‌شود.'
+                            : `برای تایم‌فریم ${TIMEFRAMES.find((t) => t.value === timeframe)?.label} هنوز داده‌ی کافی جمع نشده. تایم‌فریم کوتاه‌تر را امتحان کن.`}
                     />
               ) : (
                 <TradingViewPanel />
@@ -348,8 +361,8 @@ export function Terminal({
                          <td className="py-3 font-mono text-[11px]">
                            {p.liquidationPrice ? <span className="text-down-text/80">{num(p.liquidationPrice)}</span> : <span className="text-muted">−</span>}
                          </td>
-                         <td className={`py-3 font-mono font-bold ${(p.pnl||0)>=0?'text-up':'text-down-text'}`}>
-                           {num(p.pnl)}
+                         <td className={`py-3 font-mono font-bold ${signTone(p.pnl)}`}>
+                           <FlashNumber value={p.pnl} />
                            {/* برای پوزیشن اهرمی، عدد خام گمراه‌کننده است: مهم این است که
                                چند درصدِ وجه تضمین است، چون همان است که می‌سوزد یا چند برابر می‌شود. */}
                            {(p.margin||0) > 0 && (
@@ -382,7 +395,7 @@ export function Terminal({
                          <span className={`px-2 py-1 rounded text-[11px] font-bold shrink-0 ${t.type==='BUY'?'bg-up/10 text-up':'bg-down/10 text-down-text'}`}>{t.type==='BUY'?'خرید':'فروش'}</span>
                          <span className="text-[11px] text-ink-2 font-mono truncate">{t.amount} گرم</span>
                        </div>
-                       <span className={`font-mono font-bold text-sm shrink-0 ${(t.pnl||0)>=0?'text-up':'text-down-text'}`}>{num(t.pnl)}</span>
+                       <span className={`font-mono font-bold text-sm shrink-0 ${signTone(t.pnl)}`}>{num(t.pnl)}</span>
                      </div>
 
                      <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -425,7 +438,7 @@ export function Terminal({
                          <td className="py-2.5 font-mono">{t.amount}</td>
                          <td className="py-2.5 font-mono">{num(t.entryPrice)}</td>
                          <td className="py-2.5 font-mono">{num(t.exitPrice)}</td>
-                         <td className={`py-2.5 font-mono font-bold ${(t.pnl||0)>=0?'text-up':'text-down-text'}`}>{num(t.pnl)}</td>
+                         <td className={`py-2.5 font-mono font-bold ${signTone(t.pnl)}`}>{num(t.pnl)}</td>
                          <td className="py-2.5">
                            {t.accuracy
                              ? <AccuracyBadge accuracy={t.accuracy} onClick={() => setAccuracyTrade(t)} />

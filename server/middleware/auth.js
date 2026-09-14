@@ -28,7 +28,7 @@ export function generateRefreshToken(userId) {
 export function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'توکن ارسال نشده. لطفاً دوباره وارد شوید.' });
+    return res.status(401).json({ error: 'وارد حسابت نیستی. دوباره وارد شو.' });
   }
 
   const token = authHeader.split(' ')[1];
@@ -39,7 +39,7 @@ export function authMiddleware(req, res, next) {
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
-      return res.status(401).json({ error: 'توکن منقضی شده. لطفاً دوباره وارد شوید.' });
+      return res.status(401).json({ error: 'نشستِ ورودت تمام شده. دوباره وارد شو.' });
     }
     return res.status(401).json({ error: 'توکن نامعتبر یا دستکاری شده است.' });
   }

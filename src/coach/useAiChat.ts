@@ -83,7 +83,7 @@ export function useAiChat({ route, authToken, userState }: {
 
       setMessages(prev => [...prev, { id: 'msg_' + Date.now() + '_m', role: 'mentor', content: responseContent, visualBlocks: visuals, psychMetrics: psych, followUpQuestion: followUp, timestamp: Date.now() }, ]);
     } catch (err) {
-      setMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'ارتباط با سرور هوش مصنوعی برقرار نشد. لطفاً اینترنت یا کلید API سرور را بررسی کنید.', timestamp: Date.now() }]);
+      setMessages(prev => [...prev, { id: 'err_' + Date.now(), role: 'mentor', content: 'جوابِ مربی نرسید — مشکل از اتصال یا سمتِ ما بود، نه از سؤالِ تو. چند لحظه بعد دوباره بفرست.', timestamp: Date.now() }]);
     } finally {
       setLoading(false);
     }

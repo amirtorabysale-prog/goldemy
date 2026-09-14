@@ -448,7 +448,7 @@ router.post('/attempts', async (req, res, next) => {
 router.post('/attempts/:id/plan', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا مالِ حسابِ تو نیست.' });
     // Idempotency: if the first request was committed but its HTTP response was
     // lost (or the user double-clicked), return the authoritative ACTIVE state.
     // The plan is still immutable; it is never replaced by the repeated body.
@@ -496,7 +496,7 @@ router.post('/attempts/:id/plan', async (req, res, next) => {
 router.get('/attempts/:id', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا مالِ حسابِ تو نیست.' });
 
     res.json(attemptState(attempt));
   } catch (err) { next(err); }
@@ -514,7 +514,7 @@ router.get('/attempts/:id', async (req, res, next) => {
 router.post('/attempts/:id/advance', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا مالِ حسابِ تو نیست.' });
     if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
     if (attempt.status !== 'ACTIVE') return res.status(409).json({ error: 'ابتدا برنامه را ثبت و قفل کن.' });
 
@@ -589,7 +589,7 @@ router.post('/attempts/:id/advance', async (req, res, next) => {
 router.post('/attempts/:id/open', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا مالِ حسابِ تو نیست.' });
     if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
     if (attempt.status !== 'ACTIVE') return res.status(409).json({ error: 'ثبت معامله پیش از قفل برنامه مجاز نیست.' });
     if (openTradeOf(attempt)) {
@@ -653,7 +653,7 @@ router.post('/attempts/:id/open', async (req, res, next) => {
 router.post('/attempts/:id/close', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا مالِ حسابِ تو نیست.' });
     if (attempt.finishedAt) return res.status(409).json({ error: 'این سناریو قبلاً تمام شده و دیگر قابل تغییر نیست.' });
     if (attempt.status !== 'ACTIVE') return res.status(409).json({ error: 'ثبت معامله پیش از قفل برنامه مجاز نیست.' });
 
@@ -722,7 +722,7 @@ router.post('/attempts/:id/no-trade', async (req, res, next) => {
 router.post('/attempts/:id/finish', async (req, res, next) => {
   try {
     const attempt = await loadAttempt(req.params.id, req.user.userId);
-    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا به حساب شما تعلق ندارد.' });
+    if (!attempt) return res.status(404).json({ error: 'این تلاش معتبر نیست یا مالِ حسابِ تو نیست.' });
     if (attempt.status !== 'ACTIVE') return res.status(409).json({ error: 'پایان تلاش پیش از قفل برنامه مجاز نیست.' });
 
     const { scenario } = attempt;

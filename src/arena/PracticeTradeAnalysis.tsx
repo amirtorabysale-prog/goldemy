@@ -12,6 +12,7 @@ import { motion } from 'motion/react';
 import { Send, X } from 'lucide-react';
 
 import { num } from '../lib/format';
+import { signTone } from '../lib/tone';
 import { AnalysisText } from '../coach/MentorMessage';
 import { MentorThinking } from '../ui/Loading';
 import { HugoAvatar } from '../hugo/HugoAvatar';
@@ -118,7 +119,7 @@ export function PracticeTradeAnalysis({
               {trade.type === 'buy' ? 'خرید' : 'فروش'} {num(trade.goldAmount, 2)} گرم
             </span>
             <span className="text-muted">{num(trade.entryPrice)} ← {num(trade.exitPrice ?? 0)}</span>
-            <span className={`font-bold mr-auto ${(trade.pnl ?? 0) >= 0 ? 'text-up' : 'text-down-text'}`}>
+            <span className={`font-bold mr-auto ${signTone(trade.pnl)}`}>
               {num(trade.pnl ?? 0)} ت
             </span>
           </div>

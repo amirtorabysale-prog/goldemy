@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { localDatabaseUrl, SKIP_REASON } from './localTestDb.js';
 import assert from 'node:assert/strict';
 
 import { practiceCandles } from '../server/services/seedEducation.js';
@@ -64,6 +65,8 @@ let prisma = null;
 let seedEducation = null;
 
 try {
+  // 🔴 هرگز تولید — tests/localTestDb.js
+  if (!localDatabaseUrl()) throw new Error('not a local database');
   ({ default: prisma } = await import('../server/config/db.js'));
   ({ seedEducation } = await import('../server/services/seedEducation.js'));
   await prisma.$queryRaw`SELECT 1`;
@@ -71,7 +74,7 @@ try {
   prisma = null;
 }
 
-const dbTest = (name, fn) => test(name, { skip: prisma ? false : 'دیتابیس در دسترس نیست' }, fn);
+const dbTest = (name, fn) => test(name, { skip: prisma ? false : SKIP_REASON }, fn);
 
 const SLUG = 'trend-basics';
 const silent = { info: () => {}, warn: () => {} };

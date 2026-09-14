@@ -24,6 +24,8 @@ import {
 
 import type { DayBias, DailyPlan, PlanStatus, DayReview } from '../types';
 import { num, REPORT_DATE } from '../lib/format';
+import { signTone } from '../lib/tone';
+import { NumberInput } from '../ui/NumberInput';
 
 export const BIAS_META: Record<DayBias, { label: string; hint: string; Icon: LucideIcon; accent: string; ring: string }> = {
   up:         { label: 'صعودی می‌بینم',       hint: 'انتظار دارم قیمت بالا برود',       Icon: TrendingUp,      accent: 'text-up', ring: 'border-up/50 bg-up/10' },
@@ -166,7 +168,7 @@ export function DailyCheckIn({ initial, onSubmit, onSkip, saving, error }: {
                 <span className="text-[11px] text-muted">وقتی به آن رسیدی، دست نگه دار</span>
               </div>
               <div className="bg-surface border border-line rounded-xl flex items-center px-3 py-2.5 focus-within:border-brand/50 transition-colors">
-                <input type="number" dir="ltr" value={maxLoss} onChange={(e) => setMaxLoss(e.target.value)}
+                <NumberInput dir="ltr" value={maxLoss} onChange={(e) => setMaxLoss(e.target.value)}
                   className="flex-1 w-full bg-transparent text-ink text-sm font-mono text-left outline-none" />
                 <span className="text-muted text-[11px] mr-2">تومان</span>
               </div>
@@ -295,7 +297,7 @@ export function DayReviewModal({ review, streak, onClose }: { review: DayReview;
             {[
               { label: 'ورود', value: num(review.trades), tone: 'text-ink-2' },
               { label: 'دقت', value: review.accuracy === null ? '—' : num(review.accuracy), tone: review.accuracy === null ? 'text-muted' : 'text-brand' },
-              { label: 'سود/زیان', value: num(review.realized), tone: review.realized >= 0 ? 'text-up' : 'text-down-text' },
+              { label: 'سود/زیان', value: num(review.realized), tone: signTone(review.realized) },
             ].map((stat) => (
               <div key={stat.label} className="bg-surface border border-line/60 rounded-xl p-3 text-center">
                 <p className={`font-mono font-black text-sm ${stat.tone} truncate`}>{stat.value}</p>

@@ -165,15 +165,12 @@ export function LandingHugo(props: LandingHugoProps) {
           animate={{ rotateY: alive ? gaze.x * 5 : 0, rotateX: alive ? gaze.y * -3 : 0, x: alive ? gaze.x * 4 : 0 }}
           transition={alive ? { type: 'spring', stiffness: 90, damping: 18, mass: 0.7 } : { duration: 0 }}
         >
-          {/* A small grounded breath replaces floating. The portrait stays mounted
-              so its existing crossfade handles expression changes without a blank frame. */}
-          <motion.div
-            style={{ transformOrigin: '50% 90%' }}
-            animate={alive ? { scaleY: [1, 1.018, 1], rotate: [0, 0.35, 0] } : { scaleY: 1, rotate: 0 }}
-            transition={alive ? { duration: 4.8, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
-          >
-            <HugoPortrait mood={frame.mood} pose={frame.pose} seed={frame.seed ?? 0} size={192} animated={false} className="drop-shadow-[0_22px_28px_rgba(0,0,0,.45)]" />
-          </motion.div>
+          {/* ⚠️ هوگوی زنده خودش نفس می‌کشد، پلک می‌زند و ژست می‌گیرد — لایه‌ی
+              «نفسِ» motion ِ قبلی حذف شد تا دو نفسِ روی هم نباشد. «animated» حالا از
+              همان alive می‌آید: توقفِ دستی، reduced-motion و بیرون از دید، هر سه
+              خودِ شخصیت را هم ساکن می‌کنند، نه فقط قاب را.
+              پرتره mounted می‌ماند؛ عوض شدنِ حالت روی همان شخصیت اتفاق می‌افتد. */}
+          <HugoPortrait mood={frame.mood} pose={frame.pose} seed={frame.seed ?? 0} size={192} animated={alive} gestureKey={frame.id} className="drop-shadow-[0_22px_28px_rgba(0,0,0,.45)]" />
         </motion.div>
       </div>
       <div aria-live="polite" aria-atomic="true" className="hugo-stage-speech">
