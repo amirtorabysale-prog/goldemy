@@ -31,7 +31,7 @@ export const GOLD_PRICE_META = {
   indexable: true,
   title: 'قیمت لحظه‌ای طلای آبشده و مظنه امروز | گلدِمی',
   description:
-    'قیمت لحظه‌ای طلای آبشده (هر گرم) و مظنه مثقال ۱۷ عیار، همراه با نرخ دلار و انس جهانی.'
+    'قیمت لحظه‌ای طلای آبشده (هر گرم) و مظنه مثقال 17 عیار، همراه با نرخ دلار و انس جهانی.'
     + ' به‌روزرسانی خودکار، بدون تبلیغات. آموزش و تمرین معامله‌ی طلا در گلدِمی.',
 };
 
@@ -50,7 +50,7 @@ const FAQ = [
   },
   {
     q: 'مظنه یعنی چه و با گرم چه فرقی دارد؟',
-    a: 'مظنه قیمت یک مثقال (۴٫۶۰۸ گرم) طلای ۱۷ عیار است و در بازار سنتی مرجع محسوب می‌شود.'
+    a: 'مظنه قیمت یک مثقال (4.608 گرم) طلای 17 عیار است و در بازار سنتی مرجع محسوب می‌شود.'
       + ' قیمت هر گرم آبشده از تقسیم مظنه بر همین عدد به دست می‌آید.',
   },
   {
@@ -149,7 +149,7 @@ export async function renderGoldPricePage() {
 
   const cards = hasPrice ? [
     priceCard({ label: 'طلای آبشده', value: num(snap.gram), unit: 'تومان / گرم' }),
-    snap.mazne && priceCard({ label: 'مظنه مثقال ۱۷ عیار', value: num(snap.mazne), unit: 'تومان' }),
+    snap.mazne && priceCard({ label: 'مظنه مثقال 17 عیار', value: num(snap.mazne), unit: 'تومان' }),
     snap.usdIrt && priceCard({ label: 'دلار', value: num(snap.usdIrt), unit: 'تومان' }),
     snap.spotUsd && priceCard({
       label: 'انس جهانی', value: num(snap.spotUsd), unit: 'دلار', note: 'دلار بر هر اونس',

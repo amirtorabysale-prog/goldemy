@@ -69,7 +69,7 @@ export const otpLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
   max: 3,
   keyGenerator: phoneKey,
-  message: { error: 'کد تایید را زیاد درخواست کردی. ۵ دقیقه صبر کن.' },
+  message: { error: 'کد تایید را زیاد درخواست کردی. 5 دقیقه صبر کن.' },
   standardHeaders: true,
   legacyHeaders: false,
 });

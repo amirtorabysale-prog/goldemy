@@ -16,7 +16,7 @@ const id = (prefix, current) => current || `${prefix}_${randomUUID()}`;
 export function validateScenarioRules(input = {}, candleCount = 0) {
   const weights = { ...DEFAULT_SCENARIO_WEIGHTS, ...(input.scoringWeights || {}) };
   if (Object.values(weights).some((v) => !finite(v) || Number(v) < 0) || Object.values(weights).reduce((a, v) => a + Number(v), 0) !== 100) {
-    return { ok: false, error: 'مجموع وزن‌های امتیازدهی باید دقیقاً ۱۰۰ باشد.' };
+    return { ok: false, error: 'مجموع وزن‌های امتیازدهی باید دقیقاً 100 باشد.' };
   }
   const points = Array.isArray(input.criticalPoints) ? input.criticalPoints : [];
   const seen = new Set();
@@ -58,7 +58,7 @@ export const PUBLISH_CHECKLIST_LABELS = {
   criticalPoint: 'حداقل یک نقطه حساس',
   acceptableDecision: 'حداقل یک تصمیم قابل قبول',
   weights: 'قوانین و مجموع وزن‌های امتیازدهی',
-  passThreshold: 'حد قبولی بین ۰ تا ۱۰۰',
+  passThreshold: 'حد قبولی بین 0 تا 100',
   educationalMessages: 'پیام‌های آموزشی فارسی',
 };
 

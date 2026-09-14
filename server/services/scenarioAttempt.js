@@ -227,7 +227,7 @@ export function validateAttemptPlan(input = {}) {
 
   const maxRiskPercent = Number(input.maxRiskPercent);
   if (!Number.isFinite(maxRiskPercent) || maxRiskPercent <= 0 || maxRiskPercent > 20) {
-    return { ok: false, error: 'سقف ریسک واقعی باید بین ۰ و ۲۰ درصد باشد.' };
+    return { ok: false, error: 'سقف ریسک واقعی باید بین 0 و 20 درصد باشد.' };
   }
 
   const maxTrades = Number(input.maxTrades);

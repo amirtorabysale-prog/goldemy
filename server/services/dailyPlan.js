@@ -84,7 +84,7 @@ export function validatePlan(input, { rialBalance } = {}) {
 
   const maxTrades = Math.round(Number(input.maxTrades));
   if (!Number.isFinite(maxTrades) || maxTrades < 1 || maxTrades > MAX_TRADES_CEILING) {
-    return { ok: false, error: `حداکثر تعداد ورود باید بین ۱ تا ${MAX_TRADES_CEILING} باشد.` };
+    return { ok: false, error: `حداکثر تعداد ورود باید بین 1 تا ${MAX_TRADES_CEILING} باشد.` };
   }
 
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 160) : '';

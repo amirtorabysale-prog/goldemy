@@ -605,7 +605,7 @@ router.post('/attempts/:id/open', async (req, res, next) => {
 
     const percent = Number(req.body?.percent);
     if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
-      return res.status(400).json({ error: 'درصد سرمایه باید بین ۰ و ۱۰۰ باشد.' });
+      return res.status(400).json({ error: 'درصد سرمایه باید بین 0 و 100 باشد.' });
     }
     const leverage = Math.min(MAX_LEVERAGE, Math.max(1, Math.floor(Number(req.body?.leverage) || 1)));
 

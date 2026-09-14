@@ -42,7 +42,7 @@ export async function reliabilityHealth({ tick, wsClients, env }) {
     {
       id: 'market_data', label: 'منبع قیمت بازار',
       status: base.oracle.stale ? 'degraded' : 'healthy',
-      detail: base.oracle.stale ? 'قیمت بیش از ۵ دقیقه به‌روز نشده' : 'زنده و به‌روز',
+      detail: base.oracle.stale ? 'قیمت بیش از 5 دقیقه به‌روز نشده' : 'زنده و به‌روز',
     },
     {
       id: 'auth', label: 'احراز هویت',
