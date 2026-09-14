@@ -345,6 +345,7 @@ body {
 @keyframes hugo-steam   { 0%, 100% { opacity: 0.2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-6px); } }
 @keyframes hugo-ear-l   { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(-10deg); } 70% { transform: rotate(4deg); } }
 @keyframes hugo-ear-r   { 0%, 100% { transform: rotate(0deg); } 35% { transform: rotate(10deg); } 70% { transform: rotate(-4deg); } }
+@keyframes hugo-think-dot { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.1); } }
 
 .hugo-breathe { animation: hugo-breathe 4.4s ease-in-out infinite; }
 .hugo-sway    { animation: hugo-sway 7s ease-in-out infinite; }
@@ -357,6 +358,7 @@ body {
 .hugo-steam   { animation: hugo-steam 0.9s ease-in-out infinite; }
 .hugo-ear-l   { animation: hugo-ear-l 0.45s ease-in-out; }
 .hugo-ear-r   { animation: hugo-ear-r 0.45s ease-in-out 0.08s; }
+.hugo-think-dot { animation: hugo-think-dot 1.5s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .shimmer,
@@ -367,7 +369,7 @@ body {
   .flash-up, .flash-down,
   .price-tape-track, .price-tape-dot.is-live, .hero-backdrop-candles,
   .hugo-breathe, .hugo-sway, .hugo-tilt, .hugo-hop, .hugo-shake, .hugo-feather,
-  .hugo-sweat, .hugo-bob, .hugo-steam, .hugo-ear-l, .hugo-ear-r {
+  .hugo-sweat, .hugo-bob, .hugo-steam, .hugo-ear-l, .hugo-ear-r, .hugo-think-dot {
     animation: none;
   }
   .btn-shine::after { display: none; }
