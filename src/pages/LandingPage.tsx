@@ -30,7 +30,7 @@ import {
 
 import { useSiteContent, pick } from '../lib/useSiteContent';
 import { HugoPortrait } from '../hugo/HugoPortrait';
-import { HeroBackdrop } from '../marketing/HeroBackdrop';
+import { ConstellationGrid } from '../marketing/ConstellationGrid';
 import { PriceTape } from '../marketing/PriceTape';
 import { Reveal } from '../ui/Reveal';
 import { LandingHugo } from '../marketing/LandingHugo';
@@ -198,7 +198,7 @@ export function LandingPage({ onLoginSuccess, backendUrl }: { onLoginSuccess: (p
       <main>
         <section className="relative overflow-hidden border-b border-white/8">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_77%_20%,rgba(212,166,42,.13),transparent_32%),radial-gradient(circle_at_13%_55%,rgba(168,85,247,.08),transparent_27%)]" />
-          <HeroBackdrop />
+          <ConstellationGrid />
           <div className="relative mx-auto grid max-w-7xl gap-11 px-4 py-10 sm:px-6 sm:py-14 lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:gap-16 lg:py-16">
             <div>
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/8 px-3 py-1.5 text-caption font-black text-brand"><Sparkles className="h-3.5 w-3.5" />هوگو؛ مربی تصمیم‌های معاملاتی تو</div>
